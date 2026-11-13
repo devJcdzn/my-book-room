@@ -28,7 +28,7 @@ export const createCloudLibrarySnapshot = (
   return {
     ...cloudSnapshot,
     activeReadingTimer,
-    profile: { ...cloudSnapshot.profile, avatar: cloudAvatar(cloudSnapshot.profile.avatar) },
+    profile: { ...cloudSnapshot.profile, avatar: cloudAvatar(cloudSnapshot.profile.avatar), banner: cloudAvatar(cloudSnapshot.profile.banner) },
     roomLayout: cloudSnapshot.roomLayout ? {
       ...cloudSnapshot.roomLayout,
       legacyPhoto: cloudAvatar(cloudSnapshot.roomLayout.legacyPhoto),

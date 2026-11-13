@@ -46,6 +46,8 @@ type AuthContextValue = {
   user: User | null;
   provider: 'apple' | 'google' | null;
   isLoading: boolean;
+  username?: string;
+  saveUsername: (value: string) => Promise<void>;
   isAuthenticating: boolean;
   errorMessage: string | null;
   syncStatus: SyncStatus;
@@ -159,7 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let synchronizedHash = hashSnapshot(initialSnapshot);
     let confirmed = false;
     let incompatibleHistory = false;
-    if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !metadataRef.current.roomPhotoCleanup?.length && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
+    if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !metadataRef.current.roomPhotoCleanup?.length && !initialSnapshot.profile.banner?.pending && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
       setSyncStatus('synced');
       return;
     }
@@ -194,7 +196,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         if (roomVersions(getCurrentLibrarySnapshot()) !== roomVersions(initialSnapshot)) { await discardStaleUploads(); return; }
-        snapshot = { ...snapshot, profile: { ...snapshot.profile, avatar } };
+        const banner = await uploadAvatar(client, userId, snapshot.profile.banner);
+        if (!isCurrent() || useLibraryStore.getState().profile.banner?.version !== banner?.version) return;
+        snapshot = { ...snapshot, profile: { ...snapshot.profile, avatar, banner } };
         stage = 'salvar biblioteca';
         const backup = await saveLibraryBackup(client, userId, snapshot, metadataRef.current?.revision ?? null);
         if (!isCurrent()) return;
@@ -241,6 +245,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const code = (error as { code?: string })?.code;
         if (message.includes('outro aparelho') || message.includes('40001') || code === '40001' || code === 'PT409') {
           try {
+        if (banner?.previousPath && banner.previousPath !== banner.storagePath && banner.previousPath.startsWith(`${userId}/`)) {
+          await client.storage.from(AVATAR_BUCKET).remove([banner.previousPath]);
+        }
+        if (isCurrent() && banner && initialSnapshot.profile.banner?.pending && useLibraryStore.getState().profile.banner?.version === banner.version) {
+          useLibraryStore.getState().updateProfile({ banner: { ...banner, pending: false, previousPath: undefined } });
+        }
             const remote = await fetchLibraryBackup(client, userId);
             if (!isCurrent()) return;
             if (remote) {
@@ -297,6 +307,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         onboardingStep: guestSnapshot.onboardingStep,
         onboardingVersion: guestSnapshot.onboardingVersion,
         onboardingAnswers: guestSnapshot.onboardingAnswers,
+      if (localSnapshot.profile.banner) localSnapshot.profile = { ...localSnapshot.profile, banner: adoptAvatar(localSnapshot.profile.banner, userId) };
       } : {};
       const [cachedSnapshot, metadata] = await Promise.all([
         isLibraryStorageScope(accountScope) ? guestSnapshot : readLibraryStorageScope(accountScope),
@@ -577,6 +588,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = useCallback(async () => {
     if (!supabase || !sessionRef.current || switchingRef.current) return;
+      const banner = useLibraryStore.getState().profile.banner;
+      if (choice === 'device' && banner) useLibraryStore.getState().updateProfile({ banner: adoptAvatar(banner, currentSession.user.id) });
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     switchingRef.current = true;
     const wasSyncReady = syncReadyRef.current;
@@ -586,7 +599,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userId = sessionRef.current.user.id;
       let snapshot = await prepareRoomPhotos(createPersistedState(useLibraryStore.getState()), userId);
       snapshot = await preserveGuestRoomPhotos(supabase, userId, snapshot);
-      snapshot.profile = { ...snapshot.profile, avatar: await guestAvatar(supabase, userId, snapshot.profile.avatar) };
+      snapshot.profile = { ...snapshot.profile, avatar: await guestAvatar(supabase, userId, snapshot.profile.avatar), banner: await guestAvatar(supabase, userId, snapshot.profile.banner) };
       const { error } = await supabase.functions.invoke('delete-account', { body: {} });
       if (error) throw error;
       trackEvent('account_deleted');
@@ -635,7 +648,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }), [
     completeOAuth, deleteAccount, errorMessage, isAuthenticating, isLoading, lastSyncedAt, pendingConflict,
     resolveConflict, retrySync, session, signInWithApple, signInWithGoogle,
-    signOut, syncStatus,
+    signOut, syncStatus, identity, userId, saveUsername,
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -646,3 +659,30 @@ export function useAuth() {
   if (!value) throw new Error('useAuth must be used within AuthProvider');
   return value;
 }
+  const userId = session?.user.id;
+  const [identity, setIdentity] = useState<{ userId: string; username: string }>();
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    const client = supabase;
+    let active = true;
+    const refresh = async () => {
+      const { data, error } = await client.rpc('claim_profile_username');
+      if (active && !error && typeof data === 'string') {
+        setIdentity(previous => previous?.userId === userId ? previous : { userId, username: data });
+      }
+    };
+    void refresh();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    return () => { active = false; listener.remove(); };
+  }, [userId]);
+
+  const saveUsername = useCallback(async (value: string) => {
+    if (!userId || !supabase) throw new Error('Conecte sua conta para definir seu nome de usuário.');
+    const { data, error } = await supabase.rpc('claim_profile_username', { requested: value });
+    if (error?.code === '23505') throw new Error('Esse nome de usuário já está em uso.');
+    if (error || typeof data !== 'string') throw new Error('Não foi possível salvar o nome de usuário. Tente novamente.');
+    if (sessionRef.current?.user.id === userId) setIdentity({ userId, username: data });
+  }, [userId]);
+
+    username: identity?.userId === userId ? identity?.username : undefined,
+    saveUsername,

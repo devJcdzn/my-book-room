@@ -154,7 +154,12 @@ export type Profile = {
   bio: string;
   bioAttribution: string;
 };
+export type ReadingGoalUnit = 'minutes' | 'hours' | 'pages' | 'sessions';
 
+
+  banner?: ProfileAvatar;
+  readingGoal?: number;
+  readingGoalUnit?: ReadingGoalUnit;
 export type ProfileInput = Partial<Profile>;
 
 export const PROFILE_LIMITS = {
@@ -285,8 +290,15 @@ const normalizeProfile = (value: unknown): Profile => {
     bioAttribution: trimToLimit(candidate.bioAttribution, DEFAULT_PROFILE.bioAttribution, PROFILE_LIMITS.bioAttribution),
   };
 };
+  const banner = normalizeAvatar(candidate.banner);
+  const goal = candidate.readingGoal;
+  const unit = candidate.readingGoalUnit;
+  const dailyUnit = unit === 'minutes' || unit === 'hours' || unit === 'pages' || unit === 'sessions' ? unit : undefined;
+  const maxGoal = dailyUnit === 'hours' ? 24 : dailyUnit === 'minutes' ? 1440 : 999;
 
 const isBookStatus = (value: unknown): value is Book['status'] =>
+    ...(banner ? { banner } : {}),
+    ...(typeof goal === 'number' && Number.isFinite(goal) && (dailyUnit === 'hours' || Number.isInteger(goal)) && goal > 0 && goal <= maxGoal ? { readingGoal: goal, ...(dailyUnit ? { readingGoalUnit: dailyUnit } : {}) } : {}),
   value === 'want-to-read' || value === 'reading' || value === 'completed';
 
 const shelvesForStatus = (status: Book['status'], shelves: {
@@ -879,6 +891,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     set((state) => {
       const shelves = status === 'reading' ? state.readingShelves
         : status === 'completed' ? state.completedShelves : state.wantToReadShelves;
+  && !snapshot.profile.banner && !snapshot.profile.readingGoal
       if (shelves[0] === shelfId || !shelves.includes(shelfId) || state.books.some((book) => book.shelfId === shelfId)) return state;
       const shelfNames = { ...state.shelfNames };
       delete shelfNames[shelfId];

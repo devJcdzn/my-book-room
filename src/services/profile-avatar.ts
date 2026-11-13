@@ -26,15 +26,21 @@ const localAvatarFile = (avatar: ProfileAvatar, scope: string, bucket: string) =
   return candidates.find(file => file.exists);
 };
 
-export const prepareAvatar = async (uri: string, scope: string, previous?: ProfileAvatar, bucket = AVATAR_BUCKET, maxDimension = 512): Promise<ProfileAvatar> => {
+export const prepareAvatar = async (uri: string, scope: string, previous?: ProfileAvatar, bucket = AVATAR_BUCKET, maxDimension = 512, quality = 0.8): Promise<ProfileAvatar> => {
   const id = version();
   const context = ImageManipulator.manipulate(uri);
   const original = await context.renderAsync();
   const image = await ImageManipulator.manipulate(uri)
     .resize(original.width >= original.height ? { width: Math.min(maxDimension, original.width) } : { height: Math.min(maxDimension, original.height) })
     .renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: quality });
   const file = new File(saved.uri);
+  if (file.size > MAX_BYTES && quality > 0.8) {
+    const compressed = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+    const fallback = new File(compressed.uri);
+    file.delete();
+    fallback.move(file);
+  }
   if (file.size > MAX_BYTES) throw new Error('A foto precisa ter até 2 MB.');
   const destination = new File(directory(scope, bucket), `${id}.jpg`);
   file.copy(destination);
