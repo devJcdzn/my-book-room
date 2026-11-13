@@ -6,11 +6,13 @@ import {
   DEFAULT_RUG_PALETTE_ID,
   DEFAULT_WALL_PALETTE_ID,
   DEFAULT_WINDOW_STYLE_ID,
+  WALL_PALETTES,
+  FLOOR_PALETTES,
 } from '@/src/types/room-customization';
 
 export const FREE_ROOM_CUSTOMIZATION_IDS = {
-  walls: ['antique-parchment', 'warm-sand', 'nocturne-slate'],
-  flooring: ['nordic-birch', 'golden-oak', 'smoked-ebony'],
+  walls: WALL_PALETTES.map(palette => palette.id),
+  flooring: FLOOR_PALETTES.map(palette => palette.id),
   rug: ['natural-linen', 'terracotta-classic', 'soft-slate'],
   bookcase: ['provencal-white', 'rustic-mahogany', 'nocturne-ebony'],
   window: ['provencal-white', 'rustic-mahogany', 'nocturne-ebony'],

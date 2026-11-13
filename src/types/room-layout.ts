@@ -29,7 +29,17 @@ export type RoomPiece = {
   aspect?: "square" | "portrait";
 };
 export type RoomSize = 6 | 8 | 10 | 12;
-export type RoomLayout = { version: 2; roomSize: RoomSize; pieces: RoomPiece[]; legacyPhoto?: ProfileAvatar };
+export const WALL_FINISHES = [
+  { id: "isometric", name: "Pintura lisa" },
+  { id: "botanic", name: "Botânica" },
+  { id: "atelier", name: "Ateliê" },
+  { id: "library", name: "Biblioteca" },
+  { id: "observatory", name: "Observatório" },
+  { id: "teahouse", name: "Casa de Chá" },
+] as const;
+export type WallFinish = typeof WALL_FINISHES[number]["id"];
+
+export type RoomLayout = { version: 2; roomSize: RoomSize; pieces: RoomPiece[]; wallFinish?: WallFinish; legacyPhoto?: ProfileAvatar };
 export const ROOM_CATEGORIES: { id: RoomCategory; name: string }[] = [
   { id: "desk", name: "Mesa" },
   { id: "seat", name: "Assento" },
@@ -245,8 +255,9 @@ export function roomRugSupports(rug: RoomPiece, x: number, z: number, halfWidth 
 
 // Shared display scale keeps render geometry and placement limits in agreement.
 export const ROOM_DESK_SCALE = 1.04;
+export const DESK_BOOK_OFFSETS = [[0, 0], [0.48, 0.12], [0.48, 0.12]] as const;
 export function roomFurnitureScale(piece: RoomPiece) {
-  return piece.category === 'desk' ? ROOM_DESK_SCALE : piece.category === 'seat' ? 0.9 : piece.category === 'pillow' ? 0.9 : 1;
+  return piece.category === 'desk' ? ROOM_DESK_SCALE : piece.category === 'seat' ? 0.92 : piece.category === 'pillow' ? 0.9 : 1;
 }
 
 export const roomDeskHeight = (modelId: string) => modelId === "teahouse-desk" ? 0.65 : 1.2;
@@ -304,6 +315,21 @@ export function pieceBounds(piece: RoomPiece) {
   // Pillow bounds describe its previous 0.7 display scale.
   const scale = piece.category === 'pillow' ? roomFurnitureScale(piece) / 0.7 : roomFurnitureScale(piece);
   return { min: bounds.min.map(value => value * scale) as RoomPosition, max: bounds.max.map(value => value * scale) as RoomPosition };
+}
+
+export function roomFloorLift(pieces: RoomPiece[], piece: RoomPiece) {
+  if (piece.surface !== 'floor' || piece.category === 'rug') return 0;
+  const { min, max } = pieceBounds(piece);
+  const onRug = pieces.some(rug => {
+    if (rug.category !== 'rug') return false;
+    const dx = piece.position[0] - rug.position[0];
+    const dz = piece.position[2] - rug.position[2];
+    const c = Math.cos(rug.rotation);
+    const s = Math.sin(rug.rotation);
+    return roomRugSupports(rug, dx * c + dz * s, -dx * s + dz * c,
+      (max[0] - min[0]) / 2, (max[2] - min[2]) / 2);
+  });
+  return onRug ? 0.045 : 0;
 }
 
 function floorRect(piece: RoomPiece) {
@@ -735,6 +761,7 @@ export function normalizeRoomLayout(
   return {
     version: 2,
     roomSize,
+    wallFinish: WALL_FINISHES.find(finish => finish.id === (value as RoomLayout).wallFinish)?.id,
     legacyPhoto: normalizeAvatar((value as RoomLayout).legacyPhoto),
     pieces: pieces.filter(
       (p) => !extras.slice(MAX_EXTRA_DECORATIONS).includes(p),

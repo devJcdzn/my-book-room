@@ -1,3 +1,4 @@
+import { findNikoRoute } from '../src/components/room/niko-route';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDefaultRoomLayout, isRoomPlacementValid, normalizeRoomLayout, transformRoomPoint, DESK_ORIGIN, BOOKCASE_ORIGIN } from '../src/types/room-layout';
@@ -212,4 +213,16 @@ test('appearance preview stays in the editor until saving and is discarded on ca
   editor.begin(saved.roomLayout, appearance);
   assert.deepEqual(useRoomEditor.getState().appearance, appearance);
   editor.close();
+});
+
+test('Niko walks to the desk and lands on it in the default room and stays home without a desk', () => {
+  const layout = createDefaultRoomLayout();
+  const cat = layout.pieces.find(piece => piece.category === 'cat')!;
+  const route = findNikoRoute(layout, cat);
+  assert.ok(route.length > 1);
+  assert.deepEqual(route[0], { x: cat.position[0], y: 0, z: cat.position[2] });
+  assert.ok(route.at(-1)!.y > 0);
+  assert.ok(route.slice(0, -1).every(point => point.y === 0 && Math.abs(point.x) < layout.roomSize / 2
+    && Math.abs(point.z) < layout.roomSize / 2));
+  assert.deepEqual(findNikoRoute({ ...layout, pieces: layout.pieces.filter(piece => piece.category !== 'desk') }, cat), []);
 });

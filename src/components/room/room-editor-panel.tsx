@@ -1,9 +1,8 @@
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
 import { showAlert } from '@/src/components/app-dialog';
-import { IAP_ENABLED } from '@/src/config/features';
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
-import { openCollectionPaywall, restoreCollectionPurchases } from '@/src/services/collection-purchases';
+import { openCollectionPaywall } from '@/src/services/collection-purchases';
 import { COLLECTION_PREVIEWS, COLLECTION_SHOWCASES, RUG_PREVIEWS } from '@/src/components/room/room-collection-assets';
 import { ROOM_COLOR_CATEGORIES } from "@/src/types/room-customization";
 import { trackEvent } from '@/src/services/analytics';
@@ -12,19 +11,21 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, withSpring, type SharedValue } from "react-native-reanimated";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { cacheAvatar, prepareAvatar } from '@/src/services/profile-avatar';
 import { ROOM_PHOTOS_BUCKET } from '@/src/services/room-photos';
 import { supabase } from '@/src/services/supabase';
+import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { BookCover } from '@/src/components/book-cover';
 import type { Book } from '@/src/types/book';
 
@@ -48,30 +49,23 @@ import {
   ROOM_ROTATION_STEP,
   type RoomCategory,
   type RoomPiece,
+  WALL_FINISHES,
 } from "@/src/types/room-layout";
 
-type Tool = "pieces" | "position" | "model" | "finish" | "art" | "environment";
+type Tool = "pieces" | "position" | "model" | "environment";
 type Icon = React.ComponentProps<typeof Ionicons>["name"];
-const tools: { id: Tool; label: string; icon: Icon }[] = [
-  { id: "pieces", label: "Peças", icon: "grid-outline" },
-  { id: "position", label: "Mover", icon: "move-outline" },
-  { id: "model", label: "Coleções", icon: "grid-outline" },
-  { id: "finish", label: "Cores", icon: "color-palette-outline" },
-  { id: "art", label: "Imagem", icon: "image-outline" },
-  { id: "environment", label: "Sala", icon: "layers-outline" },
-];
 const ROOM_PREVIEWS: Record<RoomCategory, number> = {
   desk: require('@/assets/isometric-room/desk-0.png'),
-  seat: require('@/assets/isometric-room/seat-0.png'),
-  bookcase: require('@/assets/isometric-room/bookcase-0.png'),
-  lamp: require('@/assets/isometric-room/lamp-0.png'),
-  plant: require('@/assets/isometric-room/plant-0.png'),
-  rug: require('@/assets/isometric-room/rug-0.png'),
-  pillow: require('@/assets/isometric-room/pillow-0.png'),
+  seat: require('@/assets/room-previews/seat.webp'),
+  bookcase: require('@/assets/room-previews/bookcase.webp'),
+  lamp: require('@/assets/room-previews/lamp.webp'),
+  plant: require('@/assets/room-previews/plant.webp'),
+  rug: require('@/assets/room-previews/rug.webp'),
+  pillow: require('@/assets/room-previews/pillow.webp'),
   window: require('@/assets/isometric-room/window-0.png'),
-  frame: require('@/assets/isometric-room/frame-0.png'),
+  frame: require('@/assets/room-previews/frame.webp'),
   poster: require('@/output/room-collections/poster.png'),
-  cat: require('@/assets/isometric-room/cat-0-00.png'),
+  cat: require('@/assets/room-previews/cat.webp'),
 };
 const COLLECTION_PALETTES = [
   { id: "isometric", name: "Original", wallPaletteId: "mist-blue", floorPaletteId: "ash-wood" },
@@ -80,7 +74,15 @@ const COLLECTION_PALETTES = [
   { id: "library", name: "Biblioteca", wallPaletteId: "library-parchment", floorPaletteId: "library-walnut" },
   { id: "observatory", name: "Observatório", wallPaletteId: "observatory-blue", floorPaletteId: "observatory-oak" },
   { id: "teahouse", name: "Casa de Chá", wallPaletteId: "teahouse-sand", floorPaletteId: "teahouse-wood" },
-];
+] as const;
+const WALL_FINISH_PREVIEWS = {
+  isometric: require('@/assets/room-previews/wall-finishes/isometric.webp'),
+  botanic: require('@/assets/room-previews/wall-finishes/botanic.webp'),
+  atelier: require('@/assets/room-previews/wall-finishes/atelier.webp'),
+  library: require('@/assets/room-previews/wall-finishes/library.webp'),
+  observatory: require('@/assets/room-previews/wall-finishes/observatory.webp'),
+  teahouse: require('@/assets/room-previews/wall-finishes/teahouse.webp'),
+};
 const COLLECTION_MARKS = Object.fromEntries(ROOM_COLOR_CATEGORIES.map(category => [
   category.id === 'base' ? 'isometric' : category.id,
   category.id === 'base' ? { name: 'Original', colors: ['#CCD6DD', '#A49C90', '#8E8492'] } : category,
@@ -116,14 +118,16 @@ const feedback = (valid = true) => {
 export function RoomEditorPanel({
   isNight,
   onClose,
-  onHeightChange,
-  onToolbarHeightChange,
   loadingCatId,
+  panelHeight,
+  progress,
+  onPanelOpen,
 }: {
   isNight: boolean;
   onClose: () => void;
-  onHeightChange: (height: number) => void;
-  onToolbarHeightChange: (height: number) => void;
+  panelHeight: number;
+  progress: SharedValue<number>;
+  onPanelOpen: () => void;
   initialCategory?: RoomCategory;
   loadingCatId?: string | null;
 }) {
@@ -133,6 +137,7 @@ export function RoomEditorPanel({
     draft,
     appearance,
     setAppearance,
+    setWallFinish,
     setCameraMode,
     selectedId,
     invalid,
@@ -152,15 +157,15 @@ export function RoomEditorPanel({
   const completedBooks = books.filter((book) => book.status === 'completed');
   const setLayout = useLibraryStore((state) => state.setRoomLayout);
   const [busy, setBusy] = useState(false);
-  const [tool, setTool] = useState<Tool>("pieces");
+  const [tool, setTool] = useState<Tool>(() => selectedId ? "position" : "pieces");
   const [emptyCategory, setEmptyCategory] = useState<RoomCategory | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [piecesTab, setPiecesTab] = useState<"items" | "add">("items");
+  const [collapsed, setCollapsed] = useState(() => !selectedId);
   const [colorFilter, setColorFilter] = useState<{ selection: string; category: string } | null>(null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
-  const [galleryIndex, setGalleryIndex] = useState(0);
-  const openCollection = (id: string) => { setCollectionId(id); setGalleryIndex(0); setCollapsed(false); };
+  const openCollection = (id: string) => { setCollectionId(id); setCollapsed(false); };
   const collection = COLLECTION_PALETTES.find(item => item.id === collectionId);
-  const [environmentTab, setEnvironmentTab] = useState<"collections" | "size" | "colors">("collections");
+  const [environmentTab, setEnvironmentTab] = useState<"collections" | "size" | "colors" | "finishes">("collections");
   const selectedModelId = draft?.pieces.find(piece => piece.id === selectedId)?.modelId;
   const rugSelectionKey = `${selectedId}:${selectedModelId}`;
   const colorCategory = colorFilter?.selection === rugSelectionKey ? colorFilter.category :
@@ -178,7 +183,20 @@ export function RoomEditorPanel({
   // Changing tools keeps the selected item on its current page.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
-  useEffect(() => { setCameraMode(collapsed); }, [collapsed, setCameraMode]);
+  useEffect(() => { setCameraMode(collapsed || tool !== "position"); }, [collapsed, selectedId, tool, setCameraMode]);
+  useEffect(() => {
+    if (!collapsed) onPanelOpen();
+    progress.set(withSpring(collapsed ? 0 : 1, {
+      damping: 30, stiffness: 300, overshootClamping: true, reduceMotion: ReduceMotion.System,
+    }));
+  }, [collapsed, onPanelOpen, progress]);
+  const panelMotion = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+    transform: [{ translateY: (1 - progress.get()) * 24 }],
+  }));
+  const railMotion = useAnimatedStyle(() => ({
+    transform: [{ translateY: -progress.get() * panelHeight / 2 }],
+  }));
   const heldArrow = useRef(false);
   const repeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopRepeat = () => {
@@ -198,13 +216,14 @@ export function RoomEditorPanel({
       "hardwareBackPress",
       () => {
         if (collectionId) { setCollectionId(null); return true; }
+        if (!collapsed) { select(null); setCollapsed(true); return true; }
         useRoomEditor.getState().close();
         onClose();
         return true;
       },
     );
     return () => subscription.remove();
-  }, [onClose, collectionId]);
+  }, [onClose, collectionId, collapsed, select]);
   if (!draft) return null;
   const selected = draft.pieces.find((p) => p.id === selectedId);
   const text = { color: isNight ? darkTheme.text : colors.ink };
@@ -306,6 +325,7 @@ export function RoomEditorPanel({
       disabled?: boolean;
       primary?: boolean;
       quiet?: boolean;
+      hud?: boolean;
       danger?: boolean;
       iconOnly?: boolean;
       grow?: boolean;
@@ -320,9 +340,9 @@ export function RoomEditorPanel({
       onPress={onPress}
       style={({ pressed }) => [
         options.iconOnly ? styles.iconButton : styles.button,
-        options.primary ? primary : options.quiet ? undefined : control,
+        options.primary ? primary : options.hud ? surface : options.quiet ? undefined : control,
         options.grow && styles.flex,
-        options.disabled && styles.disabled,
+        options.disabled && !options.hud && styles.disabled,
         pressed && styles.pressed,
       ]}
     >
@@ -335,7 +355,7 @@ export function RoomEditorPanel({
               ? primaryText.color
               : options.danger
                 ? dangerColor
-                : text.color
+                : options.disabled && options.hud ? muted.color : text.color
           }
         />
       ) : null}
@@ -354,24 +374,27 @@ export function RoomEditorPanel({
     </Pressable>
   );
   const extraCount = draft.pieces.filter(piece => piece.category !== "poster").length;
-  const canDuplicate = selected && !["cat", "plant"].includes(selected.category);
   const canRemove = selected && selected.category !== "cat" &&
     !(selected.category === "pillow" && selected.id === draft.pieces.find(piece => piece.category === "pillow")?.id) &&
     (!(selected.category === "desk" || selected.category === "bookcase") || draft.pieces.filter(p => p.category === selected.category).length > 1);
   const addDecoration = (category: RoomCategory, surface?: "floor" | "desk", modelId?: string) => {
+    if (category !== "poster" && extraCount >= MAX_EXTRA_DECORATIONS) {
+      showAlert("Limite de peças", "Remova uma peça para adicionar outra.");
+      return;
+    }
     const existing = draft.pieces.find((p) => p.category === category);
     const piece: RoomPiece = {
-      id: category === "window" ? "window" : nextDecorationId(category),
+      id: category === "window" && !existing ? "window" : nextDecorationId(category),
       category,
       modelId: modelId ?? (selected?.category === category ? selected.modelId : existing?.modelId) ?? `isometric-${category}`,
       finish: existing?.finish ?? "original",
-      surface: surface ?? (category === "plant" ? "desk" : "back-wall"),
+      surface: surface ?? (category === "plant" ? "desk" : ["window", "frame", "poster"].includes(category) ? "back-wall" : "floor"),
       position: [0, 0, 0],
       rotation: 0,
     };
     if (placeNew(piece)) {
       setEmptyCategory(null);
-      setTool("position");
+      setTool(category === "poster" ? "model" : "position");
       setCollapsed(false);
       feedback();
     }
@@ -409,6 +432,7 @@ export function RoomEditorPanel({
       onPressOut={stopRepeat}
       style={({ pressed }) => [
         styles.arrow,
+        control,
         pressed && active,
       ]}
     >
@@ -423,98 +447,69 @@ export function RoomEditorPanel({
       });
   };
   const collectionLocked = collection ? lockedCollection(collection.id, owned) : null;
-  const collectionColorsApplied = Boolean(collection && appearance?.wallPaletteId === collection.wallPaletteId && appearance?.floorPaletteId === collection.floorPaletteId);
-  const addableCategories = (["plant", "window", "frame", "poster"] as const).filter(category => !draft.pieces.some(piece => piece.category === category));
+  const addableCategories = (Object.keys(ROOM_PREVIEWS) as RoomCategory[]).filter(category =>
+    category !== "cat" && (category !== "plant" || ["desk", "floor"].some(surface =>
+      !draft.pieces.some(piece => piece.category === "plant" && piece.surface === surface))));
   const catalogCategory = selected?.category ?? emptyCategory;
   const canColor = Boolean(selected && !['cat', 'desk', 'bookcase', 'poster'].includes(selected.category)
     && (selected.category !== 'lamp' || ['observatory-lamp', 'atelier-lamp'].includes(selected.modelId)));
-  const activeTool = tool === 'art' || (tool === 'finish' && !canColor) ? 'model' : tool;
-  const toolLabel = (item: typeof tools[number]) => item.id === 'model' && selected?.category === 'poster' ? 'Imagem' : item.id === 'model' && selected?.category === 'plant' ? 'Tipo' : item.label;
+  const activeTool = tool;
+  const closePanel = () => {
+    setCollectionId(null);
+    setEmptyCategory(null);
+    select(null);
+    setCollapsed(true);
+  };
   const selectedColor = selected?.color ?? (selected?.modelId.startsWith('teahouse-') && ['seat', 'pillow'].includes(selected.category) ? '#8C9275' : selected?.category === 'rug' ? getRugVariant(selected.modelId)?.theme.color
     : selected?.modelId.startsWith('observatory-') && ['desk', 'seat', 'pillow', 'lamp'].includes(selected.category) ? '#34465E' : selected?.modelId === 'atelier-lamp' ? '#C08A72' : undefined);
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      <View
-        onLayout={(event) => onToolbarHeightChange(event.nativeEvent.layout.height)}
-        style={[
-          styles.top,
-          surface,
-          { borderColor: isNight ? darkTheme.border : colors.line },
-          {
-            top: insets.top + 8,
-            left: Math.max(insets.left, 12),
-            right: Math.max(insets.right, 12),
-          },
-        ]}
-      >
-        {action("Cancelar", finish, { quiet: true })}
-        <View style={styles.row}>
-          {action(
-            "Desfazer",
-            () => {
-              undo();
-              feedback();
-            },
-            {
-              icon: "arrow-undo-outline",
-              iconOnly: true,
-              disabled: !past.length,
-            },
-          )}
-          {action(
-            "Refazer",
-            () => {
-              redo();
-              feedback();
-            },
-            {
-              icon: "arrow-redo-outline",
-              iconOnly: true,
-              disabled: !future.length,
-            },
-          )}
-        </View>
-        {action(
-          "Salvar",
-          () => {
-            useRoomEditor.getState().endMove();
-            const editor = useRoomEditor.getState();
-            if (!editor.draft) {
-              showSaveFailure('Não foi possível salvar o Ambiente. Abra a personalização e tente novamente.');
-              return;
-            }
-            const previous = useLibraryStore.getState();
-            const changed = JSON.stringify(previous.roomLayout) !== JSON.stringify(editor.draft)
-              || (editor.appearance && (previous.wallPaletteId !== editor.appearance.wallPaletteId
-                || previous.floorPaletteId !== editor.appearance.floorPaletteId
-                || previous.rugPaletteId !== editor.appearance.rugPaletteId
-                || previous.catId !== editor.appearance.catId));
-            setLayout(editor.draft!);
-            if (editor.appearance) {
-              const store = useLibraryStore.getState();
-              store.setWallPaletteId(editor.appearance.wallPaletteId);
-              store.setFloorPaletteId(editor.appearance.floorPaletteId);
-              store.setRugPaletteId(editor.appearance.rugPaletteId);
-              store.setCatId(editor.appearance.catId);
-            }
-            if (changed) {
-              trackEvent('room_customization_saved', { piece_count: editor.draft!.pieces.length });
-              showSaveFeedback('Alterações do Ambiente salvas');
-            }
-            feedback();
-            finish();
-          },
-          { primary: true },
-        )}
+      <View style={[styles.closeControl, surface, { top: insets.top + 8, right: Math.max(insets.right, 14) }]}>
+        {action(collapsed ? "Cancelar edição" : "Fechar painel", collapsed ? finish : closePanel, { icon: "close", iconOnly: true, quiet: true })}
       </View>
-      <View
-        onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
+      <Animated.View style={[styles.rail, railMotion, { left: Math.max(insets.left, 14), top: height * 0.5 - 82 }]}>
+        {([
+          { id: "items", label: "Móveis", icon: "cube-outline" },
+          { id: "add", label: "Adicionar", icon: "add-outline" },
+          { id: "environment", label: "Sala", icon: "layers-outline" },
+        ] as const).map(item => {
+          const current = !collapsed && (item.id === "environment" ? activeTool === "environment" :
+            activeTool !== "environment" && piecesTab === item.id);
+          return (
+            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label}
+              accessibilityState={{ selected: current, expanded: current }}
+              onPress={() => {
+                stopRepeat();
+                setCollectionId(null);
+                select(null);
+                setEmptyCategory(null);
+                setCameraMode(true);
+                if (item.id !== "environment") setPiecesTab(item.id);
+                setTool(item.id === "environment" ? "environment" : "pieces");
+                setCollapsed(current && !collection && (activeTool === "pieces" || activeTool === "environment"));
+                feedback();
+              }}
+              style={({ pressed }) => [styles.hudButton, surface, current && active, pressed && styles.pressed]}>
+              <Ionicons name={item.icon} size={21} color={current ? accent : text.color} />
+            </Pressable>
+          );
+        })}
+      </Animated.View>
+      <Animated.View style={[styles.rail, railMotion, { right: Math.max(insets.right, 14), top: height * 0.5 - 82 }]}>
+        {action("Desfazer", () => { undo(); feedback(); }, { icon: "arrow-undo-outline", iconOnly: true, hud: true, disabled: !past.length })}
+        {action("Refazer", () => { redo(); feedback(); }, { icon: "arrow-redo-outline", iconOnly: true, hud: true, disabled: !future.length })}
+      </Animated.View>
+      <Animated.View
+        pointerEvents={collapsed ? "none" : "auto"}
+        accessibilityElementsHidden={collapsed}
+        importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}
         style={[
           styles.panel,
           surface,
+          panelMotion,
           {
-            maxHeight: height * 0.52,
+            height: panelHeight + Math.max(insets.bottom, 12) + 56,
             borderColor: isNight ? darkTheme.border : colors.line,
             paddingBottom: Math.max(insets.bottom, 12),
             paddingLeft: Math.max(insets.left, 16),
@@ -552,7 +547,7 @@ export function RoomEditorPanel({
                 ? "Sala e cores"
                 : emptyCategory ? categoryName(emptyCategory) : selected && activeTool !== "pieces"
                   ? (selected.modelId === "library-seat" ? "Poltrona" : categoryName(selected.category))
-                  : "Personalizar sala"}
+                  : piecesTab === "add" ? "Adicionar" : "Móveis"}
             </Text>
             <Text style={[styles.caption, muted]}>
               {collection ? "Visão da coleção" : activeTool === "environment"
@@ -562,75 +557,32 @@ export function RoomEditorPanel({
                   : emptyCategory && emptyCategory !== "plant" ? "Escolha uma coleção" : "Escolha um item"}
             </Text>
           </View>
-          {action(
-            collapsed ? "Expandir controles" : "Recolher controles",
-            () => setCollapsed(!collapsed),
-            { icon: collapsed ? "chevron-up" : "chevron-down", iconOnly: true },
-          )}
+          {!collection && selected && (activeTool === "position" || activeTool === "model") ? action(
+            activeTool === "position" ? "Cores e coleções" : "Mover peça",
+            () => setTool(activeTool === "position" ? "model" : "position"),
+            { icon: activeTool === "position" ? "color-palette-outline" : "move-outline", iconOnly: true },
+          ) : null}
         </View>
         {invalid && activeTool !== "environment" ? (
           <Text accessibilityLiveRegion="polite" style={[styles.error, { color: dangerColor }]}>
             Não cabe aqui. A última posição válida foi mantida.
           </Text>
         ) : null}
-        {!collapsed && !collection && activeTool !== "pieces" && activeTool !== "environment" ? (
-          <SegmentedTabs
-            items={tools
-              .filter(
-              (item) =>
-                item.id !== "pieces" && item.id !== "environment" && Boolean(selected) &&
-                item.id !== "art" &&
-                (item.id !== "finish" || canColor) &&
-                (item.id !== "model" || ["cat", "plant"].includes(selected?.category ?? "") || Boolean(selected && (COLLECTION_PREVIEWS[`botanic-${selected.category}`] || COLLECTION_PREVIEWS[`library-${selected.category}`] || COLLECTION_PREVIEWS[`atelier-${selected.category}`] || COLLECTION_PREVIEWS[`observatory-${selected.category}`] || COLLECTION_PREVIEWS[`teahouse-${selected.category}`] || ["window", "frame", "poster"].includes(selected.category)))),
-              ).map(item => ({ ...item, label: toolLabel(item) }))}
-            selected={activeTool}
-            isNight={isNight}
-            onSelect={id => {
-              stopRepeat();
-              setCameraMode(false);
-              setTool(id);
-              setCollapsed(false);
-            }}
-          />
-        ) : null}
-        {!collapsed && !collection && activeTool === "environment" ? (
-          <SegmentedTabs
-            items={[
-              { id: "collections", label: "Coleções", icon: "grid-outline" },
-              { id: "size", label: "Tamanho", accessibilityLabel: "Tamanho da sala", icon: "resize-outline" },
-              { id: "colors", label: "Cores", icon: "color-palette-outline" },
-            ]}
-            selected={environmentTab}
-            isNight={isNight}
-            onSelect={setEnvironmentTab}
-          />
-        ) : null}
-        {!collapsed ? (
-          <>
-          <ScrollView
-            key={collectionId ?? (activeTool === "environment" ? environmentTab : activeTool)}
+          <Animated.ScrollView
+            entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
+            key={collectionId ?? (activeTool === "environment" ? environmentTab : activeTool === "pieces" ? piecesTab : activeTool)}
             showsVerticalScrollIndicator
             contentContainerStyle={styles.body}
             style={styles.scroll}
           >
             {collection ? <>
-              <Image source={COLLECTION_SHOWCASES[collection.id][galleryIndex]} contentFit="contain"
-                accessibilityLabel={`${collection.name}, ${['vista completa', 'composição vertical', 'ângulo alternativo'][galleryIndex]}`}
+              <Image source={COLLECTION_SHOWCASES[collection.id][0]} contentFit="contain"
+                accessibilityLabel={`Vista da sala da coleção ${collection.name}`}
                 style={[styles.collectionHero, control]} />
-              <View style={styles.row}>
-                {COLLECTION_SHOWCASES[collection.id].map((image, index) => <Pressable key={index}
-                  accessibilityRole="button" accessibilityLabel={['Vista completa', 'Composição vertical', 'Ângulo alternativo'][index]}
-                  accessibilityState={{ selected: galleryIndex === index }} onPress={() => setGalleryIndex(index)}
-                  style={[styles.galleryThumb, control, galleryIndex === index && active]}>
-                  <Image source={image} contentFit="contain" style={styles.galleryImage} />
-                </Pressable>)}
-              </View>
-              {action(collectionLocked ? 'Desbloquear coleção' : collectionColorsApplied ? 'Cores aplicadas' : 'Aplicar cores', () => {
-                if (!requireAccess(collection.id)) return;
-                setAppearance({ wallPaletteId: collection.wallPaletteId, floorPaletteId: collection.floorPaletteId });
-                feedback();
-              }, { icon: collectionLocked ? 'lock-closed-outline' : collectionColorsApplied ? 'checkmark' : 'color-palette-outline', primary: true, disabled: purchaseBusy || (collectionColorsApplied && !collectionLocked) })}
-              <Text style={[styles.caption, muted]}>Altera paredes e piso. Os móveis são escolhidos por peça.</Text>
+              <Text style={[styles.hint, text]}>Acabamento da parede</Text>
+              <Image source={WALL_FINISH_PREVIEWS[collection.id]} contentFit="cover"
+                accessibilityLabel={`Detalhe da parede da coleção ${collection.name}`}
+                style={styles.collectionWallDetail} />
               <Text style={[styles.hint, text]}>Móveis e detalhes</Text>
               <View style={styles.grid}>
                 {(['desk', 'seat', 'bookcase', 'lamp', 'window', 'frame', 'rug', 'pillow'] as const).map(category => {
@@ -647,8 +599,7 @@ export function RoomEditorPanel({
               action('Ver coleção', () => openCollection(selected.modelId.split('-')[0]), { icon: 'images-outline' }) : null}
             {activeTool === "pieces" ? (
               <>
-                {action("Sala e cores", () => { select(null); setEmptyCategory(null); setTool("environment"); }, { icon: "layers-outline" })}
-                <Text accessibilityRole="header" style={[styles.catalogHeading, text]}>Na sala</Text>
+                {piecesTab === "items" ? (
                 <View style={styles.grid}>
                   {draft.pieces
                     .map((p, i) => (
@@ -698,12 +649,11 @@ export function RoomEditorPanel({
                       </Pressable>
                     ))}
                 </View>
-                {addableCategories.length ? <>
-                  <Text accessibilityRole="header" style={[styles.catalogHeading, text]}>Adicionar à sala</Text>
+                ) : addableCategories.length ? (
                   <View style={styles.grid}>
                     {addableCategories.map(category => (
                       <Pressable key={category} accessibilityRole="button" accessibilityLabel={`Adicionar ${categoryName(category)}`}
-                        onPress={() => { if (category === "poster") { addDecoration("poster"); setTool("model"); } else { select(null); setEmptyCategory(category); setTool("model"); } feedback(); }}
+                        onPress={() => { if (category === "poster") { addDecoration("poster"); } else { select(null); setEmptyCategory(category); setTool("model"); } feedback(); }}
                         style={({ pressed }) => [styles.pieceCard, control, pressed && styles.pressed]}>
                         <Image source={ROOM_PREVIEWS[category]} contentFit="contain" style={styles.piecePreview} />
                         <View style={styles.catalogLabelRow}>
@@ -713,12 +663,12 @@ export function RoomEditorPanel({
                       </Pressable>
                     ))}
                   </View>
-                </> : null}
+                ) : <Text style={[styles.hint, muted]}>Nenhuma peça disponível para adicionar.</Text>}
               </>
             ) : null}
             {!selected && emptyCategory === "plant" && activeTool === "model" ? (
               <View style={styles.row}>
-                {(["desk", "floor"] as const).map(surface => action(surface === "desk" ? "Mesa" : "Chão", () => { addDecoration("plant", surface); setEmptyCategory(null); }, { icon: "add", grow: true }))}
+                {(["desk", "floor"] as const).map(surface => action(surface === "desk" ? "Mesa" : "Chão", () => { addDecoration("plant", surface); }, { icon: "add", disabled: draft.pieces.some(piece => piece.category === "plant" && piece.surface === surface), grow: true }))}
               </View>
             ) : null}
             {!selected && !emptyCategory && activeTool !== "pieces" && activeTool !== "environment"
@@ -731,11 +681,16 @@ export function RoomEditorPanel({
                 <View style={[styles.positionControls, { borderColor: isNight ? darkTheme.border : colors.line }]}>
                   <Text style={[styles.positionLabel, text]}>Mover</Text>
                   <Text style={[styles.hint, muted]}>Arraste na sala ou use as setas.</Text>
-                  <View style={[styles.moveStrip, control]}>
-                    {arrow("left", "Mover para a esquerda", "chevron-back")}
+                  <View style={styles.directionPad}>
                     {arrow("up", selected.surface === "floor" || selected.surface === "desk" ? "Mover para o fundo" : "Mover para cima", "chevron-up")}
+                    <View style={styles.directionRow}>
+                      {arrow("left", "Mover para a esquerda", "chevron-back")}
+                      <View style={styles.directionCenter}>
+                        <Ionicons name="move-outline" size={17} color={muted.color} accessible={false} />
+                      </View>
+                      {arrow("right", "Mover para a direita", "chevron-forward")}
+                    </View>
                     {arrow("down", selected.surface === "floor" || selected.surface === "desk" ? "Mover para a frente" : "Mover para baixo", "chevron-down")}
-                    {arrow("right", "Mover para a direita", "chevron-forward")}
                   </View>
                   {selected.surface === "floor" ? (
                     <View style={styles.rotationRow}>
@@ -743,46 +698,26 @@ export function RoomEditorPanel({
                         <Text style={[styles.positionLabel, text]}>Girar</Text>
                         <Text style={[styles.caption, muted]}>Passos de 45°</Text>
                       </View>
-                      <View style={[styles.rotationStrip, control]}>
-                        {action("Girar 45° à esquerda", () => rotate(-1), { icon: "arrow-undo-outline", iconOnly: true })}
-                        {action("Girar 45° à direita", () => rotate(1), { icon: "arrow-redo-outline", iconOnly: true })}
+                      <View style={styles.rotationStrip}>
+                        {([-1, 1] as const).map(direction => (
+                          <Pressable key={direction} accessibilityRole="button"
+                            accessibilityLabel={direction < 0 ? "Girar 45° à esquerda" : "Girar 45° à direita"}
+                            onPress={() => rotate(direction)}
+                            style={({ pressed }) => [styles.iconButton, control, pressed && active]}>
+                            <MaterialCommunityIcons name={direction < 0 ? "rotate-left" : "rotate-right"}
+                              size={23} color={text.color} accessible={false} />
+                          </Pressable>
+                        ))}
                       </View>
                     </View>
                   ) : selected.surface === "back-wall" || selected.surface === "left-wall" ? (
                     action("Trocar parede", () => placeWall(selected, draft.roomSize, apply), { icon: "swap-horizontal" })
                   ) : null}
                 </View>
-                {canDuplicate || canRemove ? <View style={styles.row}>
-                  {canDuplicate
-                    ? action(
-                        "Duplicar",
-                        () => {
-                          if (
-                            placeNew({
-                              ...selected,
-                              id: nextDecorationId(selected.category),
-                            })
-                          )
-                            feedback();
-                        },
-                        {
-                          icon: "copy-outline",
-                          grow: true,
-                          disabled: selected.category !== "poster" && extraCount >= MAX_EXTRA_DECORATIONS,
-                        },
-                      )
-                    : null}
-                  {canRemove
-                    ? action(
-                        "Remover",
-                        () => {
-                          remove(selected.id);
-                          feedback();
-                        },
-                        { icon: "trash-outline", danger: true, grow: true },
-                      )
-                    : null}
-                </View> : null}
+                {canRemove ? action("Remover", () => {
+                  remove(selected.id);
+                  feedback();
+                }, { icon: "trash-outline", danger: true }) : null}
               </>
             ) : null}
             {selected?.category === "plant" && activeTool === "position" ? (
@@ -798,7 +733,7 @@ export function RoomEditorPanel({
               const pillow = draft.pieces.find(piece => piece.category === "pillow");
               if (pillow) { select(pillow.id); setTool("model"); }
             }, { icon: "color-palette-outline" }) : null}
-            {selected && canColor && activeTool === "finish" ? (
+            {selected && canColor && activeTool === "model" ? (
               <>
               <Text style={[styles.hint, text]}>{selected.category === "lamp" ? "Base" : selected.category === "plant" ? "Vaso" : selected.modelId === "observatory-desk" ? "Tampo" : selected.modelId === "observatory-seat" ? "Encosto" : "Cor"}</Text>
               <RoomColorCategories selected={colorCategory} onSelect={category => setColorFilter({ selection: rugSelectionKey, category })} isNight={isNight} />
@@ -837,7 +772,7 @@ export function RoomEditorPanel({
                 {environmentTab === "collections" ? <>
                 <View style={styles.grid}>
                   {COLLECTION_PALETTES.map(collection => {
-                    const chosen = appearance?.wallPaletteId === collection.wallPaletteId && appearance?.floorPaletteId === collection.floorPaletteId;
+                    const chosen = appearance?.wallPaletteId === collection.wallPaletteId && appearance?.floorPaletteId === collection.floorPaletteId && (draft.wallFinish ?? "isometric") === collection.id;
                     const locked = Boolean(lockedCollection(collection.id, owned));
                     return (
                       <Pressable key={collection.id} accessibilityRole="button"
@@ -858,10 +793,33 @@ export function RoomEditorPanel({
                   })}
                 </View>
                 </> : null}
+                {environmentTab === "finishes" ? (
+                  <View style={styles.grid}>
+                    {WALL_FINISHES.map(finish => {
+                      const locked = Boolean(lockedCollection(finish.id, owned));
+                      const chosen = (draft.wallFinish ?? "isometric") === finish.id;
+                      return (
+                        <Pressable key={finish.id} accessibilityRole="button"
+                          accessibilityLabel={locked ? `${finish.name}, coleção bloqueada` : finish.name}
+                          accessibilityState={{ selected: chosen }}
+                          onPress={() => {
+                            if (requireAccess(finish.id)) { setWallFinish(finish.id); feedback(); }
+                          }}
+                          style={({ pressed }) => [styles.pieceCard, control, chosen && active, pressed && styles.pressed]}>
+                          <Image source={WALL_FINISH_PREVIEWS[finish.id]} style={styles.wallFinishPreview} contentFit="cover" accessible={false} />
+                          <View style={styles.collectionHeading}>
+                            <Text style={[styles.collectionName, text, styles.flex]}>{finish.name}</Text>
+                            {locked || chosen ? <Ionicons name={locked ? "lock-closed-outline" : "checkmark-circle"} size={17} color={accent} accessible={false} /> : null}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
                 {environmentTab === "colors" ? <RoomAppearanceOptions category="environment" isNight={isNight} /> : null}
               </>
             ) : null}
-            {selected?.category === 'rug' && activeTool === 'model' ? (
+            {catalogCategory === 'rug' && activeTool === 'model' ? (
               <>
                 <View style={styles.shapeRow}>
                   {RUG_SHAPES.map(shape => (
@@ -878,9 +836,12 @@ export function RoomEditorPanel({
                 <View style={styles.grid}>
                   {RUG_VARIANTS.filter(variant => variant.shape === rugShape).sort((a, b) => ['isometric', 'botanic', 'atelier', 'library', 'observatory', 'teahouse'].indexOf(a.theme.id) - ['isometric', 'botanic', 'atelier', 'library', 'observatory', 'teahouse'].indexOf(b.theme.id)).map(variant => (
                     <Pressable key={variant.id} accessibilityRole="button" accessibilityLabel={`${variant.theme.name}, ${RUG_SHAPES.find(shape => shape.id === variant.shape)?.name}`}
-                      accessibilityState={{ selected: selected.modelId === variant.id }}
-                      onPress={() => { apply({ ...selected, modelId: variant.id }); feedback(); }}
-                      style={[styles.pieceCard, control, selected.modelId === variant.id && active]}>
+                      accessibilityState={{ selected: selected?.modelId === variant.id }}
+                      onPress={() => {
+                        if (selected) apply({ ...selected, modelId: variant.id });
+                        else if (requireAccess(variant.id)) addDecoration("rug", "floor", variant.id);
+                      }}
+                      style={[styles.pieceCard, control, selected?.modelId === variant.id && active]}>
                       <Image source={RUG_PREVIEWS[variant.id]} contentFit="contain" style={styles.piecePreview} />
                       {collectionMark(variant.id)}
                       {lockedCollection(variant.id, owned) ? <Ionicons name="lock-closed-outline" size={18} color={accent} style={styles.selectionCheck} /> : null}
@@ -890,7 +851,7 @@ export function RoomEditorPanel({
                 </View>
               </>
             ) : null}
-            {catalogCategory && !["rug", "plant", "cat"].includes(catalogCategory) && (COLLECTION_PREVIEWS[`botanic-${catalogCategory}`] || COLLECTION_PREVIEWS[`library-${catalogCategory}`] || COLLECTION_PREVIEWS[`atelier-${catalogCategory}`] || COLLECTION_PREVIEWS[`observatory-${catalogCategory}`] || COLLECTION_PREVIEWS[`teahouse-${catalogCategory}`]) && activeTool === "model" ? (
+            {catalogCategory && !["rug", "plant", "cat"].includes(catalogCategory) && activeTool === "model" ? (
               <>
                 <Text style={[styles.hint, muted]}>{selected ? "Toque em um modelo para trocar a peça." : "Escolha um modelo para adicionar à sala."}</Text>
                 <View style={styles.grid}>
@@ -932,7 +893,7 @@ export function RoomEditorPanel({
                 {selected.bookId || (selected.photo?.source !== 'none' && (selected.photo || selected.photoUri)) ? action(
                   selected.category === "poster" ? "Remover imagem" : "Voltar à arte original",
                   () => apply({ ...selected, photoUri: '', photo: { source: 'none', version: nextDecorationId("photo"), pending: true, previousPath: selected.photo?.storagePath ?? selected.photo?.previousPath }, bookId: undefined }),
-                  { icon: "refresh-outline", disabled: busy },
+                  { icon: "trash-outline", danger: true, disabled: busy },
                 ) : null}
                 {selected.category === "frame" ? <View style={styles.row}>
                   {(["square", "portrait"] as const).map((aspect) => (
@@ -990,7 +951,7 @@ export function RoomEditorPanel({
                       pressed && styles.pressed,
                     ]}
                   >
-                    <BookCover color={book.coverColor} coverUrl={book.coverUrl} style={styles.bookCover} />
+                    <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.bookCover} />
                     <View style={styles.flex}>
                       <Text style={[styles.buttonText, text]}>{book.title}</Text>
                       {book.author ? <Text style={[styles.caption, muted]}>{book.author}</Text> : null}
@@ -1003,23 +964,59 @@ export function RoomEditorPanel({
               </>
             ) : null}
             </>}
-          </ScrollView>
-          {IAP_ENABLED ? (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="Restaurar compras"
-              accessibilityState={{ disabled: purchaseBusy, busy: purchaseBusy }}
-              disabled={purchaseBusy}
-              onPress={() => { void restoreCollectionPurchases(); }}
-              style={({ pressed }) => [styles.restoreLink, purchaseBusy && styles.disabled, pressed && styles.pressed]}
-            >
-              <Text style={[styles.caption, muted, styles.restoreLinkText]}>Restaurar compras</Text>
-            </Pressable>
-          ) : null}
-          </>
+          </Animated.ScrollView>
+        {!collapsed && !collection && activeTool === "environment" ? (
+          <SegmentedTabs
+            stacked
+            style={styles.footerTabs}
+            items={[
+              { id: "collections", label: "Coleções", icon: "grid-outline" },
+              { id: "size", label: "Tamanho", accessibilityLabel: "Tamanho da sala", icon: "resize-outline" },
+              { id: "colors", label: "Cores", icon: "color-palette-outline" },
+              { id: "finishes", label: "Texturas", accessibilityLabel: "Acabamentos das paredes", icon: "layers-outline" },
+            ]}
+            selected={environmentTab}
+            isNight={isNight}
+            onSelect={setEnvironmentTab}
+          />
         ) : null}
-
-      </View>
+        {action(
+          collectionLocked ? "Desbloquear coleção" : "Aplicar à sala",
+          () => {
+            if (collection) {
+              if (!requireAccess(collection.id)) return;
+              setAppearance({ wallPaletteId: collection.wallPaletteId, floorPaletteId: collection.floorPaletteId });
+              setWallFinish(collection.id);
+            }
+            useRoomEditor.getState().endMove();
+            const editor = useRoomEditor.getState();
+            if (!editor.draft) {
+              showSaveFailure('Não foi possível salvar o Ambiente. Abra a personalização e tente novamente.');
+              return;
+            }
+            const previous = useLibraryStore.getState();
+            const changed = JSON.stringify(previous.roomLayout) !== JSON.stringify(editor.draft)
+              || (editor.appearance && (previous.wallPaletteId !== editor.appearance.wallPaletteId
+                || previous.floorPaletteId !== editor.appearance.floorPaletteId
+                || previous.rugPaletteId !== editor.appearance.rugPaletteId
+                || previous.catId !== editor.appearance.catId));
+            setLayout(editor.draft);
+            if (editor.appearance) {
+              const store = useLibraryStore.getState();
+              store.setWallPaletteId(editor.appearance.wallPaletteId);
+              store.setFloorPaletteId(editor.appearance.floorPaletteId);
+              store.setRugPaletteId(editor.appearance.rugPaletteId);
+              store.setCatId(editor.appearance.catId);
+            }
+            if (changed) {
+              trackEvent('room_customization_saved', { piece_count: editor.draft.pieces.length });
+              showSaveFeedback('Alterações do Ambiente salvas');
+            }
+            feedback();
+          },
+          { primary: true, icon: collectionLocked ? "lock-closed-outline" : undefined, disabled: Boolean(collectionLocked && purchaseBusy) },
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -1049,7 +1046,8 @@ function RoomArtPreview({ piece, book, isNight }: { piece: RoomPiece; book?: Boo
     return () => { active = false; };
   }, [book, localUri, photo]);
   const photoUri = localUri ?? (photo && cached?.photo === photo ? cached.uri : undefined);
-  const source = book ? book.coverUrl : photoUri;
+  const bookCover = useBookCoverUri(book);
+  const source = book ? bookCover : photoUri;
   const poster = piece.category === "poster";
   const label = book ? book.title : photoUri || photo ? "Foto da galeria" : poster ? "Sem imagem" : "Arte original";
   const textColor = isNight ? darkTheme.text : colors.ink;
@@ -1074,17 +1072,9 @@ function RoomArtPreview({ piece, book, isNight }: { piece: RoomPiece; book?: Boo
 }
 
 const styles = StyleSheet.create({
-  top: {
-    position: "absolute",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-    padding: 6,
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  closeControl: { position: "absolute", width: 44, height: 44, borderRadius: 22 },
+  rail: { position: "absolute", gap: 8, alignItems: "center" },
+  hudButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent" },
   panel: {
     position: "absolute",
     bottom: 0,
@@ -1111,10 +1101,10 @@ const styles = StyleSheet.create({
   centerText: { textAlign: "center" },
   error: { fontSize: 13, lineHeight: 18 },
   flex: { flex: 1 },
-  scroll: { flexShrink: 1 },
+  scroll: { flex: 1 },
   body: { gap: 12, paddingBottom: 4 },
-  restoreLink: { minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  restoreLinkText: { textDecorationLine: 'underline' },
+  wallFinishPreview: { width: "100%", aspectRatio: 1.92, borderRadius: 12, marginBottom: 6 },
+  footerTabs: { flexShrink: 0, marginTop: 2 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   between: { gap: 8 },
   button: { ...controls.button, minWidth: 44, flexShrink: 1, flexDirection: "row", gap: 6 },
@@ -1124,9 +1114,8 @@ const styles = StyleSheet.create({
   collectionCopy: { paddingHorizontal: 10, paddingBottom: 6 },
   collectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   collectionName: { fontFamily: typography.editorial, fontSize: 16 },
+  collectionWallDetail: { width: "100%", aspectRatio: 2.5, borderRadius: radii.large },
   collectionHero: { width: '100%', height: 230, borderRadius: radii.large, borderCurve: 'continuous' },
-  galleryThumb: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', padding: 4 },
-  galleryImage: { width: '100%', height: 64 },
   buttonText: { fontSize: 13, fontWeight: "600" },
   iconButton: { ...controls.iconButton, paddingHorizontal: 0 },
   disabled: controls.buttonDisabled,
@@ -1186,10 +1175,12 @@ const styles = StyleSheet.create({
   runnerShape: { width: 36, height: 15, borderRadius: 8 },
   positionControls: { padding: 12, gap: 8, borderRadius: radii.large, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth },
   positionLabel: { fontSize: 14, fontWeight: "600" },
-  moveStrip: { flexDirection: "row", gap: 3, padding: 3, borderRadius: radii.full },
-  arrow: { ...controls.iconButton, width: undefined, flex: 1, minWidth: 44 },
+  directionPad: { alignItems: "center", gap: 5, paddingVertical: 6 },
+  directionRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  directionCenter: { ...controls.iconButton },
+  arrow: { ...controls.iconButton },
   rotationRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  rotationStrip: { flexDirection: "row", padding: 3, borderRadius: radii.full },
+  rotationStrip: { flexDirection: "row", gap: 8 },
   artPreview: { alignItems: "center", gap: 9, padding: 12, borderRadius: radii.large, borderCurve: "continuous" },
   artMat: { height: 118, borderWidth: 1, borderRadius: 6, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   coverChoices: { borderRadius: radii.large, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", padding: 3 },

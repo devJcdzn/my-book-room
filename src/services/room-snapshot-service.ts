@@ -1,12 +1,21 @@
+import type { SceneAmbience } from '@/src/types/ambience';
+
+export const ROOM_STORY_FRAME_COUNT = 96;
+
 export type SnapshotOptions = {
-  ambience?: 'day' | 'night';
+  ambience?: SceneAmbience;
+  fresh?: boolean;
+  animation?: {
+    signal: AbortSignal;
+    appendFrame: (uri: string, frame: number) => Promise<void>;
+  };
 };
 
 type SnapshotFn = (options?: SnapshotOptions) => Promise<string | null>;
 
 let activeSnapshotFn: SnapshotFn | null = null;
 let lastCapturedUri: string | null = null;
-const cachedAmbienceUris: { day?: string | null; night?: string | null } = {};
+const cachedAmbienceUris: Partial<Record<SceneAmbience, string | null>> = {};
 
 export const registerRoomSnapshotHandler = (fn: SnapshotFn | null) => {
   activeSnapshotFn = fn;
@@ -15,14 +24,14 @@ export const registerRoomSnapshotHandler = (fn: SnapshotFn | null) => {
   };
 };
 
-export const setLastCapturedRoomUri = (uri: string | null, ambience?: 'day' | 'night') => {
+export const setLastCapturedRoomUri = (uri: string | null, ambience?: SceneAmbience) => {
   lastCapturedUri = uri;
   if (ambience) {
     cachedAmbienceUris[ambience] = uri;
   }
 };
 
-export const getLastCapturedRoomUri = (ambience?: 'day' | 'night') => {
+export const getLastCapturedRoomUri = (ambience?: SceneAmbience) => {
   if (ambience) {
     return cachedAmbienceUris[ambience] ?? null;
   }
@@ -33,10 +42,12 @@ export const clearRoomSnapshotCache = () => {
   lastCapturedUri = null;
   cachedAmbienceUris.day = null;
   cachedAmbienceUris.night = null;
+  cachedAmbienceUris.sunset = null;
 };
 
 const performCapture = async (options?: SnapshotOptions): Promise<string | null> => {
-  if (options?.ambience && cachedAmbienceUris[options.ambience]) {
+  if (options?.animation) return activeSnapshotFn?.(options) ?? null;
+  if (!options?.fresh && options?.ambience && cachedAmbienceUris[options.ambience]) {
     return cachedAmbienceUris[options.ambience]!;
   }
 
@@ -55,6 +66,7 @@ const performCapture = async (options?: SnapshotOptions): Promise<string | null>
     }
   }
 
+  if (options?.fresh) return null;
   return options?.ambience
     ? (cachedAmbienceUris[options.ambience] ?? null)
     : lastCapturedUri;

@@ -34,6 +34,7 @@ export type RoomAppearance = {
 
 type RoomEditorState = {
   appearance: RoomAppearance | null;
+  setWallFinish: (finish: NonNullable<RoomLayout["wallFinish"]>) => void;
   setAppearance: (patch: Partial<RoomAppearance>) => void;
   draft: RoomLayout | null;
   selectedId: string | null;
@@ -111,10 +112,17 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
   return {
     ...idle,
     draft: null,
+    setWallFinish: (wallFinish) => {
+      get().endMove();
+      const { draft } = get();
+      if (draft && !lockedCollection(wallFinish, useCollectionPurchases.getState().owned)) {
+        commit({ ...draft, wallFinish: wallFinish === "isometric" ? undefined : wallFinish });
+      }
+    },
     setAppearance: (patch) => {
       const appearance = get().appearance;
       const owned = useCollectionPurchases.getState().owned;
-      if (Object.values(patch).some(value => lockedCollection(value, owned))) return;
+      if (Object.entries(patch).some(([field, value]) => field !== "wallPaletteId" && field !== "floorPaletteId" && lockedCollection(value, owned))) return;
       if (appearance) set({ appearance: { ...appearance, ...patch } });
     },
     begin: (layout, appearance) =>
@@ -122,7 +130,6 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
         ...idle,
         draft: normalizeRoomLayout(structuredClone(layout)),
         appearance: appearance ? { ...appearance } : null,
-        selectedId: layout.pieces[0]?.id ?? null,
       }),
     setCameraMode: (cameraMode) => {
       get().endMove();

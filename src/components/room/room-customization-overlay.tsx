@@ -1,6 +1,5 @@
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
 import { openCollectionPaywall } from '@/src/services/collection-purchases';
-import { useState } from "react";
 import { colors, darkTheme, radii, typography } from "@/src/theme";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
@@ -15,7 +14,6 @@ import { useRoomEditor } from "@/src/store/room-editor-store";
 import {
   CAT_OPTIONS,
   ROOM_COLOR_CATEGORIES,
-  roomPaletteCategory,
   FLOOR_PALETTES,
   RUG_PALETTES,
   WALL_PALETTES,
@@ -76,7 +74,6 @@ export function RoomAppearanceOptions({
   loadingCatId?: string | null;
 }) {
   const owned = useCollectionPurchases(state => state.owned);
-  const [colorCategory, setColorCategory] = useState("base");
   const appearance = useRoomEditor((state) => state.appearance);
   const setAppearance = useRoomEditor((state) => state.setAppearance);
   if (!appearance) return null;
@@ -128,16 +125,15 @@ export function RoomAppearanceOptions({
   const color = isNight ? darkTheme.text : colors.ink;
   return (
     <View style={styles.groups}>
-      {category === "environment" ? <RoomColorCategories selected={colorCategory} onSelect={setColorCategory} isNight={isNight} /> : null}
       {groups.map((group) => (
         <View key={group.field} style={styles.groups}>
           {category === "environment" ? (
             <Text style={[styles.title, { color }]}>{group.title}</Text>
           ) : null}
           <View style={styles.options}>
-            {group.options.filter(option => category !== "environment" || roomPaletteCategory(option.id) === colorCategory).map((option) => {
+            {group.options.map((option) => {
               const selected = appearance[group.field] === option.id;
-              const locked = lockedCollection(option.id, owned);
+              const locked = group.field === "wallPaletteId" || group.field === "floorPaletteId" ? null : lockedCollection(option.id, owned);
               const choose = () => {
                 if (locked) { void openCollectionPaywall(locked); return; }
                 setAppearance({ [group.field]: option.id });

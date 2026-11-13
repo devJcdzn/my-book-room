@@ -1,11 +1,18 @@
+import { applyWallFinish } from './wall-finish-material';
+import { resolveBookTexture } from '@/src/services/book-textures';
+import { useLibraryStore } from '@/src/store/library-store';
+import { createTexturedBook, type BookTexturePool } from '@/src/components/textured-book-model';
+import { bookThickness, type BookArtwork } from '@/src/types/book-artwork';
+import type { SceneAmbience } from '@/src/types/ambience';
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { COLLECTION_ASSETS } from '@/src/components/room/room-collection-assets';
 import { Asset } from 'expo-asset';
+import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia';
 import { File } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer, TextureLoader } from 'expo-three';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -13,7 +20,7 @@ import { getWallPalette, getFloorPalette } from '@/src/types/room-customization'
 import { cacheAvatar } from '@/src/services/profile-avatar';
 import { ROOM_PHOTOS_BUCKET } from '@/src/services/room-photos';
 import { supabase } from '@/src/services/supabase';
-import { ROOM_DESK_SCALE, roomDeskHeight, roomFurnitureScale, roomPlantScale, getRugVariant, roomRugSupports, pieceBounds, roomWallHeight, type RoomLayout, type RoomPiece } from '@/src/types/room-layout';
+import { DESK_BOOK_OFFSETS, ROOM_DESK_SCALE, roomDeskHeight, roomFurnitureScale, roomPlantScale, getRugVariant, pieceBounds, roomFloorLift, roomWallHeight, type RoomLayout, type RoomPiece } from '@/src/types/room-layout';
 
 const HEIGHT_UNIT = Math.sqrt(2 / 3);
 const SRGB_ENCODING = (THREE as typeof THREE & { sRGBEncoding: number }).sRGBEncoding;
@@ -36,14 +43,19 @@ const MODEL_ASSETS = {
 } as const;
 
 type ModelKey = keyof typeof MODEL_ASSETS;
-type RoomBook = { id: string; status: string; coverColor: string; coverUrl?: string };
+type RoomBook = { id: string; status: string; currentPage?: number; coverColor: string; coverUrl?: string; artwork?: BookArtwork; totalPages?: number; title?: string; author?: string };
 export type RoomHit = { pieceId: string; category: RoomPiece['category']; bookId?: string };
-export type CozyRoom3DHandle = { snapshot: (ambience?: 'day' | 'night') => Promise<string>; hitTest: (x: number, y: number, width: number, height: number) => RoomHit | null };
+export type CozyRoom3DHandle = { celebrateReading: () => void; snapshot: (framing: Pick<Props, 'width' | 'height' | 'tile' | 'originY' | 'isLampOn'>, ambience?: SceneAmbience) => SkImage; hitTest: (x: number, y: number, width: number, height: number) => RoomHit | null };
+
+export type RoomModelCache = Map<number, Promise<THREE.Group>>;
 
 type Props = {
+  modelCache: RoomModelCache;
   layout: RoomLayout;
   books: RoomBook[];
   deskBookIds: string[];
+  referenceBookId?: string;
+  timerBookId?: string;
   width: number;
   height: number;
   originY: number;
@@ -77,6 +89,7 @@ type Runtime = {
   roots: Map<string, THREE.Group>;
   framePlanes: Map<string, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>>;
   books: Map<string, THREE.Group>;
+  bookTextures: BookTexturePool;
   textureLoader: TextureLoader;
   textures: Map<string, TextureEntry>;
   textureCopies: Set<THREE.Texture>;
@@ -101,8 +114,10 @@ function pieceModelKey(piece: RoomPiece): ModelKey | undefined {
   return piece.modelId in COLLECTION_ASSETS ? piece.modelId as ModelKey : MODEL_BY_CATEGORY[piece.category];
 }
 
-function loadModel(source: number): Promise<THREE.Group> {
-  return (async () => {
+function loadModel(source: number, cache: RoomModelCache): Promise<THREE.Group> {
+  const cached = cache.get(source);
+  if (cached) return cached;
+  const model = (async () => {
     const asset = Asset.fromModule(source);
     await asset.downloadAsync();
     if (!asset.localUri) throw new Error('Não foi possível baixar um modelo do quarto.');
@@ -110,7 +125,12 @@ function loadModel(source: number): Promise<THREE.Group> {
     const gltf = await new GLTFLoader().parseAsync(buffer, '');
     if (!gltf.scene) throw new Error(`O arquivo ${asset.name} não contém uma cena GLB.`);
     return gltf.scene;
-  })();
+  })().catch(error => {
+    cache.delete(source);
+    throw error;
+  });
+  cache.set(source, model);
+  return model;
 }
 
 function cloneModel(source: THREE.Group) {
@@ -169,6 +189,7 @@ function markInteractive(root: THREE.Object3D, piece: RoomPiece) {
 
 function disposeRoot(root: THREE.Group) {
   root.parent?.remove(root);
+  if (root.userData.disposeTexturedBook) { root.userData.disposeTexturedBook(); return; }
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     object.userData.insetFrameGeometry?.dispose();
@@ -176,7 +197,7 @@ function disposeRoot(root: THREE.Group) {
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       const map = (material as THREE.MeshStandardMaterial).map;
-      if (map) map.dispose();
+      if (map && map !== contactShadowTexture) map.dispose();
       material.dispose();
     });
   });
@@ -436,10 +457,64 @@ function setupShell(runtime: Runtime, props: Props) {
         : material.name === 'cozy_floor' ? floor.plankColor
         : material.name === 'cozy_border' ? floor.baseColor : undefined;
       if (color) setMaterialColor(material, color, false);
+      if (material instanceof THREE.MeshStandardMaterial && ['cozy_wall_left', 'cozy_wall_right'].includes(material.name)) {
+        applyWallFinish(material, props.layout.wallFinish, props.layout.roomSize, roomWallHeight(props.layout.roomSize), props.isNight);
+      }
     }
   });
 }
 
+
+// One small texture is shared by the live scene and the export render.
+const contactShadowTexture = (() => {
+  const size = 32;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const radius = Math.hypot((x + 0.5) * 2 / size - 1, (y + 0.5) * 2 / size - 1);
+      pixels[(y * size + x) * 4 + 3] = Math.round(255 * Math.max(0, 1 - radius ** 2) ** 2);
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, size);
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+})();
+
+function addContactShadow(root: THREE.Group, piece: RoomPiece) {
+  const { min, max } = pieceBounds(piece);
+  const scale = roomFurnitureScale(piece);
+  const material = new THREE.MeshBasicMaterial({
+    map: contactShadowTexture, transparent: true, depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(
+    (max[0] - min[0] + 0.22) / scale, (max[2] - min[2] + 0.22) / scale,
+  ), material);
+  shadow.position.set((min[0] + max[0]) / (2 * scale), 0.006 / scale, (min[2] + max[2]) / (2 * scale));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.userData.ownedFrameGeometry = true;
+  shadow.raycast = () => {};
+  root.add(shadow);
+  root.userData.contactShadow = shadow;
+  if (piece.category !== 'desk' && piece.category !== 'seat') return;
+  const feet = new THREE.Group();
+  const footX = (max[0] - min[0]) * 0.39 / scale;
+  const footZ = (max[2] - min[2]) * 0.37 / scale;
+  const footGeometry = new THREE.PlaneGeometry(0.34 / scale, 0.32 / scale);
+  const footMaterial = material.clone();
+  for (const x of [-footX, footX]) {
+    for (const z of [-footZ, footZ]) {
+      const foot = new THREE.Mesh(footGeometry, footMaterial);
+      foot.position.set(x, 0.008 / scale, z);
+      foot.rotation.x = -Math.PI / 2;
+      foot.raycast = () => {};
+      if (feet.children.length === 0) foot.userData.ownedFrameGeometry = true;
+      feet.add(foot);
+    }
+  }
+  root.add(feet);
+  root.userData.contactFeet = footMaterial;
+}
 
 function updateLampEffects(runtime: Runtime, props: Props) {
   const lamp = props.layout.pieces.find(piece => piece.category === 'lamp');
@@ -461,30 +536,110 @@ function updateLampEffects(runtime: Runtime, props: Props) {
     for (const material of materials) {
       if (!(material instanceof THREE.MeshStandardMaterial) || !material.name.startsWith('cozy_fabric') && !material.name.startsWith('botanic_fabric') && !material.name.startsWith('library_fabric') && !material.name.startsWith('atelier_fabric') && !material.name.startsWith('observatory_fabric') && !material.name.startsWith('teahouse_fabric')) continue;
       material.emissive.set('#FFE1B8').convertSRGBToLinear();
-      material.emissiveIntensity = props.isLampOn ? (props.isNight ? 0.30 : 0.18) : 0;
+      material.emissiveIntensity = props.isLampOn ? (props.isNight ? 0.37 : props.isSunset ? 0.25 : 0.19) : 0;
     }
   });
   if (runtime.lampLight) {
-    runtime.lampLight.distance = props.isNight ? 5.5 : 8.5;
-    runtime.lampLight.decay = props.isNight ? 2 : 1;
-    runtime.lampLight.intensity = root && props.isLampOn ? (props.isNight ? 1.15 : 0.12) : 0;
+    runtime.lampLight.distance = props.isNight ? 5.0 : 4.2;
+    runtime.lampLight.decay = props.isNight ? 2 : 1.5;
+    runtime.lampLight.intensity = root && props.isLampOn ? (props.isNight ? 1.20 : props.isSunset ? 0.51 : 0.30) : 0;
   }
 }
 
+function createOpenDeskBook(book: RoomBook) {
+  const mesh = new THREE.Group();
+  const depth = 0.35;
+  const width = depth * (book.artwork?.aspect ?? 0.7) * 0.82;
+  const thickness = Math.min(depth * bookThickness(book.totalPages), 0.12);
+  const progress = book.totalPages ? THREE.MathUtils.clamp((book.currentPage ?? 0) / book.totalPages, 0, 1) : 0.5;
+  const cover = new THREE.MeshStandardMaterial({ color: book.coverColor, roughness: 0.9 });
+  const paper = new THREE.MeshStandardMaterial({ color: '#F1E5D0', roughness: 1 });
+  const ribbon = new THREE.MeshStandardMaterial({ color: '#A45842', roughness: 1 });
+  const edges = new THREE.LineBasicMaterial({ color: '#BEB3A2', transparent: true, opacity: 0.42, depthWrite: false });
+  const addLeaf = (side: number, span: number, base: number, height: number, length: number, material: THREE.Material) => {
+    const shape = new THREE.Shape();
+    const fold = Math.min(0.022, height * 0.65 + 0.005);
+    shape.moveTo(0, base + height + fold);
+    shape.quadraticCurveTo(span * 0.24, base + height + fold * 1.7, span, base + height);
+    shape.lineTo(span, base);
+    shape.quadraticCurveTo(span * 0.42, base, 0, base + fold * 0.4);
+    shape.closePath();
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: length - 0.004, steps: 1, curveSegments: 6,
+      bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1,
+    });
+    geometry.translate(0, 0, -(length - 0.004) / 2);
+    const leaf = new THREE.Mesh(geometry, material);
+    leaf.scale.x = side;
+    mesh.add(leaf);
+  };
+  for (const side of [-1, 1]) {
+    const pages = Math.max(0.003, thickness * (side < 0 ? progress : 1 - progress));
+    addLeaf(side, width, 0.002, 0.003, depth, cover);
+    addLeaf(side, width - 0.007, 0.008, pages, depth - 0.012, paper);
+    const lines: number[] = [];
+    const edgeX = (width - 0.0065) * side;
+    const edgeZ = (depth - 0.011) / 2;
+    const count = Math.min(4, Math.floor(pages / 0.006));
+    for (let line = 1; line <= count; line++) {
+      const y = 0.008 + pages * line / (count + 1);
+      lines.push(edgeX, y, -edgeZ, edgeX, y, edgeZ);
+      lines.push(side * 0.013, y + 0.002, edgeZ, edgeX, y, edgeZ);
+    }
+    if (lines.length) mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute(
+      'position', new THREE.Float32BufferAttribute(lines, 3),
+    ), edges));
+  }
+  if (book.totalPages) {
+    const pages = Math.max(0.003, thickness * (progress < 0.5 ? 1 - progress : progress));
+    const fold = Math.min(0.022, pages * 0.65 + 0.005);
+    const x = (progress * 2 - 1) * 0.016;
+    const y = 0.012 + pages + fold;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      x - 0.004, y, depth * 0.29, x + 0.004, y, depth * 0.29,
+      x - 0.004, y - 0.003, depth * 0.49, x + 0.004, y - 0.003, depth * 0.49,
+      x - 0.004, y - 0.016, depth * 0.58, x + 0.004, y - 0.016, depth * 0.58,
+    ], 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
+    geometry.computeVertexNormals();
+    mesh.add(new THREE.Mesh(geometry, ribbon));
+  }
+  return {
+    mesh,
+    dispose: () => {
+      mesh.traverse(part => { if (part instanceof THREE.Mesh || part instanceof THREE.LineSegments) part.geometry.dispose(); });
+      cover.dispose();
+      paper.dispose();
+      ribbon.dispose();
+      edges.dispose();
+    },
+  };
+}
+
 function updateBooks(runtime: Runtime, props: Props) {
-  const placements = new Map<string, { book: RoomBook; parent: THREE.Group; position: [number, number, number]; standing: boolean; scale?: number; open?: boolean }>();
+  const placements = new Map<string, { book: RoomBook; parent: THREE.Group; position: [number, number, number]; standing: boolean; scale?: number; open?: boolean; lean?: number }>();
   const desk = props.layout.pieces.find((piece) => piece.category === 'desk');
   if (desk) {
     const top = roomDeskHeight(desk.modelId) * HEIGHT_UNIT;
-    const offsets: [number, number][] = [[-0.35, 0.12], [0.48, 0.12], [0.48, 0.12]];
-    props.deskBookIds.slice(-3).forEach((id, index) => {
-      const book = props.books.find((item) => item.id === id && item.status === 'reading');
-      if (!book) return;
-      const [x, z] = offsets[index] ?? [0, 0];
-      placements.set(book.id, { book, parent: runtime.roots.get(desk.id)!, position: [x, top + Math.max(0, index - 1) * 0.06 * HEIGHT_UNIT * 1.6, z], standing: false, open: index === 0 });
+    let stackHeight = 0;
+    const ids = [...new Set([props.referenceBookId, ...props.deskBookIds])].slice(0, 3);
+    const activeIndex = ids.indexOf(props.timerBookId);
+    if (props.timerBookId && activeIndex > 0) ids.unshift(...ids.splice(activeIndex, 1));
+    ids.forEach((id, index) => {
+      const book = props.books.find(item => item.id === id && item.status === 'reading');
+      const parent = runtime.roots.get(desk.id);
+      if (!book || !parent) return;
+      const open = id === props.timerBookId;
+      const [x, z] = DESK_BOOK_OFFSETS[index];
+      const width = 0.35 * (book.artwork?.aspect ?? 0.7);
+      const thickness = 0.35 * bookThickness(book.totalPages);
+      const scale = Math.min(1.6 / ROOM_DESK_SCALE, 0.28 / width, 0.10 / thickness);
+      placements.set(book.id, { book, parent, position: [x, top + stackHeight, z], standing: false, open, scale });
+      if (index === 1) stackHeight = thickness * scale;
     });
   }
-  const shelved = props.books.filter((book) => !props.deskBookIds.includes(book.id));
+  const shelved = props.books.filter(book => !placements.has(book.id));
   const shelves = props.layout.pieces.filter((piece) => piece.category === 'bookcase');
   let shelfOffset = 0;
   shelves.forEach((shelf) => {
@@ -492,16 +647,44 @@ function updateBooks(runtime: Runtime, props: Props) {
     const observatory = shelf.modelId === 'observatory-bookcase';
     const teahouse = shelf.modelId === 'teahouse-bookcase';
     const slots = atelier || observatory || teahouse ? 7 : 8;
-    const capacity = slots * (teahouse ? 2 : 4);
-    shelved.slice(shelfOffset, shelfOffset + capacity).forEach((book, index) => {
-      const level = Math.floor(index / slots);
-      const slot = index % slots;
-      // Leave the alternating niche dividers clear.
+    const parent = runtime.roots.get(shelf.id);
+    if (!parent) return;
+    for (let level = 0; level < (teahouse ? 2 : 4); level++) {
       const nicheSlots = [-0.54, -0.39, -0.07, 0.08, 0.23, 0.38, 0.53];
-      const x = atelier ? (level % 2 ? -nicheSlots[6 - slot] : nicheSlots[slot]) : -0.52 + slot * 0.15;
-      placements.set(book.id, { book, parent: runtime.roots.get(shelf.id)!, position: [x, (teahouse ? 0.60 + level * 0.47 : 0.08 + level * 0.63) * HEIGHT_UNIT + (teahouse ? 0.1225 : 0.21875), 0.1], standing: true, scale: teahouse ? 0.7 : 1.25 });
-    });
-    shelfOffset += capacity;
+      const centers = Array.from({ length: slots }, (_, slot) =>
+        atelier ? (level % 2 ? -nicheSlots[6 - slot] : nicheSlots[slot]) : -0.52 + slot * 0.15);
+      const base = (teahouse ? 0.60 + level * 0.47 : 0.08 + level * 0.63) * HEIGHT_UNIT;
+      const scale = teahouse ? 0.67 : 1.12;
+      const row = shelved.slice(shelfOffset, shelfOffset + slots);
+      shelfOffset += row.length;
+      const stack = !atelier && !observatory && row.length === slots
+        && row.slice(-2).every(book => (book.artwork?.aspect ?? 0.7) <= 0.8 && bookThickness(book.totalPages) <= 0.12);
+      let stackHeight = 0;
+      let cursor = centers[0] - 0.065;
+      let previousScale = 0;
+      row.forEach((book, slot) => {
+        const thickness = 0.35 * bookThickness(book.totalPages);
+        if (stack && slot >= slots - 2) {
+          const stackScale = 0.8;
+          placements.set(book.id, { book, parent, position: [(centers[slots - 2] + centers[slots - 1]) / 2, base + stackHeight, 0.1], standing: false, scale: stackScale });
+          stackHeight += thickness * stackScale;
+          return;
+        }
+        const bookScale = Math.min(scale, 0.12 / thickness);
+        const width = thickness * bookScale;
+        const newNiche = slot > 0 && centers[slot] - centers[slot - 1] > 0.2;
+        if (newNiche) cursor = centers[slot] - 0.065;
+        const lean = slot === row.length - 1 && slot > 0 && !newNiche
+          && previousScale === bookScale ? Math.atan2(0.014, 0.35 * bookScale) : 0;
+        placements.set(book.id, { book, parent, position: [
+          cursor,
+          base + 0.175 * bookScale + Math.sin(lean) * width,
+          0.1,
+        ], standing: true, scale: bookScale, lean });
+        cursor += width + 0.014;
+        previousScale = bookScale;
+      });
+    }
   });
 
   for (const [id, root] of runtime.books) {
@@ -512,7 +695,10 @@ function updateBooks(runtime: Runtime, props: Props) {
   for (const [id, placement] of placements) {
     if (!placement.parent) continue;
     let root = runtime.books.get(id);
-    if (root && root.userData.open !== Boolean(placement.open)) {
+    const artworkKey = JSON.stringify(placement.open
+      ? [placement.book.coverColor, placement.book.totalPages, placement.book.currentPage, placement.book.artwork?.aspect]
+      : [placement.book.artwork, placement.book.coverColor, placement.book.totalPages, placement.book.coverUrl, placement.book.title, placement.book.author]);
+    if (root && (root.userData.open !== Boolean(placement.open) || root.userData.artworkKey !== artworkKey)) {
       disposeRoot(root);
       runtime.books.delete(id);
       root = undefined;
@@ -520,7 +706,11 @@ function updateBooks(runtime: Runtime, props: Props) {
     if (!root) {
       root = new THREE.Group();
       root.userData.open = Boolean(placement.open);
-      root.add(cloneModel(getSourceModel(runtime, placement.open ? 'openBook' : 'book')));
+      root.userData.artworkKey = artworkKey;
+      const model = placement.open ? createOpenDeskBook(placement.book)
+        : createTexturedBook(placement.book, runtime.bookTextures, runtime.render);
+      root.add(model.mesh);
+      root.userData.disposeTexturedBook = model.dispose;
       root.userData.bookId = id;
       runtime.books.set(id, root);
       placement.parent.add(root);
@@ -528,34 +718,27 @@ function updateBooks(runtime: Runtime, props: Props) {
       placement.parent.add(root);
     }
     root.position.set(...placement.position);
-    root.scale.setScalar(placement.standing ? placement.scale ?? 1.25 : 1.6 / ROOM_DESK_SCALE);
-    root.rotation.set(0, 0, placement.standing ? Math.PI / 2 : 0);
+    root.scale.setScalar(placement.scale ?? 1.6 / ROOM_DESK_SCALE);
+    if (placement.standing) root.rotation.set(Math.PI / 2, Math.PI / 2, 0, 'YXZ');
+    else root.rotation.set(0, 0, 0);
+    if (placement.lean) root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), placement.lean);
     root.traverse((object) => {
       object.userData.bookId = id;
       object.userData.pieceId = placement.parent.userData.pieceId;
       object.userData.category = placement.parent.userData.category;
-      if (!(object instanceof THREE.Mesh)) return;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of materials) {
-        if (!(material instanceof THREE.MeshStandardMaterial)) continue;
-        const role = material.name.split('.')[0];
-        // Three.js converts CSS hex colors to its linear working space.
-        if (role === 'book_cover' || role === 'book_spine') material.color.set(placement.book.coverColor);
-        else if (role === 'book_pages') setMaterialColor(material, '#F1E5D0', false);
-      }
     });
   }
 }
 
-function updateScene(runtime: Runtime, props: Props) {
-  runtime.fillLight.intensity = props.isNight ? 0.19 : props.isSunset ? 0.32 : 0.85;
-  runtime.keyLight.intensity = props.isNight ? 0.085 : props.isSunset ? 0.72 : 0.55;
+function updateScene(runtime: Runtime, props: Props, present = true) {
+  runtime.fillLight.intensity = props.isNight ? 0.25 : props.isSunset ? 0.39 : 0.74;
+  runtime.keyLight.intensity = props.isNight ? 0.09 : props.isSunset ? 0.64 : 0.57;
   runtime.fillLight.color.set(props.isNight ? '#BBC5D6' : props.isSunset ? '#E1B5CE' : '#FFF9EC');
   runtime.fillLight.groundColor.set(props.isNight ? '#484351' : props.isSunset ? '#55436A' : '#6B5846');
   runtime.keyLight.color.set(props.isNight ? '#B8C0D0' : props.isSunset ? '#FF9B59' : '#FFF2D7');
   runtime.keyLight.position.set(-3, props.isSunset ? 3 : 8, 5);
   updateCamera(runtime, props);
-  runtime.gl.viewport(0, 0, runtime.gl.drawingBufferWidth, runtime.gl.drawingBufferHeight);
+  runtime.renderer.setViewport(0, 0, runtime.gl.drawingBufferWidth, runtime.gl.drawingBufferHeight);
   setupShell(runtime, props);
 
   const visible = new Set(props.layout.pieces.filter((piece) => piece.category !== 'cat').map((piece) => piece.id));
@@ -589,6 +772,9 @@ function updateScene(runtime: Runtime, props: Props) {
       root.userData.modelKey = expectedModel;
       markInteractive(root, piece);
       runtime.roots.set(piece.id, root);
+      if (piece.surface === 'floor' && ['desk', 'seat', 'bookcase', 'lamp', 'plant', 'pillow'].includes(piece.category)) {
+        addContactShadow(root, piece);
+      }
       if (piece.category === 'frame') runtime.framePlanes.set(piece.id, addFrameSurface(root));
       if (piece.category === 'poster') {
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.2 * HEIGHT_UNIT),
@@ -610,18 +796,7 @@ function updateScene(runtime: Runtime, props: Props) {
       root.position.set(piece.position[0] / ROOM_DESK_SCALE, isDeskPlant ? roomDeskHeight(props.layout.pieces.find(item => item.category === "desk")?.modelId ?? "") * HEIGHT_UNIT : piece.position[1], piece.position[2] / ROOM_DESK_SCALE);
     } else {
       root.position.set(...piece.position);
-      if (piece.surface === 'floor' && piece.category !== 'rug') {
-        const bounds = pieceBounds(piece);
-        const onRug = props.layout.pieces.some(rug => {
-          if (rug.category !== 'rug') return false;
-          const dx = piece.position[0] - rug.position[0];
-          const dz = piece.position[2] - rug.position[2];
-          const x = dx * Math.cos(rug.rotation) + dz * Math.sin(rug.rotation);
-          const z = -dx * Math.sin(rug.rotation) + dz * Math.cos(rug.rotation);
-          return roomRugSupports(rug, x, z, (bounds.max[0]-bounds.min[0])/2, (bounds.max[2]-bounds.min[2])/2);
-        });
-        if (onRug) root.position.y += 0.045;
-      }
+      root.position.y += roomFloorLift(props.layout.pieces, piece);
     }
     if (piece.category === 'poster') {
       // Thin paper sits against the wall face rather than at the frame's deeper inset.
@@ -632,6 +807,13 @@ function updateScene(runtime: Runtime, props: Props) {
     if (piece.category === 'window') root.scale.set(proceduralWindow ? 0.7 : 1, proceduralWindow ? 0.6 * HEIGHT_UNIT : 1, 1);
     if (['desk', 'seat', 'pillow'].includes(piece.category)) root.scale.setScalar(roomFurnitureScale(piece));
     if (piece.category === 'plant') root.scale.setScalar(roomPlantScale(piece) / (piece.surface === 'desk' ? ROOM_DESK_SCALE : 1));
+    const shadow = root.userData.contactShadow as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | undefined;
+    if (shadow) {
+      shadow.material.opacity = piece.category === 'lamp' && props.isLampOn ? 0.25 : props.isNight ? 0.19 : 0.15;
+      const feet = root.userData.contactFeet as THREE.MeshBasicMaterial | undefined;
+      if (feet) feet.opacity = props.isNight && props.isLampOn ? 0.32 : 0.23;
+      if (piece.category === 'plant') shadow.scale.setScalar(1 / roomPlantScale(piece));
+    }
     if (piece.category === 'rug') {
       const variant = getRugVariant(piece.modelId);
       if (variant) root.traverse(object => {
@@ -720,7 +902,7 @@ function updateScene(runtime: Runtime, props: Props) {
       if (plane) {
         const book = piece.category === 'poster' ? props.books.find((item) => item.id === piece.bookId && item.status === 'completed') : undefined;
         const photo = piece.photo?.source === 'none' ? undefined : piece.photo?.localUri ?? piece.photoUri ?? piece.photo?.providerUrl ?? props.photoUris?.[piece.id];
-        const source = piece.bookId ? book?.coverUrl : photo;
+        const source = piece.bookId ? (book ? props.photoUris?.[piece.id] ?? book.coverUrl : undefined) : photo;
         const color = piece.bookId ? book?.coverColor ?? '#E9D2A8' : source ? '#F2E7D6' : undefined;
         plane.userData.bookId = piece.bookId && book ? book.id : undefined;
         setFrameImage(runtime, plane, source, color);
@@ -730,7 +912,7 @@ function updateScene(runtime: Runtime, props: Props) {
 
   updateBooks(runtime, props);
   updateLampEffects(runtime, props);
-  runtime.render();
+  if (present) runtime.render();
 }
 
 export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function CozyRoom3DScene(props, ref) {
@@ -740,8 +922,10 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
   const loadingCollection = useRef(new Set<ModelKey>());
   const photoKey = props.layout.pieces
     .filter((piece) => ['frame', 'poster'].includes(piece.category))
-    .map((piece) => `${piece.id}:${piece.photo?.source ?? ''}:${piece.photo?.version ?? ''}:${piece.photo?.localUri ?? ''}:${piece.photo?.storagePath ?? ''}:${piece.photo?.providerUrl ?? ''}:${piece.photoUri ?? ''}`)
-    .join('|');
+    .map(piece => {
+      const cover = piece.bookId ? props.books.find(book => book.id === piece.bookId)?.artwork?.faces.cover : undefined;
+      return JSON.stringify([piece.id, piece.photo, piece.photoUri, piece.bookId, cover]);
+    }).join('|');
   const [photoUris, setPhotoUris] = useState<Record<string, string>>({});
   const resolvedProps = { ...props, photoUris };
   latest.current = resolvedProps;
@@ -753,7 +937,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
     for (const key of variants) {
       if (!(key in COLLECTION_ASSETS) || current.modelSources.has(key) || loadingCollection.current.has(key)) continue;
       loadingCollection.current.add(key);
-      void loadModel(MODEL_ASSETS[key]).then(model => {
+      void loadModel(MODEL_ASSETS[key], latest.current.modelCache).then(model => {
         if (runtime.current !== current) return;
         current.modelSources.set(key, model);
         updateScene(current, latest.current);
@@ -764,17 +948,27 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
 
   useEffect(() => {
     let active = true;
-    const frames = latest.current.layout.pieces.filter((piece) => ['frame', 'poster'].includes(piece.category) && piece.photo && piece.photo.source !== 'none');
-    const local = Object.fromEntries(frames.flatMap((piece) => {
-      const uri = piece.photo?.localUri ?? piece.photoUri ?? piece.photo?.providerUrl;
-      return uri ? [[piece.id, uri]] : [];
-    }));
-    setPhotoUris((current) => Object.keys(current).length === Object.keys(local).length
+    const frames = latest.current.layout.pieces.filter(piece => ['frame', 'poster'].includes(piece.category));
+    const local: Record<string, string> = {};
+    const pending = frames.flatMap(piece => {
+      if (piece.bookId) {
+        const cover = latest.current.books.find(book => book.id === piece.bookId)?.artwork?.faces.cover;
+        if (!cover) return [];
+        const scope = useLibraryStore.persist.getOptions().name?.split('user:')[1] ?? 'guest';
+        return [{ id: piece.id, load: () => resolveBookTexture(supabase, scope, cover) }];
+      }
+      const photo = piece.photo;
+      if (!photo || photo.source === 'none') return [];
+      const uri = photo.localUri ?? piece.photoUri ?? photo.providerUrl;
+      if (uri) { local[piece.id] = uri; return []; }
+      return [{ id: piece.id, load: () => cacheAvatar(supabase, 'room', photo, ROOM_PHOTOS_BUCKET) }];
+    });
+    setPhotoUris(current => Object.keys(current).length === Object.keys(local).length
       && Object.entries(local).every(([id, uri]) => current[id] === uri) ? current : local);
-    void Promise.all(frames.filter((piece) => !local[piece.id] && piece.photo).map(async (piece) => {
+    void Promise.all(pending.map(async ({ id, load }) => {
       try {
-        const uri = await cacheAvatar(supabase, 'room', piece.photo!, ROOM_PHOTOS_BUCKET);
-        return uri ? [piece.id, uri] as const : null;
+        const uri = await load();
+        return uri ? [id, uri] as const : null;
       } catch {
         return null;
       }
@@ -786,21 +980,59 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
   }, [photoKey]);
 
   useImperativeHandle(ref, () => ({
-    async snapshot(ambience) {
+    snapshot(framing, ambience) {
       const scene = runtime.current;
       if (!scene) throw new Error('A cena 3D ainda não está pronta.');
-      updateScene(scene, { ...latest.current,
-        isNight: ambience ? ambience === 'night' : latest.current.isNight,
-        isSunset: !ambience && latest.current.isSunset, });
-      // Read the freshly rendered framebuffer before presenting/discarding it.
-      scene.renderer.render(scene.scene, scene.camera);
+      const size = Math.min(1080, scene.gl.drawingBufferWidth, scene.gl.drawingBufferHeight);
+      if (size < 1) throw new Error('A superfície da sala está indisponível.');
+      const target = new THREE.WebGLRenderTarget(size, size);
+      // Skia composes these bytes as display colors, just like the live framebuffer.
+      setSRGBEncoding(target.texture);
+      const pixels = new Uint8Array(size * size * 4);
       try {
-        const snapshot = await GLView.takeSnapshotAsync(scene.gl, { format: 'png', flip: false });
-        if (!snapshot.localUri) throw new Error('Não foi possível capturar a camada 3D.');
-        return snapshot.localUri;
+        updateScene(scene, { ...latest.current, ...framing, rotation: 0,
+          isNight: ambience ? ambience === 'night' : latest.current.isNight,
+          isSunset: ambience ? ambience === 'sunset' : latest.current.isSunset }, false);
+        scene.renderer.setRenderTarget(target);
+        scene.renderer.render(scene.scene, scene.camera);
+        scene.renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
       } finally {
-        scene.gl.endFrameEXP();
+        scene.renderer.setRenderTarget(null);
+        target.dispose();
+        updateScene(scene, latest.current);
       }
+
+      const stride = size * 4;
+      const row = new Uint8Array(stride);
+      for (let y = 0; y < Math.floor(size / 2); y++) {
+        const top = y * stride;
+        const bottom = (size - 1 - y) * stride;
+        row.set(pixels.subarray(top, top + stride));
+        pixels.copyWithin(top, bottom, bottom + stride);
+        pixels.set(row, bottom);
+      }
+      const image = Skia.Image.MakeImage(
+        { width: size, height: size, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Premul },
+        Skia.Data.fromBytes(pixels), stride,
+      );
+      if (!image) throw new Error('Não foi possível compor a camada 3D.');
+      return image;
+    },
+    celebrateReading() {
+      const scene = runtime.current;
+      const piece = latest.current.layout.pieces.find(item => item.category === 'plant' && item.surface === 'desk');
+      const plant = piece && scene?.roots.get(piece.id);
+      if (!scene || !piece || !plant || latest.current.reduceMotion) return;
+      const scale = roomPlantScale(piece) / ROOM_DESK_SCALE;
+      const started = Date.now();
+      const grow = () => {
+        if (runtime.current !== scene || scene.roots.get(piece.id) !== plant) return;
+        const progress = Math.min(1, (Date.now() - started) / 900);
+        plant.scale.set(scale, scale * (1 + Math.sin(progress * Math.PI) * 0.12), scale);
+        scene.render();
+        if (progress < 1) requestAnimationFrame(grow);
+      };
+      requestAnimationFrame(grow);
     },
     hitTest(x, y, width, height) {
       const scene = runtime.current;
@@ -836,6 +1068,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       const shell = new THREE.Group();
       const pieces = new THREE.Group();
       scene.add(shell, pieces);
+      let firstFramePresented = false;
       const nextRuntime: Runtime = {
         gl,
         renderer,
@@ -849,25 +1082,33 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
         roots: new Map(),
         framePlanes: new Map(),
         books: new Map(),
+        bookTextures: new Map(),
         textureLoader: new TextureLoader(),
         textures: new Map(),
         textureCopies: new Set(),
         raycaster: new THREE.Raycaster(),
         pointer: new THREE.Vector2(),
         render: () => {
+          if (AppState.currentState === "inactive" || AppState.currentState === "background") return;
           renderer.render(scene, camera);
           gl.endFrameEXP();
+          if (!firstFramePresented) {
+            firstFramePresented = true;
+            latest.current.onReady();
+          }
         },
       };
       created = nextRuntime;
       runtime.current = nextRuntime;
-      await Promise.all(Object.entries(MODEL_ASSETS).filter(([key]) => !(key in COLLECTION_ASSETS)).map(async ([key, source]) => {
-        nextRuntime.modelSources.set(key as ModelKey, await loadModel(source));
+      const { modelCache } = latest.current;
+      await Promise.all((Object.keys(MODEL_ASSETS) as ModelKey[]).filter(key =>
+        !(key in COLLECTION_ASSETS)
+      ).map(async key => {
+        nextRuntime.modelSources.set(key, await loadModel(MODEL_ASSETS[key], modelCache));
       }));
       if (runtime.current !== created) return;
       setLoaded(true);
       updateScene(created, latest.current);
-      latest.current.onReady();
     } catch (error) {
       if (created && runtime.current !== created) return;
       console.error('Falha ao iniciar a cena 3D do quarto:', error);
@@ -883,7 +1124,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       console.error('Falha ao atualizar a cena 3D do quarto:', error);
       latest.current.onError();
     }
-  }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.width, props.height, props.originY, props.tile, props.rotation, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
+  }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.referenceBookId, props.timerBookId, props.width, props.height, props.originY, props.tile, props.rotation, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
 
   useEffect(() => () => {
     const current = runtime.current;
@@ -892,8 +1133,10 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       if (object instanceof THREE.Mesh) {
         object.userData.insetFrameGeometry?.dispose();
         if (object.userData.ownedFrameGeometry) object.geometry.dispose();
+        if ((object.material as THREE.MeshBasicMaterial).map === contactShadowTexture) (object.material as THREE.Material).dispose();
       }
     });
+    for (const root of current.books.values()) disposeRoot(root);
     current.renderer.dispose();
     for (const texture of current.textureCopies) texture.dispose();
     for (const entry of current.textures.values()) entry.texture.dispose();

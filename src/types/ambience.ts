@@ -1,4 +1,5 @@
-export type AmbienceMode = 'auto' | 'day' | 'sunset' | 'night';
+export type SceneAmbience = 'day' | 'sunset' | 'night';
+export type AmbienceMode = 'auto' | SceneAmbience;
 export const AMBIENCE_LABELS: Record<AmbienceMode, string> = {
   auto: 'Automático',
   day: 'Dia',

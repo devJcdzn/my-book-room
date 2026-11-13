@@ -75,8 +75,10 @@ export const formatReadingStatsSummary = (stats: ReadingStats): string => {
 export const shareToInstagramOrSystem = async ({
   imageUri,
   message,
+  mimeType = 'image/png',
 }: {
   imageUri?: string | null;
+  mimeType?: 'image/png' | 'video/mp4';
   message?: string;
 }): Promise<boolean> => {
   try {
@@ -90,7 +92,8 @@ export const shareToInstagramOrSystem = async ({
 
       await Sharing.shareAsync(imageUri, {
         dialogTitle: 'Compartilhar quarto',
-        UTI: 'public.png',
+        mimeType,
+        UTI: mimeType === 'video/mp4' ? 'public.mpeg-4' : 'public.png',
       });
       return true;
     }
