@@ -133,8 +133,9 @@ function LampAtmosphere({
 
   const bulbHeight = piece.modelId === 'teahouse-lamp' ? 1.96 : 2.23;
   const bulbX = piece.modelId === 'observatory-lamp' ? 0.19 : 0;
+  const lampScale = roomFurnitureScale(piece);
   const particlePoints = LAMP_DUST.map(([x, y, z]) =>
-    transformPoint([bulbX + x, (bulbHeight + y) * Math.sqrt(2 / 3), z], piece, state));
+    transformPoint([bulbX * lampScale + x, (bulbHeight * lampScale + y) * Math.sqrt(2 / 3), z], piece, state));
   if (!active) return null;
   return <>
     {particlePoints.map((base, index) => <LampDustParticle key={index} base={base} phase={phase} index={index} tile={state.tile} night={night} />)}

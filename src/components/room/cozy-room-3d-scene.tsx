@@ -549,7 +549,7 @@ function updateLampEffects(runtime: Runtime, props: Props) {
 function createOpenDeskBook(book: RoomBook) {
   const mesh = new THREE.Group();
   const depth = 0.35;
-  const width = depth * (book.artwork?.aspect ?? 0.7) * 0.82;
+  const width = depth * (book.artwork?.aspect ?? 0.7);
   const thickness = Math.min(depth * bookThickness(book.totalPages), 0.12);
   const progress = book.totalPages ? THREE.MathUtils.clamp((book.currentPage ?? 0) / book.totalPages, 0, 1) : 0.5;
   const cover = new THREE.MeshStandardMaterial({ color: book.coverColor, roughness: 0.9 });
@@ -634,7 +634,8 @@ function updateBooks(runtime: Runtime, props: Props) {
       const [x, z] = DESK_BOOK_OFFSETS[index];
       const width = 0.35 * (book.artwork?.aspect ?? 0.7);
       const thickness = 0.35 * bookThickness(book.totalPages);
-      const scale = Math.min(1.6 / ROOM_DESK_SCALE, 0.28 / width, 0.10 / thickness);
+      const tabletopWidth = 1.8;
+      const scale = Math.min(1.6 / ROOM_DESK_SCALE, (tabletopWidth / 5) / width, 0.10 / thickness);
       placements.set(book.id, { book, parent, position: [x, top + stackHeight, z], standing: false, open, scale });
       if (index === 1) stackHeight = thickness * scale;
     });
@@ -646,44 +647,49 @@ function updateBooks(runtime: Runtime, props: Props) {
     const atelier = shelf.modelId === 'atelier-bookcase';
     const observatory = shelf.modelId === 'observatory-bookcase';
     const teahouse = shelf.modelId === 'teahouse-bookcase';
-    const slots = atelier || observatory || teahouse ? 7 : 8;
+    const botanic = shelf.modelId === 'botanic-bookcase';
+    const library = shelf.modelId === 'library-bookcase';
     const parent = runtime.roots.get(shelf.id);
     if (!parent) return;
-    for (let level = 0; level < (teahouse ? 2 : 4); level++) {
-      const nicheSlots = [-0.54, -0.39, -0.07, 0.08, 0.23, 0.38, 0.53];
-      const centers = Array.from({ length: slots }, (_, slot) =>
-        atelier ? (level % 2 ? -nicheSlots[6 - slot] : nicheSlots[slot]) : -0.52 + slot * 0.15);
-      const base = (teahouse ? 0.60 + level * 0.47 : 0.08 + level * 0.63) * HEIGHT_UNIT;
-      const scale = teahouse ? 0.67 : 1.12;
-      const row = shelved.slice(shelfOffset, shelfOffset + slots);
-      shelfOffset += row.length;
-      const stack = !atelier && !observatory && row.length === slots
-        && row.slice(-2).every(book => (book.artwork?.aspect ?? 0.7) <= 0.8 && bookThickness(book.totalPages) <= 0.12);
-      let stackHeight = 0;
-      let cursor = centers[0] - 0.065;
-      let previousScale = 0;
-      row.forEach((book, slot) => {
-        const thickness = 0.35 * bookThickness(book.totalPages);
-        if (stack && slot >= slots - 2) {
-          const stackScale = 0.8;
-          placements.set(book.id, { book, parent, position: [(centers[slots - 2] + centers[slots - 1]) / 2, base + stackHeight, 0.1], standing: false, scale: stackScale });
-          stackHeight += thickness * stackScale;
-          return;
+    const levels = teahouse ? [1, 0] : [2, 1, 3, 0];
+    for (const level of levels) {
+      const divider = atelier ? (level % 2 === 0 ? -0.24 : 0.24)
+        : botanic && level % 2 === 0 ? (level === 0 ? 0.15 : -0.15) : undefined;
+      const edge = library ? 0.60 : 0.65;
+      const niches = divider === undefined
+        ? [[-edge, edge]]
+        : [[-edge, divider - 0.065], [divider + 0.065, edge]].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+      const firstSurface = atelier || observatory ? 0.13 : library ? 0.13 : 0.08;
+      const base = (teahouse ? 0.60 + level * 0.47
+        : library && level > 0 ? 0.76 + (level - 1) * 0.63
+          : firstSurface + level * 0.63) * HEIGHT_UNIT;
+      const maxScale = teahouse ? (level === 1 ? 0.68 : 0.80) : observatory && level === 3 ? 0.63 : 1.16;
+      for (const [left, right] of niches) {
+        const row: { book: RoomBook; scale: number; width: number; depth: number }[] = [];
+        const gap = 0.022;
+        let span = 0;
+        while (shelfOffset < shelved.length) {
+          const book = shelved[shelfOffset];
+          const depth = 0.35 * (book.artwork?.aspect ?? 0.7);
+          const thickness = 0.35 * bookThickness(book.totalPages);
+          const scale = Math.min(maxScale, 0.38 / depth);
+          const width = thickness * scale;
+          const nextSpan = span + (row.length ? gap : 0) + width;
+          if (nextSpan > right - left) break;
+          row.push({ book, scale, width, depth: depth * scale });
+          span = nextSpan;
+          shelfOffset++;
         }
-        const bookScale = Math.min(scale, 0.12 / thickness);
-        const width = thickness * bookScale;
-        const newNiche = slot > 0 && centers[slot] - centers[slot - 1] > 0.2;
-        if (newNiche) cursor = centers[slot] - 0.065;
-        const lean = slot === row.length - 1 && slot > 0 && !newNiche
-          && previousScale === bookScale ? Math.atan2(0.014, 0.35 * bookScale) : 0;
-        placements.set(book.id, { book, parent, position: [
-          cursor,
-          base + 0.175 * bookScale + Math.sin(lean) * width,
-          0.1,
-        ], standing: true, scale: bookScale, lean });
-        cursor += width + 0.014;
-        previousScale = bookScale;
-      });
+        let cursor = (left + right - span) / 2;
+        for (const { book, scale, width, depth } of row) {
+          placements.set(book.id, {
+            book, parent, standing: true, scale,
+            position: [cursor + width / 2, base + 0.175 * scale, (library ? 0.20 : 0.24) - depth / 2],
+          });
+          cursor += width + gap;
+        }
+      }
+      if (shelfOffset >= shelved.length) break;
     }
   });
 
@@ -805,7 +811,7 @@ function updateScene(runtime: Runtime, props: Props, present = true) {
     }
     root.rotation.set(0, piece.rotation, 0);
     if (piece.category === 'window') root.scale.set(proceduralWindow ? 0.7 : 1, proceduralWindow ? 0.6 * HEIGHT_UNIT : 1, 1);
-    if (['desk', 'seat', 'pillow'].includes(piece.category)) root.scale.setScalar(roomFurnitureScale(piece));
+    if (['desk', 'seat', 'pillow', 'bookcase', 'lamp', 'rug'].includes(piece.category)) root.scale.setScalar(roomFurnitureScale(piece));
     if (piece.category === 'plant') root.scale.setScalar(roomPlantScale(piece) / (piece.surface === 'desk' ? ROOM_DESK_SCALE : 1));
     const shadow = root.userData.contactShadow as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | undefined;
     if (shadow) {

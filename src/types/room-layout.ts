@@ -242,7 +242,8 @@ export const getRugVariant = (modelId: string) => RUG_VARIANTS.find(variant => v
 export function roomRugSupports(rug: RoomPiece, x: number, z: number, halfWidth = 0, halfDepth = 0) {
   const variant = getRugVariant(rug.modelId);
   const [width, depth] = variant?.size ?? [3, 2.4];
-  const rx = width / 2, rz = depth / 2;
+  const scale = roomFurnitureScale(rug);
+  const rx = width * scale / 2, rz = depth * scale / 2;
   if (variant?.shape === 'round' || variant?.shape === 'oval') {
     return (x / (rx + halfWidth)) ** 2 + (z / (rz + halfDepth)) ** 2 <= 1;
   }
@@ -257,7 +258,16 @@ export function roomRugSupports(rug: RoomPiece, x: number, z: number, halfWidth 
 export const ROOM_DESK_SCALE = 1.04;
 export const DESK_BOOK_OFFSETS = [[0, 0], [0.48, 0.12], [0.48, 0.12]] as const;
 export function roomFurnitureScale(piece: RoomPiece) {
-  return piece.category === 'desk' ? ROOM_DESK_SCALE : piece.category === 'seat' ? 0.92 : piece.category === 'pillow' ? 0.9 : 1;
+  // One floor tile represents roughly 60 cm: the standard desk is about 75 cm.
+  switch (piece.category) {
+    case 'desk': return ROOM_DESK_SCALE;
+    case 'seat': return piece.modelId === 'teahouse-seat' ? 0.87 : 0.90;
+    case 'bookcase': return 1;
+    case 'lamp': return 0.96;
+    case 'rug': return 1.09;
+    case 'pillow': return 0.9;
+    default: return 1;
+  }
 }
 
 export const roomDeskHeight = (modelId: string) => modelId === "teahouse-desk" ? 0.65 : 1.2;

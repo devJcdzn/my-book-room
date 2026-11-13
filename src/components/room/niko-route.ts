@@ -33,7 +33,7 @@ export function findNikoRoute(layout: RoomLayout, cat: RoomPiece): NikoPoint[] {
   const plants = layout.pieces.filter(piece => piece.surface === 'desk' && piece.category === 'plant');
   const reserved = [
     ...DESK_BOOK_OFFSETS.slice(0, 2).map(([x, z], index) => ({
-      x: x * scale, z: z * scale, width: index === 0 ? 0.24 : 0.15, depth: 0.22,
+      x: x * scale, z: z * scale, width: index === 0 ? 0.36 * scale : 0.15, depth: index === 0 ? 0.28 : 0.22,
     })),
     ...plants.map(plant => {
       const bounds = pieceBounds(plant);
