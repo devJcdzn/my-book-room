@@ -1,26 +1,32 @@
+import type { ReactNode } from 'react';
+import { FormScrollView } from '@/src/components/form-scroll-view';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
-import { AppTextInput, FieldError } from '@/src/components/app-text-input';
+import { AppTextInput, FieldError, formFieldStyles } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, colors, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
-import { READING_FOLDER_COLORS, READING_NOTE_COLORS, getReadingNoteText } from '@/src/utils/reading-note';
+import { READING_FOLDER_COLORS, READING_NOTE_COLORS, getReadingNoteText, normalizeReadingNoteTags, readingNoteSearchKey } from '@/src/utils/reading-note';
 
 type DiaryEntryFormProps = {
   bookId?: string;
   entryId?: string;
   folderId?: string;
   initialColor: string;
+  onPageColorChange?: (color: string) => void;
+  onSaved?: () => void;
+  renderSheet?: (fields: ReactNode, footer: ReactNode) => ReactNode;
 };
 
-export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initialFolderId, initialColor }: DiaryEntryFormProps) {
+export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initialFolderId, initialColor, onPageColorChange, onSaved, renderSheet }: DiaryEntryFormProps) {
   const books = useLibraryStore((state) => state.books);
   const readingFolders = useLibraryStore((state) => state.readingFolders);
   const addEntry = useLibraryStore((state) => state.addReadingEntry);
@@ -35,20 +41,52 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
   const selectedBookId = selectedBookOverride ?? initialBook?.id ?? '';
   const selectedBook = books.find((book) => book.id === selectedBookId);
   const [description, setDescription] = useState(getReadingNoteText(initialEntry));
+  const [tags, setTags] = useState(initialEntry?.tags ?? []);
+  const [tagDraft, setTagDraft] = useState('');
+  const [collectionOpen, setCollectionOpen] = useState(false);
+  const [collectionName, setCollectionName] = useState('');
   const [page, setPage] = useState(initialEntry?.page ? String(initialEntry.page) : '');
-  const [focusedField, setFocusedField] = useState<'note' | 'page'>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const [pageError, setPageError] = useState('');
   const [noteColor, setNoteColor] = useState(initialEntry?.color ?? initialColor);
   const [isFavorite, setIsFavorite] = useState(initialEntry?.isFavorite ?? false);
   const [selectedFolderId, setSelectedFolderId] = useState(initialEntry?.folderId ?? initialFolderId);
   const [isBookSelectorVisible, setBookSelectorVisible] = useState(false);
+  const [bookQuery, setBookQuery] = useState('');
 
-  const notePalette = getReadingNotePalette(noteColor, isNight);
-  const background = isNight ? darkTheme.bg : colors.cream;
+  const pagePalette = onPageColorChange ? getReadingNotePalette(noteColor, isNight) : undefined;
+  const background = pagePalette?.surface ?? (isNight ? darkTheme.bg : colors.cream);
   const text = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const actionText = isNight ? darkTheme.actionText : colors.paper;
+
+  const knownTags = [...new Map(books.flatMap(book =>
+    (book.readingEntries ?? []).flatMap(entry => (entry.tags ?? []).map(tag => [readingNoteSearchKey(tag), tag] as const)))).values()];
+  const tagKeys = new Set(tags.map(readingNoteSearchKey));
+  const suggestedTags = knownTags.filter(tag => !tagKeys.has(readingNoteSearchKey(tag))
+    && readingNoteSearchKey(tag).includes(readingNoteSearchKey(tagDraft))).slice(0, 5);
+  const selectedFolder = readingFolders.find(folder => folder.id === selectedFolderId);
+
+  const addTag = (value: string) => {
+    setTags(current => normalizeReadingNoteTags([...current, ...value.split(',')]));
+    setTagDraft('');
+  };
+
+  const chooseCollection = (id?: string) => {
+    setSelectedFolderId(id);
+    setCollectionOpen(false);
+  };
+
+  const createCollection = () => {
+    const existing = readingFolders.find(folder => readingNoteSearchKey(folder.name) === readingNoteSearchKey(collectionName));
+    const id = existing?.id ?? useLibraryStore.getState().addReadingFolder({ name: collectionName, colorId: READING_FOLDER_COLORS[0].id });
+    if (id) {
+      setCollectionName('');
+      chooseCollection(id);
+    }
+  };
 
   const handleColorChange = (color: string) => {
     setNoteColor(color);
@@ -61,16 +99,18 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     const parsedPage = normalizedPage ? Number(normalizedPage) : undefined;
     if (parsedPage !== undefined && (!Number.isInteger(parsedPage) || parsedPage < 1 || parsedPage > selectedBook.totalPages)) {
       setPageError(`Informe uma página entre 1 e ${selectedBook.totalPages}.`);
+      if (pagePalette) { Keyboard.dismiss(); setDetailsOpen(true); }
       return;
     }
     setPageError('');
     const book = useLibraryStore.getState().books.find(item => item.id === selectedBook.id);
     if (!book || (entryId && !book.readingEntries?.some(entry => entry.id === entryId))) {
-      showSaveFailure('Não foi possível salvar. O livro ou a nota já não está disponível.');
+      showSaveFailure('Não foi possível salvar. O livro ou a memória já não está disponível.');
       return;
     }
     if (parsedPage !== undefined && parsedPage > book.totalPages) {
       setPageError(`Informe uma página entre 1 e ${book.totalPages}.`);
+      if (pagePalette) { Keyboard.dismiss(); setDetailsOpen(true); }
       return;
     }
     if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -81,17 +121,19 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
       isFavorite,
       color: noteColor,
       folderId: selectedFolderId,
+      tags: normalizeReadingNoteTags([...tags, ...tagDraft.split(',')]),
     };
     if (entryId) updateEntry(selectedBook.id, entryId, input);
     else addEntry(selectedBook.id, input);
-    showSaveFeedback('Nota salva');
-    router.back();
+    showSaveFeedback('Memória salva');
+    if (onSaved) onSaved();
+    else router.back();
   };
 
   if (!selectedBook) {
     return (
       <View style={[styles.empty, { backgroundColor: background }]}>
-        <Text style={[styles.emptyTitle, { color: text }]}>Adicione um livro para começar uma nota.</Text>
+        <Text style={[styles.emptyTitle, { color: text }]}>Adicione um livro para começar uma memória.</Text>
         <Pressable onPress={() => router.navigate('/books/catalog')} style={[styles.saveButton, isNight && styles.nightSaveButton]}>
           <Text style={[styles.saveText, { color: actionText }]}>Abrir catálogo</Text>
         </Pressable>
@@ -100,149 +142,236 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
   }
 
   const bookHero = (
-    <View style={styles.bookHero}>
+    <View style={[styles.bookHero, isNight && styles.nightGroup, pagePalette && styles.pageBook]}>
       <BookCover color={selectedBook.coverColor} coverUrl={selectedBook.coverUrl} style={styles.cover} />
       <View style={styles.bookHeroCopy}>
         <Text numberOfLines={3} style={[styles.bookTitle, { color: text }]}>{selectedBook.title}</Text>
         <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>{selectedBook.author}</Text>
-        {!entryId ? <Text style={[styles.changeBookHint, { color: accent }]}>Toque para trocar o livro</Text> : null}
+
+      </View>
+      {!entryId && !onSaved && <Ionicons name="chevron-forward" size={17} color={muted} accessible={false} />}
+    </View>
+  );
+
+  const collectionFields = (
+    <View style={styles.bookList}>
+      {[{ id: undefined, name: 'Sem coleção' }, ...readingFolders].map(folder => (
+        <Pressable key={folder.id ?? 'none'} accessibilityRole="button"
+          accessibilityState={{ selected: selectedFolderId === folder.id }}
+          onPress={() => chooseCollection(folder.id)} style={[styles.collectionOption, isNight && styles.nightField]}>
+          <Ionicons name="folder-outline" size={19} color={accent} accessible={false} />
+          <Text style={[styles.collectionLabel, { color: text }]}>{folder.name}</Text>
+          {selectedFolderId === folder.id && <Ionicons name="checkmark" size={18} color={accent} accessible={false} />}
+        </Pressable>
+      ))}
+      <View style={styles.tagInputRow}>
+        <AppTextInput accessibilityLabel="Nome da nova coleção" placeholder="Nova coleção" value={collectionName}
+          maxLength={32} onChangeText={setCollectionName} onSubmitEditing={createCollection} returnKeyType="done"
+          style={[formFieldStyles.field, isNight && formFieldStyles.night, styles.tagInput]} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Criar coleção" disabled={!collectionName.trim()}
+          onPress={createCollection} style={[styles.tagAdd, !collectionName.trim() && styles.saveDisabled]}>
+          <Ionicons name="add-circle-outline" size={26} color={accent} />
+        </Pressable>
       </View>
     </View>
   );
 
+  const fields = (
+    <>
+      {!entryId && !onSaved ? (
+        <Pressable
+          accessibilityHint="Escolhe outro livro para vincular a memória"
+          accessibilityLabel={`Livro selecionado: ${selectedBook.title}. Alterar livro`}
+          accessibilityRole="button"
+          onPress={() => { Keyboard.dismiss(); setBookQuery(''); setBookSelectorVisible(true); }}
+          style={({ pressed }) => [pressed && styles.pressed]}
+        >
+          {bookHero}
+        </Pressable>
+      ) : bookHero}
+
+      <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
+        {!pagePalette && <FieldLabel isNight={isNight} label="Memória" />}
+        <AppTextInput
+          accessibilityLabel="Texto da memória"
+          keyboardAppearance={isNight ? 'dark' : 'light'}
+          maxLength={1000}
+          multiline
+          onChangeText={setDescription}
+          placeholder="Escreva uma ideia, um trecho ou uma impressão da leitura."
+          placeholderTextColor={pagePalette?.muted}
+          selectionColor={accent}
+          style={[formFieldStyles.field, isNight && formFieldStyles.night, styles.descriptionInput, pagePalette && styles.pageWriting, pagePalette && { color: pagePalette.text }]}
+          textAlignVertical="top"
+          value={description}
+        />
+      </View>
+
+    </>
+  );
+
+  const details = (
+    <>
+      <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
+        <FieldLabel isNight={isNight} label="Página" optional />
+        <AppTextInput
+          accessibilityLabel="Página da memória, opcional"
+          keyboardAppearance={isNight ? 'dark' : 'light'}
+          keyboardType="number-pad"
+          invalid={Boolean(pageError)}
+          onChangeText={(value) => { setPage(value.replace(/\D/g, '')); setPageError(''); }}
+          placeholder={`1–${selectedBook.totalPages}`}
+          placeholderTextColor={muted}
+          selectionColor={accent}
+          style={[formFieldStyles.field, isNight && formFieldStyles.night, pagePalette && styles.detailInput]}
+          value={page}
+        />
+        <FieldError isNight={isNight} message={pageError} />
+      </View>
+
+      <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
+        <FieldLabel isNight={isNight} label="Tags" optional />
+        {!!tags.length && (
+          <View style={styles.tagList}>
+            {tags.map(tag => (
+              <Pressable key={readingNoteSearchKey(tag)} accessibilityRole="button" accessibilityLabel={`Remover tag ${tag}`}
+                onPress={() => setTags(current => current.filter(item => item !== tag))}
+                style={[styles.tag, { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft }]}>
+                <Text style={[styles.tagLabel, { color: accent }]}>{tag}</Text>
+                <Ionicons name="close" size={15} color={accent} accessible={false} />
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {tags.length < 12 && (
+          <>
+            <View style={styles.tagInputRow}>
+              <AppTextInput accessibilityLabel="Nova tag" value={tagDraft} onChangeText={setTagDraft}
+                onSubmitEditing={() => addTag(tagDraft)} maxLength={32} returnKeyType="done"
+                placeholder={pagePalette ? "Adicionar tag" : "Personagem, tema ou capítulo"} style={[formFieldStyles.field, isNight && formFieldStyles.night, styles.tagInput, pagePalette && styles.detailInput]} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Adicionar tag" disabled={!tagDraft.trim()}
+                onPress={() => addTag(tagDraft)} style={[styles.tagAdd, !tagDraft.trim() && styles.saveDisabled]}>
+                <Ionicons name="add-circle-outline" size={26} color={accent} />
+              </Pressable>
+            </View>
+            {!!suggestedTags.length && (
+              <View style={styles.tagList}>
+                {suggestedTags.map(tag => (
+                  <Pressable key={tag} accessibilityRole="button" accessibilityLabel={`Usar tag ${tag}`} onPress={() => addTag(tag)}
+                    style={[styles.tag, { borderColor: isNight ? darkTheme.border : colors.line, borderWidth: StyleSheet.hairlineWidth }]}>
+                    <Ionicons name="add" size={15} color={muted} accessible={false} />
+                    <Text style={[styles.tagLabel, { color: muted }]}>{tag}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
+        )}
+      </View>
+
+      <Pressable accessibilityRole="button" accessibilityLabel={`Coleção: ${selectedFolder?.name ?? 'Nenhuma'}`}
+        onPress={() => { if (!renderSheet && !pagePalette) Keyboard.dismiss(); setCollectionOpen(!collectionOpen); }}
+        style={({ pressed }) => [styles.collectionRow, isNight && styles.nightGroup, pagePalette && styles.pageSection, pressed && styles.pressed]}>
+        <Ionicons name="folder-outline" size={21} color={accent} accessible={false} />
+        <View style={styles.bookHeroCopy}>
+          <Text style={[styles.label, { color: text }]}>Coleção</Text>
+          <Text style={{ color: muted }}>{selectedFolder?.name ?? 'Sem coleção'}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={17} color={muted} accessible={false} />
+      </Pressable>
+
+      {(onSaved || pagePalette) && collectionOpen && collectionFields}
+
+      <View style={styles.colorSection}>
+        <FieldLabel label="Cor da memória" isNight={isNight} />
+        <View style={styles.colorOptions}>
+          {READING_NOTE_COLORS.map((color, index) => {
+            const selected = noteColor === color;
+            const swatch = getReadingNotePalette(color, isNight);
+            return (
+              <Pressable
+                key={color}
+                accessibilityLabel={`Selecionar cor ${index + 1}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                hitSlop={5}
+                onPress={() => { handleColorChange(color); onPageColorChange?.(color); }}
+                style={[styles.colorOption, { backgroundColor: swatch.surface, borderColor: selected ? accent : swatch.border }, selected && styles.selectedColorOption]}
+              >
+                {selected ? <Ionicons color={accent} name="checkmark" size={19} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Pressable
+        accessibilityLabel={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isFavorite }}
+        onPress={() => setIsFavorite((value) => !value)}
+        style={[styles.favoriteAction, isNight && styles.nightField, isFavorite && { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft, borderColor: accent }, pagePalette && styles.pageFavorite]}
+      >
+        <Ionicons color={accent} name={isFavorite ? 'star' : 'star-outline'} size={18} />
+        <Text style={[styles.favoriteText, { color: text }]}>{isFavorite ? 'Memória favorita' : 'Adicionar aos favoritos'}</Text>
+      </Pressable>
+
+    </>
+  );
+
+  const saveButton = (
+    <Pressable accessibilityRole="button" disabled={!description.trim()} onPress={handleSave} style={({ pressed }) => [styles.saveButton, isNight && styles.nightSaveButton, !description.trim() && styles.saveDisabled, pressed && styles.pressed]}>
+      <Text style={[styles.saveText, { color: actionText }]}>{entryId ? 'Salvar alterações' : 'Salvar memória'}</Text>
+    </Pressable>
+  );
+
+  if (renderSheet) return renderSheet(<>{fields}{details}</>, saveButton);
+
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.content}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        style={{ flex: 1, backgroundColor: background }}
-      >
-        {!entryId ? (
-          <Pressable
-            accessibilityHint="Escolhe outro livro para vincular a nota"
-            accessibilityLabel={`Livro selecionado: ${selectedBook.title}. Alterar livro`}
-            accessibilityRole="button"
-            onPress={() => setBookSelectorVisible(true)}
-            style={({ pressed }) => [pressed && styles.pressed]}
-          >
-            {bookHero}
-          </Pressable>
-        ) : bookHero}
-
-        <View style={styles.colorSection}>
-          <FieldLabel label="Cor da nota" isNight={isNight} />
-          <View style={styles.colorOptions}>
-            {READING_NOTE_COLORS.map((color, index) => {
-              const selected = noteColor === color;
-              const swatch = getReadingNotePalette(color, isNight);
-              return (
-                <Pressable
-                  key={color}
-                  accessibilityLabel={`Selecionar cor ${index + 1}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  hitSlop={5}
-                  onPress={() => handleColorChange(color)}
-                  style={[styles.colorOption, { backgroundColor: swatch.surface, borderColor: selected ? accent : swatch.border }, selected && styles.selectedColorOption]}
-                >
-                  {selected ? <Ionicons color={accent} name="checkmark" size={19} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={[styles.inputGroup, isNight && styles.nightGroup]}>
-          <FieldLabel isNight={isNight} label="Nota" />
-          <AppTextInput
-            accessibilityLabel="Texto da nota"
-            onFocus={() => setFocusedField('note')}
-            onBlur={() => setFocusedField(undefined)}
-            keyboardAppearance={isNight ? 'dark' : 'light'}
-            maxLength={1000}
-            multiline
-            onChangeText={setDescription}
-            placeholder="Escreva uma ideia, um trecho ou uma impressão da leitura."
-            placeholderTextColor={notePalette.muted}
-            selectionColor={accent}
-            style={[styles.descriptionInput, { backgroundColor: notePalette.surface, borderColor: focusedField === 'note' ? accent : notePalette.border, color: notePalette.text }]}
-            textAlignVertical="top"
-            value={description}
-          />
-        </View>
-
-        <View style={[styles.inputGroup, isNight && styles.nightGroup]}>
-          <FieldLabel isNight={isNight} label="Página" optional />
-          <AppTextInput
-            accessibilityLabel="Página da nota, opcional"
-            onFocus={() => setFocusedField('page')}
-            onBlur={() => setFocusedField(undefined)}
-            keyboardAppearance={isNight ? 'dark' : 'light'}
-            keyboardType="number-pad"
-            invalid={Boolean(pageError)}
-            onChangeText={(value) => { setPage(value.replace(/\D/g, '')); setPageError(''); }}
-            placeholder={`1–${selectedBook.totalPages}`}
-            placeholderTextColor={muted}
-            selectionColor={accent}
-            style={[styles.pageInput, isNight && styles.nightField, focusedField === 'page' && { borderColor: accent }]}
-            value={page}
-          />
-          <FieldError isNight={isNight} message={pageError} />
-        </View>
-
-        {readingFolders.length > 0 ? (
-          <View style={[styles.inputGroup, isNight && styles.nightGroup]}>
-            <FieldLabel isNight={isNight} label="Pasta" optional />
-            <ScrollView horizontal contentContainerStyle={styles.folderOptions} showsHorizontalScrollIndicator={false}>
-              <FolderOption
-                color={isNight ? darkTheme.surfaceElevated : colors.softFill}
-                label="Sem pasta"
-                selected={!selectedFolderId}
-                textColor={text}
-                selectedBorderColor={accent}
-                onPress={() => setSelectedFolderId(undefined)}
-              />
-              {readingFolders.map((folder) => {
-                const folderColor = READING_FOLDER_COLORS.find((color) => color.id === folder.colorId)!;
-                return (
-                  <FolderOption
-                    key={folder.id}
-                    color={isNight ? folderColor.dark : folderColor.light}
-                    label={folder.name}
-                    selected={selectedFolderId === folder.id}
-                    textColor={isNight ? folderColor.darkText : folderColor.text}
-                    selectedBorderColor={isNight ? folderColor.darkText : folderColor.text}
-                    onPress={() => setSelectedFolderId(folder.id)}
-                  />
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
-
-        <Pressable
-          accessibilityLabel={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-          accessibilityRole="button"
-          accessibilityState={{ selected: isFavorite }}
-          onPress={() => setIsFavorite((value) => !value)}
-          style={[styles.favoriteAction, isNight && styles.nightField, isFavorite && { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft, borderColor: accent }]}
+      <KeyboardAvoidingView enabled={process.env.EXPO_OS === 'ios'} behavior="padding" style={styles.editor}>
+        <FormScrollView
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustKeyboardInsets={!pagePalette}
+          contentContainerStyle={styles.content}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          style={{ flex: 1, backgroundColor: background }}
         >
-          <Ionicons color={accent} name={isFavorite ? 'star' : 'star-outline'} size={18} />
-          <Text style={[styles.favoriteText, { color: text }]}>{isFavorite ? 'Nota favorita' : 'Adicionar aos favoritos'}</Text>
-        </Pressable>
+          {fields}
+          {!pagePalette && <>{details}{saveButton}</>}
+        </FormScrollView>
+        {pagePalette && (
+          <View style={[styles.editorFooter, { backgroundColor: background, paddingBottom: Math.max(8, insets.bottom) }]}>
+            <Pressable accessibilityRole="button" onPress={() => { Keyboard.dismiss(); setDetailsOpen(true); }}
+              style={({ pressed }) => [styles.detailsButton, { borderColor: pagePalette.border }, pressed && styles.pressed]}>
+              <Ionicons name="options-outline" size={19} color={pagePalette.text} />
+              <Text style={[styles.favoriteText, { color: pagePalette.text }]}>Detalhes</Text>
+            </Pressable>
+            <View style={styles.editor}>{saveButton}</View>
+          </View>
+        )}
+      </KeyboardAvoidingView>
 
-        <Pressable accessibilityRole="button" disabled={!description.trim()} onPress={handleSave} style={({ pressed }) => [styles.saveButton, isNight && styles.nightSaveButton, !description.trim() && styles.saveDisabled, pressed && styles.pressed]}>
-          <Text style={[styles.saveText, { color: actionText }]}>{entryId ? 'Salvar alterações' : 'Salvar nota'}</Text>
-        </Pressable>
-      </ScrollView>
+      {pagePalette && (
+        <LibrarySheet hasForm height={590} backgroundColor={isNight ? darkTheme.surface : colors.paper}
+          mutedColor={muted} textColor={text} title="Detalhes da memória"
+          visible={detailsOpen} onClose={() => { Keyboard.dismiss(); setDetailsOpen(false); setCollectionOpen(false); }}>
+          <View style={styles.detailsFields}>{details}</View>
+        </LibrarySheet>
+      )}
+
+      <LibrarySheet hasForm backgroundColor={isNight ? darkTheme.surface : colors.paper}
+        height={460} mutedColor={muted} onClose={() => setCollectionOpen(false)}
+        textColor={text} title="Coleções" visible={!pagePalette && !onSaved && collectionOpen}>
+        {collectionFields}
+      </LibrarySheet>
 
       <LibrarySheet
+        hasForm
         backgroundColor={isNight ? darkTheme.surface : colors.paper}
-        description="Escolha o livro ao qual esta nota ficará vinculada."
+        description="Escolha o livro ao qual esta memória ficará vinculada."
         height={620}
         mutedColor={isNight ? darkTheme.textMuted : colors.muted}
         onClose={() => setBookSelectorVisible(false)}
@@ -251,7 +380,9 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         visible={isBookSelectorVisible}
       >
         <View style={styles.bookList}>
-          {books.map((book) => (
+          <AppTextInput accessibilityLabel="Buscar livro" placeholder="Buscar por título ou autor" value={bookQuery}
+            onChangeText={setBookQuery} style={[formFieldStyles.field, isNight && formFieldStyles.night]} />
+          {books.filter(book => readingNoteSearchKey(`${book.title} ${book.author}`).includes(readingNoteSearchKey(bookQuery))).map((book) => (
             <Pressable
               key={book.id}
               accessibilityRole="button"
@@ -282,30 +413,29 @@ function FieldLabel({ label, optional, isNight }: { label: string; optional?: bo
   );
 }
 
-function FolderOption({ color, label, selected, textColor, selectedBorderColor, onPress }: { color: string; label: string; selected: boolean; textColor: string; selectedBorderColor: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[styles.folderOption, { backgroundColor: color }, selected && { borderColor: selectedBorderColor }]}
-    >
-      <Text numberOfLines={1} style={[styles.folderOptionText, { color: textColor }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
+  editor: { flex: 1 },
+  editorFooter: { flexDirection: 'row', alignItems: 'stretch', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
+  detailsButton: { minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium },
+  detailsFields: { gap: 18 },
+  detailInput: { minHeight: 44, paddingVertical: 8 },
+  tagList: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  tag: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radii.full },
+  tagLabel: { flexShrink: 1, fontSize: 13, fontWeight: '500' },
+  tagInputRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tagInput: { flex: 1, minWidth: 0 },
+  tagAdd: controls.iconButton,
+  collectionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, backgroundColor: colors.paper, borderRadius: radii.large, borderCurve: 'continuous' },
+  collectionOption: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, borderRadius: radii.medium, backgroundColor: colors.softFill },
+  collectionLabel: { flex: 1 },
   content: { gap: 20, padding: 20, paddingTop: 8, paddingBottom: 42 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, padding: 24 },
   emptyTitle: { color: colors.ink, fontFamily: typography.editorial, fontSize: 21, textAlign: 'center' },
-  bookHero: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 4 },
+  bookHero: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, backgroundColor: colors.paper, borderRadius: radii.large, borderCurve: 'continuous' },
   bookHeroCopy: { flex: 1, gap: 5 },
-  cover: { width: 64, height: 96, borderRadius: 6, overflow: 'hidden' },
+  cover: { width: 48, height: 72, borderRadius: 6, overflow: 'hidden' },
   bookTitle: { fontFamily: typography.editorial, fontSize: 17, lineHeight: 24 },
   bookAuthor: { fontSize: 13, lineHeight: 18 },
-  changeBookHint: { color: colors.muted, fontSize: 11, marginTop: 1 },
   colorSection: { gap: 12 },
   colorOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   colorOption: { ...controls.iconButton, borderWidth: 1, borderColor: 'rgba(50, 37, 31, 0.13)', alignItems: 'center', justifyContent: 'center' },
@@ -315,14 +445,14 @@ const styles = StyleSheet.create({
   labelRow: { minHeight: 20, flexDirection: 'row', alignItems: 'baseline', gap: 7 },
   label: { color: colors.ink, fontFamily: typography.editorial, fontSize: 18, lineHeight: 24 },
   optionalLabel: { color: colors.muted, fontSize: 12 },
-  descriptionInput: { ...controls.input, borderRadius: radii.medium, minHeight: 180, color: colors.ink, backgroundColor: 'rgba(255, 255, 255, 0.62)', borderColor: 'rgba(50, 37, 31, 0.12)', lineHeight: 21 },
-  pageInput: { ...controls.input, borderRadius: radii.medium, color: colors.ink, backgroundColor: 'rgba(255, 255, 255, 0.62)', borderColor: 'rgba(50, 37, 31, 0.12)' },
+  pageBook: { padding: 0, backgroundColor: 'transparent' },
+  pageSection: { padding: 0, backgroundColor: 'transparent' },
+  pageWriting: { minHeight: 285, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 8, fontSize: 19, lineHeight: 29 },
+  pageFavorite: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },
+  descriptionInput: { minHeight: 215, lineHeight: 25, fontSize: 17 },
   nightField: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder, color: darkTheme.text },
   nightText: { color: darkTheme.text },
   nightMuted: { color: darkTheme.textMuted },
-  folderOptions: { gap: 8, paddingVertical: 2, paddingRight: 12 },
-  folderOption: { minHeight: 44, maxWidth: 180, paddingHorizontal: 13, justifyContent: 'center', borderRadius: radii.full, borderWidth: 1, borderColor: 'transparent' },
-  folderOptionText: { fontSize: 12, fontWeight: '600' },
   favoriteAction: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13, paddingVertical: 10, borderRadius: radii.medium, backgroundColor: 'rgba(255, 255, 255, 0.46)', borderWidth: 1, borderColor: 'rgba(50, 37, 31, 0.1)' },
   favoriteText: { color: colors.inkSoft, fontSize: 13, fontWeight: '600' },
   saveButton: { ...controls.button, backgroundColor: colors.ink },

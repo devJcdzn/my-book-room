@@ -15,3 +15,19 @@ export const READING_FOLDER_COLORS = [
 export function getReadingNoteText(entry?: Pick<ReadingEntry, 'title' | 'text'>) {
   return [entry?.title?.trim(), entry?.text.trim()].filter(Boolean).join('\n\n');
 }
+
+export const readingNoteSearchKey = (value: string) =>
+  value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLocaleLowerCase('pt-BR');
+
+export function normalizeReadingNoteTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const tags = new Map<string, string>();
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const tag = item.trim().replace(/\s+/g, ' ').slice(0, 32);
+    const key = readingNoteSearchKey(tag);
+    if (key && !tags.has(key)) tags.set(key, tag);
+    if (tags.size === 12) break;
+  }
+  return [...tags.values()];
+}

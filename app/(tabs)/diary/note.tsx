@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { showAlert } from '@/src/components/app-dialog';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -8,7 +9,7 @@ import { resolveAmbience } from '@/src/types/ambience';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { DiaryEntryForm } from '@/src/components/diary-entry-form';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme } from '@/src/theme';
+import { controls, colors, darkTheme, getReadingNotePalette } from '@/src/theme';
 import { READING_NOTE_COLORS } from '@/src/utils/reading-note';
 
 export default function DiaryNoteScreen() {
@@ -21,12 +22,14 @@ export default function DiaryNoteScreen() {
   const initialColor = entry?.color ?? routeColor ?? READING_NOTE_COLORS[0];
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const isNight = resolveAmbience(ambienceMode) === 'night';
-  const background = isNight ? darkTheme.bg : colors.cream;
+  const [previewColor, setPreviewColor] = useState<{ key: string; color: string }>();
+  const noteKey = entryId ?? "new-note";
+  const background = getReadingNotePalette(previewColor?.key === noteKey ? previewColor.color : initialColor, isNight).surface;
   const accent = isNight ? darkTheme.danger : colors.danger;
 
   const handleDelete = () => {
     if (!entryId || !entryBook) return;
-    showAlert('Excluir nota', 'Esta nota será removida do seu diário.', [
+    showAlert('Excluir memória', 'Esta memória será removida do seu diário.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Excluir', style: 'destructive', onPress: () => {
         removeEntry(entryBook.id, entryId);
@@ -39,11 +42,11 @@ export default function DiaryNoteScreen() {
     <View style={{ flex: 1, backgroundColor: background }}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScreenHeader
-        title={entryId ? 'Editar nota' : 'Nova nota'}
+        title={entryId ? 'Editar memória' : 'Nova memória'}
         isNight={isNight}
         onBack={() => router.canGoBack() ? router.back() : router.replace('/diary')}
         right={entryId ? (
-          <Pressable accessibilityLabel="Excluir nota" accessibilityRole="button" onPress={handleDelete} style={styles.deleteButton}>
+          <Pressable accessibilityLabel="Excluir memória" accessibilityRole="button" onPress={handleDelete} style={styles.deleteButton}>
             <Ionicons color={accent} name="trash-outline" size={21} />
           </Pressable>
         ) : undefined}
@@ -55,6 +58,7 @@ export default function DiaryNoteScreen() {
         entryId={entryId}
         folderId={folderId}
         initialColor={initialColor}
+        onPageColorChange={(color) => setPreviewColor({ key: noteKey, color })}
       />
     </View>
   );

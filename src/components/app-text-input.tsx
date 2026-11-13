@@ -1,14 +1,21 @@
-import { useState, type Ref } from 'react';
+import { useContext, useState, type Ref } from 'react';
 import { StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
 
+import { FormFocusContext } from '@/src/components/form-scroll-view';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, typography } from '@/src/theme';
+import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
+
+export const formFieldStyles = StyleSheet.create({
+  field: { ...controls.input, borderRadius: radii.medium, borderColor: colors.line, backgroundColor: colors.softFill },
+  night: { borderColor: darkTheme.inputBorder, backgroundColor: darkTheme.inputBg },
+});
 
 export function AppTextInput({
   invalid = false, ref, style, onFocus, onBlur, editable = true, accessibilityState,
   keyboardAppearance, selectionColor, placeholderTextColor, ...props
 }: TextInputProps & { ref?: Ref<TextInput>; invalid?: boolean }) {
+  const revealFocus = useContext(FormFocusContext);
   const [focused, setFocused] = useState(false);
   const ambience = useLibraryStore(state => state.ambienceMode);
   const isNight = keyboardAppearance === 'dark' ||
@@ -26,7 +33,7 @@ export function AppTextInput({
       keyboardAppearance={keyboardAppearance ?? (isNight ? 'dark' : 'light')}
       placeholderTextColor={placeholderTextColor ?? (isNight ? darkTheme.textMuted : colors.muted)}
       selectionColor={selectionColor ?? accent}
-      onFocus={event => { setFocused(true); onFocus?.(event); }}
+      onFocus={event => { setFocused(true); onFocus?.(event); revealFocus?.(); }}
       onBlur={event => { setFocused(false); onBlur?.(event); }}
       style={[
         { fontFamily: typography.ui, color: isNight ? darkTheme.text : colors.ink },
