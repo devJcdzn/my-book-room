@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 8, gap: 20 },
   searchField: { minHeight: controls.input.minHeight, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: controls.input.paddingHorizontal, borderRadius: radii.medium, borderCurve: 'continuous', borderWidth: controls.input.borderWidth, borderColor: colors.line, backgroundColor: colors.paper },
   darkSearchField: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
-  searchInput: { flex: 1, minHeight: controls.input.minHeight, paddingVertical: controls.input.paddingVertical, color: colors.ink, fontSize: controls.input.fontSize },
+  searchInput: { flex: 1, alignSelf: 'stretch', minHeight: controls.input.minHeight - 2 * controls.input.borderWidth, paddingVertical: 0, color: colors.ink, fontSize: controls.input.fontSize },
   darkSearchInput: { color: darkTheme.text },
   headingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headingCopy: { flex: 1, gap: 3 },

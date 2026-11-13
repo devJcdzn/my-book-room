@@ -28,9 +28,11 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('pt-BR', {
 
 const shortNoteDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
 
+const NOTE_PREVIEW_LINES = 5;
+
 const estimateCardHeight = (item: DiaryItem) => {
   const folderLines = item.folderLabel ? Math.min(2, Math.max(1, Math.ceil(item.folderLabel.length / 19))) : 0;
-  const contentLines = Math.min(8, Math.max(1, Math.ceil(item.content.length / 22)));
+  const contentLines = Math.min(NOTE_PREVIEW_LINES, Math.max(1, Math.ceil(item.content.length / 22)));
   return 100 + folderLines * 18 + contentLines * 22;
 };
 
@@ -229,9 +231,9 @@ export default function DiaryScreen() {
                                 onPress={() => cardPress(item, noteColor)}
                                 style={({ pressed }) => [styles.entryContent, pressed && styles.entryCardPressed]}
                               >
-                                <View style={styles.entryHeading}>
-                                  {item.folderLabel ? <Text numberOfLines={1} style={[styles.entryFolder, { color: notePalette.muted }]}>{item.folderLabel}</Text> : null}
-                                  <Text numberOfLines={8} style={[styles.entryText, { color: notePalette.text }]}>
+                                <View style={[styles.entryHeading, !item.folderLabel && styles.entryHeadingWithFavorite]}>
+                                  {item.folderLabel ? <Text numberOfLines={1} style={[styles.entryFolder, styles.entryHeadingWithFavorite, { color: notePalette.muted }]}>{item.folderLabel}</Text> : null}
+                                  <Text numberOfLines={NOTE_PREVIEW_LINES} ellipsizeMode="tail" style={[styles.entryText, { color: notePalette.text }]}>
                                     {item.content}
                                   </Text>
                                 </View>
@@ -406,7 +408,7 @@ const tabTransition = FadeIn.duration(90).reduceMotion(ReduceMotion.System);
 const styles = StyleSheet.create({
   header: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: typography.editorial, fontSize: 30, lineHeight: 40, color: colors.ink },
-  entryFolder: { color: colors.inkSoft, fontSize: 11, lineHeight: 17, fontWeight: '600' },
+  entryFolder: { minHeight: 22, color: colors.inkSoft, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 16, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24 },
@@ -424,7 +426,7 @@ const styles = StyleSheet.create({
   searchFilterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   searchWrap: { minHeight: controls.input.minHeight, paddingHorizontal: controls.input.paddingHorizontal, borderWidth: controls.input.borderWidth, borderColor: colors.line, borderRadius: radii.medium, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.paper },
   darkSearchWrap: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
-  searchInput: { flex: 1, paddingVertical: controls.input.paddingVertical, color: colors.ink, fontSize: controls.input.fontSize },
+  searchInput: { flex: 1, alignSelf: 'stretch', minHeight: controls.input.minHeight - 2 * controls.input.borderWidth, paddingVertical: 0, color: colors.ink, fontSize: controls.input.fontSize },
   clearSearch: { ...controls.iconButton, marginRight: -8 },
   filterChip: { minHeight: 44, maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.full, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   filterText: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
@@ -436,7 +438,8 @@ const styles = StyleSheet.create({
   entryCard: { borderRadius: radii.large, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
   entryCardPressed: { opacity: 0.86 },
   entryContent: { padding: 14, gap: 8 },
-  entryHeading: { paddingRight: 28, gap: 4 },
+  entryHeading: { gap: 4 },
+  entryHeadingWithFavorite: { paddingRight: 28 },
   entryText: { fontFamily: typography.editorial, fontSize: 16, lineHeight: 22 },
   favoriteButton: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   favoritePressed: { opacity: 0.55 },
