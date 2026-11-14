@@ -1,3 +1,4 @@
+import { goalSessionFeedback } from '@/src/utils/reading-goal';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
@@ -155,13 +156,14 @@ export default function ReadingTimerScreen() {
 
   const saveReading = () => {
     if (!isPageValid || !sessionName.trim()) return;
+    const before = useLibraryStore.getState();
     const session = saveSession({ name: sessionName, description, endingPage: parsedEndingPage });
     if (!session) {
       showSaveFailure('Não foi possível salvar a leitura. Confira a página final e tente salvar novamente.');
       return;
     }
     if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showSaveFeedback('Leitura salva');
+    showSaveFeedback(goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, session.readingDate));
     setSavedSessionId(session.id);
   };
 

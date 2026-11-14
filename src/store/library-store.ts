@@ -1,3 +1,4 @@
+import { normalizeReadingGoal, type ReadingGoal, type AnnualGoal, type HabitGoal, type HabitCycle } from '@/src/utils/reading-goal';
 import { trackEvent } from '../services/analytics';
 import { ONBOARDING_STEPS, ONBOARDING_VERSION, normalizeOnboardingAnswers, normalizeOnboardingStep, type OnboardingAnswers } from '@/src/utils/onboarding';
 import { normalizeAvatar, type ProfileAvatar } from '@/src/types/profile-avatar';
@@ -148,18 +149,23 @@ type LibraryState = {
   finalizeCompletion: (bookId: string) => void;
 };
 
+export type ReadingGoalUnit = 'minutes' | 'hours' | 'pages' | 'sessions';
+
 export type Profile = {
+  banner?: ProfileAvatar;
+  goal?: ReadingGoal;
+  annualGoal?: AnnualGoal;
+  habitGoal?: HabitGoal;
+  annualHistory?: AnnualGoal[];
+  habitHistory?: HabitCycle[];
+  readingGoal?: number;
+  readingGoalUnit?: ReadingGoalUnit;
   avatar?: ProfileAvatar;
   name: string;
   bio: string;
   bioAttribution: string;
 };
-export type ReadingGoalUnit = 'minutes' | 'hours' | 'pages' | 'sessions';
 
-
-  banner?: ProfileAvatar;
-  readingGoal?: number;
-  readingGoalUnit?: ReadingGoalUnit;
 export type ProfileInput = Partial<Profile>;
 
 export const PROFILE_LIMITS = {
@@ -283,22 +289,29 @@ const trimToLimit = (value: unknown, fallback: string, limit: number) =>
 const normalizeProfile = (value: unknown): Profile => {
   const candidate = value && typeof value === 'object' ? value as Partial<Profile> : {};
   const avatar = normalizeAvatar(candidate.avatar);
+  const banner = normalizeAvatar(candidate.banner);
+  const legacy = normalizeReadingGoal(candidate);
+  const annual = normalizeReadingGoal({ goal: candidate.annualGoal ?? (legacy?.type === 'annual' ? legacy : undefined) });
+  const habit = normalizeReadingGoal({ goal: candidate.habitGoal ?? (legacy?.type === 'habit' ? legacy : undefined) });
+  const annualHistory = Array.isArray(candidate.annualHistory)
+    ? candidate.annualHistory.filter(goal => normalizeReadingGoal({ goal })?.type === 'annual') : [];
+  const habitHistory = Array.isArray(candidate.habitHistory)
+    ? candidate.habitHistory.filter(goal => normalizeReadingGoal({ goal })?.type === 'habit'
+      && isReadingDate(goal.endedOn) && goal.endedOn > goal.startedOn) : [];
   return {
     ...(avatar ? { avatar } : {}),
+    ...(banner ? { banner } : {}),
+    ...(annual?.type === 'annual' ? { annualGoal: annual } : {}),
+    ...(habit?.type === 'habit' && habit.unit !== 'sessions' ? { habitGoal: habit } : {}),
+    ...(annualHistory.length ? { annualHistory } : {}),
+    ...(habitHistory.length ? { habitHistory } : {}),
     name: trimToLimit(candidate.name, DEFAULT_PROFILE.name, PROFILE_LIMITS.name) || DEFAULT_PROFILE.name,
     bio: trimToLimit(candidate.bio, DEFAULT_PROFILE.bio, PROFILE_LIMITS.bio),
     bioAttribution: trimToLimit(candidate.bioAttribution, DEFAULT_PROFILE.bioAttribution, PROFILE_LIMITS.bioAttribution),
   };
 };
-  const banner = normalizeAvatar(candidate.banner);
-  const goal = candidate.readingGoal;
-  const unit = candidate.readingGoalUnit;
-  const dailyUnit = unit === 'minutes' || unit === 'hours' || unit === 'pages' || unit === 'sessions' ? unit : undefined;
-  const maxGoal = dailyUnit === 'hours' ? 24 : dailyUnit === 'minutes' ? 1440 : 999;
 
 const isBookStatus = (value: unknown): value is Book['status'] =>
-    ...(banner ? { banner } : {}),
-    ...(typeof goal === 'number' && Number.isFinite(goal) && (dailyUnit === 'hours' || Number.isInteger(goal)) && goal > 0 && goal <= maxGoal ? { readingGoal: goal, ...(dailyUnit ? { readingGoalUnit: dailyUnit } : {}) } : {}),
   value === 'want-to-read' || value === 'reading' || value === 'completed';
 
 const shelvesForStatus = (status: Book['status'], shelves: {
@@ -833,6 +846,7 @@ export const isDefaultLibrarySnapshot = (snapshot: PersistedLibraryState) => (
   && Object.keys(snapshot.shelfNames ?? {}).length === 0
   && (snapshot.libraryBackgroundId ?? DEFAULT_LIBRARY_PALETTE_ID) === DEFAULT_LIBRARY_PALETTE_ID
   && !snapshot.profile.avatar
+  && !snapshot.profile.banner && !snapshot.profile.annualGoal && !snapshot.profile.habitGoal && !snapshot.profile.annualHistory?.length && !snapshot.profile.habitHistory?.length
   && snapshot.profile.name === DEFAULT_PROFILE.name
   && snapshot.profile.bio === DEFAULT_PROFILE.bio
   && snapshot.profile.bioAttribution === DEFAULT_PROFILE.bioAttribution
@@ -891,7 +905,6 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     set((state) => {
       const shelves = status === 'reading' ? state.readingShelves
         : status === 'completed' ? state.completedShelves : state.wantToReadShelves;
-  && !snapshot.profile.banner && !snapshot.profile.readingGoal
       if (shelves[0] === shelfId || !shelves.includes(shelfId) || state.books.some((book) => book.shelfId === shelfId)) return state;
       const shelfNames = { ...state.shelfNames };
       delete shelfNames[shelfId];

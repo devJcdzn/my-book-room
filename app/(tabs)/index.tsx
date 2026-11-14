@@ -1,3 +1,4 @@
+import { ReadingGoalSummary } from '@/src/components/reading-goal-summary';
 import { trackEvent } from '@/src/services/analytics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -249,6 +250,7 @@ export default function RoomScreen() {
           style={[styles.recentReadingDockWrap, readingOverlayStyle, { left: insets.left + 16, right: insets.right + 16 }]}
         >
           <View style={[styles.recentReadingDock, { width: dockWidth, backgroundColor: dockNight ? darkTheme.surface : colors.paper, borderColor: dockLine }]}>
+            {!showLoading && !activeTimer && <ReadingGoalSummary night={dockNight} compact />}
             <ScrollView
               contentContainerStyle={styles.recentReadingCovers}
               horizontal
@@ -301,7 +303,7 @@ export default function RoomScreen() {
               ))}
             </ScrollView>
             {referenceBook ? (
-              <View style={[styles.resumeBar, { borderColor: dockLine }]}>
+              <View style={[styles.resumeBar, { borderColor: dockLine }, !showLoading && !activeTimer && styles.resumeBarBelowGoals]}>
                 <View style={styles.resumeBook}>
                   <Text numberOfLines={2} style={[styles.resumeTitle, { color: dockTextColor }]}>
                     {referenceBook.title}
@@ -364,6 +366,7 @@ const styles = StyleSheet.create({
     right: 12,
     alignItems: 'center',
   },
+  resumeBarBelowGoals: { marginTop: 12 },
   recentReadingDock: {
     paddingHorizontal: 10,
     paddingTop: 8,

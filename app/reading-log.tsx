@@ -1,3 +1,4 @@
+import { goalSessionFeedback } from '@/src/utils/reading-goal';
 import { showSaveFeedback } from '@/src/components/save-feedback';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -137,6 +138,7 @@ export default function EditReadingSessionScreen() {
       readingDate,
       ...(manual ? { durationSeconds } : {}),
     };
+    const before = useLibraryStore.getState();
     if (session) {
       const previous = useLibraryStore.getState().readingSessions;
       state.updateReadingSession(session.id, input);
@@ -149,7 +151,7 @@ export default function EditReadingSessionScreen() {
       saving.current = false;
       return fail('form', 'Não foi possível salvar. Confira o livro e o cronômetro ativo.');
     }
-    showSaveFeedback("Leitura salva");
+    showSaveFeedback(session ? 'Leitura salva' : goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, readingDate));
     Keyboard.dismiss();
     router.back();
   };
