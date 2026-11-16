@@ -50,7 +50,7 @@ export function applyWallFinish(
             return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
           }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          float wallEmission = 0.0;
+          vec3 wallEmission = vec3(0.0);
           if (finish > 0.5) {
             vec2 p = vec2(mix(wallPosition.x, wallPosition.z, left) / size.x + 0.5, wallPosition.y / size.y);
             float pattern = 0.0;
@@ -81,20 +81,38 @@ export function applyWallFinish(
               pattern = 1.0 - smoothstep(0.022, 0.045, abs(frame));
               pattern = max(pattern, 1.0 - smoothstep(0.009, 0.019, abs(p.y - 0.34)));
             } else if (finish < 4.5) {
-              vec2 grid = p * vec2(18.0, 11.0);
-              vec2 cell = floor(grid);
-              vec2 point = fract(grid) - vec2(0.2 + 0.6 * wallHash(cell), 0.2 + 0.6 * wallHash(cell + 13.0));
-              float d = length(point);
-              pattern = 1.0 - smoothstep(0.055, 0.125, d);
-              vec2 a = vec2(0.22, 0.64), b = vec2(0.31, 0.75), c = vec2(0.42, 0.68);
-              vec2 e = vec2(0.63, 0.31), f = vec2(0.72, 0.46), g = vec2(0.82, 0.40);
-              float line = min(min(wallSegment(p, a, b), wallSegment(p, b, c)),
-                               min(wallSegment(p, e, f), wallSegment(p, f, g)));
-              float anchor = min(min(length(p - a), min(length(p - b), length(p - c))),
-                                 min(length(p - e), min(length(p - f), length(p - g))));
-              pattern = max(pattern, 1.0 - smoothstep(0.004, 0.009, anchor));
-              wallEmission = glow * (pattern * 0.78 + (1.0 - smoothstep(0.04, 0.24, d)) * 0.15);
-              pattern = max(pattern, (1.0 - smoothstep(0.0016, 0.004, line)) * 0.65);
+              // Stagger two constellations on each wall so furniture can cover individual motifs.
+              float cluster = step(0.5, p.x);
+              float alternate = abs(left - cluster);
+              vec2 center = vec2(0.25 + cluster * 0.5, mix(0.75, 0.51, alternate));
+              vec2 q = (p - center) * vec2(size.x / size.y, 1.0);
+
+              vec2 a = mix(vec2(-0.19, 0.06), vec2(-0.19, -0.08), alternate);
+              vec2 b = mix(vec2(-0.11, 0.13), vec2(-0.10, 0.06), alternate);
+              vec2 c = mix(vec2(-0.03, 0.06), vec2(0.00, -0.035), alternate);
+              vec2 d = mix(vec2(0.04, 0.03), vec2(0.09, 0.11), alternate);
+              vec2 e = mix(vec2(0.15, 0.06), vec2(0.18, 0.025), alternate);
+              vec2 f = vec2(0.16, -0.08), g = vec2(0.04, -0.10);
+              float chain = min(min(wallSegment(q, a, b), wallSegment(q, b, c)),
+                                min(wallSegment(q, c, d), wallSegment(q, d, e)));
+              if (alternate < 0.5) chain = min(chain, min(wallSegment(q, e, f), min(wallSegment(q, f, g), wallSegment(q, g, d))));
+              float anchor = min(min(length(q - a), length(q - b)), min(length(q - c), min(length(q - d), length(q - e))));
+              if (alternate < 0.5) anchor = min(anchor, min(length(q - f), length(q - g)));
+              float stars = 1.0 - smoothstep(0.005, 0.010, anchor);
+              float links = (1.0 - smoothstep(0.002, 0.005, chain));
+              vec2 grid = p * vec2(20.0, 10.0);
+              vec2 cell = floor(grid) + left * 37.0;
+              vec2 fleck = (fract(grid) - vec2(0.2 + 0.6 * wallHash(cell), 0.2 + 0.6 * wallHash(cell + 13.0))) / 10.0;
+              float distanceToStar = length(fleck);
+              float starSize = mix(0.005, 0.009, wallHash(cell + 29.0));
+              float dust = 1.0 - smoothstep(starSize * 0.55, starSize, distanceToStar);
+              float ink = max(dust, max(stars, links));
+              vec3 wallColor = diffuseColor.rgb;
+              float peak = max(max(wallColor.r, wallColor.g), wallColor.b);
+              vec3 hue = peak > 0.001 ? wallColor / peak : vec3(1.0);
+              vec3 pigment = mix(wallColor * 0.66, mix(wallColor, hue, 0.28), step(0.0, contrast));
+              diffuseColor.rgb = mix(wallColor, pigment, ink * (1.0 - glow));
+              wallEmission = mix(hue, vec3(1.0), 0.16) * (glow * ink * 0.16);
             } else {
               float fiber = wallHash(floor(p * vec2(390.0, 85.0)));
               float slat = 1.0 - smoothstep(0.025, 0.060, abs(fract(p.x * 8.0) - 0.5));
@@ -102,7 +120,7 @@ export function applyWallFinish(
             }
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(step(0.0, contrast)), pattern * abs(contrast));
           }`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.60, 0.80, 1.0) * wallEmission;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += wallEmission;');
     };
     material.needsUpdate = true;
   }
