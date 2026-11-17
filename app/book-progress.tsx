@@ -243,7 +243,6 @@ export default function BookProgressPage() {
     if (saved) {
       if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (param(params.from) === 'onboarding') {
-        useLibraryStore.getState().setOnboardingStep(7);
         router.dismissTo('/onboarding');
       } else {
         router.replace({ pathname: '/book-progress', params: { bookId: saved.id } });

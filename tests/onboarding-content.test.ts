@@ -9,10 +9,10 @@ test('aceita apenas respostas conhecidas, sem propriedades extras', () => {
 
 test('retoma etapas válidas e reinicia o fluxo antigo sem reabrir os concluídos', () => {
   assert.equal(normalizeOnboardingStep(4, ONBOARDING_VERSION, 'in_progress'), 4);
-  assert.equal(normalizeOnboardingStep(99, ONBOARDING_VERSION, 'in_progress'), 11);
+  assert.equal(normalizeOnboardingStep(99, ONBOARDING_VERSION, 'in_progress'), 7);
   assert.equal(normalizeOnboardingStep(NaN, ONBOARDING_VERSION, 'in_progress'), 0);
   assert.equal(normalizeOnboardingStep(2, 1, 'in_progress'), 0);
-  assert.equal(normalizeOnboardingStep(3, 1, 'completed'), 11);
+  assert.equal(normalizeOnboardingStep(3, 1, 'completed'), 7);
 });
 
 test('todas as 36 combinações geram mensagens naturais e sem metas ou estatísticas', () => {

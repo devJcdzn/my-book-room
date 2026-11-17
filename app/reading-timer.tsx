@@ -1,7 +1,8 @@
+import { SessionPageReview } from '@/src/components/session-page-review';
 import { goalSessionFeedback } from '@/src/utils/reading-goal';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
-import { AppTextInput, FieldError } from '@/src/components/app-text-input';
+import { AppTextInput } from '@/src/components/app-text-input';
 import { showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -49,7 +50,6 @@ export default function ReadingTimerScreen() {
   const [noteText, setNoteText] = useState('');
   const [sessionName, setSessionName] = useState('');
   const [description, setDescription] = useState('');
-  const [isEditingEndingPage, setEditingEndingPage] = useState(false);
   const [endingPageDraft, setEndingPageDraft] = useState<{ timerId: string; value: string }>();
   const [savedSessionId, setSavedSessionId] = useState<string>();
   const [allowExit, setAllowExit] = useState(false);
@@ -62,7 +62,6 @@ export default function ReadingTimerScreen() {
   const timerId = timer?.id;
   const timerSegmentStartedAt = timer?.segmentStartedAt;
   const returnToTimer = () => {
-    setEditingEndingPage(false);
     pauseTimer();
   };
 
@@ -129,8 +128,6 @@ export default function ReadingTimerScreen() {
   const parsedEndingPage = endingPage.trim() ? Number(endingPage) : Number.NaN;
   const isPageValid = Number.isInteger(parsedEndingPage)
     && parsedEndingPage >= timer.startingPage && parsedEndingPage <= totalPages;
-  const canDecrementPage = Number.isInteger(parsedEndingPage) && parsedEndingPage > timer.startingPage;
-  const canIncrementPage = Number.isInteger(parsedEndingPage) && parsedEndingPage < totalPages;
   const pagesRead = isPageValid ? parsedEndingPage - timer.startingPage : 0;
   const elapsedMilliseconds = timer.phase === 'running' && now > 0
     ? getReadingTimerElapsedMs(timer, now)
@@ -258,62 +255,8 @@ export default function ReadingTimerScreen() {
               />
             </View>
 
-            <View style={[styles.fieldGroup, { backgroundColor: palette.surface }]}>
-              <View style={styles.pageHeading}>
-                <Text style={[styles.fieldLabel, { color: palette.text }]}>Página final</Text>
-                <Text style={[styles.pageRange, { color: palette.muted }]}>Começou na {timer.startingPage}</Text>
-              </View>
-              <View style={styles.pageInputRow}>
-                <Pressable
-                  accessibilityLabel="Diminuir página final"
-                  accessibilityRole="button"
-                  disabled={!canDecrementPage}
-                  onPress={() => setEndingPageDraft({ timerId: timer.id, value: String(Math.max(timer.startingPage, parsedEndingPage - 1)) })}
-                  style={({ pressed }) => [styles.pageStep, { backgroundColor: palette.surfaceAlt }, pressed && styles.pressed, !canDecrementPage && styles.disabled]}
-                >
-                  <Ionicons color={palette.accent} name="remove" size={22} />
-                </Pressable>
-                <View style={[styles.pageValueGroup, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
-                  {isEditingEndingPage ? (
-                    <AppTextInput
-                      accessibilityLabel="Página final"
-                      autoFocus
-                      keyboardAppearance={isNight ? 'dark' : 'light'}
-                      keyboardType="number-pad"
-                      maxLength={String(totalPages).length}
-                      onBlur={() => setEditingEndingPage(false)}
-                      onChangeText={(value) => setEndingPageDraft({ timerId: timer.id, value: value.replace(/\D/g, '') })}
-                      onSubmitEditing={() => setEditingEndingPage(false)}
-                      selectTextOnFocus
-                      style={[styles.pageInput, { color: palette.text, width: Math.max(54, String(totalPages).length * 14) }]}
-                      value={endingPage}
-                    />
-                  ) : (
-                    <Pressable
-                      accessibilityHint="Abre o teclado para informar a página final"
-                      accessibilityLabel={`Página final ${endingPage}. Editar`}
-                      accessibilityRole="button"
-                      style={styles.pageEdit}
-                      onPress={() => setEditingEndingPage(true)}
-                    >
-                      <Text style={[styles.pageValue, { color: palette.text }]}>{endingPage}</Text>
-                    </Pressable>
-                  )}
-                  <Text style={[styles.pageTotal, { color: palette.muted }]}>/ {totalPages}</Text>
-                </View>
-                <Pressable
-                  accessibilityLabel="Aumentar página final"
-                  accessibilityRole="button"
-                  disabled={!canIncrementPage}
-                  onPress={() => setEndingPageDraft({ timerId: timer.id, value: String(Math.min(totalPages, parsedEndingPage + 1)) })}
-                  style={({ pressed }) => [styles.pageStep, { backgroundColor: palette.surfaceAlt }, pressed && styles.pressed, !canIncrementPage && styles.disabled]}
-                >
-                  <Ionicons color={palette.accent} name="add" size={22} />
-                </Pressable>
-              </View>
-              <FieldError isNight={isNight} message={!isPageValid ? `Use uma página entre ${timer.startingPage} e ${totalPages}.` : undefined} />
-              <Text style={[styles.pagesRead, { color: palette.muted }]}>{pagesRead} {pagesRead === 1 ? 'página lida' : 'páginas lidas'}</Text>
-            </View>
+            <SessionPageReview startingPage={timer.startingPage} totalPages={totalPages} endingPage={endingPage}
+              onChange={value => setEndingPageDraft({ timerId: timer.id, value })} isNight={isNight} />
 
             <View style={[styles.fieldGroup, { backgroundColor: palette.surface }]}>
               <View style={styles.pageHeading}>
@@ -498,14 +441,6 @@ const styles = StyleSheet.create({
   descriptionInput: { minHeight: 100, lineHeight: 23 },
   pageHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   pageRange: { fontSize: 12 },
-  pageInputRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  pageStep: { ...controls.iconButton },
-  pageValueGroup: { flex: 1, minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10 },
-  pageEdit: { minHeight: 44, minWidth: 54, alignItems: 'center', justifyContent: 'center' },
-  pageValue: { ...controls.pageValue },
-  pageInput: { ...controls.pageValue },
-  pageTotal: { fontSize: 15 },
-  pagesRead: { fontSize: 13 },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 14, 12, 0.44)' },

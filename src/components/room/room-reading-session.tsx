@@ -41,21 +41,10 @@ export function RoomReadingSession({ timer, isNight, bottom, top }: {
       {action('Modo foco', 'expand-outline', openTimer, false, true)}
       {action('Cancelar sessão', 'close', () => confirmReadingSessionDiscard(store.discardReadingTimer), false, true)}
     </View>
-    <View style={[styles.dock, { bottom, backgroundColor: paper, borderColor: isNight ? darkTheme.border : colors.line }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Detalhes da leitura" style={styles.book} onPress={() => setSheet('details')}>
-        <BookCover color={timer.coverColor} coverUrl={timer.coverUrl} style={styles.cover} />
-        <View style={styles.copy}>
-          <Text numberOfLines={1} style={{ color: ink, fontWeight: '600' }}>{timer.bookTitle}</Text>
-          <Text style={{ color: muted, fontVariant: ['tabular-nums'] }}>{clock}</Text>
-        </View>
-      </Pressable>
-      {action(timer.phase === 'running' ? 'Pausar' : 'Continuar', timer.phase === 'running' ? 'pause' : 'play', timer.phase === 'running' ? store.pauseReadingTimer : store.resumeReadingTimer, true)}
-      {action('Finalizar', 'stop', () => {
-        store.finishReadingTimer();
-        openTimer();
-      })}
-      {action('Nova memória', 'create-outline', () => setSheet('memory'))}
-    </View>
+    <ReadingSessionDock isNight={isNight} bottom={bottom} title={timer.bookTitle} clock={clock}
+      coverColor={timer.coverColor} coverUrl={timer.coverUrl} onDetails={() => setSheet('details')}
+      running={timer.phase === 'running'} onToggle={timer.phase === 'running' ? store.pauseReadingTimer : store.resumeReadingTimer}
+      onFinish={() => { store.finishReadingTimer(); openTimer(); }} onMemory={() => setSheet('memory')} />
     <LibrarySheet title="Detalhes da leitura" visible={sheet === 'details'} height={360}
       onClose={() => setSheet(undefined)} backgroundColor={paper} textColor={ink} mutedColor={muted}>
       <Text style={{ color: ink }}>{timer.bookTitle}</Text>
@@ -66,9 +55,43 @@ export function RoomReadingSession({ timer, isNight, bottom, top }: {
   </>;
 }
 
+export function ReadingSessionDock({ isNight, bottom, title, clock, coverColor, coverUrl, running, onToggle, onFinish, onDetails, onMemory, toggleLabel }: {
+  isNight: boolean; bottom?: number; title: string; clock: string; coverColor: string; coverUrl?: string;
+  running: boolean; onToggle?: () => void; onFinish?: () => void; onDetails?: () => void; onMemory?: () => void; toggleLabel?: string;
+}) {
+  const ink = isNight ? darkTheme.text : colors.ink;
+  const paper = isNight ? darkTheme.surface : colors.paper;
+  const muted = isNight ? darkTheme.textMuted : colors.muted;
+  const action = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress?: () => void, primary = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!onPress} onPress={onPress}
+      style={({ pressed }) => [controls.iconButton, primary && { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
+        !onPress && controls.buttonDisabled, pressed && controls.buttonPressed]}>
+      <Ionicons name={icon} size={18} color={primary ? (isNight ? darkTheme.selectionText : colors.sageDark) : ink} />
+    </Pressable>
+  );
+  const contents = <>
+    <BookCover color={coverColor} coverUrl={coverUrl} style={styles.cover} />
+    <View style={styles.copy}>
+      <Text numberOfLines={1} style={{ color: ink, fontWeight: '600' }}>{title}</Text>
+      <Text style={{ color: muted, fontVariant: ['tabular-nums'] }}>{clock}</Text>
+    </View>
+  </>;
+  return (
+    <View style={[styles.dock, bottom !== undefined && { position: 'absolute', left: 14, right: 14, bottom },
+      { backgroundColor: paper, borderColor: isNight ? darkTheme.border : colors.line }]}>
+      {onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Detalhes da leitura" style={styles.book} onPress={onDetails}>
+        {contents}
+      </Pressable> : <View style={styles.book}>{contents}</View>}
+      {action(toggleLabel ?? (running ? 'Pausar' : 'Continuar'), running ? 'pause' : 'play', onToggle, true)}
+      {action('Finalizar', 'stop', onFinish)}
+      {onMemory && action('Nova memória', 'create-outline', onMemory)}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   topActions: { position: 'absolute', right: 14, flexDirection: 'row', gap: 8 },
-  dock: { position: 'absolute', left: 14, right: 14, flexDirection: 'row', alignItems: 'center', padding: 6, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth },
+  dock: { flexDirection: 'row', alignItems: 'center', padding: 6, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth },
   book: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4, minHeight: 44 },
   copy: { flex: 1, minWidth: 0 },
   cover: { width: 28, height: 42, borderRadius: 4 },

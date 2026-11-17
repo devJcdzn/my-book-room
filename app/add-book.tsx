@@ -117,7 +117,6 @@ export default function AddBookScreen() {
 
     if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (from === 'onboarding') {
-      useLibraryStore.getState().setOnboardingStep(7);
       router.dismissTo('/onboarding');
     } else {
       router.back();

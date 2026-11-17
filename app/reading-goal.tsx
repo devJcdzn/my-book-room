@@ -1,3 +1,4 @@
+import { GoalSlider } from '@/src/components/goal-slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -46,7 +47,6 @@ export default function ReadingGoalScreen() {
   const [typesExpanded, setTypesExpanded] = useState(false);
   const [goalDraft, setGoalDraft] = useState(String(saved?.target ?? 1));
   const [goalUnit, setGoalUnit] = useState<DailyGoalUnit>(annual ? 'annual' : profile.habitGoal?.unit === 'pages' ? 'pages' : 'minutes');
-  const [sliderWidth, setSliderWidth] = useState(0);
   const goalOption = GOAL_OPTIONS[goalUnit];
   const savedGoalValue = saved?.target ?? 0;
   const savedGoalUnit = saved?.type === 'annual' ? 'annual' : saved?.unit;
@@ -58,12 +58,6 @@ export default function ReadingGoalScreen() {
   const goalValue = Number(goalDraft);
   const validGoal = Number.isInteger(goalValue) && goalValue >= 1 && goalValue <= goalLimit;
   const sliderValue = Math.min(goalLimit, Math.max(1, goalValue));
-  const sliderProgress = (sliderValue - 1) / (goalLimit - 1);
-  const moveSlider = (x: number) => {
-    if (sliderWidth <= 24) return;
-    const fraction = Math.max(0, Math.min(1, (x - 12) / (sliderWidth - 24)));
-    setGoalDraft(String(1 + Math.round(fraction * (goalLimit - 1))));
-  };
   const saveGoal = (readingGoal?: number) => {
     if (readingGoal !== undefined && !validGoal) return;
     const state = useLibraryStore.getState();
@@ -165,28 +159,8 @@ export default function ReadingGoalScreen() {
             </Text>
           </View>
           {!annual && <>
-          <View accessible accessibilityRole="adjustable" accessibilityLabel="Quantidade da meta"
-            accessibilityValue={{ min: 1, max: goalLimit, now: sliderValue }}
-            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-            onAccessibilityAction={({ nativeEvent }) => {
-              const next = sliderValue + (nativeEvent.actionName === 'increment' ? 1 : -1);
-              setGoalDraft(String(Math.max(1, Math.min(goalLimit, next))));
-            }}
-            onLayout={({ nativeEvent }) => setSliderWidth(nativeEvent.layout.width)}
-            onStartShouldSetResponder={() => true}
-            onResponderTerminationRequest={() => false}
-            onResponderGrant={({ nativeEvent }) => moveSlider(nativeEvent.locationX)}
-            onResponderMove={({ nativeEvent }) => moveSlider(nativeEvent.locationX)}
-            style={styles.goalSlider}>
-            <View pointerEvents="none" style={[styles.goalTrack, { backgroundColor: isNight ? darkTheme.border : colors.line }]}>
-              <View style={[styles.goalFill, { width: `${sliderProgress * 100}%`, backgroundColor: accent }]} />
-              <View style={[styles.goalThumb, { left: `${sliderProgress * 100}%`, backgroundColor: accent }]} />
-            </View>
-          </View>
-          <View style={styles.goalRange}>
-            <Text style={[styles.goalLimit, isNight && styles.darkMutedText]}>1</Text>
-            <Text style={[styles.goalLimit, isNight && styles.darkMutedText]}>{goalLimit}</Text>
-          </View>
+          <GoalSlider value={sliderValue} maximum={goalLimit} isNight={isNight}
+            onChange={value => setGoalDraft(String(value))} />
           </>}
           {!validGoal && goalDraft !== '' && (
             <Text accessibilityLiveRegion="polite" style={{ color: isNight ? darkTheme.danger : colors.danger }}>
@@ -255,14 +229,8 @@ const styles = StyleSheet.create({
   goalSelector: { padding: 4, gap: 2, borderRadius: radii.large, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
   goalSegment: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.medium },
   goalSegmentLabel: { flex: 1, color: colors.muted, fontSize: 15, fontWeight: '600' },
-  goalRange: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
-  goalLimit: { color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
   goalQuantity: { alignItems: 'center', gap: 8 },
   goalNumber: { minWidth: 90, minHeight: 68, paddingHorizontal: 10, backgroundColor: 'transparent', fontFamily: typography.editorial, fontSize: 42, fontVariant: ['tabular-nums'] },
-  goalSlider: { height: 48, paddingHorizontal: 12, justifyContent: 'center' },
-  goalTrack: { height: 4, borderRadius: 2, justifyContent: 'center' },
-  goalFill: { height: 4, borderRadius: 2 },
-  goalThumb: { position: 'absolute', marginLeft: -11, width: 22, height: 22, borderRadius: 11 },
   goalLabel: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   goalSummary: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 6 },
   goalActions: { paddingHorizontal: 20, paddingTop: 8, gap: 4 },

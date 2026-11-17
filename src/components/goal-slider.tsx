@@ -1,0 +1,52 @@
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { colors, darkTheme } from '@/src/theme';
+
+export function GoalSlider({ value, maximum, isNight, onChange }: {
+  value: number; maximum: number; isNight: boolean; onChange: (value: number) => void;
+}) {
+  const [sliderWidth, setSliderWidth] = useState(0);
+  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const sliderProgress = (value - 1) / (maximum - 1);
+  const moveSlider = (x: number) => {
+    if (sliderWidth <= 24) return;
+    const fraction = Math.max(0, Math.min(1, (x - 12) / (sliderWidth - 24)));
+    onChange(1 + Math.round(fraction * (maximum - 1)));
+  };
+  return (
+    <>
+      <View accessible accessibilityRole="adjustable" accessibilityLabel="Quantidade da meta"
+        accessibilityValue={{ min: 1, max: maximum, now: value }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          const next = value + (nativeEvent.actionName === 'increment' ? 1 : -1);
+          onChange(Math.max(1, Math.min(maximum, next)));
+        }}
+        onLayout={({ nativeEvent }) => setSliderWidth(nativeEvent.layout.width)}
+        onStartShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={({ nativeEvent }) => moveSlider(nativeEvent.locationX)}
+        onResponderMove={({ nativeEvent }) => moveSlider(nativeEvent.locationX)}
+        style={styles.goalSlider}>
+        <View pointerEvents="none" style={[styles.goalTrack, { backgroundColor: isNight ? darkTheme.border : colors.line }]}>
+          <View style={[styles.goalFill, { width: `${sliderProgress * 100}%`, backgroundColor: accent }]} />
+          <View style={[styles.goalThumb, { left: `${sliderProgress * 100}%`, backgroundColor: accent }]} />
+        </View>
+      </View>
+      <View style={styles.goalRange}>
+        <Text style={[styles.goalLimit, isNight && styles.darkMutedText]}>1</Text>
+        <Text style={[styles.goalLimit, isNight && styles.darkMutedText]}>{maximum}</Text>
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  goalRange: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
+  goalLimit: { color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  goalSlider: { height: 48, paddingHorizontal: 12, justifyContent: 'center' },
+  goalTrack: { height: 4, borderRadius: 2, justifyContent: 'center' },
+  goalFill: { height: 4, borderRadius: 2 },
+  goalThumb: { position: 'absolute', marginLeft: -11, width: 22, height: 22, borderRadius: 11 },
+  darkMutedText: { color: darkTheme.textMuted },
+});

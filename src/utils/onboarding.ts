@@ -1,5 +1,5 @@
-export const ONBOARDING_VERSION = 2;
-export const ONBOARDING_STEPS = 12;
+export const ONBOARDING_VERSION = 4;
+export const ONBOARDING_STEPS = 8;
 
 export const HABIT_QUESTIONS = [
   {
@@ -52,6 +52,9 @@ export function normalizeOnboardingAnswers(value: unknown): OnboardingAnswers {
 
 export function normalizeOnboardingStep(step: unknown, version: unknown, status: unknown) {
   if (status === 'completed') return ONBOARDING_STEPS - 1;
+  if (version === 3 && status === 'in_progress' && typeof step === 'number') {
+    return [0, 1, 4, 5, 7][step] ?? 0;
+  }
   if (version !== ONBOARDING_VERSION) return 0;
   return typeof step === 'number' && Number.isFinite(step)
     ? Math.min(ONBOARDING_STEPS - 1, Math.max(0, Math.round(step))) : 0;

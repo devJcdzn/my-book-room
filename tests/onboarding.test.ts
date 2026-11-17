@@ -18,7 +18,7 @@ test('onboarding normaliza retomada e limita a etapa válida', () => {
   });
 
   assert.equal(normalized.onboardingStatus, 'in_progress');
-  assert.equal(normalized.onboardingStep, 11);
+  assert.equal(normalized.onboardingStep, 7);
 });
 test('ações do onboarding persistem avanço, conclusão, pulo e reinício', async () => {
   useLibraryStore.setState({
@@ -38,7 +38,7 @@ test('ações do onboarding persistem avanço, conclusão, pulo e reinício', as
 
   useLibraryStore.getState().completeOnboarding();
   assert.equal(useLibraryStore.getState().onboardingStatus, 'completed');
-  assert.equal(useLibraryStore.getState().onboardingStep, 11);
+  assert.equal(useLibraryStore.getState().onboardingStep, 7);
 
   useLibraryStore.getState().restartOnboarding();
   assert.equal(useLibraryStore.getState().onboardingStatus, 'in_progress');
@@ -58,7 +58,7 @@ test('a migração reinicia apenas o onboarding antigo em andamento', () => {
       profile: { name: 'Jean' }, ambienceMode: 'night',
     });
     assert.equal(normalized.onboardingStatus, status);
-    assert.equal(normalized.onboardingStep, status === 'completed' ? 11 : 0);
+    assert.equal(normalized.onboardingStep, status === 'completed' ? 7 : 0);
     assert.equal(normalized.profile.name, 'Jean');
     assert.equal(normalized.ambienceMode, 'night');
   }
@@ -73,7 +73,7 @@ test('respostas e etapa do novo onboarding sobrevivem ao snapshot', () => {
 });
 
 test('as etapas de apresentação retomam sem repetir nem concluir o onboarding', () => {
-  for (const step of [6, 7, 8, 9, 10, 11]) {
+  for (const step of [2, 3, 4]) {
     const normalized = normalizePersistedState({
       onboardingVersion: ONBOARDING_VERSION, onboardingStatus: 'in_progress', onboardingStep: step,
     });
