@@ -1,3 +1,4 @@
+import { PrimaryButton } from '@/src/components/primary-button';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -75,12 +76,9 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
     habitProgress(cycle, sessions.filter(session => session.readingDate < cycle.endedOn), today).reached,
   ))].sort();
   const border = night ? darkTheme.border : colors.lineSubtle;
-  const panel = [styles.card, { backgroundColor: surface, borderColor: border, borderWidth: StyleSheet.hairlineWidth }];
-  const heading = (title: string, icon: 'book-outline' | 'calendar-outline', onEdit?: () => void, editLabel?: string) => (
+  const panel = [styles.card, { backgroundColor: surface }];
+  const heading = (title: string, onEdit?: () => void, editLabel?: string) => (
     <View style={styles.heading}>
-      <View style={[styles.icon, { backgroundColor: tint }]}>
-        <Ionicons name={icon} size={19} color={accent} />
-      </View>
       <Text accessibilityRole="header" style={[styles.title, styles.copy, { color: ink }]}>{title}</Text>
       {onEdit && <Pressable accessibilityRole="button" accessibilityLabel={editLabel}
         style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, pressed && controls.buttonPressed]}
@@ -89,30 +87,17 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
       </Pressable>}
     </View>
   );
-  const setup = (label: string, onPress: () => void, icon: 'add' | 'arrow-forward' = 'add') => (
-    <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [styles.setup, { backgroundColor: tint }, pressed && controls.buttonPressed]}>
-      <Text style={[styles.label, styles.copy, { color: accent }]}>{label}</Text>
-      <Ionicons name={icon} size={19} color={accent} />
-    </Pressable>
+  const setup = (label: string, onPress: () => void, primary = false) => (
+    <PrimaryButton label={label} onPress={onPress} isNight={night} tone={primary ? 'primary' : 'secondary'} />
   );
   return (
     <>
       <View style={panel}>
-        {heading('Meta anual', 'book-outline', annualGoal && !annualEnded ? () => open('annual') : undefined, 'Editar meta anual')}
-        {annualGoal ? <>
-          <View style={styles.metric}>
-            <Text style={[styles.value, { color: ink }]}>{annual}<Text style={[styles.target, { color: muted }]}> / {annualGoal.target}</Text></Text>
-            <Text style={{ color: muted }}>Livros concluídos em {annualGoal.year}</Text>
-          </View>
-          {progress(annual, annualGoal.target, 'Meta anual')}
-          <Text style={[styles.caption, { color: accent }]}>{annual >= annualGoal.target ? 'Meta anual alcançada' : `${Math.floor(annual / annualGoal.target * 100)}% concluído`}</Text>
-          {annualEnded && setup('Configurar novo ano', () => open('annual', 'new'), 'arrow-forward')}
-        </> : setup('Definir meta anual', () => open('annual'))}
-      </View>
-      <View style={panel}>
-        {heading('Rotina de leitura', 'calendar-outline', habitGoal && habitGoalsEnabled ? () => open('habit') : undefined, 'Editar rotina de leitura')}
-        {habitGoal && habit && <>
+        {heading('Rotina de leitura', habitGoal && habitGoalsEnabled ? () => open('habit') : undefined, 'Editar rotina de leitura')}
+        {habitGoal && habit ? <>
+          <Text style={[styles.description, { color: muted }]}>
+            {habitGoal.target} {goalUnits[habitGoal.unit][habitGoal.target === 1 ? 0 : 1]} por dia, {habitGoal.days} dias por semana
+          </Text>
           <View style={styles.metric}>
             <Text style={[styles.value, { color: ink }]}>{habit.week}<Text style={[styles.target, { color: muted }]}> / {habitGoal.days}</Text></Text>
             <Text style={{ color: muted }}>Dias nesta semana</Text>
@@ -138,10 +123,35 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
             <Text style={{ color: muted }}>{habit.value >= habitGoal.target ? 'Meta diária alcançada'
               : `${habitGoal.target - habit.value === 1 ? 'Falta' : 'Faltam'} ${habitGoal.target - habit.value} ${goalUnits[habitGoal.unit][habitGoal.target - habit.value === 1 ? 0 : 1]}`}</Text>
           </View>
+        </> : <>
+          <Text style={[styles.description, { color: muted }]}>
+            Defina quanto quer ler por dia, em minutos ou páginas. Você escolhe em quais dias ler.
+          </Text>
+          <View style={[styles.daily, { borderColor: border }]}>
+            <Text style={[styles.label, { color: ink }]}>Exemplo · 20 minutos por dia</Text>
+            {progress(2, 5, 'Exemplo de progresso semanal')}
+            <Text style={[styles.caption, { color: accent }]}>2 de 5 dias com a meta atingida</Text>
+            <Text style={[styles.description, { color: muted }]}>O Nookly soma suas sessões do dia e registra quando você atinge a meta.</Text>
+          </View>
+          {habitGoalsEnabled
+            ? setup('Criar rotina de leitura', () => open('habit'), true)
+            : <Text style={{ color: muted }}>Disponível com Nookly Plus</Text>}
         </>}
-        {habitGoalsEnabled
-          ? !habitGoal && setup('Configurar rotina', () => open('habit'))
-          : <Text style={{ color: muted }}>Disponível com Nookly Plus</Text>}
+      </View>
+      <View style={panel}>
+        {heading('Meta anual', annualGoal && !annualEnded ? () => open('annual') : undefined, 'Editar meta anual')}
+        {annualGoal ? <>
+          <View style={styles.metric}>
+            <Text style={[styles.value, { color: ink }]}>{annual}<Text style={[styles.target, { color: muted }]}> / {annualGoal.target}</Text></Text>
+            <Text style={{ color: muted }}>{annual === 1 ? 'Livro concluído' : 'Livros concluídos'} em {annualGoal.year}</Text>
+          </View>
+          {progress(annual, annualGoal.target, 'Meta anual')}
+          <Text style={[styles.caption, { color: accent }]}>{annual >= annualGoal.target ? 'Meta anual alcançada' : annualGoal.target - annual === 1 ? 'Falta 1 livro para a meta' : `Faltam ${annualGoal.target - annual} livros para a meta`}</Text>
+          {annualEnded && setup('Configurar novo ano', () => open('annual', 'new'))}
+        </> : <>
+          <Text style={[styles.description, { color: muted }]}>Escolha quantos livros quer concluir no ano. Cada livro concluído atualiza seu progresso.</Text>
+          {setup('Definir meta anual', () => open('annual'))}
+        </>}
       </View>
       {((profile.annualHistory?.length ?? 0) > 0 || habitDays.length > 0) && (
         <View style={panel}>
@@ -163,20 +173,19 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 9, padding: 14, borderRadius: radii.large, borderCurve: 'continuous' },
+  description: { fontSize: 15, lineHeight: 21 },
+  card: { gap: 10, padding: 18, borderRadius: radii.large, borderCurve: 'continuous' },
   compact: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 5 },
   compactMetrics: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   compactMetric: { flexGrow: 1, flexBasis: 88, gap: 4 },
   compactLabel: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   copy: { flex: 1 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  icon: { ...controls.iconButton, width: 38, height: 38, borderRadius: 19 },
-  title: { fontFamily: typography.editorial, fontSize: 20 },
+  title: { fontFamily: typography.editorial, fontSize: 22 },
   metric: { gap: 2 },
   value: { fontFamily: typography.editorial, fontSize: 36, letterSpacing: -0.6 },
   target: { fontFamily: typography.ui, fontSize: 18, letterSpacing: 0 },
   caption: { fontSize: 12, fontWeight: '600' },
-  setup: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radii.medium, borderCurve: 'continuous' },
   week: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   daily: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, marginTop: 3, gap: 8 },
   label: { fontSize: 15, fontWeight: '600' },
