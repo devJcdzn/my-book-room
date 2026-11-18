@@ -225,6 +225,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { ...piece, photo: { ...uploaded, pending: false, previousPath: undefined } };
         }) };
         if (JSON.stringify(committedLayout) !== JSON.stringify(latestLayout)) useLibraryStore.setState({ roomLayout: committedLayout });
+        if (banner?.previousPath && banner.previousPath !== banner.storagePath && banner.previousPath.startsWith(`${userId}/`)) {
+          await client.storage.from(AVATAR_BUCKET).remove([banner.previousPath]);
+        }
+        if (isCurrent() && banner && initialSnapshot.profile.banner?.pending && useLibraryStore.getState().profile.banner?.version === banner.version) {
+          useLibraryStore.getState().updateProfile({ banner: { ...banner, pending: false, previousPath: undefined } });
+        }
         if (avatar?.previousPath && avatar.previousPath !== avatar.storagePath && avatar.previousPath.startsWith(`${userId}/`)) {
           const { error } = await client.storage.from(AVATAR_BUCKET).remove([avatar.previousPath]);
           if (error) throw error;
@@ -245,12 +251,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const code = (error as { code?: string })?.code;
         if (message.includes('outro aparelho') || message.includes('40001') || code === '40001' || code === 'PT409') {
           try {
-        if (banner?.previousPath && banner.previousPath !== banner.storagePath && banner.previousPath.startsWith(`${userId}/`)) {
-          await client.storage.from(AVATAR_BUCKET).remove([banner.previousPath]);
-        }
-        if (isCurrent() && banner && initialSnapshot.profile.banner?.pending && useLibraryStore.getState().profile.banner?.version === banner.version) {
-          useLibraryStore.getState().updateProfile({ banner: { ...banner, pending: false, previousPath: undefined } });
-        }
             const remote = await fetchLibraryBackup(client, userId);
             if (!isCurrent()) return;
             if (remote) {
@@ -307,7 +307,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         onboardingStep: guestSnapshot.onboardingStep,
         onboardingVersion: guestSnapshot.onboardingVersion,
         onboardingAnswers: guestSnapshot.onboardingAnswers,
-      if (localSnapshot.profile.banner) localSnapshot.profile = { ...localSnapshot.profile, banner: adoptAvatar(localSnapshot.profile.banner, userId) };
       } : {};
       const [cachedSnapshot, metadata] = await Promise.all([
         isLibraryStorageScope(accountScope) ? guestSnapshot : readLibraryStorageScope(accountScope),
@@ -318,6 +317,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         && !isDefaultLibrarySnapshot(guestSnapshot);
       const seed = cachedSnapshot ?? (metadata ? normalizePersistedState(undefined) : guestSnapshot);
       let localSnapshot: PersistedLibraryState = await prepareRoomPhotos(restoreGuest ? guestSnapshot : seed, userId);
+      if (localSnapshot.profile.banner) localSnapshot.profile = { ...localSnapshot.profile, banner: adoptAvatar(localSnapshot.profile.banner, userId) };
       if (localSnapshot.profile.avatar) {
         localSnapshot = { ...localSnapshot, profile: { ...localSnapshot.profile, avatar: adoptAvatar(localSnapshot.profile.avatar, userId) } };
       }
@@ -533,6 +533,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await switchLibraryStorageScope(scope, selected);
       replaceLibrarySnapshot(choice === 'device' ? await prepareRoomPhotos(selected, currentSession.user.id) : selected);
 
+      const banner = useLibraryStore.getState().profile.banner;
+      if (choice === 'device' && banner) useLibraryStore.getState().updateProfile({ banner: adoptAvatar(banner, currentSession.user.id) });
       const avatar = useLibraryStore.getState().profile.avatar;
       if (choice === 'device' && avatar) useLibraryStore.getState().updateProfile({ avatar: adoptAvatar(avatar, currentSession.user.id) });
       if (!avatar) {
@@ -588,8 +590,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = useCallback(async () => {
     if (!supabase || !sessionRef.current || switchingRef.current) return;
-      const banner = useLibraryStore.getState().profile.banner;
-      if (choice === 'device' && banner) useLibraryStore.getState().updateProfile({ banner: adoptAvatar(banner, currentSession.user.id) });
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     switchingRef.current = true;
     const wasSyncReady = syncReadyRef.current;
@@ -629,8 +629,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else await pushCurrentSnapshot();
   }, [activateSession, pushCurrentSnapshot]);
 
+  const userId = session?.user.id;
+  const [identity, setIdentity] = useState<{ userId: string; username: string }>();
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    const client = supabase;
+    let active = true;
+    const refresh = async () => {
+      const { data, error } = await client.rpc('claim_profile_username');
+      if (active && !error && typeof data === 'string') {
+        setIdentity(previous => previous?.userId === userId ? previous : { userId, username: data });
+      }
+    };
+    void refresh();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    return () => { active = false; listener.remove(); };
+  }, [userId]);
+
+  const saveUsername = useCallback(async (value: string) => {
+    if (!userId || !supabase) throw new Error('Conecte sua conta para definir seu nome de usuário.');
+    const { data, error } = await supabase.rpc('claim_profile_username', { requested: value });
+    if (error?.code === '23505') throw new Error('Esse nome de usuário já está em uso.');
+    if (error || typeof data !== 'string') throw new Error('Não foi possível salvar o nome de usuário. Tente novamente.');
+    if (sessionRef.current?.user.id === userId) setIdentity({ userId, username: data });
+  }, [userId]);
+
   const value = useMemo<AuthContextValue>(() => ({
     user: session?.user ?? null,
+    username: identity?.userId === userId ? identity?.username : undefined,
+    saveUsername,
     provider: getProvider(session?.user ?? null),
     isLoading: ACCOUNT_SYNC_ENABLED && isLoading,
     isAuthenticating,
@@ -659,30 +686,3 @@ export function useAuth() {
   if (!value) throw new Error('useAuth must be used within AuthProvider');
   return value;
 }
-  const userId = session?.user.id;
-  const [identity, setIdentity] = useState<{ userId: string; username: string }>();
-  useEffect(() => {
-    if (!userId || !supabase) return;
-    const client = supabase;
-    let active = true;
-    const refresh = async () => {
-      const { data, error } = await client.rpc('claim_profile_username');
-      if (active && !error && typeof data === 'string') {
-        setIdentity(previous => previous?.userId === userId ? previous : { userId, username: data });
-      }
-    };
-    void refresh();
-    const listener = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
-    return () => { active = false; listener.remove(); };
-  }, [userId]);
-
-  const saveUsername = useCallback(async (value: string) => {
-    if (!userId || !supabase) throw new Error('Conecte sua conta para definir seu nome de usuário.');
-    const { data, error } = await supabase.rpc('claim_profile_username', { requested: value });
-    if (error?.code === '23505') throw new Error('Esse nome de usuário já está em uso.');
-    if (error || typeof data !== 'string') throw new Error('Não foi possível salvar o nome de usuário. Tente novamente.');
-    if (sessionRef.current?.user.id === userId) setIdentity({ userId, username: data });
-  }, [userId]);
-
-    username: identity?.userId === userId ? identity?.username : undefined,
-    saveUsername,
