@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HABIT_QUESTIONS, ONBOARDING_VERSION, getOnboardingMessage, normalizeOnboardingAnswers, normalizeOnboardingStep } from '../src/utils/onboarding';
+import { HABIT_QUESTIONS, ONBOARDING_VERSION, TOUR, getOnboardingMessage, normalizeOnboardingAnswers, normalizeOnboardingStep } from '../src/utils/onboarding';
 
 test('aceita apenas respostas conhecidas, sem propriedades extras', () => {
   assert.deepEqual(normalizeOnboardingAnswers(undefined), {});
@@ -9,10 +9,12 @@ test('aceita apenas respostas conhecidas, sem propriedades extras', () => {
 
 test('retoma etapas válidas e reinicia o fluxo antigo sem reabrir os concluídos', () => {
   assert.equal(normalizeOnboardingStep(4, ONBOARDING_VERSION, 'in_progress'), 4);
-  assert.equal(normalizeOnboardingStep(99, ONBOARDING_VERSION, 'in_progress'), 7);
+  assert.equal(normalizeOnboardingStep(99, ONBOARDING_VERSION, 'in_progress'), TOUR.goal);
   assert.equal(normalizeOnboardingStep(NaN, ONBOARDING_VERSION, 'in_progress'), 0);
+  assert.equal(normalizeOnboardingStep(6, 4, 'in_progress'), TOUR.account);
+  assert.equal(normalizeOnboardingStep(TOUR.memory, ONBOARDING_VERSION, 'in_progress'), TOUR.memory);
   assert.equal(normalizeOnboardingStep(2, 1, 'in_progress'), 0);
-  assert.equal(normalizeOnboardingStep(3, 1, 'completed'), 7);
+  assert.equal(normalizeOnboardingStep(3, 1, 'completed'), TOUR.goal);
 });
 
 test('todas as 36 combinações geram mensagens naturais e sem metas ou estatísticas', () => {

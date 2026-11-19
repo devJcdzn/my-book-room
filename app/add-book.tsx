@@ -1,3 +1,4 @@
+import { selectTourBook } from '@/src/components/onboarding-tour';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';

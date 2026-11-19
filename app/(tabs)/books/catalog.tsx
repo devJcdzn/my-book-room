@@ -1,3 +1,5 @@
+import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
+import { TOUR } from '@/src/utils/onboarding';
 import { AppTextInput } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StatusBar } from 'expo-status-bar';
@@ -67,7 +69,19 @@ export default function CatalogScreen() {
     });
   };
 
+  const tourStep = useTourStep();
   const clearSearch = () => setQuery('');
+  const addBookManually = () => {
+    router.navigate({
+      pathname: '/book-scanner',
+      params: {
+        from,
+        shelfId,
+        status: targetStatus,
+        query: query.trim(),
+      },
+    });
+  };
 
   return (
     <View style={[styles.screen, isNight && styles.darkScreen]}>
@@ -82,6 +96,9 @@ export default function CatalogScreen() {
         showsVerticalScrollIndicator={false}
         style={[styles.screen, isNight && styles.darkScreen]}
       >
+        {from === 'onboarding' && tourStep === TOUR.library && <TourHint night={isNight}
+          text="Use o scanner para fotografar ou importar a capa. Você também pode buscar pelo título ou preencher os dados manualmente."
+          action="Abrir scanner" onAction={addBookManually} onSkipStep={() => router.back()} />}
         <View style={[styles.searchField, isNight && styles.darkSearchField, searchFocused && { borderColor: accent }]}>
           <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="search" size={19} />
           <AppTextInput

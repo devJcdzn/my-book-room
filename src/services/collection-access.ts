@@ -3,12 +3,15 @@ import { IAP_ENABLED } from '@/src/config/features';
 import { ROOM_COLOR_CATEGORIES } from '@/src/types/room-customization';
 import type { RoomLayout, RoomPiece } from '@/src/types/room-layout';
 
+export const PLUS_ENTITLEMENT = 'nookly_plus';
+export const PLUS_OFFERING = 'nookly_pro_montly';
+
 export const PAID_COLLECTIONS = {
   observatory: { name: 'Observatório', offering: 'nookly.collection.observatory', entitlement: 'nookly.collection.observatory' },
   teahouse: { name: 'Casa de Chá', offering: 'nookly.collection.teahouse', entitlement: 'nookly.collection.teahouse' },
 } as const;
 export type PaidCollection = keyof typeof PAID_COLLECTIONS;
-export const useCollectionPurchases = create<{ owned: PaidCollection[]; ready: boolean; checked: boolean; busy: boolean; unlocked: PaidCollection[] }>(() => ({ owned: [], ready: false, checked: false, busy: false, unlocked: [] }));
+export const useCollectionPurchases = create<{ owned: PaidCollection[]; plus: boolean; ready: boolean; checked: boolean; busy: boolean; unlocked: PaidCollection[] }>(() => ({ owned: [], plus: false, ready: false, checked: false, busy: false, unlocked: [] }));
 
 export function newlyUnlockedCollections(before: readonly PaidCollection[], after: readonly PaidCollection[]): PaidCollection[] {
   return after.filter(collection => !before.includes(collection));
@@ -37,5 +40,5 @@ export function accessibleRoomPiece(piece: RoomPiece, owned: readonly string[], 
 // Resolve for display only: keep saved choices available after purchase or restore.
 export function accessibleRoomLayout(layout: RoomLayout, owned: readonly string[], enabled = IAP_ENABLED): RoomLayout {
   if (!enabled) return layout;
-  return { ...layout, pieces: layout.pieces.map(piece => accessibleRoomPiece(piece, owned, enabled)) };
+  return { ...layout, ...(lockedCollection(layout.wallFinish, owned, enabled) ? { wallFinish: undefined } : {}), pieces: layout.pieces.map(piece => accessibleRoomPiece(piece, owned, enabled)) };
 }

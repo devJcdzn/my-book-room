@@ -31,6 +31,9 @@ type SceneProps = {
   onShare?: () => void;
   onOpenInsights?: () => void;
   isPro: boolean;
+  posterBookId?: string;
+  unlockedCollection?: string;
+  onUnlockTargetHandled?: () => void;
   isCustomizing?: boolean;
   onCustomizingChange?: (value: boolean) => void;
   onCanvasReady?: () => void;
@@ -454,6 +457,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const width = measuredSize.width || windowSize.width;
   const height = measuredSize.height || windowSize.height;
   const editor = useRoomEditor();
+  const frameUnlocked = useLibraryStore(state => state.onboardingFrameUnlocked);
   const savedLayout = useLibraryStore(state => state.roomLayout);
   const books = useLibraryStore(state => state.books);
   const deskBookIds = useLibraryStore(state => state.deskBookIds);
@@ -554,7 +558,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   }, [books, deskBookIds, isActive, shelfCapacity]);
 
   const [reduceMotion, setReduceMotion] = useState(false);
-  const storedLayout = useMemo(() => accessibleRoomLayout(editor.draft ?? savedLayout, owned), [editor.draft, savedLayout, owned]);
+  const storedLayout = useMemo(() => {
+    const accessible = accessibleRoomLayout(editor.draft ?? savedLayout, owned);
+    return frameUnlocked ? accessible : { ...accessible, pieces: accessible.pieces.filter(piece => piece.category !== 'frame') };
+  }, [editor.draft, savedLayout, owned, frameUnlocked]);
   const layout = useMemo(() => {
   const cat = storedLayout.pieces.find(piece => piece.category === 'cat');
   const cushion = storedLayout.pieces.find(piece => piece.category === 'pillow');
@@ -898,6 +905,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     props.onCustomizingChange?.(true);
     resetCamera();
   };
+  useEffect(() => {
+    if ((props.posterBookId || props.unlockedCollection) && !useRoomEditor.getState().draft) beginEdit();
+  }, [props.posterBookId, props.unlockedCollection]);
+
   const closeEdit = () => {
     props.onCustomizingChange?.(false);
   };
@@ -1132,7 +1143,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
             {props.onShare && roomControl('Compartilhar quarto', 'share-outline', props.onShare)}
           </View>
         </View>
-      ) : panelOpen ? <RoomEditorPanel isNight={isNight} onClose={closeEdit} panelHeight={editorPanelHeight} progress={editorPanelProgress} onPanelOpen={handleEditorPanelOpen} /> : null}
+      ) : panelOpen ? <RoomEditorPanel posterBookId={props.posterBookId} unlockedCollection={props.unlockedCollection} onUnlockTargetHandled={props.onUnlockTargetHandled} isNight={isNight} onClose={closeEdit} panelHeight={editorPanelHeight} progress={editorPanelProgress} onPanelOpen={handleEditorPanelOpen} /> : null}
 
     </View>
   );

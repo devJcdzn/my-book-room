@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { Book } from '../src/types/book';
 import { createPersistedState, normalizePersistedState, useLibraryStore } from '../src/store/library-store';
+import { ONBOARDING_VERSION, TOUR } from '../src/utils/onboarding';
 import { localDateKey } from '../src/utils/reading-days';
 
 const book: Book = {
@@ -52,6 +53,7 @@ test('pausa, retomada e salvamento congelam o tempo e atualizam páginas e calen
       activeReadingTimer: undefined,
       readingSessions: [],
       readingDays: [],
+      onboardingStatus: 'in_progress', onboardingVersion: ONBOARDING_VERSION, onboardingStep: TOUR.start,
     });
     const state = useLibraryStore.getState();
     assert.equal(state.startReadingTimer(book.id), true);
@@ -68,6 +70,9 @@ test('pausa, retomada e salvamento congelam o tempo e atualizam páginas e calen
     assert.ok(paused.elapsedMs >= 19_000);
 
     useLibraryStore.getState().resumeReadingTimer();
+    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.memory);
+    useLibraryStore.getState().addReadingEntry(book.id, { text: 'Uma memória da leitura.' });
+    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.diary);
     useLibraryStore.getState().finishReadingTimer();
     const review = useLibraryStore.getState().activeReadingTimer!;
     assert.equal(review.phase, 'review');
@@ -87,6 +92,9 @@ test('pausa, retomada e salvamento congelam o tempo e atualizam páginas e calen
     assert.ok(session.durationSeconds >= 19);
 
     const savedState = useLibraryStore.getState();
+    assert.equal(createPersistedState(savedState).onboardingStep, TOUR.goal);
+    assert.equal(savedState.saveReadingSession({ name: 'Duplicada', endingPage: 100 }), undefined);
+    assert.equal(useLibraryStore.getState().readingSessions.length, 1);
     assert.equal(savedState.activeReadingTimer, undefined);
     assert.equal(savedState.books[0]?.currentPage, 100);
     assert.ok(savedState.readingDays.includes(localDateKey(new Date(session.endedAt))));

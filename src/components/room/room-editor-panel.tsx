@@ -116,6 +116,9 @@ const feedback = (valid = true) => {
 };
 
 export function RoomEditorPanel({
+  posterBookId,
+  unlockedCollection,
+  onUnlockTargetHandled,
   isNight,
   onClose,
   loadingCatId,
@@ -123,6 +126,9 @@ export function RoomEditorPanel({
   progress,
   onPanelOpen,
 }: {
+  posterBookId?: string;
+  unlockedCollection?: string;
+  onUnlockTargetHandled?: () => void;
   isNight: boolean;
   onClose: () => void;
   panelHeight: number;
@@ -175,7 +181,7 @@ export function RoomEditorPanel({
   const previousSelection = useRef(selectedId);
   useEffect(() => {
     if (selectedId && selectedId !== previousSelection.current) {
-      setTool("position");
+      setTool(draft?.pieces.find(piece => piece.id === selectedId)?.category === "poster" ? "model" : "position");
       setCollapsed(false);
     }
     if (!selectedId && previousSelection.current && tool !== "environment") setTool("pieces");
@@ -224,6 +230,24 @@ export function RoomEditorPanel({
     );
     return () => subscription.remove();
   }, [onClose, collectionId, collapsed, select]);
+  useEffect(() => {
+    if (!draft || (!posterBookId && !unlockedCollection)) return;
+    if (unlockedCollection && (owned as readonly string[]).includes(unlockedCollection)) openCollection(unlockedCollection);
+    if (posterBookId && completedBooks.some(book => book.id === posterBookId)) {
+      const existing = draft.pieces.find(piece => piece.category === "poster" && piece.bookId === posterBookId);
+      if (existing) {
+        select(existing.id);
+        setTool("model");
+        setCollapsed(false);
+      } else {
+        addDecoration("poster", undefined, "isometric-poster", posterBookId);
+      }
+    }
+    onUnlockTargetHandled?.();
+  // The route target is consumed once the editor mounts with a draft.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posterBookId, unlockedCollection]);
+
   if (!draft) return null;
   const selected = draft.pieces.find((p) => p.id === selectedId);
   const text = { color: isNight ? darkTheme.text : colors.ink };
@@ -310,7 +334,7 @@ export function RoomEditorPanel({
   };
   const requireAccess = (id: string | undefined) => {
     const locked = lockedCollection(id, owned);
-    if (locked) { void openCollectionPaywall(locked); return false; }
+    if (locked) { openCollection(locked); return false; }
     return true;
   };
   const apply = (piece: RoomPiece) => {
@@ -377,7 +401,7 @@ export function RoomEditorPanel({
   const canRemove = selected && selected.category !== "cat" &&
     !(selected.category === "pillow" && selected.id === draft.pieces.find(piece => piece.category === "pillow")?.id) &&
     (!(selected.category === "desk" || selected.category === "bookcase") || draft.pieces.filter(p => p.category === selected.category).length > 1);
-  const addDecoration = (category: RoomCategory, surface?: "floor" | "desk", modelId?: string) => {
+  const addDecoration = (category: RoomCategory, surface?: "floor" | "desk", modelId?: string, bookId?: string) => {
     if (category !== "poster" && extraCount >= MAX_EXTRA_DECORATIONS) {
       showAlert("Limite de peças", "Remova uma peça para adicionar outra.");
       return;
@@ -388,10 +412,12 @@ export function RoomEditorPanel({
       category,
       modelId: modelId ?? (selected?.category === category ? selected.modelId : existing?.modelId) ?? `isometric-${category}`,
       finish: existing?.finish ?? "original",
+      bookId,
       surface: surface ?? (category === "plant" ? "desk" : ["window", "frame", "poster"].includes(category) ? "back-wall" : "floor"),
       position: [0, 0, 0],
       rotation: 0,
     };
+    if (category === 'frame' && !useLibraryStore.getState().onboardingFrameUnlocked) return;
     if (placeNew(piece)) {
       setEmptyCategory(null);
       setTool(category === "poster" ? "model" : "position");
@@ -579,6 +605,7 @@ export function RoomEditorPanel({
               <Image source={COLLECTION_SHOWCASES[collection.id][0]} contentFit="contain"
                 accessibilityLabel={`Vista da sala da coleção ${collection.name}`}
                 style={[styles.collectionHero, control]} />
+              {collectionLocked && <Text style={[styles.hint, muted]}>A compra libera os móveis e acabamentos desta coleção para personalizar sua sala.</Text>}
               <Text style={[styles.hint, text]}>Acabamento da parede</Text>
               <Image source={WALL_FINISH_PREVIEWS[collection.id]} contentFit="cover"
                 accessibilityLabel={`Detalhe da parede da coleção ${collection.name}`}
@@ -981,10 +1008,10 @@ export function RoomEditorPanel({
           />
         ) : null}
         {action(
-          collectionLocked ? "Desbloquear coleção" : "Aplicar à sala",
+          collectionLocked ? "Comprar coleção" : "Aplicar à sala",
           () => {
             if (collection) {
-              if (!requireAccess(collection.id)) return;
+              if (collectionLocked) { void openCollectionPaywall(collectionLocked); return; }
               setAppearance({ wallPaletteId: collection.wallPaletteId, floorPaletteId: collection.floorPaletteId });
               setWallFinish(collection.id);
             }

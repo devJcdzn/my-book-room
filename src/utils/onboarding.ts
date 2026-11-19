@@ -1,5 +1,10 @@
-export const ONBOARDING_VERSION = 4;
-export const ONBOARDING_STEPS = 8;
+export const ONBOARDING_VERSION = 5;
+export const ONBOARDING_STEPS = 14;
+
+export const TOUR = {
+  account: 4, room: 5, library: 6, start: 7, pause: 8, resume: 9,
+  memory: 10, diary: 11, finish: 12, goal: 13,
+} as const;
 
 export const HABIT_QUESTIONS = [
   {
@@ -52,8 +57,9 @@ export function normalizeOnboardingAnswers(value: unknown): OnboardingAnswers {
 
 export function normalizeOnboardingStep(step: unknown, version: unknown, status: unknown) {
   if (status === 'completed') return ONBOARDING_STEPS - 1;
-  if (version === 3 && status === 'in_progress' && typeof step === 'number') {
-    return [0, 1, 4, 5, 7][step] ?? 0;
+  if ((version === 3 || version === 4) && status === 'in_progress' && typeof step === 'number' && Number.isFinite(step)) {
+    if (version === 3) return step <= 1 ? Math.max(0, Math.round(step)) : TOUR.account;
+    return Math.min(TOUR.account, Math.max(0, Math.round(step)));
   }
   if (version !== ONBOARDING_VERSION) return 0;
   return typeof step === 'number' && Number.isFinite(step)

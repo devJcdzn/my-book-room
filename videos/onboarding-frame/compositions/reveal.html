@@ -1,0 +1,17 @@
+<template>
+<style>
+#root{width:390px;height:390px;background:#F6EFE5;position:relative;overflow:hidden}
+#root{background:#F6EFE5}#reveal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#halo{position:absolute;width:270px;height:270px;border-radius:50%;background:#E0E5DA}
+#frame{width:280px;height:280px;object-fit:contain;position:relative}
+</style>
+<section id="reveal" data-composition-id="frame-reveal" data-width="390" data-height="390" data-duration="2.2">
+<div id="halo"></div><img id="frame" src="assets/frame.webp" alt="">
+</section>
+<script>
+const tl=gsap.timeline({paused:true});
+tl.fromTo('#halo',{opacity:0,scale:.95},{opacity:.8,scale:1,duration:.8,ease:'power3.out'},0);
+tl.fromTo('#frame',{opacity:0,y:12,scale:.95},{opacity:1,y:0,scale:1,duration:.8,ease:'power3.out'},0);
+window.__timelines=window.__timelines||{};window.__timelines['frame-reveal']=tl;
+</script>
+</template>

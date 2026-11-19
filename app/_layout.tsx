@@ -1,7 +1,8 @@
+import { TOUR } from '@/src/utils/onboarding';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SaveFeedback } from '@/src/components/save-feedback';
 import { AppDialog } from '@/src/components/app-dialog';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useGlobalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useMemo, useRef } from 'react';
@@ -46,20 +47,47 @@ function StartupSplash() {
   return null;
 }
 
+function OnboardingRewardRedirect() {
+  const pending = useLibraryStore(state => state.onboardingRewardPending);
+  const hydrated = useLibraryStore(state => state._hasHydrated);
+  const status = useLibraryStore(state => state.onboardingStatus);
+  const pathname = usePathname();
+  const router = useRouter();
+  useEffect(() => {
+    if (hydrated && pending && (status === 'completed' || status === 'skipped')
+      && pathname !== '/onboarding' && pathname !== '/auth/callback' && pathname !== '/onboarding-reward') {
+      router.replace('/onboarding-reward');
+    }
+  }, [hydrated, pending, status, pathname, router]);
+  return null;
+}
+
 function OnboardingRedirect() {
   const { isLoading } = useAuth();
   const onboardingStatus = useLibraryStore((state) => state.onboardingStatus);
-  const { from } = useGlobalSearchParams<{ from?: string }>();
+  const step = useLibraryStore(state => state.onboardingStep);
+  const hydrated = useLibraryStore(state => state._hasHydrated);
+  const initialRouteChecked = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoading || pathname === '/onboarding' || pathname === '/auth/callback'
-      || (from === 'onboarding' && (pathname === '/add-book' || pathname === '/books/catalog' || pathname === '/book-progress'))) return;
-    if (onboardingStatus === 'not_started' || onboardingStatus === 'in_progress') {
-      router.replace('/onboarding' as Href);
+    if (!hydrated || isLoading || pathname === '/auth/callback') return;
+    const initialRoute = !initialRouteChecked.current;
+    initialRouteChecked.current = true;
+    if (onboardingStatus !== 'not_started' && onboardingStatus !== 'in_progress') return;
+    if (initialRoute && step === TOUR.library && pathname === '/') {
+      router.replace('/(tabs)/books');
+      return;
     }
-  }, [from, isLoading, onboardingStatus, pathname, router]);
+    if (step < TOUR.room || step === TOUR.goal) {
+      if (pathname !== '/onboarding' && !(step === TOUR.goal && ['/reading-timer', '/reading-session'].includes(pathname))) {
+        router.replace('/onboarding' as Href);
+      }
+      return;
+    }
+    if (pathname === '/onboarding') router.replace(step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
+  }, [hydrated, isLoading, onboardingStatus, pathname, router, step]);
   return null;
 }
 
@@ -126,6 +154,7 @@ export default function RootLayout() {
       <StartupSplash />
       <AnalyticsProvider>
       <OnboardingRedirect />
+      <OnboardingRewardRedirect />
       <ThemeProvider value={theme}>
         <StatusBar animated style={isNight ? 'light' : 'dark'} />
         <Stack

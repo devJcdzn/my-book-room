@@ -5,7 +5,6 @@ export type HabitUnit = 'minutes' | 'pages' | 'sessions';
 export type ReadingGoal = { type: 'annual'; target: number; year: number }
   | { type: 'habit'; target: number; unit: HabitUnit; days: 3 | 5 | 7; startedOn: string };
 
-export const habitGoalsEnabled = true;
 export const goalUnits = {
   minutes: ['minuto', 'minutos'],
   pages: ['página', 'páginas'],
@@ -41,7 +40,7 @@ export function habitProgress(goal: Extract<ReadingGoal, { type: 'habit' }>, ses
   return { value: Math.floor((totals.get(today) ?? 0) / divisor), reached, week: reached.filter(day => day >= localDateKey(monday)).length };
 }
 
-export function annualProgress(books: readonly (Pick<Book, 'id' | 'completedOn'> & { completions?: readonly { date: string }[] })[], year: number) {
+export function annualProgress(books: readonly Pick<Book, 'id' | 'completedOn' | 'completions'>[], year: number) {
   const prefix = year + '-';
   return new Set(books.filter(book => book.completedOn?.startsWith(prefix)
     || book.completions?.some(item => item.date.startsWith(prefix))).map(book => book.id)).size;
@@ -71,9 +70,9 @@ export function routineProgress(goal: HabitGoal, history: readonly HabitCycle[],
 }
 
 export function goalSessionFeedback(profile: { habitGoal?: HabitGoal; habitHistory?: HabitCycle[] },
-  before: readonly ReadingSession[], after: readonly ReadingSession[], date: string) {
+  before: readonly ReadingSession[], after: readonly ReadingSession[], date: string, hasPlus: boolean) {
   const goal = profile.habitGoal;
-  if (!habitGoalsEnabled || !goal || !readingGoalReached(goal, before, after, date)) return 'Leitura salva';
+  if (!hasPlus || !goal || !readingGoalReached(goal, before, after, date)) return 'Leitura salva';
   const history = profile.habitHistory ?? [];
   return routineProgress(goal, history, before, date).week < goal.days && routineProgress(goal, history, after, date).week >= goal.days
     ? 'Meta semanal alcançada' : 'Meta diária alcançada';

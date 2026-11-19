@@ -1,3 +1,5 @@
+import { router } from 'expo-router';
+import { supabase } from '@/src/services/supabase';
 import { showAlert } from '@/src/components/app-dialog';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -6,20 +8,29 @@ import type { CustomerInfo } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/auth-provider';
 import { IAP_ENABLED } from '@/src/config/features';
 import { CollectionUnlock } from '@/src/components/room/collection-unlock';
-import { PAID_COLLECTIONS, newlyUnlockedCollections, ownedCollections, useCollectionPurchases, type PaidCollection } from './collection-access';
+import { PAID_COLLECTIONS, PLUS_ENTITLEMENT, PLUS_OFFERING, newlyUnlockedCollections, ownedCollections, useCollectionPurchases, type PaidCollection } from './collection-access';
 
 let identityVersion = 0;
-let pendingUnlock: { version: number; collection: PaidCollection; before: PaidCollection[] } | null = null;
-const applyInfo = (info: CustomerInfo, version = identityVersion) => {
-  if (version !== identityVersion) return;
+let accountId: string | undefined;
+
+export function reconcileEntitlements() {
+  if (!accountId || !supabase) return;
+  void supabase.functions.invoke('sync-entitlements', { method: 'POST' }).then(({ error }) => {
+    if (error) console.warn('Não foi possível sincronizar os entitlements.');
+  }).catch(() => console.warn('Não foi possível sincronizar os entitlements.'));
+}
+let pendingUnlock: { version: number; collection: PaidCollection; before: PaidCollection[]; restored: boolean } | null = null;
+export const applyPurchaseInfo = (info: CustomerInfo, version = identityVersion, expectedAccount: string | null | undefined = accountId) => {
+  if (version !== identityVersion || (expectedAccount ?? undefined) !== accountId) return;
   const owned = ownedCollections(info);
   const confirmed = pendingUnlock?.version === version && owned.includes(pendingUnlock.collection) ? pendingUnlock : null;
   if (confirmed) pendingUnlock = null;
   useCollectionPurchases.setState({
     owned,
+    plus: info.entitlements.active[PLUS_ENTITLEMENT]?.isActive === true,
     ready: true,
     checked: true,
-    ...(confirmed ? { unlocked: newlyUnlockedCollections(confirmed.before, owned) } : {}),
+    ...(confirmed ? { unlocked: newlyUnlockedCollections(confirmed.before, confirmed.restored ? owned : [confirmed.collection]) } : {}),
   });
 };
 let identityOperation: Promise<void> = Promise.resolve();
@@ -40,21 +51,23 @@ export function CollectionPurchasesLifecycle() {
   useEffect(() => {
     if (!IAP_ENABLED || isLoading) return;
     const version = ++identityVersion;
+    accountId = user?.id;
     pendingUnlock = null;
     let disposed = false;
     let unsubscribe = () => {};
     let listening = false;
-    useCollectionPurchases.setState({ owned: [], ready: false, checked: false, unlocked: [] });
+    useCollectionPurchases.setState({ owned: [], plus: false, ready: false, checked: false, unlocked: [] });
     const refresh = () => {
       identityOperation = identityOperation.catch(() => {}).then(async () => {
         if (disposed) return;
         const info = await identify(user?.id ?? null);
         if (disposed) return;
-        applyInfo(info, version);
+        applyPurchaseInfo(info, version);
+        reconcileEntitlements();
         if (listening) return;
         const { default: Purchases } = await import('react-native-purchases');
         if (disposed) return;
-        const listener = (info: CustomerInfo) => { if (!disposed) applyInfo(info, version); };
+        const listener = (info: CustomerInfo) => { if (!disposed) applyPurchaseInfo(info, version); };
         Purchases.addCustomerInfoUpdateListener(listener);
         listening = true;
         unsubscribe = () => { Purchases.removeCustomerInfoUpdateListener(listener); };
@@ -72,7 +85,8 @@ export function CollectionPurchasesLifecycle() {
       if (version === identityVersion) {
         pendingUnlock = null;
         identityVersion += 1;
-        useCollectionPurchases.setState({ owned: [], ready: false, checked: false, unlocked: [] });
+        accountId = undefined;
+        useCollectionPurchases.setState({ owned: [], plus: false, ready: false, checked: false, unlocked: [] });
       }
       unsubscribe();
       subscription.remove();
@@ -101,11 +115,12 @@ export async function openCollectionPaywall(collection: PaidCollection) {
     if (result === PAYWALL_RESULT.PURCHASED || result === PAYWALL_RESULT.RESTORED) {
       // The entitlement can arrive after the native paywall closes. Keep the
       // celebration pending until this account's CustomerInfo confirms access.
-      pendingUnlock = { version, collection, before };
+      pendingUnlock = { version, collection, before, restored: result === PAYWALL_RESULT.RESTORED };
       await Purchases.invalidateCustomerInfoCache();
     }
     const info = await Purchases.getCustomerInfo();
-    applyInfo(info, version);
+    applyPurchaseInfo(info, version);
+    if (version === identityVersion) reconcileEntitlements();
   } catch (error) {
     showAlert('Compra indisponível', error instanceof Error ? error.message : 'Tente novamente em instantes.');
   } finally { useCollectionPurchases.setState({ busy: false }); }
@@ -122,11 +137,39 @@ export async function restoreCollectionPurchases() {
     const before = useCollectionPurchases.getState().owned;
     const { default: Purchases } = await import('react-native-purchases');
     const info = await Purchases.restorePurchases();
-    applyInfo(info, version);
+    applyPurchaseInfo(info, version);
     if (version !== identityVersion) return;
+    reconcileEntitlements();
     const unlocked = newlyUnlockedCollections(before, ownedCollections(info));
     useCollectionPurchases.setState({ unlocked });
     if (!unlocked.length) showAlert('Compras restauradas', useCollectionPurchases.getState().owned.length ? 'Suas coleções estão disponíveis.' : 'Nenhuma compra dessas coleções foi encontrada.');
   } catch { showAlert('Não foi possível restaurar', 'Verifique sua conexão e tente novamente.'); }
   finally { useCollectionPurchases.setState({ busy: false }); }
+}
+
+export async function openPlusPaywall() {
+  if (useCollectionPurchases.getState().busy) return;
+  const version = identityVersion;
+  useCollectionPurchases.setState({ busy: true });
+  try {
+    await (refreshPurchases?.() ?? identityOperation);
+    if (version !== identityVersion) return;
+    if (!IAP_ENABLED || !useCollectionPurchases.getState().ready) {
+      throw new Error('Assinaturas indisponíveis nesta versão do app.');
+    }
+    const { default: Purchases } = await import('react-native-purchases');
+    if (await Purchases.isAnonymous()) {
+      throw new Error('Conecte sua conta com Apple ou Google para vincular a assinatura.');
+    }
+    if (version !== identityVersion) return;
+    const offering = (await Purchases.getOfferings()).all[PLUS_OFFERING];
+    if (version !== identityVersion) return;
+    if (!offering?.monthly || !offering.annual) throw new Error('Os planos ainda não estão disponíveis nesta loja.');
+    router.push('/plus');
+
+  } catch (error) {
+    if (version === identityVersion) showAlert('Nookly+', error instanceof Error ? error.message : 'Tente novamente em instantes.');
+  } finally {
+    useCollectionPurchases.setState({ busy: false });
+  }
 }

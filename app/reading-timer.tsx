@@ -1,12 +1,16 @@
+import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
+import { TOUR } from '@/src/utils/onboarding';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { SessionPageReview } from '@/src/components/session-page-review';
 import { goalSessionFeedback } from '@/src/utils/reading-goal';
-import { TransitionModal } from '@/src/components/transition-modal';
+import { FormScrollView } from '@/src/components/form-scroll-view';
+import { ReadingMemorySheet } from '@/src/components/reading-memory-sheet';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
 import { AppTextInput } from '@/src/components/app-text-input';
 import { showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -30,6 +34,7 @@ import { controls, colors, radii, typography } from '@/src/theme';
 import { formatReadingDuration, getReadingControlsPalette } from '@/src/utils/reading-session';
 
 export default function ReadingTimerScreen() {
+  const { fromRoom } = useLocalSearchParams<{ fromRoom?: string }>();
   const insets = useSafeAreaInsets();
   const timer = useLibraryStore((state) => state.activeReadingTimer);
   const books = useLibraryStore((state) => state.books);
@@ -38,7 +43,7 @@ export default function ReadingTimerScreen() {
   const resumeTimer = useLibraryStore((state) => state.resumeReadingTimer);
   const finishTimer = useLibraryStore((state) => state.finishReadingTimer);
   const discardTimer = useLibraryStore((state) => state.discardReadingTimer);
-  const addReadingEntry = useLibraryStore((state) => state.addReadingEntry);
+  const tourStep = useTourStep();
   const saveSession = useLibraryStore((state) => state.saveReadingSession);
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const palette = getReadingControlsPalette(isNight);
@@ -47,7 +52,6 @@ export default function ReadingTimerScreen() {
   const fieldPlaceholder = palette.muted;
   const [now, setNow] = useState(0);
   const [isNoteVisible, setNoteVisible] = useState(false);
-  const [noteText, setNoteText] = useState('');
   const [sessionName, setSessionName] = useState('');
   const [description, setDescription] = useState('');
   const [endingPageDraft, setEndingPageDraft] = useState<{ timerId: string; value: string }>();
@@ -93,7 +97,7 @@ export default function ReadingTimerScreen() {
     );
   };
 
-  usePreventRemove(Boolean(timer) && !allowExit, ({ data }) => {
+  usePreventRemove(Boolean(timer) && !allowExit && !fromRoom, ({ data }) => {
     if (timer?.phase === 'review') {
       returnToTimer();
       return;
@@ -135,22 +139,6 @@ export default function ReadingTimerScreen() {
   const elapsedSeconds = Math.floor(elapsedMilliseconds / 1000);
   const progress = totalPages > 0 ? timer.startingPage / totalPages : 0;
 
-  const saveQuickNote = () => {
-    const text = noteText.trim();
-    if (!text) return;
-    if (!book) {
-      showAlert('Livro indisponível', 'Este livro foi removido da biblioteca e não pode receber novas notas.');
-      return;
-    }
-    addReadingEntry(book.id, {
-      text,
-    });
-    setNoteText('');
-    setNoteVisible(false);
-    showSaveFeedback('Nota salva');
-    if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  };
-
   const saveReading = () => {
     if (!isPageValid || !sessionName.trim()) return;
     const before = useLibraryStore.getState();
@@ -160,11 +148,16 @@ export default function ReadingTimerScreen() {
       return;
     }
     if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showSaveFeedback(goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, session.readingDate));
+    showSaveFeedback(goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, session.readingDate, useCollectionPurchases.getState().plus));
     setSavedSessionId(session.id);
   };
 
   const closeTimer = () => {
+    if (fromRoom) {
+      if (timer.phase === 'review') returnToTimer();
+      router.back();
+      return;
+    }
     if (timer.phase === 'review') {
       returnToTimer();
       return;
@@ -199,7 +192,7 @@ export default function ReadingTimerScreen() {
         <Text style={[styles.headerTitle, { color: palette.text }]}>{timer.phase === 'review' ? 'Salvar sessão' : 'Leitura'}</Text>
         {timer.phase === 'review' ? <View style={styles.headerSpacer} /> : (
           <Pressable
-            accessibilityLabel="Adicionar nota rápida"
+            accessibilityLabel="Adicionar memória rápida"
             accessibilityRole="button"
             disabled={!book}
             onPress={() => setNoteVisible(true)}
@@ -212,7 +205,7 @@ export default function ReadingTimerScreen() {
 
       {timer.phase === 'review' ? (
         <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'height' : undefined} style={styles.reviewKeyboard}>
-          <ScrollView
+          <FormScrollView
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
             contentContainerStyle={[styles.reviewContent, { paddingBottom: insets.bottom + 24 }]}
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -221,25 +214,20 @@ export default function ReadingTimerScreen() {
           >
             <BookIdentity timer={timer} palette={palette} compact />
             <View style={[styles.bookStats, { backgroundColor: palette.surface }]}>
-              {([
-                ['Progresso', `${Math.round(progress * 100)}%`],
-                ['Última página', String(timer.startingPage)],
-              ] as const).map(([label, value], index) => (
-                <View key={label} style={[styles.bookStat, index > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.border }]}>
-                  <Text style={[styles.statLabel, { color: palette.muted }]}>{label}</Text>
-                  <Text style={[styles.statValue, { color: palette.text }]}>{value}</Text>
-                </View>
-              ))}
-            </View>
-            <View style={[styles.durationCard, { backgroundColor: palette.surface }]}>
-              <Text style={[styles.fieldLabel, { color: palette.text }]}>Tempo de leitura</Text>
-              <View style={[styles.durationDisplay, { backgroundColor: palette.surfaceAlt }]}>
-                <Text style={[styles.durationValue, { color: palette.text }]}>{formatReadingDuration(elapsedSeconds)}</Text>
-                <Ionicons name="timer-outline" size={19} color={palette.muted} />
+              <View style={styles.bookStat}>
+                <Text style={[styles.statLabel, { color: palette.muted }]}>Tempo cronometrado</Text>
+                <Text style={[styles.statValue, { color: palette.text }]}>{formatReadingDuration(elapsedSeconds)}</Text>
+              </View>
+              <View style={[styles.bookStat, { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.border }]}>
+                <Text style={[styles.statLabel, { color: palette.muted }]}>Páginas lidas</Text>
+                <Text style={[styles.statValue, { color: palette.text }]}>{isPageValid ? pagesRead : '—'}</Text>
               </View>
             </View>
 
-            <View style={[styles.fieldGroup, { backgroundColor: palette.surface }]}>
+            <SessionPageReview startingPage={timer.startingPage} totalPages={totalPages} endingPage={endingPage}
+              onChange={value => setEndingPageDraft({ timerId: timer.id, value })} isNight={isNight} />
+
+            <View style={styles.fieldGroup}>
               <Text style={[styles.fieldLabel, { color: palette.text }]}>Nome da sessão</Text>
               <AppTextInput
                 accessibilityLabel="Nome da sessão"
@@ -255,10 +243,7 @@ export default function ReadingTimerScreen() {
               />
             </View>
 
-            <SessionPageReview startingPage={timer.startingPage} totalPages={totalPages} endingPage={endingPage}
-              onChange={value => setEndingPageDraft({ timerId: timer.id, value })} isNight={isNight} />
-
-            <View style={[styles.fieldGroup, { backgroundColor: palette.surface }]}>
+            <View style={styles.fieldGroup}>
               <View style={styles.pageHeading}>
                 <Text style={[styles.fieldLabel, { color: palette.text }]}>Sobre esta leitura</Text>
                 <Text style={[styles.pageRange, { color: palette.muted }]}>Opcional</Text>
@@ -271,6 +256,7 @@ export default function ReadingTimerScreen() {
                 onChangeText={setDescription}
                 placeholder="Uma impressão sobre esta sessão…"
                 placeholderTextColor={fieldPlaceholder}
+                selectionColor={palette.accent}
                 style={[styles.input, styles.descriptionInput, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.text }]}
                 textAlignVertical="top"
                 value={description}
@@ -278,6 +264,8 @@ export default function ReadingTimerScreen() {
               <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
             </View>
 
+            {tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal && <TourHint night={isNight}
+              text="Confira a página final. Ao salvar, esta leitura entra no seu histórico." />}
             <Pressable
               accessibilityRole="button"
               disabled={!sessionName.trim() || !isPageValid}
@@ -286,7 +274,7 @@ export default function ReadingTimerScreen() {
             >
               <Text style={[styles.primaryButtonText, { color: palette.actionText }]}>Salvar sessão</Text>
             </Pressable>
-          </ScrollView>
+          </FormScrollView>
         </KeyboardAvoidingView>
       ) : (
         <ScrollView
@@ -335,38 +323,8 @@ export default function ReadingTimerScreen() {
         </ScrollView>
       )}
 
-      <TransitionModal onRequestClose={() => setNoteVisible(false)} statusBarTranslucent transparent visible={isNoteVisible}>
-        <View style={styles.modalOverlay}>
-          <Pressable accessibilityLabel="Fechar nota rápida" onPress={() => setNoteVisible(false)} style={StyleSheet.absoluteFill} />
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalKeyboard}>
-            <View style={[styles.noteSheet, { backgroundColor: palette.surface, paddingBottom: Math.max(insets.bottom, 20) }]}>
-              <View style={[styles.grabber, { backgroundColor: palette.border }]} />
-              <Text style={[styles.sheetTitle, { color: palette.text }]}>Nova nota</Text>
-              <Text style={[styles.sheetDescription, { color: palette.muted }]}>Ela ficará vinculada a este livro e poderá ser editada nas suas Notas.</Text>
-              <AppTextInput
-                accessibilityLabel="Texto da nota rápida"
-                autoFocus
-                maxLength={1000}
-                multiline
-                onChangeText={setNoteText}
-                placeholder="O que você quer guardar desta leitura?"
-                placeholderTextColor={palette.muted}
-                style={[styles.quickNoteInput, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.text }]}
-                textAlignVertical="top"
-                value={noteText}
-              />
-              <Pressable
-                accessibilityRole="button"
-                disabled={!noteText.trim()}
-                onPress={saveQuickNote}
-                style={({ pressed }) => [styles.primaryButton, { backgroundColor: palette.action }, !noteText.trim() && styles.disabled, pressed && styles.pressed]}
-              >
-                <Text style={[styles.primaryButtonText, { color: palette.actionText }]}>Salvar nota</Text>
-              </Pressable>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </TransitionModal>
+      {book && <ReadingMemorySheet bookId={book.id} visible={isNoteVisible} isNight={isNight}
+        onClose={() => setNoteVisible(false)} />}
     </View>
   );
 
@@ -406,9 +364,9 @@ const styles = StyleSheet.create({
   compactIdentityCopy: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
   compactAuthor: { textAlign: 'left', fontSize: 13 },
   cover: { width: 120, height: 180, marginBottom: 3, borderRadius: radii.small, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
-  compactCover: { width: 64, height: 96 },
+  compactCover: { width: 96, height: 144 },
   bookTitle: { maxWidth: '90%', fontFamily: typography.editorial, fontSize: 20, lineHeight: 26, textAlign: 'center' },
-  compactBookTitle: { maxWidth: '100%', fontSize: 17, lineHeight: 23, textAlign: 'left' },
+  compactBookTitle: { maxWidth: '100%', fontSize: 25, lineHeight: 30, textAlign: 'left' },
   bookAuthor: { fontSize: 13, textAlign: 'center' },
   progressSection: { width: '100%', gap: 12, padding: 16, borderRadius: 18 },
   progressTrack: { height: 10, overflow: 'hidden', borderRadius: radii.full },
@@ -430,12 +388,9 @@ const styles = StyleSheet.create({
   bookStats: { flexDirection: 'row', borderRadius: 18, paddingVertical: 14 },
   bookStat: { flex: 1, alignItems: 'center', gap: 5, paddingHorizontal: 4 },
   statLabel: { fontSize: 11, textAlign: 'center' },
-  statValue: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  statValue: { fontFamily: typography.editorial, fontSize: 25, fontVariant: ['tabular-nums'] },
   characterCount: { fontSize: 11, textAlign: 'right' },
-  durationCard: { alignItems: 'center', gap: 12, padding: 16, borderRadius: 20 },
-  durationDisplay: { minHeight: controls.input.minHeight, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 18, borderRadius: 10 },
-  durationValue: { fontSize: 24, fontVariant: ['tabular-nums'], fontWeight: '600' },
-  fieldGroup: { gap: 12, padding: 16, borderRadius: 20 },
+  fieldGroup: { gap: 10 },
   fieldLabel: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 24 },
   input: { ...controls.input },
   descriptionInput: { minHeight: 100, lineHeight: 23 },
@@ -443,11 +398,4 @@ const styles = StyleSheet.create({
   pageRange: { fontSize: 12 },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
-  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 14, 12, 0.44)' },
-  modalKeyboard: { flex: 1, justifyContent: 'flex-end' },
-  noteSheet: { maxHeight: '82%', paddingHorizontal: 22, paddingTop: 10, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: 'continuous' },
-  grabber: { width: 44, height: 5, alignSelf: 'center', marginBottom: 15, borderRadius: 3 },
-  sheetTitle: { marginBottom: 5, fontFamily: typography.editorial, fontSize: 25, lineHeight: 32 },
-  sheetDescription: { marginBottom: 16, fontSize: 14, lineHeight: 20 },
-  quickNoteInput: { ...controls.input, minHeight: 132, marginBottom: 14, lineHeight: 23 },
 });

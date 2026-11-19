@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { TOUR } from '../src/utils/onboarding';
 import { normalizePersistedState, ONBOARDING_VERSION, readLibraryStorageScope, useLibraryStore } from '../src/store/library-store';
 test('onboarding ausente em um snapshot antigo começa na primeira etapa', () => {
   const normalized = normalizePersistedState({ books: [] });
@@ -18,7 +19,7 @@ test('onboarding normaliza retomada e limita a etapa válida', () => {
   });
 
   assert.equal(normalized.onboardingStatus, 'in_progress');
-  assert.equal(normalized.onboardingStep, 7);
+  assert.equal(normalized.onboardingStep, TOUR.goal);
 });
 test('ações do onboarding persistem avanço, conclusão, pulo e reinício', async () => {
   useLibraryStore.setState({
@@ -38,7 +39,7 @@ test('ações do onboarding persistem avanço, conclusão, pulo e reinício', as
 
   useLibraryStore.getState().completeOnboarding();
   assert.equal(useLibraryStore.getState().onboardingStatus, 'completed');
-  assert.equal(useLibraryStore.getState().onboardingStep, 7);
+  assert.equal(useLibraryStore.getState().onboardingStep, TOUR.goal);
 
   useLibraryStore.getState().restartOnboarding();
   assert.equal(useLibraryStore.getState().onboardingStatus, 'in_progress');
@@ -58,7 +59,7 @@ test('a migração reinicia apenas o onboarding antigo em andamento', () => {
       profile: { name: 'Jean' }, ambienceMode: 'night',
     });
     assert.equal(normalized.onboardingStatus, status);
-    assert.equal(normalized.onboardingStep, status === 'completed' ? 7 : 0);
+    assert.equal(normalized.onboardingStep, status === 'completed' ? TOUR.goal : 0);
     assert.equal(normalized.profile.name, 'Jean');
     assert.equal(normalized.ambienceMode, 'night');
   }
@@ -79,5 +80,38 @@ test('as etapas de apresentação retomam sem repetir nem concluir o onboarding'
     });
     assert.equal(normalized.onboardingStep, step);
     assert.equal(normalized.onboardingStatus, 'in_progress');
+  }
+});
+
+test('adicionar um livro pelos fluxos normais avança o tour e prepara a leitura', () => {
+  const original = useLibraryStore.getState();
+  try {
+    useLibraryStore.setState({ books: [], deskBookIds: [], activeBookId: undefined,
+      onboardingStatus: 'in_progress', onboardingStep: TOUR.library });
+    useLibraryStore.getState().addCustomBook({ title: 'Livro novo', author: 'Autora', totalPages: 120, coverColor: '#536149' });
+    const state = useLibraryStore.getState();
+    assert.equal(state.onboardingStep, TOUR.start);
+    assert.equal(state.activeBookId, state.books[0]?.id);
+    assert.deepEqual(state.deskBookIds, [state.activeBookId]);
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});
+
+test('o quadro é liberado uma vez e perfis antigos preservam acesso', () => {
+  const original = useLibraryStore.getState();
+  try {
+    useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingFrameUnlocked: false, onboardingRewardPending: false });
+    useLibraryStore.getState().completeOnboarding();
+    assert.equal(useLibraryStore.getState().onboardingFrameUnlocked, true);
+    assert.equal(useLibraryStore.getState().onboardingRewardPending, true);
+    useLibraryStore.setState({ onboardingRewardPending: false });
+    useLibraryStore.getState().restartOnboarding();
+    useLibraryStore.getState().skipOnboarding();
+    assert.equal(useLibraryStore.getState().onboardingRewardPending, false);
+    assert.equal(normalizePersistedState({ onboardingStatus: 'completed' }).onboardingFrameUnlocked, true);
+    assert.equal(normalizePersistedState({ onboardingStatus: 'skipped' }).onboardingRewardPending, false);
+  } finally {
+    useLibraryStore.setState(original);
   }
 });

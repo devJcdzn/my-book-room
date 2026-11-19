@@ -1,3 +1,5 @@
+import type { BookArtwork } from './book-artwork';
+import type { BookCategoryRatings } from '@/src/utils/book-rating';
 export type BookStatus = 'want-to-read' | 'reading' | 'completing' | 'completed';
 
 export type BookSource = 'open-library' | 'manual';
@@ -11,12 +13,14 @@ export type ReadingEntry = {
   isFavorite: boolean;
   color?: string;
   folderId?: string;
+  tags?: string[];
 };
 
 export type ReadingFolder = {
   id: string;
   name: string;
   colorId: string;
+  coverImage?: string;
 };
 
 export type ReadingTimerPhase = 'running' | 'paused' | 'review';
@@ -72,14 +76,27 @@ export type BookSearchResult = {
   firstPublishYear?: number;
 };
 
+export type BookCompletion = {
+  id: string;
+  date: string;
+  createdAt?: string;
+  rating?: number;
+  notes?: string;
+  categoryRatings?: BookCategoryRatings;
+};
+
 export type Book = {
   id: string;
   source: BookSource;
   openLibraryWorkKey?: string;
   openLibraryEditionKey?: string;
+  catalogIsbn?: string;
   coverId?: number;
   coverUrl?: string;
   isbn?: string;
+  asin?: string;
+  artwork?: BookArtwork;
+  shelfFace?: 'cover';
   firstPublishYear?: number;
   title: string;
   author: string;
@@ -90,7 +107,9 @@ export type Book = {
   status: BookStatus;
   shelfId?: string;
   completedOn?: string;
+  completions?: BookCompletion[];
   rating?: number;
+  categoryRatings?: BookCategoryRatings;
   notes?: string;
   readingEntries?: ReadingEntry[];
 };

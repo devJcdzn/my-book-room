@@ -1,10 +1,12 @@
-import { SegmentedTabs } from '@/src/components/segmented-tabs';
+import { ScreenHeader } from '@/src/components/screen-header';
+import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
+import { TOUR } from '@/src/utils/onboarding';
 import { AppDialog, showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
@@ -14,13 +16,16 @@ import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import type { ReadingSession } from '@/src/types/book';
 import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
-import { readingTimeLabel, readingSessionDate, formatReadingDuration, getReadingControlsPalette, getReadingSessionPalette } from '@/src/utils/reading-session';
+import { readingTimeLabel, readingSessionDate, formatReadingDuration, getReadingControlsPalette } from '@/src/utils/reading-session';
 
 type ShareImageMode = 'classic' | 'card';
 
 export default function ReadingSessionSummaryScreen() {
   const pathname = usePathname();
   const { sessionId, returnTo, openShare } = useLocalSearchParams<{ sessionId?: string; returnTo?: string; openShare?: string }>();
+  const fromJournal = returnTo === 'book-journal';
+  const fromActivity = returnTo === 'activity' || returnTo === 'diary';
+  const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sessions = useLibraryStore((state) => state.readingSessions);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
@@ -29,16 +34,13 @@ export default function ReadingSessionSummaryScreen() {
   const [shareOptionsOverride, setShareOptionsOverride] = useState<boolean | undefined>();
   const isShareOptionsVisible = shareOptionsOverride ?? openShare === '1';
   const [shareImageMode, setShareImageMode] = useState<ShareImageMode>('classic');
-  const [previewBackground, setPreviewBackground] = useState<'light' | 'dark'>('light');
+  const [cardTone, setCardTone] = useState<'light' | 'dark'>('light');
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const session = sessions.find((item) => item.id === sessionId);
   const progressPercent = session?.totalPages ? Math.min(100, Math.round(session.endingPage / session.totalPages * 100)) : 0;
-  const palette = useMemo(() => getReadingSessionPalette(session?.coverColor ?? colors.terracotta, isNight), [session?.coverColor, isNight]);
-  const sharePalette = getReadingControlsPalette(isNight);
-  const shareTextColors = previewBackground === 'dark'
-    ? { primary: colors.paper, secondary: darkTheme.textMuted }
-    : { primary: colors.ink, secondary: colors.inkSoft };
-
+  const palette = getReadingControlsPalette(isNight);
+  const sheetPalette = palette;
+  const sharePalette = getReadingControlsPalette(cardTone === 'dark');
   const shareSessionImage = async () => {
     if (!session || isExporting || !shareImageRef.current) return;
 
@@ -58,52 +60,39 @@ export default function ReadingSessionSummaryScreen() {
     }
   };
 
+  const tourStep = useTourStep();
   return (
-    <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top + 8 }]}>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
       <StatusBar style={isNight ? 'light' : 'dark'} />
-      <View style={styles.header}>
-        <Pressable
-          accessibilityLabel={returnTo === 'diary' ? 'Voltar para a atividade' : 'Voltar'}
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={() => {
-            if (returnTo === 'diary' && router.canGoBack()) router.back();
-            else router.replace(returnTo === 'diary' ? '/(tabs)/diary' : '/');
-          }}
-          style={styles.backButton}
-        >
-          <Ionicons color={palette.text} name="chevron-back" size={24} />
-        </Pressable>
-        <Text style={[styles.headerTitle, { color: palette.text }]}>Sessão salva</Text>
-        <View style={styles.backButton} />
-      </View>
+      <ScreenHeader title={fromActivity || fromJournal ? 'Sessão de leitura' : 'Sessão salva'} isNight={isNight}
+        onBack={() => {
+          if ((fromActivity || fromJournal) && router.canGoBack()) router.back();
+          else router.replace(fromActivity ? '/(tabs)/activity' : '/');
+        }} />
 
       {session ? (
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false}>
+        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
-            <View style={[styles.successMark, { backgroundColor: palette.surface }]}>
-              <Ionicons color={palette.accent} name="checkmark" size={25} />
+            <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={styles.cover} />
+            <View style={styles.heroCopy}>
+              <Text numberOfLines={3} style={[styles.bookTitle, { color: palette.text }]}>{session.bookTitle}</Text>
+              <Text style={[styles.bookAuthor, { color: palette.muted }]}>{session.bookAuthor}</Text>
+              <Text style={[styles.sessionDate, { color: palette.muted }]}>
+                {new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}
+              </Text>
             </View>
-            <Text style={[styles.sessionName, { color: palette.text }]}>{session.name}</Text>
-            <Text style={[styles.sessionDate, { color: palette.muted }]}>
-              {new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}
-            </Text>
           </View>
 
-          <View style={[styles.bookCard, { backgroundColor: palette.surface }]}>
-            <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={styles.cover} />
-            <Text numberOfLines={2} style={[styles.bookTitle, { color: palette.text }]}>{session.bookTitle}</Text>
-            <Text numberOfLines={1} style={[styles.bookAuthor, { color: palette.muted }]}>{session.bookAuthor}</Text>
-          </View>
+          <Text accessibilityRole="header" style={[styles.sessionName, { color: palette.text }]}>{session.name}</Text>
 
           <View style={[styles.statsCard, { backgroundColor: palette.surface }]}>
             <Metric label={readingTimeLabel(session)} value={formatReadingDuration(session.durationSeconds)} palette={palette} />
             <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />
-            <Metric label="Páginas lidas" value={String(session.pagesRead)} palette={palette} />
+            <Metric label={session.pagesRead === 1 ? 'Página lida' : 'Páginas lidas'} value={String(session.pagesRead)} palette={palette} />
           </View>
 
           <View style={[styles.progressCard, { backgroundColor: palette.surface }]}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>Seu progresso</Text>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>Progresso no livro</Text>
             <View style={styles.progressRow}>
               <View style={styles.progressPoint}>
                 <Text style={[styles.pageNumber, { color: palette.text }]}>{session.startingPage}</Text>
@@ -128,11 +117,15 @@ export default function ReadingSessionSummaryScreen() {
             </View>
           ) : null}
 
+          {tourStep === TOUR.goal && <TourHint night={isNight}
+            text="Sua leitura foi registrada. Agora você pode definir quantos livros quer concluir este ano."
+            action="Definir meta anual" onAction={() => router.replace('/onboarding')}
+            onSkipStep={() => { useLibraryStore.getState().completeOnboarding(); router.replace('/(tabs)'); }} />}
           <View style={styles.shareActions}>
             <Pressable
               accessibilityRole="button"
               onPress={() => setShareOptionsOverride(true)}
-              style={({ pressed }) => [styles.shareButton, { backgroundColor: isNight ? darkTheme.primary : palette.accent }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.shareButton, { backgroundColor: palette.action }, pressed && styles.pressed]}
             >
               <Ionicons color={palette.actionText} name="share-outline" size={19} />
               <Text style={[styles.shareButtonText, { color: palette.actionText }]}>Compartilhar sessão</Text>
@@ -163,144 +156,68 @@ export default function ReadingSessionSummaryScreen() {
           ref={shareImageRef}
           collapsable={false}
           pointerEvents="none"
-          style={[styles.exportCanvas, shareImageMode === 'card' && styles.exportCardCanvas]}
+          style={[styles.exportCanvas, shareImageMode === 'classic' && styles.verticalExport]}
         >
-          {shareImageMode === 'card' ? (
-            <SessionShareCard session={session} palette={sharePalette} progressPercent={progressPercent} />
-          ) : (
-            <>
-              <Text style={[styles.exportSessionName, { color: shareTextColors.primary }]}>{session.name}</Text>
-              <Text style={[styles.exportDate, { color: shareTextColors.secondary }]}>
-                {new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}
-              </Text>
-              <View style={[styles.exportBookCard, { backgroundColor: sharePalette.surface }]}>
-                <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={styles.exportCover} />
-                <Text style={[styles.exportBookTitle, { color: sharePalette.text }]}>{session.bookTitle}</Text>
-                <Text style={[styles.exportBookAuthor, { color: sharePalette.muted }]}>{session.bookAuthor}</Text>
-              </View>
-              <View style={[styles.exportStatsCard, { backgroundColor: sharePalette.selection }]}>
-                <Metric label={readingTimeLabel(session)} value={formatReadingDuration(session.durationSeconds)} palette={sharePalette} />
-                <View style={[styles.metricDivider, { backgroundColor: sharePalette.border }]} />
-                <Metric label="Páginas lidas" value={String(session.pagesRead)} palette={sharePalette} />
-              </View>
-              <View style={[styles.exportProgressCard, { backgroundColor: sharePalette.surface }]}>
-                <Text style={[styles.exportSectionTitle, { color: sharePalette.text }]}>Seu progresso</Text>
-                <View style={styles.progressRow}>
-                  <View style={styles.progressPoint}>
-                    <Text style={[styles.pageNumber, { color: sharePalette.text }]}>{session.startingPage}</Text>
-                    <Text style={[styles.pageLabel, { color: sharePalette.muted }]}>página inicial</Text>
-                  </View>
-                  <Ionicons color={sharePalette.accent} name="arrow-forward" size={19} />
-                  <View style={[styles.progressPoint, styles.progressEnd]}>
-                    <Text style={[styles.pageNumber, { color: sharePalette.text }]}>{session.endingPage}</Text>
-                    <Text style={[styles.pageLabel, { color: sharePalette.muted }]}>página final</Text>
-                  </View>
-                </View>
-                <View style={[styles.progressTrack, { backgroundColor: sharePalette.border }]}>
-                  <View style={[styles.progressFill, { backgroundColor: sharePalette.accent, width: `${progressPercent}%` }]} />
-                </View>
-                <Text style={[styles.totalLabel, { color: sharePalette.muted }]}>{progressPercent}% do livro</Text>
-              </View>
-              {session.description ? <Text style={[styles.exportDescription, { color: shareTextColors.secondary }]}>{session.description}</Text> : null}
-              <Text style={[styles.watermark, { color: shareTextColors.secondary }]}>Nookly · Sua biblioteca, no seu ritmo</Text>
-            </>
-          )}
+          <SessionShareCard session={session} palette={sharePalette} progressPercent={progressPercent} mode={shareImageMode} />
         </View>
       ) : null}
 
       <AppDialog enabled={pathname === '/reading-session' && (!session || !isShareOptionsVisible)} />
       <LibrarySheet
-        backgroundColor={sharePalette.surface}
-        description="Simule o fundo da foto; ele não entra na imagem exportada."
-        height={800}
-        mutedColor={sharePalette.muted}
+        backgroundColor={sheetPalette.surface}
+        height={Math.round(height * 0.88)}
+        mutedColor={sheetPalette.muted}
         onClose={() => setShareOptionsOverride(false)}
-        textColor={sharePalette.text}
-        title="Compartilhar sessão"
+        textColor={sheetPalette.text}
+        title="Compartilhar"
         visible={Boolean(session) && isShareOptionsVisible}
-      >
-        <AppDialog enabled={pathname === '/reading-session' && isShareOptionsVisible} />
-        <View style={styles.shareSheetContent}>
-          <Text style={[styles.shareOptionsTitle, { color: sharePalette.text }]}>Formato da imagem</Text>
-          <SegmentedTabs
-            items={[
-              { id: 'classic', label: 'Clássico', icon: 'reader-outline' },
-              { id: 'card', label: 'Card único', icon: 'albums-outline' },
-            ]}
-            selected={shareImageMode}
-            onSelect={setShareImageMode}
-            isNight={isNight}
-          />
-
-          <View style={[styles.sharePreview, shareImageMode === 'classic' ? styles.sharePreviewClassic : styles.sharePreviewCard, { backgroundColor: previewBackground === 'light' ? colors.softFill : darkTheme.bg }]}>
-            {shareImageMode === 'card' && session ? (
-              <SessionShareCard preview session={session} palette={sharePalette} progressPercent={progressPercent} />
-            ) : (
-              <View style={styles.previewClassic}>
-                <Text numberOfLines={1} style={[styles.previewSessionName, { color: shareTextColors.primary }]}>{session?.name}</Text>
-                <Text style={[styles.previewDate, { color: shareTextColors.secondary }]}>
-                  {session ? new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
-                </Text>
-                <View style={[styles.previewClassicBook, { backgroundColor: sharePalette.surface }]}>
-                  {session ? <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={styles.previewClassicCover} /> : null}
-                  <Text numberOfLines={2} style={[styles.previewClassicBookTitle, { color: sharePalette.text }]}>{session?.bookTitle}</Text>
-                  <Text numberOfLines={1} style={[styles.previewClassicBookAuthor, { color: sharePalette.muted }]}>{session?.bookAuthor}</Text>
-                </View>
-                <View style={[styles.previewClassicStats, { backgroundColor: sharePalette.selection }]}>
-                  <View style={styles.previewClassicMetric}>
-                    <Text style={[styles.previewMetric, { color: sharePalette.accent }]}>{session ? formatReadingDuration(session.durationSeconds) : ''}</Text>
-                    <Text style={[styles.previewMetricLabel, { color: sharePalette.muted }]}>{session ? readingTimeLabel(session) : 'Tempo'}</Text>
-                  </View>
-                  <View style={[styles.previewDivider, { backgroundColor: sharePalette.border }]} />
-                  <View style={styles.previewClassicMetric}>
-                    <Text style={[styles.previewMetric, { color: sharePalette.accent }]}>{session?.pagesRead}</Text>
-                    <Text style={[styles.previewMetricLabel, { color: sharePalette.muted }]}>Páginas lidas</Text>
-                  </View>
-                </View>
-                <View style={[styles.previewClassicProgress, { backgroundColor: sharePalette.surface }]}>
-                  <Text style={[styles.previewProgressTitle, { color: sharePalette.text }]}>Seu progresso</Text>
-                  <View style={styles.previewClassicProgressRow}>
-                    <View style={styles.previewClassicPage}>
-                      <Text style={[styles.previewProgressPages, { color: sharePalette.text }]}>{session?.startingPage}</Text>
-                      <Text style={[styles.previewMetricLabel, { color: sharePalette.muted }]}>página inicial</Text>
-                    </View>
-                    <Ionicons color={sharePalette.accent} name="arrow-forward" size={12} />
-                    <View style={[styles.previewClassicPage, styles.previewClassicPageEnd]}>
-                      <Text style={[styles.previewProgressPages, { color: sharePalette.text }]}>{session?.endingPage}</Text>
-                      <Text style={[styles.previewMetricLabel, { color: sharePalette.muted }]}>página final</Text>
-                    </View>
-                  </View>
-                  <View style={[styles.previewTrack, { backgroundColor: sharePalette.border }]}>
-                    <View style={[styles.previewFill, { backgroundColor: sharePalette.accent, width: `${progressPercent}%` }]} />
-                  </View>
-                  <Text style={[styles.previewProgressPercent, { color: sharePalette.muted }]}>{progressPercent}% do livro</Text>
-                </View>
-                {session?.description ? <Text numberOfLines={1} style={[styles.previewDate, { color: shareTextColors.secondary }]}>{session.description}</Text> : null}
-                <Text style={[styles.previewWatermark, { color: shareTextColors.secondary }]}>Nookly · Sua biblioteca, no seu ritmo</Text>
+        header={(
+          <View style={styles.shareControls}>
+            <Text style={[styles.shareOptionsTitle, { color: sheetPalette.text }]}>Formato</Text>
+            <View style={styles.shareChoices}>
+              {([
+                ['classic', 'Clássico', 'reader-outline'],
+                ['card', 'Card único', 'albums-outline'],
+              ] as const).map(([id, label, icon]) => {
+                const selected = shareImageMode === id;
+                const color = selected ? sheetPalette.accent : sheetPalette.text;
+                return (
+                  <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected }}
+                    onPress={() => setShareImageMode(id)}
+                    style={({ pressed }) => [styles.formatChoice, {
+                      backgroundColor: selected ? sheetPalette.selection : sheetPalette.surfaceAlt,
+                      borderColor: selected ? sheetPalette.accent : sheetPalette.border,
+                    }, pressed && styles.pressed]}>
+                    <Ionicons name={icon} size={22} color={color} accessible={false} />
+                    <Text style={[styles.choiceLabel, { color }]}>{label}</Text>
+                    {selected && <Ionicons name="checkmark-circle" size={15} color={color} style={styles.choiceCheck} accessible={false} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.toneRow}>
+              <Text style={[styles.shareOptionsTitle, { color: sheetPalette.text }]}>Tema</Text>
+              <View style={[styles.toneChoices, { backgroundColor: sheetPalette.surfaceAlt }]}>
+                {([
+                  ['light', 'Claro', 'sunny-outline'],
+                  ['dark', 'Escuro', 'moon-outline'],
+                ] as const).map(([id, label, icon]) => {
+                  const selected = cardTone === id;
+                  const color = selected ? sheetPalette.accent : sheetPalette.muted;
+                  return (
+                    <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected }}
+                      onPress={() => setCardTone(id)}
+                      style={({ pressed }) => [styles.toneChoice, selected && { backgroundColor: sheetPalette.selection }, pressed && styles.pressed]}>
+                      <Ionicons name={icon} size={16} color={color} accessible={false} />
+                      <Text style={[styles.choiceLabel, { color }]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            )}
+            </View>
           </View>
-
-          <View style={styles.previewBackgroundHeading}>
-            <Text style={[styles.previewBackgroundTitle, { color: sharePalette.text }]}>Prévia sobre fotos</Text>
-            <Text style={[styles.previewBackgroundHint, { color: sharePalette.muted }]}>Apenas simula a foto ao fundo.</Text>
-          </View>
-          <View style={styles.previewBackgroundOptions}>
-            {(['light', 'dark'] as const).map((tone) => (
-              <Pressable
-                key={tone}
-                accessibilityRole="button"
-                accessibilityState={{ selected: previewBackground === tone }}
-                onPress={() => setPreviewBackground(tone)}
-                style={[styles.previewBackgroundOption, { borderColor: previewBackground === tone ? sharePalette.accent : sharePalette.border }]}
-              >
-                <View style={[styles.previewBackgroundSwatch, { backgroundColor: tone === 'light' ? colors.softFill : darkTheme.bg }]} />
-                <Text style={[styles.previewBackgroundText, { color: sharePalette.text }]}>{tone === 'light' ? 'Foto clara' : 'Foto escura'}</Text>
-                {previewBackground === tone ? <Ionicons color={sharePalette.accent} name="checkmark-circle" size={17} /> : null}
-              </Pressable>
-            ))}
-          </View>
-
+        )}
+        footer={(
           <Pressable
             accessibilityRole="button"
             disabled={isExporting}
@@ -308,12 +225,19 @@ export default function ReadingSessionSummaryScreen() {
               setShareOptionsOverride(false);
               void shareSessionImage();
             }}
-            style={({ pressed }) => [styles.shareButton, { backgroundColor: sharePalette.action }, (pressed || isExporting) && styles.pressed]}
+            style={({ pressed }) => [styles.shareButton, { backgroundColor: sheetPalette.action }, (pressed || isExporting) && styles.pressed]}
           >
-            <Ionicons color={sharePalette.actionText} name="share-outline" size={19} />
-            <Text style={[styles.shareButtonText, { color: sharePalette.actionText }]}>Continuar para compartilhar</Text>
+            <Ionicons color={sheetPalette.actionText} name="share-outline" size={19} />
+            <Text style={[styles.shareButtonText, { color: sheetPalette.actionText }]}>Compartilhar</Text>
           </Pressable>
-        </View>
+        )}
+      >
+        <AppDialog enabled={pathname === '/reading-session' && isShareOptionsVisible} />
+          <View style={[styles.sharePreview, { backgroundColor: cardTone === 'light' ? colors.softFill : darkTheme.bg }]}>
+            {session && (
+              <SessionShareCard preview session={session} palette={sharePalette} progressPercent={progressPercent} mode={shareImageMode} />
+            )}
+          </View>
       </LibrarySheet>
     </View>
   );
@@ -323,27 +247,30 @@ function SessionShareCard({
   session,
   palette,
   progressPercent,
+  mode,
   preview = false,
 }: {
   session: ReadingSession;
   palette: ReturnType<typeof getReadingControlsPalette>;
   progressPercent: number;
+  mode: ShareImageMode;
   preview?: boolean;
 }) {
+  const vertical = mode === 'classic';
   return (
-    <View style={[styles.socialCard, preview ? styles.socialCardPreview : styles.socialCardExport, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <View style={styles.socialCardHeading}>
-        <Text numberOfLines={2} style={[styles.socialSessionName, preview && styles.socialSessionNamePreview, { color: palette.text }]}>{session.name}</Text>
+    <View style={[styles.socialCard, preview ? styles.socialCardPreview : styles.socialCardExport, vertical && styles.verticalCard, preview && vertical && styles.verticalPreview, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <View style={[styles.socialCardHeading, vertical && styles.verticalHeading]}>
+        <Text numberOfLines={2} style={[styles.socialSessionName, preview && styles.socialSessionNamePreview, vertical && styles.centered, { color: palette.text }]}>{session.name}</Text>
         <Text style={[styles.socialDate, preview && styles.socialDatePreview, { color: palette.muted }]}>
           {new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })}
         </Text>
       </View>
 
-      <View style={[styles.socialBookRow, { backgroundColor: palette.surfaceAlt }]}>
-        <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={[styles.socialCover, preview && styles.socialCoverPreview]} />
-        <View style={styles.socialBookCopy}>
-          <Text numberOfLines={2} style={[styles.socialBookTitle, preview && styles.socialBookTitlePreview, { color: palette.text }]}>{session.bookTitle}</Text>
-          <Text numberOfLines={1} style={[styles.socialBookAuthor, preview && styles.socialBookAuthorPreview, { color: palette.muted }]}>{session.bookAuthor}</Text>
+      <View style={[styles.socialBookRow, vertical && styles.verticalBook]}>
+        <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={[styles.socialCover, preview && styles.socialCoverPreview, vertical && (preview ? styles.verticalCoverPreview : styles.verticalCover)]} />
+        <View style={[styles.socialBookCopy, vertical && styles.verticalBookCopy]}>
+          <Text numberOfLines={2} style={[styles.socialBookTitle, preview && styles.socialBookTitlePreview, vertical && styles.centered, { color: palette.text }]}>{session.bookTitle}</Text>
+          <Text numberOfLines={1} style={[styles.socialBookAuthor, preview && styles.socialBookAuthorPreview, vertical && styles.centered, { color: palette.muted }]}>{session.bookAuthor}</Text>
         </View>
       </View>
 
@@ -363,8 +290,8 @@ function SessionShareCard({
         <Text numberOfLines={preview ? 2 : undefined} style={[styles.socialDescription, preview && styles.socialDescriptionPreview, { color: palette.muted }]}>{session.description}</Text>
       ) : null}
 
-      <View style={[styles.socialProgress, { backgroundColor: palette.surfaceAlt }]}>
-        <Text style={[styles.socialProgressTitle, preview && styles.socialProgressTitlePreview, { color: palette.text }]}>Seu progresso</Text>
+      <View style={[styles.socialProgress, { borderColor: palette.border }]}>
+        <Text style={[styles.socialProgressTitle, preview && styles.socialProgressTitlePreview, { color: palette.text }]}>Progresso no livro</Text>
         <View style={styles.socialProgressRow}>
           <Text style={[styles.socialPageRange, preview && styles.socialPageRangePreview, { color: palette.text }]}>{session.startingPage}</Text>
           <Ionicons color={palette.accent} name="arrow-forward" size={preview ? 14 : 17} />
@@ -376,12 +303,15 @@ function SessionShareCard({
         </View>
       </View>
 
-      <Text style={[styles.socialWatermark, preview && styles.socialWatermarkPreview, { color: palette.muted }]}>Nookly · Sua biblioteca, no seu ritmo</Text>
+      <View style={[styles.socialFooter, { borderColor: palette.border }]}>
+        <Text style={[styles.socialBrand, { color: palette.text }]}>nookly</Text>
+        <Text style={[styles.socialWatermark, { color: palette.muted }]}>nooklyapp.site</Text>
+      </View>
     </View>
   );
 }
 
-function Metric({ label, value, palette }: { label: string; value: string; palette: ReturnType<typeof getReadingSessionPalette> }) {
+function Metric({ label, value, palette }: { label: string; value: string; palette: ReturnType<typeof getReadingControlsPalette> }) {
   return (
     <View style={styles.metric}>
       <Text style={[styles.metricValue, { color: palette.text }]}>{value}</Text>
@@ -392,18 +322,14 @@ function Metric({ label, value, palette }: { label: string; value: string; palet
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
-  backButton: { ...controls.iconButton },
-  headerTitle: { fontFamily: typography.editorial, fontSize: 23 },
   content: { gap: 16, paddingHorizontal: 22, paddingTop: 12 },
-  hero: { alignItems: 'center', gap: 4, paddingBottom: 5 },
-  successMark: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', marginBottom: 5, borderRadius: radii.full },
-  sessionName: { fontFamily: typography.editorial, fontSize: 25, textAlign: 'center' },
-  sessionDate: { fontSize: 14 },
-  bookCard: { alignItems: 'center', gap: 6, padding: 18, borderRadius: radii.large },
-  cover: { width: 116, height: 174, marginBottom: 5, borderRadius: radii.small },
-  bookTitle: { maxWidth: '94%', fontFamily: typography.editorial, fontSize: 20, lineHeight: 26, textAlign: 'center' },
-  bookAuthor: { fontSize: 14, textAlign: 'center' },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingBottom: 4 },
+  heroCopy: { flex: 1, gap: 5 },
+  sessionName: { fontFamily: typography.editorial, fontSize: 22 },
+  sessionDate: { fontSize: 12, lineHeight: 18, marginTop: 5 },
+  cover: { width: 96, height: 144, borderRadius: radii.small, borderCurve: 'continuous' },
+  bookTitle: { fontFamily: typography.editorial, fontSize: 25, lineHeight: 30 },
+  bookAuthor: { fontSize: 14, lineHeight: 20 },
   statsCard: { minHeight: 94, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderRadius: radii.large },
   metric: { flex: 1, alignItems: 'center', gap: 3 },
   metricValue: { fontFamily: typography.editorial, fontSize: 25, fontVariant: ['tabular-nums'] },
@@ -422,48 +348,24 @@ const styles = StyleSheet.create({
   descriptionCard: { gap: 8, padding: 18, borderRadius: radii.large },
   description: { fontSize: 15, lineHeight: 23 },
   shareActions: { gap: 10, marginTop: 2 },
-  shareSheetContent: { gap: 14, paddingBottom: 8 },
-  sharePreview: { justifyContent: 'center', padding: 12, borderRadius: radii.medium },
-  sharePreviewClassic: { minHeight: 460 },
-  sharePreviewCard: { minHeight: 300 },
-  previewClassic: { width: '65%', alignSelf: 'center', gap: 9 },
-  previewBackgroundOptions: { flexDirection: 'row', gap: 8 },
-  previewBackgroundHeading: { gap: 2 },
-  previewBackgroundTitle: { fontSize: 13, fontWeight: '600' },
-  previewBackgroundHint: { fontSize: 11 },
-  previewBackgroundOption: { minHeight: 46, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderRadius: radii.small },
-  previewBackgroundSwatch: { width: 18, height: 18, borderRadius: 9 },
-  previewBackgroundText: { fontSize: 12, fontWeight: '600' },
-  previewSessionName: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 23, textAlign: 'center' },
-  previewDate: { fontSize: 10, lineHeight: 13, textAlign: 'center' },
-  previewClassicBook: { alignItems: 'center', gap: 4, padding: 12, borderRadius: 14 },
-  previewClassicCover: { width: 78, height: 117, marginBottom: 2, borderRadius: 4 },
-  previewClassicBookTitle: { maxWidth: '94%', fontFamily: typography.editorial, fontSize: 14, lineHeight: 17, textAlign: 'center' },
-  previewClassicBookAuthor: { fontSize: 10, textAlign: 'center' },
-  previewClassicStats: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderRadius: 14 },
-  previewClassicMetric: { flex: 1, alignItems: 'center', gap: 2 },
-  previewMetricLabel: { fontSize: 8, textAlign: 'center' },
-  previewClassicProgress: { gap: 7, padding: 12, borderRadius: 14 },
-  previewClassicProgressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  previewClassicPage: { flex: 1, gap: 1 },
-  previewClassicPageEnd: { alignItems: 'flex-end' },
-  previewMetric: { fontFamily: typography.editorial, fontSize: 21, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  previewDivider: { width: StyleSheet.hairlineWidth, height: 30 },
-  previewProgressTitle: { fontFamily: typography.editorial, fontSize: 12 },
-  previewProgressPages: { fontFamily: typography.editorial, fontSize: 17 },
-  previewProgressPercent: { alignSelf: 'flex-end', fontSize: 9 },
-  previewTrack: { height: 4, overflow: 'hidden', borderRadius: radii.full },
-  previewFill: { height: '100%', borderRadius: radii.full },
-  previewWatermark: { fontFamily: typography.editorial, fontSize: 10, textAlign: 'center' },
-  socialCard: { width: '100%', gap: 10, padding: 14, borderWidth: 1, borderRadius: radii.large },
+  sharePreview: { alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: radii.medium },
+  socialCard: { width: '100%', gap: 10, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous' },
   socialCardExport: { padding: 18, gap: 13 },
   socialCardPreview: { padding: 12, gap: 9 },
-  socialCardHeading: { alignItems: 'center', gap: 2 },
-  socialSessionName: { fontFamily: typography.editorial, fontSize: 23, lineHeight: 29, textAlign: 'center' },
+  verticalCard: { gap: 14 },
+  verticalPreview: { width: '80%' },
+  verticalHeading: { alignItems: 'center' },
+  centered: { textAlign: 'center' },
+  verticalBook: { flexDirection: 'column', gap: 9 },
+  verticalBookCopy: { flex: 0, alignItems: 'center' },
+  verticalCover: { width: 112, height: 168 },
+  verticalCoverPreview: { width: 78, height: 117 },
+  socialCardHeading: { alignItems: 'flex-start', gap: 3 },
+  socialSessionName: { fontFamily: typography.editorial, fontSize: 25, lineHeight: 31 },
   socialSessionNamePreview: { fontSize: 19, lineHeight: 24 },
   socialDate: { fontSize: 12 },
   socialDatePreview: { fontSize: 10 },
-  socialBookRow: { minHeight: 94, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: radii.medium },
+  socialBookRow: { minHeight: 94, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 4, borderRadius: radii.medium },
   socialCover: { width: 72, height: 108, borderRadius: 7 },
   socialCoverPreview: { width: 62, height: 93 },
   socialBookCopy: { flex: 1, gap: 4 },
@@ -480,7 +382,7 @@ const styles = StyleSheet.create({
   socialDivider: { width: StyleSheet.hairlineWidth, height: 30 },
   socialDescription: { fontSize: 12, lineHeight: 17 },
   socialDescriptionPreview: { fontSize: 10, lineHeight: 14 },
-  socialProgress: { gap: 8, padding: 12, borderRadius: radii.medium },
+  socialProgress: { gap: 7, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   socialProgressTitle: { fontFamily: typography.editorial, fontSize: 17, textAlign: 'center' },
   socialProgressTitlePreview: { fontSize: 14 },
   socialProgressRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
@@ -489,10 +391,19 @@ const styles = StyleSheet.create({
   socialProgressPercent: { marginLeft: 'auto', fontSize: 11 },
   socialProgressPercentPreview: { fontSize: 10 },
   socialTrack: { height: 5, overflow: 'hidden', borderRadius: radii.full },
-  socialWatermark: { paddingTop: 1, fontFamily: typography.editorial, fontSize: 11, textAlign: 'center' },
-  socialWatermarkPreview: { fontSize: 9 },
+  socialFooter: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
+  socialBrand: { fontSize: 15, fontWeight: '700', letterSpacing: -0.5 },
+  socialWatermark: { fontSize: 10 },
   shareOptions: { gap: 12, padding: 14, borderRadius: radii.large },
   shareOptionsHeading: { gap: 3 },
+  shareControls: { gap: 9, paddingBottom: 12 },
+  shareChoices: { flexDirection: 'row', gap: 8 },
+  formatChoice: { flex: 1, minHeight: 68, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 9, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
+  choiceCheck: { position: 'absolute', top: 7, right: 8 },
+  choiceLabel: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  toneRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  toneChoices: { flexDirection: 'row', padding: 3, borderRadius: radii.full },
+  toneChoice: { minHeight: 44, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: radii.full },
   shareOptionsTitle: { fontSize: 15, fontWeight: '700' },
   shareOptionsHint: { fontSize: 12, lineHeight: 17 },
   shareButton: { ...controls.button, flexDirection: 'row', gap: 9 },
@@ -501,19 +412,8 @@ const styles = StyleSheet.create({
   cancelShareText: { fontSize: 13, fontWeight: '600' },
   homeButton: { ...controls.button, flexDirection: 'row', gap: 9, borderWidth: 1, marginTop: 2 },
   homeButtonText: { ...controls.buttonText,  },
-  exportCanvas: { position: 'absolute', top: 0, left: -1000, width: 360, gap: 14, padding: 20, backgroundColor: 'transparent' },
-  exportCardCanvas: { gap: 0, padding: 0, backgroundColor: 'transparent' },
-  exportSessionName: { fontFamily: typography.editorial, fontSize: 26, lineHeight: 32, textAlign: 'center' },
-  exportDate: { marginTop: -11, fontSize: 14, textAlign: 'center' },
-  exportBookCard: { alignItems: 'center', gap: 6, padding: 18, borderRadius: radii.large },
-  exportCover: { width: 116, height: 174, marginBottom: 5, borderRadius: radii.small },
-  exportBookTitle: { maxWidth: '94%', fontFamily: typography.editorial, fontSize: 20, lineHeight: 26, textAlign: 'center' },
-  exportBookAuthor: { fontSize: 14, textAlign: 'center' },
-  exportStatsCard: { minHeight: 94, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderRadius: radii.large },
-  exportProgressCard: { gap: 14, padding: 18, borderRadius: radii.large },
-  exportSectionTitle: { fontFamily: typography.editorial, fontSize: 20 },
-  exportDescription: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  watermark: { marginTop: 1, fontFamily: typography.editorial, fontSize: 14, textAlign: 'center' },
+  exportCanvas: { position: 'absolute', top: 0, left: -1000, width: 360, backgroundColor: 'transparent' },
+  verticalExport: { width: 320 },
   pressed: controls.buttonPressed,
   emptyState: { flex: 1, justifyContent: 'center', gap: 18, padding: 24 },
   emptyTitle: { fontFamily: typography.editorial, fontSize: 22, textAlign: 'center' },
