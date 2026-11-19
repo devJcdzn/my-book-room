@@ -109,7 +109,7 @@ export default function BooksScreen() {
       }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.content, process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }, process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         onTouchStart={({ nativeEvent }) => {

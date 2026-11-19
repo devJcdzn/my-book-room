@@ -36,7 +36,7 @@ export default function OnboardingReward() {
       </View>
       <PrimaryButton label="Continuar" isNight={night} onPress={() => {
         useLibraryStore.setState({ onboardingRewardPending: false });
-        router.replace('/plus');
+        router.replace({ pathname: '/plus', params: { from: 'onboarding' } });
       }} />
     </View>
   );

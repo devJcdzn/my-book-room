@@ -265,7 +265,7 @@ export default function RoomScreen() {
       {!isCustomizing && !activeTimer ? (
         <View
           onLayout={updateDockBounds}
-          style={[styles.recentReadingDockWrap, { left: insets.left + 16, right: insets.right + 16 }]}
+          style={[styles.recentReadingDockWrap, { left: insets.left + 16, right: insets.right + 16, bottom: Math.max(insets.bottom, 12) + 84 }]}
         >
           {!showLoading && tourStep !== undefined && tourStep < TOUR.goal && (
             <View style={{ width: dockWidth, marginBottom: 10 }}>
@@ -390,7 +390,6 @@ const styles = StyleSheet.create({
   loadingContainer: { zIndex: 100 },
   recentReadingDockWrap: {
     position: 'absolute',
-    bottom: 98,
     left: 12,
     right: 12,
     alignItems: 'center',

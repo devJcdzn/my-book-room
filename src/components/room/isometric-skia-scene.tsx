@@ -70,7 +70,7 @@ type SceneState = {
 };
 
 const MAX_ZOOM = 4;
-const DEFAULT_ZOOM = 1.1;
+const DEFAULT_ZOOM = 1;
 const MIN_ZOOM = 0.9;
 const LAMP_DUST = [
   [-0.45, -0.19, 0.14], [0.42, -0.35, 0.08], [-0.27, -0.65, 0.25],

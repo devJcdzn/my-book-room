@@ -117,7 +117,7 @@ export default function ProfileScreen() {
       <StatusBar style={isNight ? 'light' : 'dark'} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: 20 }}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 96 }}
         showsVerticalScrollIndicator={false}
         style={[styles.screen, { backgroundColor: pageBackground }]}
       >

@@ -4,6 +4,7 @@ import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import { CollectionEditor, FolderCover } from '@/src/components/diary-collection-editor';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, Stack } from 'expo-router';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useMemo, useState } from 'react';
@@ -37,6 +38,7 @@ const estimateCardHeight = (item: DiaryItem) => {
 };
 
 export default function DiaryScreen() {
+  const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const columnCount = width < 360 || fontScale > 1.2 ? 1 : 2;
   const books = useLibraryStore((state) => state.books);
@@ -151,7 +153,7 @@ export default function DiaryScreen() {
       <View style={[styles.screen, isNight && styles.darkScreen]}>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
