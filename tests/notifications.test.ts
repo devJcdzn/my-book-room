@@ -103,6 +103,7 @@ test("invalid days and times cannot be saved", () => {
     false,
   );
   assert.equal(validNotificationPreferences(enabled()), true);
+  assert.equal(validNotificationPreferences({ ...enabled(), readingEnabled: false, weekdays: [] }), true);
 });
 test("monthly dispatch follows the first day at 10 in each device timezone including year rollover", () => {
   assert.equal(

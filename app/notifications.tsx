@@ -1,4 +1,7 @@
-import { router, Stack } from "expo-router";
+import { DateTimePicker } from "@expo/ui/community/datetime-picker";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import * as Haptics from "expo-haptics";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   Linking,
@@ -7,7 +10,8 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
+  Platform,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +20,7 @@ import { ScreenHeader } from "@/src/components/screen-header";
 import { useAuth } from "@/src/providers/auth-provider";
 import { ACCOUNT_SYNC_ENABLED } from "@/src/config/features";
 import { useLibraryStore } from "@/src/store/library-store";
-import { colors, darkTheme, radii, typography } from "@/src/theme";
+import { colors, controls, darkTheme, radii, typography } from "@/src/theme";
 import { resolveAmbience } from "@/src/types/ambience";
 import {
   notificationPermission,
@@ -30,14 +34,18 @@ import { validNotificationPreferences } from "@/src/utils/notifications";
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const invited = useNotifications((state) => state.invitation === "pending");
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { width, fontScale } = useWindowDimensions();
+  const [choosingTime, setChoosingTime] = useState(false);
+  const pendingInvitation = useNotifications(
+    (state) => state.invitation === "pending",
+  );
+  const invited = pendingInvitation && from !== "settings";
   const permission = useNotifications((state) => state.permission);
   const [configuring, setConfiguring] = useState(!invited);
+  const showConfiguration = configuring || from === "settings";
   const [preferences, setPreferences] = useState(notificationPreferences);
   const [editingScope] = useState(notificationScope);
-  const [time, setTime] = useState(
-    `${String(preferences.hour).padStart(2, "0")}:${String(preferences.minute).padStart(2, "0")}`,
-  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const night =
@@ -58,14 +66,9 @@ export default function NotificationsScreen() {
       );
       return;
     }
-    const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
-    const value = {
-      ...preferences,
-      hour: match ? Number(match[1]) : -1,
-      minute: match ? Number(match[2]) : -1,
-    };
+    const value = preferences;
     if (!validNotificationPreferences(value)) {
-      setMessage("Escolha ao menos um dia e um horário válido, como 20:00.");
+      setMessage("Escolha ao menos um dia para receber seus lembretes.");
       return;
     }
     setBusy(true);
@@ -103,33 +106,59 @@ export default function NotificationsScreen() {
       setBusy(false);
     }
   };
+  const surface = night ? darkTheme.surface : colors.paper;
+  const border = night ? darkTheme.borderSubtle : colors.lineSubtle;
+  const selection = night ? darkTheme.selection : colors.sageSoft;
+  const time = `${String(preferences.hour).padStart(2, "0")}:${String(preferences.minute).padStart(2, "0")}`;
+  const selectedTime = new Date();
+  selectedTime.setHours(preferences.hour, preferences.minute, 0, 0);
+  const permissionLabel =
+    permission === "granted"
+      ? "Notificações autorizadas"
+      : permission === "denied"
+        ? "Notificações desativadas"
+        : permission === "unavailable"
+          ? "Disponível na versão atualizada do app"
+          : "Permissão ainda não solicitada";
+  const validDays =
+    !preferences.readingEnabled || preferences.weekdays.length > 0;
+  const compactDays = width < 360 || fontScale > 1.25;
+  const toggleDay = (day: number) => {
+    setPreferences((p) => ({
+      ...p,
+      weekdays: p.weekdays.includes(day)
+        ? p.weekdays.filter((d) => d !== day)
+        : [...p.weekdays, day],
+    }));
+    if (Platform.OS === "ios") void Haptics.selectionAsync().catch(() => {});
+  };
   return (
     <View
-      style={{ flex: 1, backgroundColor: night ? darkTheme.bg : colors.cream }}
+      style={[
+        styles.screen,
+        { backgroundColor: night ? darkTheme.bg : colors.cream },
+      ]}
     >
       <Stack.Screen
         options={{ headerShown: false, gestureEnabled: !invited }}
       />
       <ScreenHeader title="Notificações" isNight={night} onBack={finish} />
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + 24 },
-        ]}
-        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
       >
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: text }]}
-        >
-          Um espaço para a leitura
-        </Text>
-        <Text style={[styles.body, { color: muted }]}>
-          Escolha quando receber um lembrete. Nos dias em que você já tiver
-          registrado uma leitura, o Nookly deixa você no seu ritmo.
-        </Text>
-        {!configuring ? (
-          <>
+        {!showConfiguration ? (
+          <View style={styles.invitation}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.invitationTitle, { color: text }]}
+            >
+              Um momento para ler
+            </Text>
+            <Text style={[styles.body, { color: muted }]}>
+              Escolha quando receber um lembrete. Se você já registrou uma
+              leitura no dia, deixamos esse momento passar.
+            </Text>
             <PrimaryButton
               label="Configurar notificações"
               isNight={night}
@@ -138,113 +167,231 @@ export default function NotificationsScreen() {
                 setConfiguring(true);
               }}
             />
-            <PrimaryButton
-              label="Agora não"
-              tone="secondary"
-              isNight={night}
-              onPress={finish}
-            />
-          </>
+          </View>
         ) : (
           <>
+            <Text style={[styles.intro, { color: muted }]}>
+              Escolha quando receber seus avisos.
+            </Text>
             <View
               style={[
-                styles.card,
-                { backgroundColor: night ? darkTheme.surface : colors.paper },
+                styles.group,
+                { backgroundColor: surface, borderColor: border },
               ]}
             >
-              <View style={styles.row}>
-                <Text style={[styles.label, { color: text }]}>
+              <View style={styles.sectionHeading}>
+                <View
+                  style={[styles.sectionIcon, { backgroundColor: selection }]}
+                >
+                  <Ionicons
+                    name="book-outline"
+                    size={20}
+                    color={accent}
+                    accessible={false}
+                  />
+                </View>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.sectionTitle, { color: text }]}
+                >
                   Lembretes de leitura
                 </Text>
                 <Switch
                   accessibilityLabel="Lembretes de leitura"
                   value={preferences.readingEnabled}
-                  onValueChange={(readingEnabled) =>
-                    setPreferences((p) => ({ ...p, readingEnabled }))
-                  }
+                  onValueChange={(readingEnabled) => {
+                    setPreferences((p) => ({ ...p, readingEnabled }));
+                    setChoosingTime(false);
+                  }}
                   trackColor={{ true: colors.sageDark }}
                 />
               </View>
-              <Text style={[styles.body, { color: muted }]}>
-                Grátis, com ou sem conta. Até um lembrete por dia, nos dias que
-                você escolher.
+              <Text style={[styles.description, { color: muted }]}>
+                No seu horário, apenas nos dias sem leitura registrada.
               </Text>
               {preferences.readingEnabled && (
                 <>
+                  <View style={styles.daysHeading}>
+                    <Text style={[styles.label, { color: text }]}>
+                      Dias da semana
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        setPreferences((p) => ({
+                          ...p,
+                          weekdays: [0, 1, 2, 3, 4, 5, 6],
+                        }))
+                      }
+                      style={({ pressed }) => [
+                        styles.smallButton,
+                        pressed && controls.buttonPressed,
+                      ]}
+                    >
+                      <Text style={[styles.link, { color: accent }]}>
+                        Todos os dias
+                      </Text>
+                    </Pressable>
+                  </View>
                   <View style={styles.days}>
-                    {[1, 2, 3, 4, 5, 6, 0].map((day, index) => (
-                      <Pressable
-                        key={day}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{
-                          checked: preferences.weekdays.includes(day),
-                        }}
-                        accessibilityLabel={
-                          [
-                            "Segunda",
-                            "Terça",
-                            "Quarta",
-                            "Quinta",
-                            "Sexta",
-                            "Sábado",
-                            "Domingo",
-                          ][index]
-                        }
-                        onPress={() =>
-                          setPreferences((p) => ({
-                            ...p,
-                            weekdays: p.weekdays.includes(day)
-                              ? p.weekdays.filter((d) => d !== day)
-                              : [...p.weekdays, day],
-                          }))
-                        }
-                        style={[
-                          styles.day,
-                          {
-                            backgroundColor: preferences.weekdays.includes(day)
-                              ? colors.sageDark
-                              : night
-                                ? darkTheme.bg
-                                : colors.cream,
-                          },
-                        ]}
-                      >
-                        <Text
+                    {WEEKDAYS.map((day) => {
+                      const selected = preferences.weekdays.includes(day.value);
+                      return (
+                        <View
+                          key={day.value}
                           style={{
-                            color: preferences.weekdays.includes(day)
-                              ? colors.white
-                              : text,
+                            width: compactDays ? "25%" : "14.2857%",
+                            padding: 2,
                           }}
                         >
-                          {["S", "T", "Q", "Q", "S", "S", "D"][index]}
-                        </Text>
-                      </Pressable>
-                    ))}
+                          <Pressable
+                            hitSlop={2}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: selected }}
+                            accessibilityLabel={day.name}
+                            onPress={() => toggleDay(day.value)}
+                            style={({ pressed }) => [
+                              styles.day,
+                              {
+                                backgroundColor: selected ? selection : surface,
+                                borderColor: selected ? accent : border,
+                              },
+                              pressed && controls.buttonPressed,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.dayLabel,
+                                { color: selected ? accent : muted },
+                              ]}
+                            >
+                              {day.short}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      );
+                    })}
                   </View>
-                  <View style={styles.row}>
-                    <Text style={[styles.label, { color: text }]}>Horário</Text>
-                    <TextInput
-                      accessibilityLabel="Horário do lembrete, horas e minutos"
-                      placeholder="20:00"
-                      value={time}
-                      onChangeText={setTime}
-                      maxLength={5}
-                      keyboardType="numbers-and-punctuation"
-                      style={[styles.time, { color: text, borderColor: muted }]}
+                  {!validDays && (
+                    <Text
+                      accessibilityRole="alert"
+                      style={[
+                        styles.dayError,
+                        { color: night ? darkTheme.danger : colors.danger },
+                      ]}
+                    >
+                      Selecione ao menos um dia.
+                    </Text>
+                  )}
+                  <View style={[styles.divider, { backgroundColor: border }]} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Horário do lembrete, ${time}`}
+                    accessibilityState={{ expanded: choosingTime }}
+                    onPress={() => setChoosingTime(!choosingTime)}
+                    style={({ pressed }) => [
+                      styles.timeRow,
+                      pressed && controls.buttonPressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="time-outline"
+                      size={21}
+                      color={accent}
+                      accessible={false}
                     />
-                  </View>
+                    <Text style={[styles.label, styles.grow, { color: text }]}>
+                      Horário
+                    </Text>
+                    <View
+                      style={[styles.timeValue, { backgroundColor: selection }]}
+                    >
+                      <Text style={[styles.timeText, { color: accent }]}>
+                        {time}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={
+                        choosingTime && Platform.OS === "ios"
+                          ? "chevron-up"
+                          : "chevron-forward"
+                      }
+                      size={17}
+                      color={muted}
+                      accessible={false}
+                    />
+                  </Pressable>
+                  {choosingTime && (
+                    <View style={styles.picker}>
+                      <DateTimePicker
+                        value={selectedTime}
+                        mode="time"
+                        display={Platform.OS === "ios" ? "spinner" : "default"}
+                        presentation="dialog"
+                        locale="pt_BR"
+                        is24Hour
+                        themeVariant={night ? "dark" : "light"}
+                        accentColor={accent}
+                        positiveButton={{ label: "Confirmar" }}
+                        negativeButton={{ label: "Cancelar" }}
+                        onDismiss={() => setChoosingTime(false)}
+                        onValueChange={(_event, date) => {
+                          setPreferences((p) => ({
+                            ...p,
+                            hour: date.getHours(),
+                            minute: date.getMinutes(),
+                          }));
+                          if (Platform.OS === "android") setChoosingTime(false);
+                        }}
+                        style={
+                          Platform.OS === "ios"
+                            ? { width: "100%", minHeight: 190 }
+                            : undefined
+                        }
+                      />
+                      {Platform.OS === "ios" && (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setChoosingTime(false)}
+                          style={({ pressed }) => [
+                            styles.pickerDone,
+                            pressed && controls.buttonPressed,
+                          ]}
+                        >
+                          <Text style={[styles.link, { color: accent }]}>
+                            Concluir
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
                 </>
               )}
             </View>
+            <Text style={[styles.footnote, { color: muted }]}>
+              Grátis, mesmo sem conta.
+            </Text>
             <View
               style={[
-                styles.card,
-                { backgroundColor: night ? darkTheme.surface : colors.paper },
+                styles.group,
+                { backgroundColor: surface, borderColor: border },
               ]}
             >
-              <View style={styles.row}>
-                <Text style={[styles.label, { color: text }]}>
+              <View style={styles.sectionHeading}>
+                <View
+                  style={[styles.sectionIcon, { backgroundColor: selection }]}
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={20}
+                    color={accent}
+                    accessible={false}
+                  />
+                </View>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.sectionTitle, { color: text }]}
+                >
                   Retrospectiva mensal
                 </Text>
                 <Switch
@@ -257,89 +404,277 @@ export default function NotificationsScreen() {
                   trackColor={{ true: colors.sageDark }}
                 />
               </View>
-              <Text style={[styles.body, { color: muted }]}>
+              <Text style={[styles.description, { color: muted }]}>
                 {user && ACCOUNT_SYNC_ENABLED
-                  ? "No dia 1, um convite silencioso para rever o mês anterior. Enviado a apenas um dos seus aparelhos, quando houver leitura sincronizada."
-                  : "Conecte sua conta e ative a sincronização para receber um convite para rever sua leitura do mês anterior."}
+                  ? "No dia 1, reveja sua leitura do mês anterior com um aviso silencioso. Requer leitura sincronizada."
+                  : "Conecte sua conta para receber um convite silencioso para rever o mês anterior."}
               </Text>
+              {!user && ACCOUNT_SYNC_ENABLED && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/account")}
+                  style={({ pressed }) => [
+                    styles.accountLink,
+                    pressed && controls.buttonPressed,
+                  ]}
+                >
+                  <Text style={[styles.link, { color: accent }]}>
+                    Conectar conta
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={17}
+                    color={accent}
+                    accessible={false}
+                  />
+                </Pressable>
+              )}
             </View>
-            <Text style={[styles.body, { color: muted }]}>
-              Permissão do sistema:{" "}
-              {permission === "granted"
-                ? "autorizada"
-                : permission === "denied"
-                  ? "desativada"
-                  : permission === "unavailable"
-                    ? "indisponível nesta versão"
-                    : "ainda não solicitada"}
-              .
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void Linking.openSettings();
-              }}
-            >
-              <Text style={[styles.label, { color: accent }]}>
-                Abrir ajustes do sistema
-              </Text>
-            </Pressable>
-            {message ? (
+            <View style={styles.systemSection}>
               <Text
-                accessibilityRole="alert"
-                style={[styles.body, { color: text }]}
+                accessibilityRole="header"
+                style={[styles.systemTitle, { color: text }]}
               >
-                {message}
+                No seu aparelho
               </Text>
-            ) : null}
-            <PrimaryButton
-              label="Salvar preferências"
-              loading={busy}
-              isNight={night}
-              onPress={() => {
-                void save();
-              }}
-            />
-            {invited && (
-              <PrimaryButton
-                label="Agora não"
-                tone="secondary"
-                isNight={night}
-                onPress={finish}
-              />
-            )}
+              <View
+                style={[
+                  styles.group,
+                  { backgroundColor: surface, borderColor: border },
+                ]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir ajustes do sistema. ${permissionLabel}`}
+                  onPress={() => {
+                    void Linking.openSettings();
+                  }}
+                  style={({ pressed }) => [
+                    styles.systemRow,
+                    pressed && controls.buttonPressed,
+                  ]}
+                >
+                  <View
+                    style={[styles.systemIcon, { backgroundColor: selection }]}
+                  >
+                    <Ionicons
+                      name="notifications-outline"
+                      size={21}
+                      color={accent}
+                      accessible={false}
+                    />
+                  </View>
+                  <View style={styles.grow}>
+                    <Text style={[styles.label, { color: text }]}>
+                      Ajustes de notificações
+                    </Text>
+                    <Text style={[styles.systemStatus, { color: muted }]}>
+                      {permissionLabel}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="open-outline"
+                    size={19}
+                    color={muted}
+                    accessible={false}
+                  />
+                </Pressable>
+              </View>
+            </View>
           </>
         )}
+        {message ? (
+          <Text
+            accessibilityRole="alert"
+            style={[styles.body, { color: text }]}
+          >
+            {message}
+          </Text>
+        ) : null}
       </ScrollView>
+      <View
+        style={[
+          styles.footer,
+          {
+            backgroundColor: night ? darkTheme.bg : colors.cream,
+            borderColor: border,
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
+        {showConfiguration && (
+          <PrimaryButton
+            label="Salvar preferências"
+            loading={busy}
+            disabled={!validDays}
+            isNight={night}
+            onPress={() => {
+              void save();
+            }}
+          />
+        )}
+        {invited && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={finish}
+            style={({ pressed }) => [
+              styles.skip,
+              pressed && controls.buttonPressed,
+            ]}
+          >
+            <Text style={[styles.link, { color: muted }]}>Agora não</Text>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }
+const WEEKDAYS = [
+  { value: 1, short: "Seg", name: "Segunda-feira" },
+  { value: 2, short: "Ter", name: "Terça-feira" },
+  { value: 3, short: "Qua", name: "Quarta-feira" },
+  { value: 4, short: "Qui", name: "Quinta-feira" },
+  { value: 5, short: "Sex", name: "Sexta-feira" },
+  { value: 6, short: "Sáb", name: "Sábado" },
+  { value: 0, short: "Dom", name: "Domingo" },
+];
 const styles = StyleSheet.create({
-  content: { padding: 20, gap: 20 },
-  title: { fontFamily: typography.editorial, fontSize: 30 },
-  body: { fontSize: 15, lineHeight: 23 },
-  label: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  card: { padding: 18, borderRadius: radii.large, gap: 16 },
-  row: {
+  screen: { flex: 1 },
+  content: {
+    padding: 20,
+    paddingTop: 8,
+    paddingBottom: 36,
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+  },
+  intro: { fontSize: 15, lineHeight: 22, marginBottom: 20 },
+  group: {
+    borderRadius: radii.large,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    gap: 12,
+  },
+  sectionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: "600", flex: 1 },
+  description: {
+    fontSize: 14,
+    lineHeight: 21,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 18,
+  },
+  label: { fontSize: 16, fontWeight: "600" },
+  body: { fontSize: 16, lineHeight: 24 },
+  daysHeading: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    paddingHorizontal: 18,
+    gap: 8,
   },
-  days: { flexDirection: "row", gap: 6 },
+  smallButton: { minHeight: 44, justifyContent: "center" },
+  link: { fontSize: 15, fontWeight: "600" },
+  days: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: 10,
+    paddingBottom: 16,
+  },
   day: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 22,
-  },
-  time: {
-    minWidth: 90,
-    minHeight: 44,
-    fontSize: 18,
-    textAlign: "center",
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 12,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayLabel: { fontSize: 13, fontWeight: "600" },
+  dayError: { fontSize: 14, paddingHorizontal: 18, paddingBottom: 16 },
+  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 18 },
+  timeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    minHeight: 64,
+  },
+  grow: { flex: 1, gap: 4 },
+  timeValue: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
+  timeText: { fontSize: 18, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  picker: { paddingHorizontal: 10, paddingBottom: 12 },
+  pickerDone: {
+    minHeight: 44,
+    alignSelf: "flex-end",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  footnote: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginHorizontal: 18,
+    marginTop: 10,
+    marginBottom: 24,
+  },
+  accountLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    minHeight: 44,
+  },
+  systemSection: { marginTop: 24 },
+  systemTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    marginLeft: 18,
+    marginBottom: 10,
+  },
+  systemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 18,
+    minHeight: 78,
+  },
+  systemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  systemStatus: { fontSize: 13, lineHeight: 19 },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  skip: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    marginTop: 4,
+  },
+  invitation: { gap: 20, paddingVertical: 20 },
+  invitationTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 30,
+    lineHeight: 38,
   },
 });

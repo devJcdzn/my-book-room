@@ -27,7 +27,6 @@ export default function SettingsScreen() {
 
   const modeLabel = AMBIENCE_LABELS[ambienceMode];
   const links = [
-    { title: 'Notificações', description: 'Lembretes de leitura e retrospectiva', icon: 'notifications-outline', route: '/notifications' },
     { title: 'Editar perfil', description: 'Foto, nome e bio', icon: 'person-outline', route: '/edit-profile' },
     { title: 'Conta e sincronização', description: 'Acesso e dados salvos', icon: 'cloud-outline', route: '/account' },
   ] as const;
@@ -40,6 +39,20 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-back" size={22} color={palette.accent} />
         </Pressable>
         <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.headerTitle, { color: palette.text }]}>Configurações</Text>
+      </View>
+      <View style={styles.section}>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Notificações</Text>
+        <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Pressable accessibilityRole="button" onPress={() => router.navigate({ pathname: '/notifications', params: { from: 'settings' } })}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}><Ionicons name="notifications-outline" size={19} color={palette.accent} accessible={false} /></View>
+            <View style={styles.copy}>
+              <Text style={[styles.label, { color: palette.text }]}>Lembretes e retrospectiva</Text>
+              <Text style={[styles.description, { color: palette.muted }]}>Escolha os dias, o horário e os avisos mensais</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={palette.muted} />
+          </Pressable>
+        </View>
       </View>
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Perfil e conta</Text>

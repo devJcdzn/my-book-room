@@ -47,7 +47,7 @@ export function validNotificationPreferences(value: NotificationPreferences) {
     value.minute >= 0 &&
     value.minute < 60 &&
     Array.isArray(value.weekdays) &&
-    value.weekdays.length > 0 &&
+    (value.weekdays.length > 0 || !value.readingEnabled) &&
     value.weekdays.every((day) => Number.isInteger(day) && day >= 0 && day < 7)
   );
 }
