@@ -400,3 +400,6 @@ verify_jwt = false
 
 [functions.reserve-username]
 verify_jwt = false
+
+[functions.sync-entitlements]
+verify_jwt = false

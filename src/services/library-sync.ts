@@ -1,3 +1,4 @@
+import { cloudBookTextures } from '@/src/utils/book-texture-state';
 import { cloudAvatar } from '@/src/types/profile-avatar';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -27,6 +28,7 @@ export const createCloudLibrarySnapshot = (
   } : timer;
   return {
     ...cloudSnapshot,
+    books: cloudSnapshot.books.map(cloudBookTextures),
     activeReadingTimer,
     profile: { ...cloudSnapshot.profile, avatar: cloudAvatar(cloudSnapshot.profile.avatar), banner: cloudAvatar(cloudSnapshot.profile.banner) },
     roomLayout: cloudSnapshot.roomLayout ? {

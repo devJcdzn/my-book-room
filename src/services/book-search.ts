@@ -38,6 +38,11 @@ export const searchBookSources = async (
 
   try {
     const openLibraryPage = await sources.openLibrary.searchBooks(normalizedQuery, page, signal);
+    if (sources.catalog.available) {
+      for (const result of openLibraryPage.results) {
+        void sources.catalog.upsertBook({ result }).catch(() => undefined);
+      }
+    }
     return {
       results: mergeUniqueResults(catalogPage.results, openLibraryPage.results),
       page,

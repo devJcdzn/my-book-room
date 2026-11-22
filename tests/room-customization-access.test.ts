@@ -15,6 +15,8 @@ import {
   DEFAULT_POSTER_FRAME_ID,
   DEFAULT_RUG_PALETTE_ID,
   DEFAULT_WALL_PALETTE_ID,
+  WALL_PALETTES,
+  FLOOR_PALETTES,
   DEFAULT_WINDOW_STYLE_ID,
 } from '../src/types/room-customization';
 import { PICTURE_FRAME_STYLES, POSTER_FRAME_OPTIONS } from '../src/types/room-customization';
@@ -32,8 +34,8 @@ const snapshot = {
 };
 
 test('allowlist Free mantém exatamente o pacote inicial aprovado', () => {
-  assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.walls, ['antique-parchment', 'warm-sand', 'nocturne-slate']);
-  assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.flooring, ['nordic-birch', 'golden-oak', 'smoked-ebony']);
+  assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.walls, WALL_PALETTES.map(palette => palette.id));
+  assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.flooring, FLOOR_PALETTES.map(palette => palette.id));
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.rug, ['natural-linen', 'terracotta-classic', 'soft-slate']);
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.bookcase, ['provencal-white', 'rustic-mahogany', 'nocturne-ebony']);
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.window, ['provencal-white', 'rustic-mahogany', 'nocturne-ebony']);

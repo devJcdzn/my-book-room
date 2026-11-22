@@ -188,9 +188,11 @@ test('correção não registra leitura nem conclui; conclusão, reabertura e rec
   state.reopenBook(book.id);
   assert.equal(useLibraryStore.getState().books[0].completedOn, undefined);
   assert.equal(useLibraryStore.getState().readingSessions.length, 1);
-  state.requestCompletion(book.id);
+  state.requestCompletion(book.id, '2026-09-24');
   state.finalizeCompletion(book.id);
-  assert.equal(useLibraryStore.getState().books[0].completedOn, localDateKey(new Date()));
+  const completed = useLibraryStore.getState().books[0];
+  assert.equal(completed.completedOn, '2026-09-24');
+  assert.deepEqual(completed.completions?.map(item => item.date), ['2026-09-22', '2026-09-24']);
 }));
 
 test('migração preserva sessões e dias anteriores sem inventar conclusão ou atividades', () => {
@@ -199,7 +201,7 @@ test('migração preserva sessões e dias anteriores sem inventar conclusão ou 
     pagesRead: 10, startedAt: '2026-09-20T11:00:00Z', endedAt: '2026-09-20T11:20:00Z', durationSeconds: 1200 };
   const migrated = normalizePersistedState({ books: [book, { ...book, id: 'old-done', status: 'completed' }],
     readingDays: ['2026-09-01', '2026-09-20'], readingSessions: [oldSession] });
-  assert.equal(migrated.readingHistoryVersion, 1);
+  assert.equal(migrated.readingHistoryVersion, 3);
   assert.deepEqual(migrated.legacyReadingDays, ['2026-09-01', '2026-09-20']);
   assert.equal(migrated.readingSessions.length, 1);
   assert.equal(migrated.readingSessions[0].source, 'timer');

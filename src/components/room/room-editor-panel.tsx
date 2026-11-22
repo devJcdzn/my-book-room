@@ -230,40 +230,8 @@ export function RoomEditorPanel({
     );
     return () => subscription.remove();
   }, [onClose, collectionId, collapsed, select]);
-  useEffect(() => {
-    if (!draft || (!posterBookId && !unlockedCollection)) return;
-    if (unlockedCollection && (owned as readonly string[]).includes(unlockedCollection)) openCollection(unlockedCollection);
-    if (posterBookId && completedBooks.some(book => book.id === posterBookId)) {
-      const existing = draft.pieces.find(piece => piece.category === "poster" && piece.bookId === posterBookId);
-      if (existing) {
-        select(existing.id);
-        setTool("model");
-        setCollapsed(false);
-      } else {
-        addDecoration("poster", undefined, "isometric-poster", posterBookId);
-      }
-    }
-    onUnlockTargetHandled?.();
-  // The route target is consumed once the editor mounts with a draft.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posterBookId, unlockedCollection]);
-
-  if (!draft) return null;
-  const selected = draft.pieces.find((p) => p.id === selectedId);
-  const text = { color: isNight ? darkTheme.text : colors.ink };
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const active = { borderColor: accent, backgroundColor: isNight ? darkTheme.selection : colors.sageSoft };
-  const primary = { backgroundColor: isNight ? darkTheme.primary : colors.ink };
-  const primaryText = { color: isNight ? darkTheme.actionText : colors.paper };
-  const dangerColor = isNight ? darkTheme.danger : colors.danger;
-  const muted = { color: isNight ? darkTheme.textMuted : colors.muted };
-  const surface = { backgroundColor: isNight ? darkTheme.surface : colors.paper };
-  const control = { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill };
-  const finish = () => {
-    close();
-    onClose();
-  };
   const placeNew = (piece: RoomPiece) => {
+    if (!draft) return false;
     // Find a free slot rather than creating overlapping duplicates.
     if (piece.surface === "desk") {
       for (const z of [-0.2, 0.2]) for (const x of [0.5, 0, -0.5]) {
@@ -302,6 +270,69 @@ export function RoomEditorPanel({
     }
     showAlert("Sem espaço", "Mova algumas peças para abrir espaço.");
     return false;
+  };
+  function addDecoration(category: RoomCategory, surface?: "floor" | "desk", modelId?: string, bookId?: string) {
+    if (!draft) return;
+    const selected = draft.pieces.find(piece => piece.id === selectedId);
+    const extraCount = draft.pieces.filter(piece => piece.category !== "poster").length;
+    if (category !== "poster" && extraCount >= MAX_EXTRA_DECORATIONS) {
+      showAlert("Limite de peças", "Remova uma peça para adicionar outra.");
+      return;
+    }
+    const existing = draft.pieces.find((p) => p.category === category);
+    const piece: RoomPiece = {
+      id: category === "window" && !existing ? "window" : nextDecorationId(category),
+      category,
+      modelId: modelId ?? (selected?.category === category ? selected.modelId : existing?.modelId) ?? `isometric-${category}`,
+      finish: existing?.finish ?? "original",
+      bookId,
+      surface: surface ?? (category === "plant" ? "desk" : ["window", "frame", "poster"].includes(category) ? "back-wall" : "floor"),
+      position: [0, 0, 0],
+      rotation: 0,
+    };
+    if (category === 'frame' && !useLibraryStore.getState().onboardingFrameUnlocked) return;
+    if (placeNew(piece)) {
+      setEmptyCategory(null);
+      setTool(category === "poster" ? "model" : "position");
+      setCollapsed(false);
+      feedback();
+    }
+  }
+  useEffect(() => {
+    if (!draft || (!posterBookId && !unlockedCollection)) return;
+    const frame = requestAnimationFrame(() => {
+      if (unlockedCollection && (owned as readonly string[]).includes(unlockedCollection)) openCollection(unlockedCollection);
+      if (posterBookId && completedBooks.some(book => book.id === posterBookId)) {
+        const existing = draft.pieces.find(piece => piece.category === "poster" && piece.bookId === posterBookId);
+        if (existing) {
+          select(existing.id);
+          setTool("model");
+          setCollapsed(false);
+        } else {
+          addDecoration("poster", undefined, "isometric-poster", posterBookId);
+        }
+      }
+      onUnlockTargetHandled?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  // The route target is consumed once the editor mounts with a draft.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posterBookId, unlockedCollection]);
+
+  if (!draft) return null;
+  const selected = draft.pieces.find((p) => p.id === selectedId);
+  const text = { color: isNight ? darkTheme.text : colors.ink };
+  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const active = { borderColor: accent, backgroundColor: isNight ? darkTheme.selection : colors.sageSoft };
+  const primary = { backgroundColor: isNight ? darkTheme.primary : colors.ink };
+  const primaryText = { color: isNight ? darkTheme.actionText : colors.paper };
+  const dangerColor = isNight ? darkTheme.danger : colors.danger;
+  const muted = { color: isNight ? darkTheme.textMuted : colors.muted };
+  const surface = { backgroundColor: isNight ? darkTheme.surface : colors.paper };
+  const control = { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill };
+  const finish = () => {
+    close();
+    onClose();
   };
   const choosePhoto = async () => {
     if (!selected || busy) return;
@@ -397,34 +428,9 @@ export function RoomEditorPanel({
       ) : null}
     </Pressable>
   );
-  const extraCount = draft.pieces.filter(piece => piece.category !== "poster").length;
   const canRemove = selected && selected.category !== "cat" &&
     !(selected.category === "pillow" && selected.id === draft.pieces.find(piece => piece.category === "pillow")?.id) &&
     (!(selected.category === "desk" || selected.category === "bookcase") || draft.pieces.filter(p => p.category === selected.category).length > 1);
-  const addDecoration = (category: RoomCategory, surface?: "floor" | "desk", modelId?: string, bookId?: string) => {
-    if (category !== "poster" && extraCount >= MAX_EXTRA_DECORATIONS) {
-      showAlert("Limite de peças", "Remova uma peça para adicionar outra.");
-      return;
-    }
-    const existing = draft.pieces.find((p) => p.category === category);
-    const piece: RoomPiece = {
-      id: category === "window" && !existing ? "window" : nextDecorationId(category),
-      category,
-      modelId: modelId ?? (selected?.category === category ? selected.modelId : existing?.modelId) ?? `isometric-${category}`,
-      finish: existing?.finish ?? "original",
-      bookId,
-      surface: surface ?? (category === "plant" ? "desk" : ["window", "frame", "poster"].includes(category) ? "back-wall" : "floor"),
-      position: [0, 0, 0],
-      rotation: 0,
-    };
-    if (category === 'frame' && !useLibraryStore.getState().onboardingFrameUnlocked) return;
-    if (placeNew(piece)) {
-      setEmptyCategory(null);
-      setTool(category === "poster" ? "model" : "position");
-      setCollapsed(false);
-      feedback();
-    }
-  };
   const move = (direction: "left" | "right" | "up" | "down") => {
     const state = useRoomEditor.getState();
     const piece = state.draft?.pieces.find((p) => p.id === state.selectedId);

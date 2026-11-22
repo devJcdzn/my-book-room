@@ -148,6 +148,7 @@ test('restaurar conta antiga não reabre onboarding concluído neste aparelho', 
 
 test('snapshot local inclui perfil, livros, progresso e sala sem estado transitório', () => {
   const snapshot = createPersistedState({
+    ...normalizePersistedState({}), readingHistoryVersion: 0,
     profile: { name: 'Ana', bio: 'Uma frase', bioAttribution: 'Livro' },
     books: [{ ...readingBook, status: 'completing', currentPage: 200 }],
     activeBookId: readingBook.id,
@@ -347,12 +348,13 @@ test('Quero ler permanece fora da mesa até começar e pode ir direto para concl
     assert.equal(book?.shelfId, 'reading-default');
     assert.equal(useLibraryStore.getState().activeBookId, '/works/wishlist');
 
-    useLibraryStore.getState().completeBook('/works/wishlist', { notes: 'Lido antes do app.', rating: 5 });
+    useLibraryStore.getState().completeBook('/works/wishlist', { notes: 'Lido antes do app.', rating: 5, categoryRatings: { pace: 4, emotion: 6 } });
     book = useLibraryStore.getState().books[0];
     assert.equal(book?.status, 'completed');
     assert.equal(book?.currentPage, 180);
     assert.equal(book?.shelfId, 'completed-default');
     assert.equal(book?.notes, 'Lido antes do app.');
+    assert.deepEqual(getCurrentLibrarySnapshot().books[0]?.categoryRatings, { pace: 4 });
     assert.equal(book?.rating, 5);
     assert.equal(useLibraryStore.getState().activeBookId, undefined);
   } finally {
@@ -488,6 +490,29 @@ test('store cria, edita, favorita e remove entradas junto com o livro', () => {
   }
 });
 
+test('editar e excluir uma coleção preserva suas notas', () => {
+  const { books, readingFolders } = useLibraryStore.getState();
+  const folder = { id: 'collection-test', name: 'Ideias', colorId: 'blue' };
+  const note = { id: 'note-test', text: 'Trecho importante', createdAt: '2026-11-09T12:00:00Z', page: 2, isFavorite: true, tags: ['Tema'], folderId: folder.id };
+  useLibraryStore.setState({ books: [{ ...readingBook, readingEntries: [note] }], readingFolders: [folder] });
+
+  try {
+    const store = useLibraryStore.getState();
+    store.updateReadingFolder(folder.id, { name: '  Memórias  ', colorId: 'green' });
+    assert.deepEqual(useLibraryStore.getState().readingFolders[0], { ...folder, name: 'Memórias', colorId: 'green' });
+    assert.deepEqual(useLibraryStore.getState().books[0]?.readingEntries, [note]);
+    const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
+    store.updateReadingFolder(folder.id, { name: 'Memórias', colorId: '#A1B2C3', coverImage });
+    assert.deepEqual(getCurrentLibrarySnapshot().readingFolders, [{ ...folder, name: 'Memórias', colorId: '#A1B2C3', coverImage }]);
+    store.removeReadingFolder(folder.id);
+    const snapshot = getCurrentLibrarySnapshot();
+    assert.deepEqual(snapshot.readingFolders, []);
+    assert.deepEqual(snapshot.books[0]?.readingEntries, [{ ...note, folderId: undefined }]);
+  } finally {
+    useLibraryStore.setState({ books, readingFolders });
+  }
+});
+
 test('rehidrata do storage assíncrono e restaura perfil e progresso e preserva a sala antiga', async () => {
   let storedValue = JSON.stringify({
     state: {
@@ -617,6 +642,40 @@ test('concluir um livro oferece a capa uma vez sem persistir a apresentação', 
     useLibraryStore.setState({ books: [{ ...readingBook, status: 'want-to-read' }] });
     useLibraryStore.getState().completeBook(readingBook.id);
     assert.equal(useLibraryStore.getState().coverRewardBookId, readingBook.id);
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});
+
+test('releitura preserva a conclusão anterior e sincroniza avaliações independentes', () => {
+  const original = useLibraryStore.getState();
+  const legacy = normalizePersistedState({ books: [{
+    ...readingBook, status: 'completed', completedOn: '2026-01-10', rating: 3, notes: 'Primeira leitura',
+  }] });
+  useLibraryStore.setState({ ...legacy, completingBookId: undefined });
+  try {
+    const store = useLibraryStore.getState();
+    store.reopenBook(readingBook.id);
+    assert.equal(useLibraryStore.getState().books[0]?.completedOn, undefined);
+    store.updateOpinion(readingBook.id, { rating: 5, notes: 'Releitura', categoryRatings: { pace: 4 } });
+    store.requestCompletion(readingBook.id);
+    store.finalizeCompletion(readingBook.id);
+    const restored = normalizeCloudLibrarySnapshot(createCloudLibrarySnapshot(getCurrentLibrarySnapshot()), null);
+    const history = restored?.books[0]?.completions;
+    assert.equal(history?.length, 2);
+    assert.equal(history?.[0]?.date, '2026-01-10');
+    assert.equal(history?.[0]?.notes, 'Primeira leitura');
+    assert.equal(history?.[0]?.rating, 3);
+    assert.equal(history?.[1]?.notes, 'Releitura');
+    assert.equal(history?.[1]?.rating, 5);
+    assert.deepEqual(history?.[1]?.categoryRatings, { pace: 4 });
+    assert.notEqual(history?.[0]?.id, history?.[1]?.id);
+    store.updateBookCompletion(readingBook.id, 'legacy', { date: '2026-01-11', rating: 2, notes: 'Primeira leitura revisada' });
+    const edited = useLibraryStore.getState().books[0];
+    assert.equal(edited?.completions?.[0]?.date, '2026-01-11');
+    assert.equal(edited?.completions?.[0]?.rating, 2);
+    assert.equal(edited?.completions?.[1]?.notes, 'Releitura');
+    assert.equal(edited?.rating, 5);
   } finally {
     useLibraryStore.setState(original);
   }

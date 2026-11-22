@@ -14,7 +14,10 @@ export default function ReadingGoalsScreen() {
     <View style={{ flex: 1, backgroundColor: night ? darkTheme.bg : colors.cream }}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScreenHeader title="Minhas metas" isNight={night} onBack={() => router.canGoBack() ? router.back() : router.replace('/reading-insights')} />
-      <ScrollView contentContainerStyle={{ gap: 14, paddingHorizontal: 20, paddingBottom: bottom + 20 }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ width: '100%', maxWidth: 600, alignSelf: 'center', gap: 16, paddingHorizontal: 18, paddingTop: 4, paddingBottom: bottom + 28 }}
+      >
         <ReadingGoalSummary night={night} />
       </ScrollView>
     </View>

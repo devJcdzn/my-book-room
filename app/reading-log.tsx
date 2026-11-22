@@ -1,4 +1,6 @@
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { goalSessionFeedback } from '@/src/utils/reading-goal';
+import { FormScrollView } from '@/src/components/form-scroll-view';
 import { showSaveFeedback } from '@/src/components/save-feedback';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -151,7 +153,7 @@ export default function EditReadingSessionScreen() {
       saving.current = false;
       return fail('form', 'Não foi possível salvar. Confira o livro e o cronômetro ativo.');
     }
-    showSaveFeedback(session ? 'Leitura salva' : goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, readingDate));
+    showSaveFeedback(session ? 'Leitura salva' : goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, readingDate, useCollectionPurchases.getState().plus));
     Keyboard.dismiss();
     router.back();
   };
@@ -284,7 +286,7 @@ export default function EditReadingSessionScreen() {
           </View>
         ),
       }} />
-      <ScrollView
+      <FormScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -619,7 +621,7 @@ export default function EditReadingSessionScreen() {
             Este livro não está mais disponível na biblioteca.
           </Text>
         )}
-      </ScrollView>
+      </FormScrollView>
       {!timerBlocked && (session || book) ? (
         <View
           style={[

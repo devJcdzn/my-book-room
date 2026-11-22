@@ -361,10 +361,11 @@ test('Library rug shapes persist and use their actual footprints', () => {
     const saved = normalizeRoomLayout({ ...layout, pieces: layout.pieces.map(piece => piece.id === rug.id ? variant : piece) });
     assert.equal(saved.pieces.find(piece => piece.id === rug.id)?.modelId, modelId);
     const bounds = pieceBounds(variant);
-    assert.equal(bounds.max[0] - bounds.min[0], width);
-    assert.equal(bounds.max[2] - bounds.min[2], depth);
+    const scale = roomFurnitureScale(variant);
+    assert.equal(bounds.max[0] - bounds.min[0], width * scale);
+    assert.equal(bounds.max[2] - bounds.min[2], depth * scale);
     assert.ok(roomRugSupports(variant, 0, 0));
-    assert.equal(roomRugSupports(variant, width / 2 * .95, depth / 2 * .95), false);
+    assert.equal(roomRugSupports(variant, width * scale / 2 * .95, depth * scale / 2 * .95), false);
     assert.equal(isRoomPlacementValid({ ...variant, position: [2.4, 0, 0] }, layout.pieces, 6), false);
     const bytes = readFileSync(join(process.cwd(), `output/room-collections/${modelId}.glb`));
     const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
@@ -386,9 +387,10 @@ test('all collection rug combinations persist without changing their shape footp
     const saved = normalizeRoomLayout({ ...layout, pieces: layout.pieces.map(other => other.id === rug.id ? piece : other) });
     assert.equal(saved.pieces.find(other => other.id === rug.id)?.modelId, variant.id);
     const bounds = pieceBounds(piece);
-    assert.equal(bounds.max[0] - bounds.min[0], variant.size[0]);
-    assert.equal(bounds.max[2] - bounds.min[2], variant.size[1]);
-    assert.equal(roomRugSupports(piece, variant.size[0] * .48, variant.size[1] * .48), variant.shape === 'rectangle');
+    const scale = roomFurnitureScale(piece);
+    assert.equal(bounds.max[0] - bounds.min[0], variant.size[0] * scale);
+    assert.equal(bounds.max[2] - bounds.min[2], variant.size[1] * scale);
+    assert.equal(roomRugSupports(piece, variant.size[0] * scale * .48, variant.size[1] * scale * .48), variant.shape === 'rectangle');
   }
 });
 

@@ -1,10 +1,14 @@
 import { selectTourBook } from '@/src/components/onboarding-tour';
+import { persistBookScan, useBookScan } from '@/src/services/book-scan';
+import { bookCoverPalette as PALETTE, normalizeAsin } from '@/src/types/book-artwork';
+import { isValidIsbn, normalizeIsbn } from '@/src/services/open-library';
+import { FormScrollView } from '@/src/components/form-scroll-view';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BookCover } from '@/src/components/book-cover';
 import { PrimaryButton } from '@/src/components/primary-button';
@@ -15,15 +19,13 @@ import { deriveBookColor, useLibraryStore } from '@/src/store/library-store';
 import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
 import type { BookSearchResult } from '@/src/types/book';
 
-const PALETTE = [
-  { color: '#6D7657', label: 'Sálvia' }, { color: '#2E4057', label: 'Azul escuro' },
-  { color: '#4F7480', label: 'Azul petróleo' }, { color: '#6A4D61', label: 'Ameixa' },
-  { color: '#C58A3C', label: 'Ocre' }, { color: '#B95F3B', label: 'Terracota' },
-];
+
 
 export default function AddBookScreen() {
   const {
     from,
+    scan,
+    scanBookId,
     catalogAuthor,
     catalogCoverId,
     catalogCoverUrl,
@@ -35,6 +37,8 @@ export default function AddBookScreen() {
     query: initialQuery,
   } = useLocalSearchParams<{
     from?: string;
+    scan?: string;
+    scanBookId?: string;
     catalogAuthor?: string;
     catalogCoverId?: string;
     catalogCoverUrl?: string;
@@ -60,15 +64,25 @@ export default function AddBookScreen() {
     };
   }, [catalogAuthor, catalogCoverId, catalogCoverUrl, catalogEditionKey, catalogWorkKey, catalogYear, initialQuery]);
 
+  const scanDraft = useBookScan(state => scan === '1' ? state.draft : undefined);
+  const [useCatalogCover, setUseCatalogCover] = useState(false);
+  const [customAsin, setCustomAsin] = useState(scanDraft?.asin ?? '');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const catalog = scanDraft?.catalog ?? initialCatalogResult;
+  const scannedCover = !useCatalogCover ? scanDraft?.faces.cover?.uri : undefined;
+  const previewCover = scannedCover ?? catalog?.coverUrl;
   const [focusedField, setFocusedField] = useState<"title" | "author" | "pages" | "isbn">();
-  const [customTitle, setCustomTitle] = useState(initialCatalogResult?.title ?? (typeof initialQuery === 'string' ? initialQuery : ''));
+  const [customTitle, setCustomTitle] = useState(catalog?.title ?? scanDraft?.title ?? (typeof initialQuery === 'string' ? initialQuery : ''));
   const [customAuthor, setCustomAuthor] = useState(
-    initialCatalogResult?.author === 'Autor desconhecido' ? '' : initialCatalogResult?.author ?? '',
+    catalog?.author === 'Autor desconhecido' ? scanDraft?.author ?? '' : catalog?.author ?? scanDraft?.author ?? '',
   );
-  const [customIsbn, setCustomIsbn] = useState('');
+  const [customIsbn, setCustomIsbn] = useState(scanDraft?.isbn ?? catalog?.isbn ?? '');
   const [titleTouched, setTitleTouched] = useState(false);
   const [pagesTouched, setPagesTouched] = useState(false);
-  const [customPages, setCustomPages] = useState('');
+  const scannedTarget = useLibraryStore(state => scanBookId ? state.books.find(book => book.id === scanBookId) : undefined);
+  const [customPages, setCustomPages] = useState(scannedTarget?.totalPages || catalog?.totalPages ? String(scannedTarget?.totalPages ?? catalog?.totalPages) : '');
   const [customColor, setCustomColor] = useState(
     initialCatalogResult ? deriveBookColor(initialCatalogResult.workKey) : PALETTE[0].color,
   );
@@ -89,43 +103,79 @@ export default function AddBookScreen() {
   const pagesError = pagesTouched && !validPages ? 'Informe um total entre 1 e 99.999 páginas.' : undefined;
   const targetStatus = status === 'want-to-read' ? 'want-to-read' : 'reading';
 
-  const handleAdd = () => {
-    if (!customTitle.trim() || !validPages) return;
+  const isbn = isValidIsbn(customIsbn) ? normalizeIsbn(customIsbn) : undefined;
+  const existing = useLibraryStore(state => scanDraft ? state.books.find(book =>
+    (scanBookId ? book.id === scanBookId : (isbn && book.isbn && normalizeIsbn(book.isbn) === isbn)
+    || (catalog?.editionKey && catalog.editionKey === book.openLibraryEditionKey)
+    || (normalizeAsin(customAsin) && normalizeAsin(customAsin) === book.asin)
+    || (!isbn && !catalog?.editionKey && catalog?.workKey && catalog.workKey === book.openLibraryWorkKey))) : undefined);
+  const invalidIdentifiers = Boolean(scanDraft && ((customIsbn.trim() && !isbn) || (customAsin.trim() && !normalizeAsin(customAsin))));
 
-    if (initialCatalogResult) {
-      const catalogBook = {
-        ...initialCatalogResult,
-        title: customTitle.trim(),
-        author: customAuthor.trim() || 'Autor desconhecido',
-        totalPages: parsedPages,
-      };
-      addOpenLibraryBook(catalogBook, { shelfId, status: targetStatus });
-      void bookCatalogClient.upsertBook({ result: catalogBook, totalPagesSource: 'user' }).catch(() => undefined);
-      if (catalogBook.coverUrl) {
-        void extractCoverColor(catalogBook.coverUrl).then((color) => {
-          if (color) updateBookCoverColor(catalogBook.workKey, color);
-        });
+  const handleAdd = async () => {
+    if ((scanBookId && !existing) || (!existing && (!customTitle.trim() || !validPages)) || invalidIdentifiers || saveLock.current) return;
+    saveLock.current = true;
+    setSaving(true);
+    setSaveError('');
+    const storageScope = useLibraryStore.persist.getOptions().name;
+    try {
+      const bookIdsBefore = new Set(useLibraryStore.getState().books.map(book => book.id));
+      if (scanDraft) {
+        const savedArtwork = await persistBookScan(scanDraft, useCatalogCover, existing?.artwork);
+        const artwork = savedArtwork ?? { faces: {} };
+        if (storageScope !== useLibraryStore.persist.getOptions().name) return;
+        if (existing) {
+          useLibraryStore.getState().updateBookArtwork(existing.id, { artwork, asin: customAsin,
+            coverUrl: useCatalogCover ? catalog?.coverUrl : undefined });
+        } else {
+          addCustomBook({ title: customTitle, author: customAuthor, totalPages: parsedPages, coverColor: customColor,
+            isbn, asin: customAsin, artwork, coverUrl: catalog?.coverUrl,
+            openLibraryWorkKey: catalog?.workKey, openLibraryEditionKey: catalog?.editionKey }, shelfId, targetStatus);
+        }
+        useBookScan.setState({ draft: undefined });
+      } else if (initialCatalogResult) {
+        const catalogBook = {
+          ...initialCatalogResult,
+          title: customTitle.trim(),
+          author: customAuthor.trim() || 'Autor desconhecido',
+          totalPages: parsedPages,
+        };
+        addOpenLibraryBook(catalogBook, { shelfId, status: targetStatus });
+        void bookCatalogClient.upsertBook({ result: catalogBook, totalPagesSource: 'user' }).catch(() => undefined);
+        if (catalogBook.coverUrl) {
+          void extractCoverColor(catalogBook.coverUrl).then((color) => {
+            if (color) updateBookCoverColor(catalogBook.workKey, color);
+          });
+        }
+      } else {
+        addCustomBook({
+          title: customTitle.trim(),
+          author: customAuthor.trim() || 'Autor desconhecido',
+          coverColor: customColor,
+          totalPages: parsedPages,
+          ...(customIsbn.trim() ? { isbn: customIsbn.trim() } : {}),
+        }, shelfId, targetStatus);
       }
-    } else {
-      addCustomBook({
-        title: customTitle.trim(),
-        author: customAuthor.trim() || 'Autor desconhecido',
-        coverColor: customColor,
-        totalPages: parsedPages,
-        ...(customIsbn.trim() ? { isbn: customIsbn.trim() } : {}),
-      }, shelfId, targetStatus);
-    }
 
-    if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (from === 'onboarding') {
-      router.dismissTo('/onboarding');
-    } else {
-      router.back();
+      if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const addedBook = useLibraryStore.getState().books.find(item => !bookIdsBefore.has(item.id));
+      if (addedBook && selectTourBook(addedBook.id)) return;
+      if (from === 'onboarding') {
+        if (!selectTourBook(existing?.id ?? initialCatalogResult?.workKey)) router.dismissTo('/(tabs)/books');
+      } else if (scanDraft) {
+        router.dismiss(2);
+      } else {
+        router.back();
+      }
+    } catch {
+      setSaveError('Não foi possível salvar as fotos. Tente novamente.');
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
     }
   };
 
   return (
-    <ScrollView
+    <FormScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
       automaticallyAdjustKeyboardInsets
@@ -138,7 +188,7 @@ export default function AddBookScreen() {
         <View style={styles.headerCopy}>
           <Text style={[styles.title, isNight && styles.darkTitle]}>Adicionar livro</Text>
           <Text style={[styles.subtitle, isNight && styles.darkMuted]}>
-            {initialCatalogResult ? 'Só falta informar o total de páginas.' : 'Cadastro manual'}
+            {scanDraft ? 'Revise os dados e as fotos do exemplar.' : initialCatalogResult ? 'Só falta informar o total de páginas.' : 'Cadastro manual'}
           </Text>
         </View>
         <Pressable
@@ -156,10 +206,10 @@ export default function AddBookScreen() {
         <View style={[styles.preview, isNight && styles.darkPreview]}>
           <BookCover
             color={initialCatalogResult ? deriveBookColor(initialCatalogResult.workKey) : customColor}
-            coverUrl={initialCatalogResult?.coverUrl}
+            coverUrl={previewCover}
             style={styles.previewCover}
           >
-            {!initialCatalogResult?.coverUrl && (
+            {!previewCover && (
               <Text allowFontScaling={false} numberOfLines={4} style={styles.coverLabel}>{customTitle.trim() || 'Seu livro'}</Text>
             )}
           </BookCover>
@@ -169,6 +219,10 @@ export default function AddBookScreen() {
             <Text style={[styles.previewPages, isNight && styles.darkMuted]}>{customPages ? `${customPages} páginas` : 'Páginas a definir'}</Text>
           </View>
         </View>
+        {scanDraft?.faces.cover && catalog?.coverUrl && (
+          <PrimaryButton tone="secondary" label={useCatalogCover ? 'Usar minha foto' : 'Usar capa do catálogo'}
+            onPress={() => setUseCatalogCover(value => !value)} isNight={isNight} />
+        )}
         {!initialCatalogResult ? (
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, isNight && styles.darkMuted]}>Cor da capa</Text>
@@ -273,12 +327,20 @@ export default function AddBookScreen() {
             />
           </View>
         ) : null}
+        {scanDraft && <View style={styles.fieldGroup}>
+          <Text style={[styles.label, isNight && styles.darkMuted]}>ASIN (opcional)</Text>
+          <AppTextInput accessibilityLabel="ASIN" autoCapitalize="characters" autoCorrect={false}
+            value={customAsin} onChangeText={setCustomAsin} style={inputStyle(undefined)} />
+          {catalog?.editionKey && <Text style={[styles.destination, isNight && styles.darkMuted]}>Edição: {catalog.editionKey}</Text>}
+          {existing && <Text style={[styles.destination, isNight && styles.darkMuted]}>Aplicar as fotos ao exemplar já salvo: {existing.title}</Text>}
+        </View>}
+        <FieldError isNight={isNight} message={saveError || (invalidIdentifiers ? 'Confira o ISBN e o ASIN antes de salvar.' : undefined)} />
         {shelfName ? <Text style={[styles.destination, isNight && styles.darkMuted]}>Destino: {shelfName}</Text> : null}
-        <PrimaryButton disabled={!customTitle.trim() || !validPages}
-          label="Salvar na prateleira" onPress={handleAdd}
+        <PrimaryButton loading={saving} disabled={invalidIdentifiers || Boolean(scanBookId && !existing) || (!existing && (!customTitle.trim() || !validPages))}
+          label={existing ? 'Aplicar ao exemplar' : 'Salvar na prateleira'} onPress={() => void handleAdd()}
           isNight={isNight} />
       </View>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

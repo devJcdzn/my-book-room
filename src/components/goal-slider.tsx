@@ -30,7 +30,7 @@ export function GoalSlider({ value, maximum, isNight, onChange }: {
         style={styles.goalSlider}>
         <View pointerEvents="none" style={[styles.goalTrack, { backgroundColor: isNight ? darkTheme.border : colors.line }]}>
           <View style={[styles.goalFill, { width: `${sliderProgress * 100}%`, backgroundColor: accent }]} />
-          <View style={[styles.goalThumb, { left: `${sliderProgress * 100}%`, backgroundColor: accent }]} />
+          <View style={[styles.goalThumb, { left: `${sliderProgress * 100}%`, backgroundColor: accent, borderColor: isNight ? darkTheme.surface : colors.paper }]} />
         </View>
       </View>
       <View style={styles.goalRange}>
@@ -43,10 +43,10 @@ export function GoalSlider({ value, maximum, isNight, onChange }: {
 
 const styles = StyleSheet.create({
   goalRange: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
-  goalLimit: { color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
-  goalSlider: { height: 48, paddingHorizontal: 12, justifyContent: 'center' },
-  goalTrack: { height: 4, borderRadius: 2, justifyContent: 'center' },
-  goalFill: { height: 4, borderRadius: 2 },
-  goalThumb: { position: 'absolute', marginLeft: -11, width: 22, height: 22, borderRadius: 11 },
+  goalLimit: { color: colors.muted, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  goalSlider: { height: 42, paddingHorizontal: 12, justifyContent: 'center' },
+  goalTrack: { height: 6, borderRadius: 3, justifyContent: 'center' },
+  goalFill: { height: 6, borderRadius: 3 },
+  goalThumb: { position: 'absolute', marginLeft: -12, width: 24, height: 24, borderRadius: 12, borderWidth: 3, borderColor: colors.paper },
   darkMutedText: { color: darkTheme.textMuted },
 });

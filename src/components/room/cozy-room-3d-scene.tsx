@@ -8,11 +8,11 @@ import type { SceneAmbience } from '@/src/types/ambience';
 import { COLLECTION_ASSETS } from '@/src/components/room/room-collection-assets';
 import { Asset } from 'expo-asset';
 import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer, TextureLoader } from 'expo-three';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, Image as NativeImage, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -327,16 +327,30 @@ function cacheTexture(runtime: Runtime, uri: string, onLoad: (texture: THREE.Tex
 
   const entry: TextureEntry = { texture: new THREE.Texture(), loaded: false, listeners: new Set([onLoad]) };
   runtime.textures.set(uri, entry);
-  entry.texture = runtime.textureLoader.load(uri, (texture) => {
+  const loaded = (texture: THREE.Texture) => {
     setSRGBEncoding(texture);
     entry.loaded = true;
     for (const listener of entry.listeners) listener(texture);
     entry.listeners.clear();
     runtime.render();
-  }, undefined, () => {
+  };
+  const failed = () => {
     runtime.textures.delete(uri);
     entry.listeners.clear();
-  });
+    entry.texture.dispose();
+  };
+  if (Platform.OS === 'web') {
+    entry.texture = runtime.textureLoader.load(uri, loaded, undefined, failed);
+  } else {
+    // expo-three's native loader leaves getSize rejections unhandled.
+    NativeImage.getSize(uri, (width, height) => {
+      // Expo GL uploads localUri through the data-texture path, not as a DOM image.
+      (entry.texture as THREE.Texture & { isDataTexture: boolean }).isDataTexture = true;
+      entry.texture.image = { data: { localUri: uri, width, height }, width, height };
+      entry.texture.needsUpdate = true;
+      loaded(entry.texture);
+    }, failed);
+  }
 }
 
 function cropTexture(texture: THREE.Texture, targetRatio: number) {
@@ -907,7 +921,7 @@ function updateScene(runtime: Runtime, props: Props, present = true) {
       const plane = runtime.framePlanes.get(piece.id);
       if (plane) {
         const book = piece.category === 'poster' ? props.books.find((item) => item.id === piece.bookId && item.status === 'completed') : undefined;
-        const photo = piece.photo?.source === 'none' ? undefined : piece.photo?.localUri ?? piece.photoUri ?? piece.photo?.providerUrl ?? props.photoUris?.[piece.id];
+        const photo = piece.photo?.source === 'none' ? undefined : props.photoUris?.[piece.id];
         const source = piece.bookId ? (book ? props.photoUris?.[piece.id] ?? book.coverUrl : undefined) : photo;
         const color = piece.bookId ? book?.coverColor ?? '#E9D2A8' : source ? '#F2E7D6' : undefined;
         plane.userData.bookId = piece.bookId && book ? book.id : undefined;
@@ -964,10 +978,16 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
         return [{ id: piece.id, load: () => resolveBookTexture(supabase, scope, cover) }];
       }
       const photo = piece.photo;
-      if (!photo || photo.source === 'none') return [];
-      const uri = photo.localUri ?? piece.photoUri ?? photo.providerUrl;
-      if (uri) { local[piece.id] = uri; return []; }
-      return [{ id: piece.id, load: () => cacheAvatar(supabase, 'room', photo, ROOM_PHOTOS_BUCKET) }];
+      if (photo?.source === 'none') return [];
+      if (photo) return [{ id: piece.id, load: () => cacheAvatar(supabase, 'room', photo, ROOM_PHOTOS_BUCKET) }];
+      const uri = piece.photoUri;
+      if (!uri) return [];
+      if (!uri.startsWith('file://')) { local[piece.id] = uri; return []; }
+      const relative = uri.split('/Documents/')[1];
+      const file = relative && !relative.split('/').includes('..')
+        ? new File(Paths.document, relative) : new File(uri);
+      if (file.exists) local[piece.id] = file.uri;
+      return [];
     });
     setPhotoUris(current => Object.keys(current).length === Object.keys(local).length
       && Object.entries(local).every(([id, uri]) => current[id] === uri) ? current : local);

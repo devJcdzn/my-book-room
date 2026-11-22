@@ -1,10 +1,11 @@
+import type { PlusFeature } from '@/src/utils/plus-paywall';
 import { router } from 'expo-router';
 import { supabase } from '@/src/services/supabase';
 import { showAlert } from '@/src/components/app-dialog';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
-import type { CustomerInfo } from 'react-native-purchases';
+import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/auth-provider';
 import { IAP_ENABLED } from '@/src/config/features';
 import { CollectionUnlock } from '@/src/components/room/collection-unlock';
@@ -147,7 +148,7 @@ export async function restoreCollectionPurchases() {
   finally { useCollectionPurchases.setState({ busy: false }); }
 }
 
-export async function openPlusPaywall() {
+export async function openPlusPaywall(feature?: PlusFeature) {
   if (useCollectionPurchases.getState().busy) return;
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
@@ -165,10 +166,37 @@ export async function openPlusPaywall() {
     const offering = (await Purchases.getOfferings()).all[PLUS_OFFERING];
     if (version !== identityVersion) return;
     if (!offering?.monthly || !offering.annual) throw new Error('Os planos ainda não estão disponíveis nesta loja.');
-    router.push('/plus');
+    router.push({ pathname: '/plus', params: feature ? { feature } : {} });
 
   } catch (error) {
     if (version === identityVersion) showAlert('Nookly+', error instanceof Error ? error.message : 'Tente novamente em instantes.');
+  } finally {
+    useCollectionPurchases.setState({ busy: false });
+  }
+}
+
+// Both contextual purchases and restores use the same account boundary as the SDK lifecycle.
+export async function completePlusPurchase(expectedAccount: string, selected?: PurchasesPackage) {
+  if (useCollectionPurchases.getState().busy) return 'busy';
+  const version = identityVersion;
+  useCollectionPurchases.setState({ busy: true });
+  try {
+    await (refreshPurchases?.() ?? identityOperation);
+    if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
+    if (!IAP_ENABLED || !useCollectionPurchases.getState().ready) throw new Error('Compras indisponíveis nesta versão do app.');
+    const { default: Purchases } = await import('react-native-purchases');
+    if (await Purchases.isAnonymous() || await Purchases.getAppUserID() !== expectedAccount) {
+      throw new Error('Conecte sua conta novamente antes de continuar.');
+    }
+    if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
+    if (selected && useCollectionPurchases.getState().plus) return 'active';
+    const info = selected
+      ? (await Purchases.purchasePackage(selected)).customerInfo
+      : await Purchases.restorePurchases();
+    if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
+    applyPurchaseInfo(info, version, expectedAccount);
+    reconcileEntitlements();
+    return info.entitlements.active[PLUS_ENTITLEMENT]?.isActive ? 'active' : 'inactive';
   } finally {
     useCollectionPurchases.setState({ busy: false });
   }

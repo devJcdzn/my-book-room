@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
@@ -24,6 +24,28 @@ const authStorage = {
   },
 };
 
+function getAuthStorageKey() {
+  try {
+    return supabaseUrl ? `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const authStorageKey = getAuthStorageKey();
+
+export async function readCachedSupabaseSession(): Promise<Session | null> {
+  if (!authStorageKey) return null;
+  try {
+    const stored = await authStorage.getItem(authStorageKey);
+    const session = stored ? JSON.parse(stored) as Session | null : null;
+    return typeof session?.user?.id === 'string' && typeof session.access_token === 'string'
+      && typeof session.refresh_token === 'string' ? session : null;
+  } catch {
+    return null;
+  }
+}
+
 const createSupabaseClient = (): SupabaseClient | undefined => {
   if (!supabaseUrl || !supabasePublishableKey) return undefined;
 
@@ -31,6 +53,7 @@ const createSupabaseClient = (): SupabaseClient | undefined => {
     return createClient(supabaseUrl, supabasePublishableKey, {
       auth: {
         storage: authStorage,
+        storageKey: authStorageKey,
         autoRefreshToken: true,
         detectSessionInUrl: false,
         persistSession: true,

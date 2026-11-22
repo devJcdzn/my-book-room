@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  getLibraryThemePreset,
+  getWallpaperEffectLabel,
+  MAX_SHELF_PROPS,
+  SHELF_PROPS,
+  SHELF_PROP_DIMENSIONS,
+  resolveActiveLibraryPalette,
+  resolveLibraryAmbience,
+} from '../src/library-palette';
+import { createCloudLibrarySnapshot, normalizeCloudLibrarySnapshot } from '../src/services/library-sync';
+import { buildShelfRowItems } from '../src/services/shelf-order';
+import {
+  layoutRealLibraryShareShelves,
+  layoutShareShelves,
+  selectLibraryShareBooks,
+} from '../src/services/share-library';
+import {
+  getCurrentLibrarySnapshot,
+  isDefaultLibrarySnapshot,
+  normalizePersistedState,
+  useLibraryStore,
+} from '../src/store/library-store';
+import type { Book } from '../src/types/book';
+
+const sampleBook = (overrides: Partial<Book> & { id: string; title: string }): Book => ({
+  source: 'manual',
+  author: 'Autora',
+  coverColor: '#536149',
+  totalPages: 240,
+  currentPage: 40,
+  status: 'reading',
+  shelfId: 'reading-default',
+  ...overrides,
+});
+
+test('temas claros permanecem claros à noite quando desbloqueados (fixed) e adaptam quando auto', () => {
+  const unlockedAtNight = resolveActiveLibraryPalette('wool', 'night', { adaptMode: 'fixed' });
+  assert.equal(unlockedAtNight.isDarkSurface, false);
+  assert.equal(unlockedAtNight.sceneAmbience, 'night');
+
+  const autoAtNight = resolveActiveLibraryPalette('wool', 'night', { adaptMode: 'auto' });
+  assert.equal(autoAtNight.isDarkSurface, true);
+
+  const darkDuringDay = resolveActiveLibraryPalette('midnight', 'day', { adaptMode: 'fixed' });
+  assert.equal(darkDuringDay.isDarkSurface, true);
+  assert.equal(darkDuringDay.sceneAmbience, 'day');
+});
+
+test('clima independente da biblioteca sobrescreve o modo global e ajusta o rótulo solar/lunar', () => {
+  assert.equal(resolveLibraryAmbience('day', 'auto'), 'day');
+  assert.equal(resolveLibraryAmbience('day', 'night'), 'night');
+  assert.equal(resolveLibraryAmbience('night', 'sunset'), 'sunset');
+
+  const overridden = resolveActiveLibraryPalette('paper', 'night', {
+    adaptMode: 'fixed',
+    lightingMode: 'sunset',
+  });
+  assert.equal(overridden.sceneAmbience, 'sunset');
+  assert.equal(overridden.isDarkSurface, false);
+
+  assert.equal(getWallpaperEffectLabel('sunbeam', 'day'), 'Luz solar');
+  assert.equal(getWallpaperEffectLabel('sunbeam', 'sunset'), 'Luz do ocaso');
+  assert.equal(getWallpaperEffectLabel('sunbeam', 'night'), 'Luz lunar');
+});
+
+test('normalização e backup preservam configurações de iluminação, luzinhas, mimos e legado fairylights', () => {
+  const legacyFairy = normalizePersistedState({
+    libraryBackgroundId: 'wool',
+    libraryWallpaperId: 'fairylights',
+    libraryShelfProps: ['candle', 'invalid-prop', 'unknown', 'plant', 'candle', 'lamp', 'mug'],
+  });
+  assert.equal(legacyFairy.libraryFairyLights, true);
+  assert.deepEqual(legacyFairy.libraryShelfProps, ['candle', 'plant', 'lamp']);
+  assert.equal(legacyFairy.libraryShelfProps.length, MAX_SHELF_PROPS);
+
+  const withCustom = normalizePersistedState({
+    ...getCurrentLibrarySnapshot(),
+    libraryBackgroundId: 'wool',
+    libraryWallpaperId: 'knit',
+    libraryLightingMode: 'sunset',
+    libraryPaletteAdaptMode: 'fixed',
+    libraryLightsOn: false,
+    libraryFairyLights: true,
+    libraryShelfProps: ['candle', 'leaves'],
+    libraryThemePresetId: 'autumn-cabin',
+  });
+  assert.equal(isDefaultLibrarySnapshot(withCustom), false);
+
+  const cloud = createCloudLibrarySnapshot(withCustom);
+  const restored = normalizeCloudLibrarySnapshot(JSON.parse(JSON.stringify(cloud)), null);
+  assert.equal(restored.libraryBackgroundId, 'wool');
+  assert.equal(restored.libraryWallpaperId, 'knit');
+  assert.equal(restored.libraryLightingMode, 'sunset');
+  assert.equal(restored.libraryLightsOn, false);
+  assert.equal(restored.libraryFairyLights, true);
+  assert.deepEqual(restored.libraryShelfProps, ['candle', 'leaves']);
+  assert.equal(restored.libraryThemePresetId, 'autumn-cabin');
+});
+
+test('aplicar tema pronto na store configura todas as camadas e edição manual limpa o presetId', () => {
+  const preset = getLibraryThemePreset('autumn-cabin');
+  assert.ok(preset);
+  const store = useLibraryStore.getState();
+
+  store.applyLibraryThemePreset('autumn-cabin');
+  const afterPreset = useLibraryStore.getState();
+  assert.equal(afterPreset.libraryBackgroundId, 'wool');
+  assert.equal(afterPreset.libraryWallpaperId, 'knit');
+  assert.equal(afterPreset.libraryFairyLights, true);
+  assert.equal(afterPreset.libraryThemePresetId, 'autumn-cabin');
+
+  store.setLibraryBackgroundId('sage');
+  const afterManualEdit = useLibraryStore.getState();
+  assert.equal(afterManualEdit.libraryBackgroundId, 'sage');
+  assert.equal(afterManualEdit.libraryThemePresetId, null);
+
+  // Restore store defaults cleanly
+  store.applyLibraryThemePreset('classic-paper');
+  store.setLibraryWallpaperId('solid');
+  store.setLibraryShelfStyleId('walnut');
+  store.toggleLibraryShelfProp('mug');
+});
+
+test('seleção e layout da biblioteca compartilhável priorizam ativo/favoritos e distribuem mimos sem exceder largura', () => {
+  const books: Book[] = [
+    sampleBook({ id: 'b1', title: 'Quero ler', status: 'want-to-read' }),
+    sampleBook({ id: 'b2', title: 'Concluído', status: 'completed' }),
+    sampleBook({ id: 'b3', title: 'Favorito', status: 'completed' }),
+    sampleBook({ id: 'b4', title: 'Atual', status: 'reading' }),
+    sampleBook({ id: 'b5', title: 'Outro', status: 'reading' }),
+  ];
+
+  const ordered = selectLibraryShareBooks(books, 'all', ['b3'], 'b4');
+  assert.equal(ordered[0]?.id, 'b4');
+  assert.equal(ordered[1]?.id, 'b3');
+
+  const onlyCompleted = selectLibraryShareBooks(books, 'completed', ['b3'], 'b4');
+  assert.deepEqual(onlyCompleted.map((b) => b.id), ['b3', 'b2']);
+
+  const { rows } = layoutShareShelves({
+    books: ordered,
+    shelfProps: ['candle', 'plant'],
+    format: 'story',
+    displayMode: 'covers',
+    rowWidth: 160,
+  });
+
+  assert.ok(rows.length >= 2);
+  const renderedBooks = rows.flatMap((r) => r.items);
+  assert.equal(renderedBooks.length, ordered.length);
+  assert.ok(renderedBooks.every((item) => item.face === 'cover'));
+  assert.deepEqual(rows.flatMap((r) => r.props), ['candle', 'plant']);
+});
+
+test('reordenação de livros e mimos funciona dentro da prateleira, entre prateleiras e persiste no backup', () => {
+  const b1 = sampleBook({ id: 'drag-1', title: 'Primeiro', status: 'reading', shelfId: 'reading-default' });
+  const b2 = sampleBook({ id: 'drag-2', title: 'Segundo', status: 'reading', shelfId: 'reading-default' });
+  const b3 = sampleBook({ id: 'drag-3', title: 'Concluído', status: 'completed', shelfId: 'completed-default' });
+
+  useLibraryStore.setState({
+    books: [b1, b2, b3],
+    readingShelves: ['reading-default', 'reading-row-2'],
+    completedShelves: ['completed-default'],
+    wantToReadShelves: ['want-to-read-default'],
+    libraryShelfProps: ['candle', 'plant'],
+    libraryPropPlacements: {},
+  });
+
+  // Reorder within Prateleira 1: move drag-2 before drag-1
+  useLibraryStore.getState().reorderLibraryBook('drag-2', 0, 0);
+  const afterSameRow = useLibraryStore.getState().books.map((b) => b.id);
+  assert.deepEqual(afterSameRow.slice(0, 2), ['drag-2', 'drag-1']);
+
+  // Move completed book across to Prateleira 2 (row index 1), automatically provisioning completedShelves[1]
+  useLibraryStore.getState().reorderLibraryBook('drag-3', 1, 0);
+  const afterCrossRow = useLibraryStore.getState();
+  assert.equal(afterCrossRow.completedShelves.length, 2);
+  assert.equal(afterCrossRow.books.find((b) => b.id === 'drag-3')?.shelfId, afterCrossRow.completedShelves[1]);
+
+  // Move prop to Prateleira 2, position 1 and verify buildShelfRowItems + cloud backup roundtrip
+  useLibraryStore.getState().moveLibraryShelfProp('candle', 1, 1);
+  const state = useLibraryStore.getState();
+  const row2Books = state.books.filter((b) => b.shelfId === state.completedShelves[1]);
+  const row2Items = buildShelfRowItems({
+    rowIndex: 1,
+    rowCount: 2,
+    shelfBooks: row2Books,
+    shelfProps: state.libraryShelfProps,
+    propPlacements: state.libraryPropPlacements,
+  });
+  assert.equal(row2Items[0]?.kind, 'book');
+  assert.equal(row2Items[1]?.kind, 'prop');
+  if (row2Items[1]?.kind === 'prop') assert.equal(row2Items[1].propId, 'candle');
+
+  const cloud = createCloudLibrarySnapshot(getCurrentLibrarySnapshot());
+  const restored = normalizeCloudLibrarySnapshot(JSON.parse(JSON.stringify(cloud)), null);
+  assert.deepEqual(restored.libraryPropPlacements?.candle, { shelfIndex: 1, position: 1 });
+
+  const realShare = layoutRealLibraryShareShelves({
+    books: state.books,
+    readingShelves: state.readingShelves,
+    completedShelves: state.completedShelves,
+    wantToReadShelves: state.wantToReadShelves,
+    shelfProps: state.libraryShelfProps,
+    propPlacements: state.libraryPropPlacements,
+    format: 'story',
+  });
+  assert.equal(realShare.rows.length, 2);
+  assert.deepEqual(realShare.rows[0].items.map((slot) => slot.book.id), ['drag-2', 'drag-1']);
+  assert.deepEqual(realShare.rows[1].items.map((slot) => slot.book.id), ['drag-3']);
+  assert.equal(realShare.rows[1].ordered?.[1]?.kind, 'prop');
+});
+
+
+test('os nove mimos mantêm identidade e posição no backup e nos cards compartilháveis', () => {
+  assert.equal(SHELF_PROPS.length, 9);
+  assert.equal(new Set(SHELF_PROPS.map(prop => prop.id)).size, 9);
+  const before = getCurrentLibrarySnapshot();
+  try {
+    for (let offset = 0; offset < SHELF_PROPS.length; offset += 3) {
+      const ids = SHELF_PROPS.slice(offset, offset + 3).map(prop => prop.id);
+      const placements = Object.fromEntries(ids.map((id, index) => [id, { shelfIndex: index, position: 0 }]));
+      useLibraryStore.setState({ libraryShelfProps: ids, libraryPropPlacements: placements });
+      const restored = normalizeCloudLibrarySnapshot(JSON.parse(JSON.stringify(createCloudLibrarySnapshot(getCurrentLibrarySnapshot()))), null);
+      assert.deepEqual(restored.libraryShelfProps, ids);
+      assert.deepEqual(restored.libraryPropPlacements, placements);
+      for (const id of ids) {
+        assert.ok(SHELF_PROP_DIMENSIONS[id].width > 0);
+        const { rows } = layoutShareShelves({ books: [], shelfProps: [id], format: 'story', displayMode: 'mixed', rowWidth: 160 });
+        assert.deepEqual(rows.flatMap(row => row.props), [id]);
+      }
+    }
+    useLibraryStore.setState({ libraryShelfProps: [], libraryPropPlacements: {} });
+    for (const prop of SHELF_PROPS) useLibraryStore.getState().toggleLibraryShelfProp(prop.id);
+    assert.equal(useLibraryStore.getState().libraryShelfProps.length, MAX_SHELF_PROPS);
+  } finally { useLibraryStore.setState(before); }
+});

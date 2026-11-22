@@ -70,7 +70,7 @@ type SceneState = {
 };
 
 const MAX_ZOOM = 4;
-const DEFAULT_ZOOM = 1;
+const DEFAULT_ZOOM = 1.1;
 const MIN_ZOOM = 0.9;
 const LAMP_DUST = [
   [-0.45, -0.19, 0.14], [0.42, -0.35, 0.08], [-0.27, -0.65, 0.25],
@@ -635,7 +635,8 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const captureTile = Math.min((width - 24) / (layout.roomSize + 0.2), (width - 24) / (layout.roomSize / 2 + wallScreenHeight + 0.2));
   const tile = navigationTile;
   const captureOriginY = width / 2 + captureTile * wallScreenHeight / 2;
-  const originY = Math.max(0, Math.min(height, (fitTop + fitBottom) / 2 + tile * roomWallHeight(layout.roomSize) * Math.sqrt(3 / 8) / 2));
+  // Keep the room centered vertically after applying the default camera zoom.
+  const originY = Math.max(0, Math.min(height, (fitTop + fitBottom) / 2 + tile * wallScreenHeight * DEFAULT_ZOOM / 2));
   const editorPreviewOffset = fitTop + editorPreviewHeight / 2 - originY
     + tile * wallScreenHeight * DEFAULT_ZOOM * editorPreviewScale / 2;
   const focusOffset = useDerivedValue(() => editorPanelProgress.get() * editorPreviewOffset);
@@ -848,7 +849,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     }
   }, []);
   // Gesture callbacks run after commit on the UI/JS event loop and read the latest refs.
-  /* eslint-disable react-hooks/refs, react-hooks/preserve-manual-memoization -- Gesture worklets share mutable UI values and need stable gesture instances. */
+  /* eslint-disable react-hooks/refs -- Gesture worklets share mutable UI values and need stable gesture instances. */
   const sceneGesture = useMemo(() => {
     const pan = Gesture.Pan().maxPointers(1)
       .onStart(event => {
@@ -894,7 +895,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       .onEnd((event, success) => { if (success) runOnJS(tapTouch)(event.x, event.y, cameraX.get(), cameraY.get() + focusOffset.get() + layoutOffset.get(), cameraZoom.get() * focusScale.get() * layoutScale.get()); });
     return Gesture.Race(Gesture.Simultaneous(pan, pinch, rotate), tap);
   }, [panelOpen, editor.cameraMode, beginTouch, moveTouch, endTouch, tapTouch, cameraX, cameraY, cameraZoom, panStartX, panStartY, pinchStartZoom, rotationStart, rotationValue, tile, layout.roomSize, width, wallScreenHeight, focusOffset, focusScale, layoutOffset, layoutScale, animatedFrameHeight]);
-  /* eslint-enable react-hooks/refs, react-hooks/preserve-manual-memoization */
+  /* eslint-enable react-hooks/refs */
 
   const beginEdit = () => {
     const store = useLibraryStore.getState();
@@ -906,7 +907,11 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     resetCamera();
   };
   useEffect(() => {
-    if ((props.posterBookId || props.unlockedCollection) && !useRoomEditor.getState().draft) beginEdit();
+    if (!(props.posterBookId || props.unlockedCollection) || useRoomEditor.getState().draft) return;
+    const frame = requestAnimationFrame(beginEdit);
+    return () => cancelAnimationFrame(frame);
+  // Consume the incoming route target once, rather than reopening after editor changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.posterBookId, props.unlockedCollection]);
 
   const closeEdit = () => {

@@ -5,6 +5,7 @@ import { useEffect, useState, type ComponentProps } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useRoomEditor } from '@/src/store/room-editor-store';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -76,14 +77,22 @@ function Dock({ state, navigation, night }: TabBarProps & { night: boolean }) {
 }
 
 export default function TabLayout() {
-  const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
+  const ambienceMode = useLibraryStore(state => state.ambienceMode);
+  const night = resolveAmbience(ambienceMode) === 'night';
+  const libraryBg = useLibraryAppearance().palette.background;
   const pathname = usePathname();
   const isOrganizing = useRoomEditor(state => Boolean(state.draft));
   const hasReadingSession = useLibraryStore(state => Boolean(state.activeReadingTimer));
   const hidden = pathname === '/diary/note' || (pathname === '/' && (isOrganizing || hasReadingSession));
+  const isDiarySubscreen = pathname === '/diary/note' || pathname === '/diary/collection';
   return <Tabs screenOptions={{ headerShown: false, animation: 'none' }}
     screenLayout={({ children, route }) => Platform.OS === 'ios' && route.name !== 'index'
-      ? <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: night ? darkTheme.bg : colors.cream }}>{children}</SafeAreaView>
+      ? <SafeAreaView
+          edges={route.name === 'diary' && isDiarySubscreen ? [] : ['top']}
+          style={{ flex: 1, backgroundColor: route.name === 'books' && pathname !== '/books/catalog' ? libraryBg : (night ? darkTheme.bg : colors.cream) }}
+        >
+          {children}
+        </SafeAreaView>
       : children}
     tabBar={props => hidden ? null : <Dock {...props} night={night} />}>
     {Object.entries(items).map(([name, item]) => <Tabs.Screen key={name} name={name} options={{ title: item.label }} />)}

@@ -12,6 +12,7 @@ import { captureRef } from 'react-native-view-shot';
 
 import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
+import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import type { ReadingSession } from '@/src/types/book';
@@ -303,10 +304,13 @@ function SessionShareCard({
         </View>
       </View>
 
-      <View style={[styles.socialFooter, { borderColor: palette.border }]}>
-        <Text style={[styles.socialBrand, { color: palette.text }]}>nookly</Text>
-        <Text style={[styles.socialWatermark, { color: palette.muted }]}>nooklyapp.site</Text>
-      </View>
+      <NooklyWatermark
+        color={palette.text}
+        mutedColor={palette.muted}
+        size={preview ? 15 : 17}
+        showDomain
+        style={[styles.socialFooter, { borderColor: palette.border }]}
+      />
     </View>
   );
 }
@@ -391,9 +395,7 @@ const styles = StyleSheet.create({
   socialProgressPercent: { marginLeft: 'auto', fontSize: 11 },
   socialProgressPercentPreview: { fontSize: 10 },
   socialTrack: { height: 5, overflow: 'hidden', borderRadius: radii.full },
-  socialFooter: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
-  socialBrand: { fontSize: 15, fontWeight: '700', letterSpacing: -0.5 },
-  socialWatermark: { fontSize: 10 },
+  socialFooter: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
   shareOptions: { gap: 12, padding: 14, borderRadius: radii.large },
   shareOptionsHeading: { gap: 3 },
   shareControls: { gap: 9, paddingBottom: 12 },

@@ -1,3 +1,5 @@
+import { readingSessionNative } from '@/src/services/reading-session-native';
+import { useReadingClock } from '@/src/hooks/use-reading-clock';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import { useCollectionPurchases } from '@/src/services/collection-access';
@@ -34,7 +36,7 @@ import { controls, colors, radii, typography } from '@/src/theme';
 import { formatReadingDuration, getReadingControlsPalette } from '@/src/utils/reading-session';
 
 export default function ReadingTimerScreen() {
-  const { fromRoom } = useLocalSearchParams<{ fromRoom?: string }>();
+  const { fromRoom, sessionId } = useLocalSearchParams<{ fromRoom?: string; sessionId?: string }>();
   const insets = useSafeAreaInsets();
   const timer = useLibraryStore((state) => state.activeReadingTimer);
   const books = useLibraryStore((state) => state.books);
@@ -50,7 +52,7 @@ export default function ReadingTimerScreen() {
   const fieldBackground = palette.surface;
   const fieldBorder = palette.border;
   const fieldPlaceholder = palette.muted;
-  const [now, setNow] = useState(0);
+  const now = useReadingClock(timer?.phase === 'running');
   const [isNoteVisible, setNoteVisible] = useState(false);
   const [sessionName, setSessionName] = useState('');
   const [description, setDescription] = useState('');
@@ -62,9 +64,17 @@ export default function ReadingTimerScreen() {
   const endingPage = timer?.phase === 'review'
     ? endingPageDraft?.timerId === timer.id ? endingPageDraft.value : String(timer.startingPage)
     : '';
-  const timerPhase = timer?.phase;
   const timerId = timer?.id;
-  const timerSegmentStartedAt = timer?.segmentStartedAt;
+  useEffect(() => {
+    if (sessionId && timerId && timerId !== sessionId) router.replace('/(tabs)');
+  }, [sessionId, timerId]);
+
+  useEffect(() => {
+    if (!timer || timer.phase !== 'review') return;
+    try { readingSessionNative()?.acknowledgeReview(useLibraryStore.persist.getOptions().name!, timer.id); }
+    catch { /* Keep the handoff pending if local storage is temporarily unavailable. */ }
+  }, [timer]);
+
   const returnToTimer = () => {
     pauseTimer();
   };
@@ -104,12 +114,6 @@ export default function ReadingTimerScreen() {
     }
     confirmExitSession(() => navigation.dispatch(data.action));
   });
-
-  useEffect(() => {
-    if (!timerId || timerPhase !== 'running') return;
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [timerId, timerPhase, timerSegmentStartedAt]);
 
   useEffect(() => {
     if (savedSessionId) {

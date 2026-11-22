@@ -12,12 +12,13 @@ type Segment<T extends string> = {
   icon?: keyof typeof Ionicons.glyphMap;
 };
 
-export function SegmentedTabs<T extends string>({ items, selected, onSelect, isNight, style }: {
+export function SegmentedTabs<T extends string>({ items, selected, onSelect, isNight, style, stacked = false }: {
   items: readonly Segment<T>[];
   selected: NoInfer<T>;
   onSelect: (id: T) => void;
   isNight: boolean;
   style?: StyleProp<ViewStyle>;
+  stacked?: boolean;
 }) {
   const width = useSharedValue(0);
   const index = items.findIndex(item => item.id === selected);
@@ -52,10 +53,10 @@ export function SegmentedTabs<T extends string>({ items, selected, onSelect, isN
                 if (!active && process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                 onSelect(item.id);
               }}
-              style={({ pressed }) => [styles.segment, pressed && controls.buttonPressed]}
+              style={({ pressed }) => [styles.segment, stacked && styles.stacked, pressed && controls.buttonPressed]}
             >
               {item.icon && <Ionicons name={item.icon} size={17} color={active ? accent : muted} accessible={false} />}
-              <Text style={[styles.label, { color: active ? accent : muted }, active && styles.activeLabel]}>{item.label}</Text>
+              <Text numberOfLines={stacked ? 1 : undefined} adjustsFontSizeToFit={stacked} style={[styles.label, { color: active ? accent : muted }, active && styles.activeLabel]}>{item.label}</Text>
             </Pressable>
           );
         })}
@@ -71,6 +72,7 @@ const styles = StyleSheet.create({
   indicator: { position: 'absolute', bottom: 0, left: 0, height: 2, borderRadius: 1, backgroundColor: colors.sageDark },
   indicatorNight: { backgroundColor: darkTheme.selectionText },
   segment: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 8, gap: 5 },
+  stacked: { flexDirection: "column", minHeight: 54, paddingHorizontal: 2, gap: 4 },
   label: { flexShrink: 1, fontFamily: typography.ui, fontSize: 13, fontWeight: '500', textAlign: 'center' },
   activeLabel: { fontWeight: '600' },
 });

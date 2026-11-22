@@ -3,7 +3,7 @@ import test from 'node:test';
 import { IAP_ENABLED } from '../src/config/features';
 import { accessibleRoomLayout, newlyUnlockedCollections, ownedCollections, lockedCollection, useCollectionPurchases } from '../src/services/collection-access';
 import { ROOM_COLOR_CATEGORIES } from '../src/types/room-customization';
-import { createDefaultRoomLayout } from '../src/types/room-layout';
+import { createDefaultRoomLayout, normalizeRoomLayout } from '../src/types/room-layout';
 import { useRoomEditor } from '../src/store/room-editor-store';
 
 test('only the two paid collections lock, including all models, palettes and object colors', () => {
@@ -50,7 +50,11 @@ test('editor rejects locked changes and accepts only the owned collection', { sk
   assert.equal(editor.update({ ...desk, color: '#8C9275' }), false);
   assert.equal(editor.add({ ...desk, id: 'paid-copy', modelId: 'teahouse-desk' }), false);
   editor.setAppearance({ wallPaletteId: 'teahouse-sand' });
-  assert.equal(useRoomEditor.getState().appearance?.wallPaletteId, 'mist-blue');
+  assert.equal(useRoomEditor.getState().appearance?.wallPaletteId, 'teahouse-sand');
+  editor.setAppearance({ floorPaletteId: 'teahouse-wood' });
+  assert.equal(useRoomEditor.getState().appearance?.floorPaletteId, 'teahouse-wood');
+  editor.setWallFinish('teahouse');
+  assert.equal(useRoomEditor.getState().draft?.wallFinish, undefined);
   useCollectionPurchases.setState({ owned: ['observatory'] });
   assert.equal(editor.update({ ...desk, modelId: 'observatory-desk' }), true);
   assert.equal(editor.update({ ...desk, modelId: 'teahouse-desk' }), false);
@@ -75,4 +79,33 @@ test('unlock celebration includes only newly confirmed collections', () => {
   assert.deepEqual(newlyUnlockedCollections([], ['observatory']), ['observatory']);
   assert.deepEqual(newlyUnlockedCollections(['observatory'], ['observatory', 'teahouse']), ['teahouse']);
   assert.deepEqual(newlyUnlockedCollections(['observatory'], []), []);
+});
+
+
+test('wall finish survives normalization and respects collection access without changing the saved choice', () => {
+  const legacy = createDefaultRoomLayout();
+  assert.equal(normalizeRoomLayout(legacy).wallFinish, undefined);
+  for (const wallFinish of ['observatory', 'teahouse'] as const) {
+    const layout = { ...legacy, wallFinish };
+    assert.equal(normalizeRoomLayout(JSON.parse(JSON.stringify(layout))).wallFinish, wallFinish);
+    assert.equal(accessibleRoomLayout(layout, [], true).wallFinish, undefined);
+    assert.equal(accessibleRoomLayout(layout, [wallFinish], true).wallFinish, wallFinish);
+    assert.equal(accessibleRoomLayout(layout, [], false).wallFinish, wallFinish);
+    assert.equal(layout.wallFinish, wallFinish);
+  }
+});
+
+test('wall finishes participate in editor undo and redo', () => {
+  const editor = useRoomEditor.getState();
+  editor.begin(createDefaultRoomLayout());
+  try {
+    editor.setWallFinish('botanic');
+    assert.equal(useRoomEditor.getState().draft?.wallFinish, 'botanic');
+    editor.undo();
+    assert.equal(useRoomEditor.getState().draft?.wallFinish, undefined);
+    editor.redo();
+    assert.equal(useRoomEditor.getState().draft?.wallFinish, 'botanic');
+  } finally {
+    editor.close();
+  }
 });

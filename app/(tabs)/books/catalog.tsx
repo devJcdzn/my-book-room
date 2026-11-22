@@ -165,9 +165,26 @@ export default function CatalogScreen() {
           </View>
         ) : null}
         {status === 'empty' ? (
-          <Text style={[styles.feedback, isNight && styles.darkMuted]}>
-            {hasQuery ? 'Nenhum livro encontrado para essa busca.' : 'O catálogo está indisponível agora.'}
-          </Text>
+          hasQuery ? (
+            <View style={[styles.emptyState, isNight && styles.darkEmptyState]}>
+              <View style={styles.emptyCopy}>
+                <Text style={[styles.emptyTitle, isNight && styles.darkText]}>Não encontrou o livro?</Text>
+                <Text style={[styles.feedback, isNight && styles.darkMuted]}>Adicione pelo título que você pesquisou.</Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Adicionar livro manualmente"
+                accessibilityRole="button"
+                onPress={addBookManually}
+                style={({ pressed }) => [styles.emptyAction, isNight && styles.darkEmptyAction, pressed && styles.pressed]}
+              >
+                <Ionicons color={accent} name="create-outline" size={20} />
+                <Text style={[styles.emptyActionText, isNight && styles.darkAccent]}>Adicionar manualmente</Text>
+                <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="chevron-forward" size={18} />
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={[styles.feedback, isNight && styles.darkMuted]}>Nenhum título disponível agora.</Text>
+          )
         ) : null}
         {!isShortQuery && results.length ? (
           <CatalogBookGrid addedWorkKeys={addedWorkKeys} isNight={isNight} onOpen={openBook} results={results} />
@@ -203,6 +220,13 @@ const styles = StyleSheet.create({
   loading: { paddingVertical: 24 },
   feedbackGroup: { alignItems: 'flex-start', gap: 8 },
   feedback: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  emptyState: { gap: 16, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: radii.large, borderCurve: 'continuous', backgroundColor: colors.paper },
+  darkEmptyState: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
+  emptyCopy: { gap: 4 },
+  emptyTitle: { color: colors.ink, fontSize: 17, fontWeight: '600' },
+  emptyAction: { ...controls.button, flexDirection: 'row', gap: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.sageSoft },
+  darkEmptyAction: { borderColor: darkTheme.border, backgroundColor: darkTheme.selection },
+  emptyActionText: { flex: 1, color: colors.sageDark, fontSize: 15, fontWeight: '600' },
   retry: { color: colors.sageDark, fontSize: 14, fontWeight: '600' },
   darkText: { color: darkTheme.text },
   darkMuted: { color: darkTheme.textMuted },

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { coverUrlForId, OPEN_LIBRARY_PAGE_SIZE } from '@/src/services/open-library';
+import { coverUrlForId, isValidIsbn, normalizeIsbn, OPEN_LIBRARY_PAGE_SIZE } from '@/src/services/open-library';
 import { supabase } from '@/src/services/supabase';
 import type { BookSearchResult } from '@/src/types/book';
 
@@ -16,6 +16,9 @@ export type CatalogBookRow = {
   total_pages: number | null;
   pages_source: CatalogPagesSource;
   cover_id: number | null;
+  collection_id?: string | null;
+  series_title?: string | null;
+  series_position?: number | string | null;
   last_seen_at?: string;
 };
 
@@ -55,6 +58,9 @@ const SELECT_COLUMNS = [
   'total_pages',
   'pages_source',
   'cover_id',
+  'collection_id',
+  'series_title',
+  'series_position',
   'last_seen_at',
 ].join(',');
 const MAX_TITLE_LENGTH = 300;
@@ -285,3 +291,27 @@ export const createBookCatalogClient = ({
 };
 
 export const bookCatalogClient = createBookCatalogClient();
+
+export async function rememberCatalogEdition(result: BookSearchResult) {
+  await bookCatalogClient.upsertBook({ result });
+  if (!supabase || !result.editionKey || !result.isbn || !isValidIsbn(result.isbn)) return;
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  const { error } = await supabase.rpc('remember_open_library_catalog_edition', {
+    p_isbn: normalizeIsbn(result.isbn), p_work_key: result.workKey, p_edition_key: result.editionKey,
+  });
+  if (error) throw error;
+}
+
+export async function findCatalogEditionByIsbn(isbn: string): Promise<BookSearchResult | undefined> {
+  if (!supabase || !isValidIsbn(isbn)) return;
+  const { data, error } = await supabase.from('open_library_catalog_editions')
+    .select('isbn,work_key,edition_key,open_library_books(title,author)')
+    .eq('isbn', normalizeIsbn(isbn))
+    .maybeSingle();
+  if (error || !data) return;
+  const work = Array.isArray(data.open_library_books) ? data.open_library_books[0] : data.open_library_books;
+  if (!work) return;
+  return { isbn: data.isbn, workKey: data.work_key, editionKey: data.edition_key,
+    title: work.title, author: work.author };
+}

@@ -1,3 +1,5 @@
+import { DeepLinkLifecycle } from '@/src/services/deep-links';
+import { ReadingSessionLifecycle } from '@/src/services/reading-session-lifecycle';
 import { TOUR } from '@/src/utils/onboarding';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SaveFeedback } from '@/src/components/save-feedback';
@@ -9,10 +11,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ScreenBackButton } from '@/src/components/screen-header';
+import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
 import { resolveAmbience } from '@/src/types/ambience';
 import { CollectionPurchasesLifecycle } from '@/src/services/collection-purchases';
-import { useCollectionPurchases } from '@/src/services/collection-access';
-import { IAP_ENABLED } from '@/src/config/features';
 import { AnalyticsProvider } from '@/src/providers/analytics-provider';
 import { AuthProvider, useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -28,11 +29,8 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 function StartupSplash() {
   const { isLoading } = useAuth();
-  const purchasesChecked = useCollectionPurchases(state => state.checked);
-  const onboardingStatus = useLibraryStore(state => state.onboardingStatus);
   const dismissed = useRef(false);
-  const needsCollectionAccess = onboardingStatus === 'completed' || onboardingStatus === 'skipped';
-  const ready = !isLoading && (!needsCollectionAccess || !IAP_ENABLED || purchasesChecked);
+  const ready = !isLoading;
   useEffect(() => {
     if (dismissed.current) return;
     const dismiss = () => {
@@ -76,6 +74,10 @@ function OnboardingRedirect() {
     const initialRoute = !initialRouteChecked.current;
     initialRouteChecked.current = true;
     if (onboardingStatus !== 'not_started' && onboardingStatus !== 'in_progress') return;
+    if (pathname === '/open-link') {
+      router.replace(step < TOUR.room || step === TOUR.goal ? '/onboarding' : step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
+      return;
+    }
     if (initialRoute && step === TOUR.library && pathname === '/') {
       router.replace('/(tabs)/books');
       return;
@@ -86,7 +88,7 @@ function OnboardingRedirect() {
       }
       return;
     }
-    if (pathname === '/onboarding') router.replace(step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
+    if (pathname === '/onboarding' || pathname === '/open-link') router.replace(step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
   }, [hydrated, isLoading, onboardingStatus, pathname, router, step]);
   return null;
 }
@@ -96,9 +98,16 @@ export default function RootLayout() {
   const pathname = usePathname();
   const hasHydrated = useLibraryStore((state) => state._hasHydrated);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
+  const { isDarkSurface: libraryIsDark } = useLibraryAppearance();
   const onboardingStatus = useLibraryStore((state) => state.onboardingStatus);
   const router = useRouter();
   const isNight = resolveAmbience(ambienceMode) === 'night';
+  const isBookshelfRoute =
+    pathname === '/books'
+    || pathname === '/(tabs)/books'
+    || pathname === '/books/appearance'
+    || pathname === '/(tabs)/books/appearance';
+  const statusBarLight = isBookshelfRoute ? libraryIsDark : isNight;
   const completingBookId = useLibraryStore((state) => state.completingBookId);
   const coverRewardBookId = useLibraryStore((state) => state.coverRewardBookId);
 
@@ -110,7 +119,8 @@ export default function RootLayout() {
     if (!hasHydrated || !coverRewardBookId) return;
     useLibraryStore.getState().dismissCoverReward();
     if (onboardingStatus !== 'completed' && onboardingStatus !== 'skipped') return;
-    router.push({ pathname: '/book-reward', params: { bookId: coverRewardBookId } } as Href);
+    const completionId = useLibraryStore.getState().books.find(book => book.id === coverRewardBookId)?.completions?.at(-1)?.id;
+    router.push({ pathname: '/book-reward', params: { bookId: coverRewardBookId, completionId } } as Href);
   }, [coverRewardBookId, hasHydrated, onboardingStatus, router]);
 
 
@@ -151,12 +161,14 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
     <AuthProvider>
       <CollectionPurchasesLifecycle />
+      <DeepLinkLifecycle />
+      <ReadingSessionLifecycle />
       <StartupSplash />
       <AnalyticsProvider>
       <OnboardingRedirect />
       <OnboardingRewardRedirect />
       <ThemeProvider value={theme}>
-        <StatusBar animated style={isNight ? 'light' : 'dark'} />
+        <StatusBar animated style={statusBarLight ? 'light' : 'dark'} />
         <Stack
           screenOptions={{
             animation: reduceMotion ? 'none' : 'default',
@@ -212,6 +224,7 @@ export default function RootLayout() {
         />
         <Stack.Screen name="reading-log" options={{ headerBackButtonDisplayMode: 'minimal', animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         {/* The timer confirms exit before starting a pop. An interactive swipe would expose the previous screen first. */}
+        <Stack.Screen name="book-scanner" options={{ headerShown: false }} />
         <Stack.Screen name="reading-timer" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right', gestureEnabled: false }} />
         <Stack.Screen name="reading-session" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         <Stack.Screen

@@ -6,6 +6,7 @@ import {
   clearRoomSnapshotCache,
   getLastCapturedRoomUri,
   registerRoomSnapshotHandler,
+  setLastCapturedRoomUri,
 } from '../src/services/room-snapshot-service';
 import {
   computeReadingStats,
@@ -124,6 +125,30 @@ test('cleanup de uma sala antiga não remove a captura da sala remontada', async
   releaseCurrent();
   clearRoomSnapshotCache();
   assert.equal(await captureRoomSnapshot(), null);
+});
+
+test('Stories animados usam o renderizador mesmo quando há um PNG em cache', async () => {
+  const cached = 'file:///still.png';
+  const frames: string[] = [];
+  setLastCapturedRoomUri(cached, 'night');
+  const release = registerRoomSnapshotHandler(async options => {
+    await options?.animation?.appendFrame('file:///frame.png', 0);
+    return null;
+  });
+  try {
+    await captureRoomSnapshot({
+      ambience: 'night',
+      animation: {
+        signal: new AbortController().signal,
+        appendFrame: async uri => { frames.push(uri); },
+      },
+    });
+    assert.deepEqual(frames, ['file:///frame.png']);
+    assert.equal(await captureRoomSnapshot({ ambience: 'night' }), cached);
+  } finally {
+    release();
+    clearRoomSnapshotCache();
+  }
 });
 
 test('shareToInstagramOrSystem e canOpenInstagram tratam ambiente sem expo nativo graciosamente', async () => {

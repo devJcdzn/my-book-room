@@ -1,9 +1,10 @@
+import { useReadingClock } from '@/src/hooks/use-reading-clock';
 import { TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
@@ -18,12 +19,7 @@ export function RoomReadingSession({ timer, isNight, bottom, top }: {
 }) {
   const focused = useIsFocused();
   const [sheet, setSheet] = useState<'details' | 'memory'>();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!focused || timer.phase !== 'running') return;
-    const tick = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(tick);
-  }, [focused, timer.phase]);
+  const now = useReadingClock(focused && timer.phase === 'running');
   const book = useLibraryStore(state => state.books.find(item => item.id === timer.bookId));
   const max = Math.min(timer.totalPages, book?.totalPages ?? timer.totalPages);
   const seconds = Math.floor(getReadingTimerElapsedMs(timer, now) / 1000);

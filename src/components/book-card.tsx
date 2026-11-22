@@ -21,7 +21,6 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
   const updateProgress = useLibraryStore((state) => state.updateProgress);
   const selectActiveBook = useLibraryStore((state) => state.selectActiveBook);
   const removeBook = useLibraryStore((state) => state.removeBook);
-  const requestCompletion = useLibraryStore((state) => state.requestCompletion);
   const completingBookId = useLibraryStore((state) => state.completingBookId);
 
   const progress = Math.min(1, Math.max(0, book.currentPage / book.totalPages));
@@ -74,8 +73,7 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
 
   const handleComplete = () => {
     triggerHaptic();
-    requestCompletion(book.id);
-    router.navigate('/');
+    router.push({ pathname: '/book-progress', params: { bookId: book.id, complete: '1' } });
   };
 
   return (
@@ -85,13 +83,13 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
       style={styles.cardContainer}
     >
       <Pressable
-        accessibilityHint="Toque para abrir detalhes e notas"
+        accessibilityHint="Toque para abrir detalhes e memórias"
         accessibilityLabel={`Livro ${book.title}, ${book.author}, ${percent}% lido`}
         accessibilityRole="button"
         onPress={handleOpenDetails}
         style={({ pressed }) => [styles.card, isNight && styles.darkCard, pressed && styles.cardPressed]}
       >
-        <BookCover color={book.coverColor} coverUrl={book.coverUrl} style={styles.coverContainer}>
+        <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.coverContainer}>
           <View style={styles.coverSpineShade} />
           <View style={styles.coverPageEdge} />
           <View style={styles.coverBookmark} />
@@ -195,8 +193,8 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
                   onPress={handleOpenDetails}
                   style={styles.detailsPill}
                 >
-                  <Ionicons color={isNight ? darkTheme.textSubtle : colors.muted} name="document-text-outline" size={13} />
-                  <Text style={[styles.detailsPillText, isNight && styles.darkMutedText]}>Diário & notas</Text>
+                  <Ionicons color={isNight ? darkTheme.textSubtle : colors.muted} name="reader-outline" size={13} />
+                  <Text style={[styles.detailsPillText, isNight && styles.darkMutedText]}>Memórias do Diário</Text>
                 </Pressable>
               )}
             </View>

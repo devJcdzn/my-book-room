@@ -2,6 +2,8 @@ import { READING_NOTE_COLORS } from '@/src/utils/reading-note';
 
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
+export const nooklyWordmark = { fontWeight: '600', tracking: -0.05 } as const;
+
 export const colors = {
   ink: '#32251F',
   inkSoft: '#504138',

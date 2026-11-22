@@ -24,3 +24,9 @@ export function isSunsetAmbience(mode: AmbienceMode, date = new Date()): boolean
   const hour = date.getHours();
   return mode === 'sunset' || (mode === 'auto' && hour >= 15 && hour < 18);
 }
+
+export function resolveSceneAmbience(mode: AmbienceMode, date = new Date()): SceneAmbience {
+  if (resolveAmbience(mode, date) === 'night') return 'night';
+  if (isSunsetAmbience(mode, date)) return 'sunset';
+  return 'day';
+}

@@ -23,7 +23,7 @@ Deno.serve(async (request) => {
 
   const adminClient = createClient(url, serviceRoleKey);
   // Storage objects must be removed before deleting their owning auth user.
-  for (const bucket of ['profile-avatars', 'room-photos']) {
+  for (const bucket of ['profile-avatars', 'room-photos', 'book-textures']) {
     while (true) {
       const { data: files, error: listError } = await adminClient.storage.from(bucket).list(user.id, { limit: 100 });
       if (listError) return new Response('Avatar cleanup failed', { status: 500 });

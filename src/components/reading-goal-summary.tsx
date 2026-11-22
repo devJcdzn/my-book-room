@@ -1,4 +1,6 @@
 import { PrimaryButton } from '@/src/components/primary-button';
+import { useCollectionPurchases } from '@/src/services/collection-access';
+import { useOpenPlus } from '@/src/components/plus-cta';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -6,14 +8,19 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
-import { annualProgress, goalUnits, habitProgress, habitGoalsEnabled, routineProgress } from '@/src/utils/reading-goal';
+import { annualProgress, goalUnits, habitProgress, routineProgress } from '@/src/utils/reading-goal';
+
+const WEEK_LABELS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] as const;
 
 export function ReadingGoalSummary({ night, compact = false }: { night: boolean; compact?: boolean }) {
+  const openPlus = useOpenPlus('routine');
+  const habitGoalsEnabled = useCollectionPurchases(state => state.plus);
   const profile = useLibraryStore(state => state.profile);
   const books = useLibraryStore(state => state.books);
   const sessions = useLibraryStore(state => state.readingSessions);
   const [today, setToday] = useState(() => localDateKey(new Date()));
   const [historyOpen, setHistoryOpen] = useState(false);
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {
@@ -26,24 +33,31 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
     const listener = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { clearTimeout(timer); listener.remove(); };
   }, []);
+
   const ink = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   const tint = night ? darkTheme.selection : colors.sageSoft;
   const surface = night ? darkTheme.surface : colors.paper;
+  const softSurface = night ? darkTheme.surfaceElevated : colors.softFill;
+  const border = night ? darkTheme.border : colors.lineSubtle;
+  const divider = night ? darkTheme.borderSubtle : colors.line;
+
   const { annualGoal, habitGoal } = profile;
   const annual = annualGoal ? annualProgress(books, annualGoal.year) : 0;
-  const habit = habitGoal && (habitGoalsEnabled || !compact)
+  const habit = habitGoal && habitGoalsEnabled
     ? routineProgress(habitGoal, profile.habitHistory ?? [], sessions, today) : undefined;
   const open = (mode: 'annual' | 'habit', cycle?: 'new') =>
     router.push({ pathname: '/reading-goal', params: { mode, ...(cycle ? { cycle } : {}) } });
-  const progress = (value: number, target: number, label: string) => (
+
+  const progress = (value: number, target: number, label: string, trackColor = tint) => (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: target, now: Math.min(value, target) }}
-      style={[styles.track, { backgroundColor: tint }]}>
-      <View style={{ height: 6, backgroundColor: accent, width: `${Math.min(1, value / target) * 100}%` }} />
+      style={[styles.track, { backgroundColor: trackColor }]}>
+      <View style={[styles.fill, { backgroundColor: accent, width: `${Math.min(1, value / target) * 100}%` }]} />
     </View>
   );
+
   if (compact) {
     const annualLabel = annualGoal && `${annual}/${annualGoal.target} ${annualGoal.target === 1 ? 'livro' : 'livros'}`;
     const habitLabel = habit && habitGoal && `${habit.week}/${habitGoal.days} dias`;
@@ -71,101 +85,244 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
       </Pressable>
     );
   }
+
   const annualEnded = annualGoal && annualGoal.year < Number(today.slice(0, 4));
-  const habitDays = habit?.reached ?? [...new Set((profile.habitHistory ?? []).flatMap(cycle =>
+  const habitDays = !habitGoalsEnabled ? [] : habit?.reached ?? [...new Set((profile.habitHistory ?? []).flatMap(cycle =>
     habitProgress(cycle, sessions.filter(session => session.readingDate < cycle.endedOn), today).reached,
   ))].sort();
-  const border = night ? darkTheme.border : colors.lineSubtle;
-  const panel = [styles.card, { backgroundColor: surface }];
-  const heading = (title: string, onEdit?: () => void, editLabel?: string) => (
+  const panel = [styles.card, { backgroundColor: surface, borderColor: border }];
+
+  const heading = (
+    title: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    subtitle?: string,
+    onEdit?: () => void,
+    editLabel?: string,
+    badge?: string,
+  ) => (
     <View style={styles.heading}>
-      <Text accessibilityRole="header" style={[styles.title, styles.copy, { color: ink }]}>{title}</Text>
-      {onEdit && <Pressable accessibilityRole="button" accessibilityLabel={editLabel}
-        style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, pressed && controls.buttonPressed]}
-        onPress={onEdit}>
-        <Ionicons name="create-outline" size={19} color={accent} />
-      </Pressable>}
+      <View style={[styles.iconBadge, { backgroundColor: tint }]}>
+        <Ionicons name={icon} size={19} color={accent} accessible={false} />
+      </View>
+      <View style={styles.headingCopy}>
+        <Text accessibilityRole="header" style={[styles.title, { color: ink }]}>{title}</Text>
+        {subtitle ? <Text style={[styles.subtitle, { color: muted }]}>{subtitle}</Text> : null}
+      </View>
+      {onEdit ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={editLabel}
+          style={({ pressed }) => [styles.editButton, { backgroundColor: softSurface }, pressed && controls.buttonPressed]}
+          onPress={onEdit}>
+          <Ionicons name="pencil-outline" size={18} color={accent} />
+        </Pressable>
+      ) : badge ? (
+        <View style={[styles.badge, { backgroundColor: tint }]}>
+          <Ionicons name="sparkles" size={11} color={accent} accessible={false} />
+          <Text style={[styles.badgeText, { color: accent }]}>{badge}</Text>
+        </View>
+      ) : null}
     </View>
   );
-  const setup = (label: string, onPress: () => void, primary = false) => (
-    <PrimaryButton label={label} onPress={onPress} isNight={night} tone={primary ? 'primary' : 'secondary'} />
-  );
+
+  const annualRemaining = annualGoal ? Math.max(0, annualGoal.target - annual) : 0;
+  const annualSubtitle = annualGoal
+    ? annual >= annualGoal.target
+      ? 'Meta anual alcançada'
+      : annualRemaining === 1 ? 'Falta 1 livro para a meta' : `Faltam ${annualRemaining} livros para a meta`
+    : undefined;
+
+  const habitUnitLabel = habitGoal ? goalUnits[habitGoal.unit][habitGoal.target === 1 ? 0 : 1] : '';
+  const habitSubtitle = habitGoal && habit
+    ? `${habitGoal.target} ${habitUnitLabel} por dia · ${habitGoal.days} dias/sem`
+    : undefined;
+  const habitWeekRemaining = habitGoal && habit ? Math.max(0, habitGoal.days - habit.week) : 0;
+  const habitDailyRemaining = habitGoal && habit ? Math.max(0, habitGoal.target - habit.value) : 0;
+
   return (
     <>
       <View style={panel}>
-        {heading('Rotina de leitura', habitGoal && habitGoalsEnabled ? () => open('habit') : undefined, 'Editar rotina de leitura')}
-        {habitGoal && habit ? <>
-          <Text style={[styles.description, { color: muted }]}>
-            {habitGoal.target} {goalUnits[habitGoal.unit][habitGoal.target === 1 ? 0 : 1]} por dia, {habitGoal.days} dias por semana
-          </Text>
-          <View style={styles.metric}>
-            <Text style={[styles.value, { color: ink }]}>{habit.week}<Text style={[styles.target, { color: muted }]}> / {habitGoal.days}</Text></Text>
-            <Text style={{ color: muted }}>Dias nesta semana</Text>
-          </View>
-          <View style={styles.week}>
-            {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((label, index) => {
-              const day = new Date(habit.monday);
-              day.setDate(day.getDate() + index);
-              const reached = habitDays.includes(localDateKey(day));
-              return <View key={label} accessible accessibilityLabel={`${label}, ${reached ? 'meta atingida' : 'meta ainda não atingida'}`}
-                style={[styles.day, { backgroundColor: reached ? tint : night ? darkTheme.bg : colors.softFill }]}>
-                <Text style={[styles.caption, { color: reached ? accent : muted }]}>{label}</Text>
-                {reached && <Ionicons name="checkmark" color={accent} size={13} />}
-              </View>;
-            })}
-          </View>
-          <Text style={{ color: accent }}>{habit.week >= habitGoal.days ? 'Meta semanal alcançada'
-            : habitGoal.days - habit.week === 1 ? 'Falta 1 dia para a meta semanal' : `Faltam ${habitGoal.days - habit.week} dias para a meta semanal`}</Text>
-          <View style={[styles.daily, { borderColor: border }]}>
-            <Text accessibilityRole="header" style={[styles.label, { color: ink }]}>Meta de hoje</Text>
-            <Text style={{ color: ink }}>{habit.value} de {habitGoal.target} {goalUnits[habitGoal.unit][habitGoal.target === 1 ? 0 : 1]}</Text>
-            {progress(habit.value, habitGoal.target, 'Meta de hoje')}
-            <Text style={{ color: muted }}>{habit.value >= habitGoal.target ? 'Meta diária alcançada'
-              : `${habitGoal.target - habit.value === 1 ? 'Falta' : 'Faltam'} ${habitGoal.target - habit.value} ${goalUnits[habitGoal.unit][habitGoal.target - habit.value === 1 ? 0 : 1]}`}</Text>
-          </View>
-        </> : <>
-          <Text style={[styles.description, { color: muted }]}>
-            Defina quanto quer ler por dia, em minutos ou páginas. Você escolhe em quais dias ler.
-          </Text>
-          <View style={[styles.daily, { borderColor: border }]}>
-            <Text style={[styles.label, { color: ink }]}>Exemplo · 20 minutos por dia</Text>
-            {progress(2, 5, 'Exemplo de progresso semanal')}
-            <Text style={[styles.caption, { color: accent }]}>2 de 5 dias com a meta atingida</Text>
-            <Text style={[styles.description, { color: muted }]}>O Nookly soma suas sessões do dia e registra quando você atinge a meta.</Text>
-          </View>
-          {habitGoalsEnabled
-            ? setup('Criar rotina de leitura', () => open('habit'), true)
-            : <Text style={{ color: muted }}>Disponível com Nookly Plus</Text>}
-        </>}
+        {heading(
+          'Meta anual',
+          'calendar-outline',
+          annualSubtitle,
+          annualGoal && !annualEnded ? () => open('annual') : undefined,
+          'Editar meta anual',
+        )}
+        {annualGoal ? (
+          <>
+            <View style={[styles.heroPanel, { backgroundColor: tint }]}>
+              <View style={[styles.heroIcon, { backgroundColor: surface }]}>
+                <Ionicons name="book-outline" size={20} color={accent} accessible={false} />
+              </View>
+              <View style={styles.heroCopy}>
+                <Text style={[styles.heroLabel, { color: muted }]}>
+                  {annual === 1 ? 'Livro concluído' : 'Livros concluídos'} em {annualGoal.year}
+                </Text>
+                <Text selectable style={[styles.value, { color: ink }]}>
+                  {annual}<Text style={[styles.target, { color: muted }]}> / {annualGoal.target}</Text>
+                </Text>
+              </View>
+            </View>
+            {progress(annual, annualGoal.target, 'Meta anual', softSurface)}
+            {annualEnded && (
+              <PrimaryButton label="Configurar novo ano" onPress={() => open('annual', 'new')} isNight={night} tone="secondary" />
+            )}
+          </>
+        ) : (
+          <>
+            <Text style={[styles.description, { color: muted }]}>
+              Escolha quantos livros quer concluir no ano. Cada livro concluído atualiza seu progresso.
+            </Text>
+            <PrimaryButton label="Definir meta anual" onPress={() => open('annual')} isNight={night} tone="secondary" />
+          </>
+        )}
       </View>
+
       <View style={panel}>
-        {heading('Meta anual', annualGoal && !annualEnded ? () => open('annual') : undefined, 'Editar meta anual')}
-        {annualGoal ? <>
-          <View style={styles.metric}>
-            <Text style={[styles.value, { color: ink }]}>{annual}<Text style={[styles.target, { color: muted }]}> / {annualGoal.target}</Text></Text>
-            <Text style={{ color: muted }}>{annual === 1 ? 'Livro concluído' : 'Livros concluídos'} em {annualGoal.year}</Text>
-          </View>
-          {progress(annual, annualGoal.target, 'Meta anual')}
-          <Text style={[styles.caption, { color: accent }]}>{annual >= annualGoal.target ? 'Meta anual alcançada' : annualGoal.target - annual === 1 ? 'Falta 1 livro para a meta' : `Faltam ${annualGoal.target - annual} livros para a meta`}</Text>
-          {annualEnded && setup('Configurar novo ano', () => open('annual', 'new'))}
-        </> : <>
-          <Text style={[styles.description, { color: muted }]}>Escolha quantos livros quer concluir no ano. Cada livro concluído atualiza seu progresso.</Text>
-          {setup('Definir meta anual', () => open('annual'))}
-        </>}
+        {heading(
+          'Rotina de leitura',
+          'time-outline',
+          habitSubtitle,
+          habitGoal && habitGoalsEnabled ? () => open('habit') : undefined,
+          'Editar rotina de leitura',
+          !habitGoalsEnabled ? 'Nookly+' : undefined,
+        )}
+        {habitGoal && habit ? (
+          <>
+            <View style={[styles.heroPanel, { backgroundColor: tint }]}>
+              <View style={[styles.heroCopy, styles.weekHeroRow]}>
+                <View style={styles.heroCopy}>
+                  <Text style={[styles.heroLabel, { color: muted }]}>Dias nesta semana</Text>
+                  <Text selectable style={[styles.value, { color: ink }]}>
+                    {habit.week}<Text style={[styles.target, { color: muted }]}> / {habitGoal.days}</Text>
+                  </Text>
+                </View>
+                <View style={[styles.statusPill, { backgroundColor: surface }]}>
+                  <Text style={[styles.statusPillText, { color: accent }]}>
+                    {habit.week >= habitGoal.days
+                      ? 'Meta semanal alcançada'
+                      : habitWeekRemaining === 1
+                        ? 'Falta 1 dia para a meta semanal'
+                        : `Faltam ${habitWeekRemaining} dias para a meta semanal`}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.week}>
+              {WEEK_LABELS.map((label, index) => {
+                const day = new Date(habit.monday);
+                day.setDate(day.getDate() + index);
+                const key = localDateKey(day);
+                const reached = habitDays.includes(key);
+                const isToday = key === today;
+                return (
+                  <View
+                    key={label}
+                    accessible
+                    accessibilityLabel={`${label}, ${reached ? 'meta atingida' : 'meta ainda não atingida'}`}
+                    style={styles.dayCol}
+                  >
+                    <Text style={[styles.dayLabel, { color: isToday ? ink : muted }, isToday && styles.dayLabelToday]}>
+                      {label}
+                    </Text>
+                    <View style={[
+                      styles.dayCircle,
+                      {
+                        backgroundColor: reached ? tint : softSurface,
+                        borderColor: isToday ? accent : 'transparent',
+                      },
+                    ]}>
+                      {reached ? (
+                        <Ionicons name="checkmark" color={accent} size={15} accessible={false} />
+                      ) : (
+                        <View style={[styles.dayDot, { backgroundColor: isToday ? accent : muted }]} />
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View style={[styles.dailyCard, { backgroundColor: softSurface }]}>
+              <View style={styles.dailyHeader}>
+                <Text accessibilityRole="header" style={[styles.label, { color: ink }]}>Meta de hoje</Text>
+                <Text style={[styles.dailyCount, { color: ink }]}>
+                  {habit.value} de {habitGoal.target} {habitUnitLabel}
+                </Text>
+              </View>
+              {progress(habit.value, habitGoal.target, 'Meta de hoje', tint)}
+              <Text style={[styles.dailyStatus, { color: habit.value >= habitGoal.target ? accent : muted }]}>
+                {habit.value >= habitGoal.target
+                  ? 'Meta diária alcançada'
+                  : `${habitDailyRemaining === 1 ? 'Falta' : 'Faltam'} ${habitDailyRemaining} ${goalUnits[habitGoal.unit][habitDailyRemaining === 1 ? 0 : 1]}`}
+              </Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={[styles.description, { color: muted }]}>
+              Defina quanto quer ler por dia, em minutos ou páginas, e escolha sua frequência semanal.
+            </Text>
+            <View style={[styles.previewStrip, { backgroundColor: softSurface }]}>
+              {WEEK_LABELS.map((label, index) => {
+                const active = index === 0 || index === 2 || index === 4;
+                return (
+                  <View key={label} accessible={false} style={styles.dayCol}>
+                    <Text style={[styles.dayLabel, { color: active ? accent : muted }]}>{label}</Text>
+                    <View style={[styles.previewCircle, { backgroundColor: active ? tint : surface }]}>
+                      {active ? (
+                        <Ionicons name="checkmark" size={13} color={accent} />
+                      ) : (
+                        <View style={[styles.dayDot, { backgroundColor: divider }]} />
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+            {habitGoalsEnabled ? (
+              <PrimaryButton label="Criar rotina de leitura" onPress={() => open('habit')} isNight={night} />
+            ) : (
+              <PrimaryButton label="Conhecer Nookly+" onPress={openPlus} isNight={night} tone="secondary" />
+            )}
+          </>
+        )}
       </View>
+
       {((profile.annualHistory?.length ?? 0) > 0 || habitDays.length > 0) && (
         <View style={panel}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: historyOpen }}
-            onPress={() => setHistoryOpen(value => !value)} style={({ pressed }) => [styles.heading, styles.action, pressed && controls.buttonPressed]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: historyOpen }}
+            onPress={() => setHistoryOpen(value => !value)}
+            style={({ pressed }) => [styles.heading, styles.historyToggle, pressed && controls.buttonPressed]}
+          >
+            <View style={[styles.iconBadge, { backgroundColor: tint }]}>
+              <Ionicons name="archive-outline" size={18} color={accent} accessible={false} />
+            </View>
             <Text style={[styles.title, styles.copy, { color: ink }]}>Histórico das metas</Text>
             <Ionicons name={historyOpen ? 'chevron-up' : 'chevron-down'} size={18} color={accent} />
           </Pressable>
-          {historyOpen && <>
-            {profile.annualHistory?.map(goal => <Text key={goal.year} style={{ color: ink }}>
-              {goal.year} · {annualProgress(books, goal.year)} de {goal.target} livros
-            </Text>)}
-            {[...habitDays].reverse().map(day => <Text key={day} style={{ color: muted }}>{displayReadingDate(day)} · Meta diária alcançada</Text>)}
-          </>}
+          {historyOpen && (
+            <View style={[styles.historyList, { borderTopColor: divider }]}>
+              {profile.annualHistory?.map(goal => (
+                <View key={goal.year} style={styles.historyRow}>
+                  <Ionicons name="calendar-outline" size={15} color={accent} accessible={false} />
+                  <Text style={[styles.historyText, { color: ink }]}>
+                    {goal.year} · {annualProgress(books, goal.year)} de {goal.target} livros
+                  </Text>
+                </View>
+              ))}
+              {[...habitDays].reverse().map(day => (
+                <View key={day} style={styles.historyRow}>
+                  <Ionicons name="checkmark-circle-outline" size={15} color={accent} accessible={false} />
+                  <Text style={[styles.historyText, { color: muted }]}>
+                    {displayReadingDate(day)} · Meta diária alcançada
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       )}
     </>
@@ -173,23 +330,131 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
 }
 
 const styles = StyleSheet.create({
-  description: { fontSize: 15, lineHeight: 21 },
-  card: { gap: 10, padding: 18, borderRadius: radii.large, borderCurve: 'continuous' },
+  card: {
+    gap: 14,
+    padding: 20,
+    borderRadius: 26,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
   compact: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 5 },
   compactMetrics: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   compactMetric: { flexGrow: 1, flexBasis: 88, gap: 4 },
   compactLabel: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   copy: { flex: 1 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  title: { fontFamily: typography.editorial, fontSize: 22 },
-  metric: { gap: 2 },
-  value: { fontFamily: typography.editorial, fontSize: 36, letterSpacing: -0.6 },
-  target: { fontFamily: typography.ui, fontSize: 18, letterSpacing: 0 },
-  caption: { fontSize: 12, fontWeight: '600' },
-  week: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  daily: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, marginTop: 3, gap: 8 },
-  label: { fontSize: 15, fontWeight: '600' },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  action: { minHeight: 44, justifyContent: 'center' },
-  day: { flexGrow: 1, flexBasis: 35, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.medium },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headingCopy: { flex: 1, gap: 2 },
+  iconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editButton: {
+    ...controls.iconButton,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  badgeText: { fontSize: 12, fontWeight: '600' },
+  title: { fontFamily: typography.editorial, fontSize: 22, lineHeight: 28 },
+  subtitle: { fontFamily: typography.ui, fontSize: 13, lineHeight: 18 },
+  description: { fontSize: 14, lineHeight: 21 },
+  heroPanel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 16,
+    borderRadius: radii.medium,
+    borderCurve: 'continuous',
+  },
+  heroIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCopy: { flex: 1, gap: 2 },
+  weekHeroRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
+  heroLabel: { fontFamily: typography.ui, fontSize: 13, fontWeight: '600' },
+  value: {
+    fontFamily: typography.editorial,
+    fontSize: 34,
+    lineHeight: 42,
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  target: { fontFamily: typography.ui, fontSize: 17, fontWeight: '500', letterSpacing: 0 },
+  statusPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+  },
+  statusPillText: { fontSize: 12, fontWeight: '600' },
+  week: { flexDirection: 'row', justifyContent: 'space-between', gap: 6, paddingVertical: 2 },
+  dayCol: { flex: 1, alignItems: 'center', gap: 6 },
+  dayLabel: { fontSize: 11, fontWeight: '500' },
+  dayLabelToday: { fontWeight: '700' },
+  dayCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayDot: { width: 4, height: 4, borderRadius: 2, opacity: 0.45 },
+  previewStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: radii.medium,
+    borderCurve: 'continuous',
+  },
+  previewCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dailyCard: {
+    padding: 14,
+    borderRadius: radii.medium,
+    borderCurve: 'continuous',
+    gap: 8,
+  },
+  dailyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  label: { fontSize: 14, fontWeight: '600' },
+  dailyCount: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  dailyStatus: { fontSize: 12, fontWeight: '500' },
+  track: { height: 6, borderRadius: radii.full, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: radii.full },
+  historyToggle: { minHeight: 44 },
+  historyList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    gap: 8,
+  },
+  historyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  historyText: { flex: 1, fontSize: 13, lineHeight: 19, fontVariant: ['tabular-nums'] },
 });

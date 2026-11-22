@@ -18,6 +18,7 @@ import {
 } from '../src/types/room-customization';
 
 const snapshot = createPersistedState({
+    ...normalizePersistedState({}), readingHistoryVersion: 0,
   profile: { name: 'Leitor(a)', bio: 'Sempre imaginei que o paraíso fosse uma espécie de biblioteca.', bioAttribution: 'Jorge Luis Borges' },
   books: [],
   activeBookId: undefined,
@@ -50,11 +51,12 @@ test('restauração da nuvem preserva a foto deste aparelho', () => {
 
 test('snapshot de nuvem sincroniza entradas do diário junto com os livros', () => {
   const withDiary = createPersistedState({
+    ...normalizePersistedState({}), readingHistoryVersion: 0,
     profile: snapshot.profile,
     books: [{
       id: 'manual-1', source: 'manual', title: 'Livro', author: 'Autora', coverColor: '#336699',
       totalPages: 100, currentPage: 20, status: 'reading',
-      readingEntries: [{ id: 'entry-1', text: 'Uma ideia.', createdAt: '2026-09-28T10:00:00.000Z', page: 20, isFavorite: true }],
+      readingEntries: [{ id: 'entry-1', text: 'Uma ideia.', createdAt: '2026-09-28T10:00:00.000Z', page: 20, isFavorite: true, tags: ['Tema'] }],
     }, {
       id: 'manual-2', source: 'manual', title: 'Para ler', author: 'Outra autora', coverColor: '#996633',
       totalPages: 120, currentPage: 0, status: 'want-to-read', shelfId: 'want-to-read-weekend',
@@ -160,16 +162,17 @@ test('foto de quadro antigo oculto preserva somente a referência no backup', ()
 test('histórico manual e conclusão sobrevivem ao backup sem fabricar tempo', () => {
   const local = normalizePersistedState({ ...fullLibraryFixture(),
     books: [{ ...fullLibraryFixture().books[0], status: 'completed', completedOn: '2026-09-23' }],
-    legacyReadingDays: ['2026-09-01'], readingHistoryVersion: 1,
+    legacyReadingDays: ['2026-09-01'], readingDays: ['2026-09-01', '2026-09-20'], readingHistoryVersion: 1,
     readingSessions: [{ id: 'manual', source: 'manual', createdAt: '2026-09-24T11:00:00Z',
       readingDate: '2026-09-20', bookId: 'book-test', bookTitle: 'Livro', bookAuthor: 'Autora',
       coverColor: '#336699', totalPages: 321, name: 'Leitura', startingPage: 20, endingPage: 30, pagesRead: 10 }],
   });
   const restored = normalizeCloudLibrarySnapshot(JSON.parse(JSON.stringify(createCloudLibrarySnapshot(local))), null);
-  assert.equal(restored.readingHistoryVersion, 1);
+  assert.equal(restored.readingHistoryVersion, 3);
   assert.equal(restored.books[0].completedOn, '2026-09-23');
   assert.equal(restored.readingSessions[0].durationSeconds, undefined);
   assert.equal(restored.readingSessions[0].startedAt, undefined);
+  assert.deepEqual(restored.legacyReadingDays, ['2026-09-01']);
   assert.deepEqual(restored.readingDays, ['2026-09-01', '2026-09-20']);
 });
 

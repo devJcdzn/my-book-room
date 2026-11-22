@@ -92,7 +92,7 @@ export default function AccountScreen() {
               <Text style={[styles.body, styles.centered, isNight && styles.darkMuted]}>Entre para manter sua sala salva e continuar sua leitura em outros aparelhos.</Text>
             </View>
             <View style={[styles.card, isNight && styles.darkCard]}>
-              <View style={styles.benefit}><Ionicons color={accent} name="library-outline" size={20} /><Text style={[styles.body, styles.flexible, isNight && styles.darkTitle]}>Sua sala, livros, notas e fotos juntos</Text></View>
+              <View style={styles.benefit}><Ionicons color={accent} name="library-outline" size={20} /><Text style={[styles.body, styles.flexible, isNight && styles.darkTitle]}>Sua sala, livros, memórias e fotos juntos</Text></View>
               <View style={styles.benefit}><Ionicons color={accent} name="phone-portrait-outline" size={20} /><Text style={[styles.body, styles.flexible, isNight && styles.darkTitle]}>Continue em outro iPhone ou Android</Text></View>
             </View>
             <AuthActions isNight={isNight} showDescription={false} accentColor={accent} />

@@ -23,7 +23,9 @@
       },
       "infoPlist": {
         "CFBundleDevelopmentRegion": "pt-BR",
-        "CFBundleLocalizations": ["pt-BR"],
+        "CFBundleLocalizations": [
+          "pt-BR"
+        ],
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Permite escolher fotos para personalizar os quadros da sua sala de leitura.",
         "NSPhotoLibraryAddUsageDescription": "Permite salvar imagens do seu refúgio de leitura no seu rolo da câmera.",
@@ -31,7 +33,11 @@
           "instagram",
           "instagram-stories"
         ]
-      }
+      },
+      "associatedDomains": [
+        "applinks:nooklyapp.site",
+        "applinks:www.nooklyapp.site"
+      ]
     },
     "android": {
       "icon": "./assets/images/icon.png",
@@ -42,10 +48,33 @@
       },
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
-      "package": "com.bookroom.app"
+      "package": "com.bookroom.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "nooklyapp.site",
+              "pathPrefix": "/app/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.nooklyapp.site",
+              "pathPrefix": "/app/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-reading-session",
       [
         "expo-font",
         {
@@ -85,6 +114,14 @@
           }
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permita que o Nookly escaneie seus livros.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
       "expo-image",
       "expo-sqlite",
       "expo-web-browser",
@@ -101,9 +138,7 @@
         "projectId": "c7b7808a-d8c4-4a56-8003-ce654b9904cb"
       }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.2-reading-session-links-v1",
     "updates": {
       "url": "https://u.expo.dev/c7b7808a-d8c4-4a56-8003-ce654b9904cb"
     }

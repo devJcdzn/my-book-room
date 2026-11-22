@@ -1,3 +1,5 @@
+import { commitBookTextures, hasPendingBookTextures } from '@/src/utils/book-texture-state';
+import { BOOK_TEXTURES_BUCKET, preserveGuestBookTextures, uploadBookTextures } from '@/src/services/book-textures';
 import { identifyAnalytics, trackEvent } from '../services/analytics';
 import { prepareRoomPhotos, uploadRoomPhotos, preserveGuestRoomPhotos, roomPhotoPaths, ROOM_PHOTOS_BUCKET } from '@/src/services/room-photos';
 import { adoptAvatar, uploadAvatar, guestAvatar, AVATAR_BUCKET } from '@/src/services/profile-avatar';
@@ -16,7 +18,7 @@ import {
   saveLibraryBackup,
   type RemoteLibraryBackup,
 } from '@/src/services/library-sync';
-import { supabase } from '@/src/services/supabase';
+import { readCachedSupabaseSession, supabase } from '@/src/services/supabase';
 import {
   createPersistedState,
   getCurrentLibrarySnapshot,
@@ -44,10 +46,10 @@ type PendingConflict = {
 
 type AuthContextValue = {
   user: User | null;
-  provider: 'apple' | 'google' | null;
-  isLoading: boolean;
   username?: string;
   saveUsername: (value: string) => Promise<void>;
+  provider: 'apple' | 'google' | null;
+  isLoading: boolean;
   isAuthenticating: boolean;
   errorMessage: string | null;
   syncStatus: SyncStatus;
@@ -161,7 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let synchronizedHash = hashSnapshot(initialSnapshot);
     let confirmed = false;
     let incompatibleHistory = false;
-    if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !metadataRef.current.roomPhotoCleanup?.length && !initialSnapshot.profile.banner?.pending && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
+    if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !metadataRef.current.roomPhotoCleanup?.length && !hasPendingBookTextures(initialSnapshot.books) && !initialSnapshot.profile.banner?.pending && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
       setSyncStatus('synced');
       return;
     }
@@ -199,6 +201,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const banner = await uploadAvatar(client, userId, snapshot.profile.banner);
         if (!isCurrent() || useLibraryStore.getState().profile.banner?.version !== banner?.version) return;
         snapshot = { ...snapshot, profile: { ...snapshot.profile, avatar, banner } };
+        stage = 'enviar texturas dos livros';
+        const uploadedBooks = await uploadBookTextures(client, userId, snapshot.books);
+        if (!isCurrent()) return;
+        snapshot = { ...snapshot, books: uploadedBooks };
         stage = 'salvar biblioteca';
         const backup = await saveLibraryBackup(client, userId, snapshot, metadataRef.current?.revision ?? null);
         if (!isCurrent()) return;
@@ -207,6 +213,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         stage = 'registrar confirmação local';
         await recordBackup(userId, backup, snapshot);
         if (!isCurrent()) return;
+        const currentBooks = useLibraryStore.getState().books;
+        const committedBooks = commitBookTextures(currentBooks, uploadedBooks);
+        if (committedBooks.some((book, index) => book !== currentBooks[index])) {
+          useLibraryStore.setState({ books: committedBooks });
+        }
+        const replacedTextures = uploadedBooks.flatMap(book => Object.values(book.artwork?.faces ?? {}).flatMap(photo =>
+          photo?.previousPath && photo.storagePath !== photo.previousPath && photo.previousPath.startsWith(`${userId}/`) ? [photo.previousPath] : [],
+        ));
+        if (replacedTextures.length) {
+          const retained = new Set(uploadedBooks.flatMap(book => Object.values(book.artwork?.faces ?? {}).map(photo => photo?.storagePath)));
+          const obsolete = [...new Set(replacedTextures)].filter(path => !retained.has(path));
+          if (obsolete.length) await client.storage.from(BOOK_TEXTURES_BUCKET).remove(obsolete);
+          if (!isCurrent()) return;
+        }
         const cleanup = metadataRef.current?.roomPhotoCleanup ?? [];
         stage = 'remover fotos substituídas';
         if (cleanup.length) {
@@ -291,7 +311,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const activateSession = useCallback(async (nextSession: Session) => {
     if (!supabase || switchingRef.current) return;
     switchingRef.current = true;
-    setIsLoading(true);
+    const accountScope = `user:${nextSession.user.id}` as const;
+    const alreadyLocal = isLibraryStorageScope(accountScope);
+    if (!alreadyLocal) setIsLoading(true);
     syncReadyRef.current = false;
     setSession(nextSession);
     sessionRef.current = nextSession;
@@ -299,7 +321,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const userId = nextSession.user.id;
-      const accountScope = `user:${userId}` as const;
       const guestSnapshot = getCurrentLibrarySnapshot();
       // Signing in should not replace the onboarding currently being completed.
       const onboarding = guestSnapshot.onboardingStatus === 'in_progress' ? {
@@ -316,15 +337,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const restoreGuest = !metadata && cachedSnapshot && isDefaultLibrarySnapshot(cachedSnapshot)
         && !isDefaultLibrarySnapshot(guestSnapshot);
       const seed = cachedSnapshot ?? (metadata ? normalizePersistedState(undefined) : guestSnapshot);
-      let localSnapshot: PersistedLibraryState = await prepareRoomPhotos(restoreGuest ? guestSnapshot : seed, userId);
+      let localSnapshot: PersistedLibraryState = cachedSnapshot && !restoreGuest
+        ? seed
+        : await prepareRoomPhotos(restoreGuest ? guestSnapshot : seed, userId);
       if (localSnapshot.profile.banner) localSnapshot.profile = { ...localSnapshot.profile, banner: adoptAvatar(localSnapshot.profile.banner, userId) };
       if (localSnapshot.profile.avatar) {
         localSnapshot = { ...localSnapshot, profile: { ...localSnapshot.profile, avatar: adoptAvatar(localSnapshot.profile.avatar, userId) } };
       }
       localSnapshot = { ...localSnapshot, ...onboarding };
-      await switchLibraryStorageScope(accountScope, localSnapshot);
-      replaceLibrarySnapshot(localSnapshot);
-      const { error: sessionError } = await supabase.auth.getUser(nextSession.access_token);
+      if (!alreadyLocal) {
+        await switchLibraryStorageScope(accountScope, localSnapshot);
+        replaceLibrarySnapshot(localSnapshot);
+      }
+      if (cachedSnapshot) {
+        setLastSyncedAt(metadata?.updatedAt ?? null);
+        setIsLoading(false);
+        setSyncStatus('syncing');
+      }
+      const { error: sessionError } = await supabase.auth.getUser();
+      if (sessionRef.current !== nextSession) {
+        switchingRef.current = false;
+        setIsLoading(false);
+        return;
+      }
       if (sessionError?.status === 401 || sessionError?.status === 403) {
         // A previously deleted account may still have a session saved on this device.
         sessionRef.current = null;
@@ -341,6 +376,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       if (sessionError) throw sessionError;
       const remote = await fetchLibraryBackup(supabase, userId);
+      if (sessionRef.current !== nextSession) {
+        switchingRef.current = false;
+        setIsLoading(false);
+        return;
+      }
       metadataRef.current = metadata;
       localSnapshot = getCurrentLibrarySnapshot();
 
@@ -356,11 +396,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           updateConflict({ local: localSnapshot, remote });
           setSyncStatus('conflict');
         } else if (localChanged) {
-          metadataRef.current = { revision: remote.revision, updatedAt: remote.updatedAt, hash: metadata?.hash ?? '' };
+          metadataRef.current = { ...metadata, revision: remote.revision, updatedAt: remote.updatedAt, hash: metadata?.hash ?? '' };
           syncReadyRef.current = true;
 
         } else {
-          replaceLibrarySnapshot({ ...remote.snapshot, ...onboarding, activeReadingTimer: remoteChanged ? remote.snapshot.activeReadingTimer : localSnapshot.activeReadingTimer });
+          if (remoteChanged || !cachedSnapshot) {
+            replaceLibrarySnapshot({ ...remote.snapshot, ...onboarding, activeReadingTimer: remoteChanged ? remote.snapshot.activeReadingTimer : localSnapshot.activeReadingTimer });
+          }
           syncReadyRef.current = true;
           await recordBackup(userId, remote, getCurrentLibrarySnapshot());
         }
@@ -388,8 +430,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ACCOUNT_SYNC_ENABLED || !supabase) return;
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (data.session) void activateSession(data.session);
+    let active = true;
+    void readCachedSupabaseSession().then(cachedSession => {
+      if (!active || sessionRef.current) return;
+      if (cachedSession) void activateSession(cachedSession);
       else setIsLoading(false);
     });
 
@@ -405,7 +449,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void switchLibraryStorageScope('guest');
       }
     });
-    return () => subscription.unsubscribe();
+    return () => { active = false; subscription.unsubscribe(); };
   }, [activateSession, updateConflict]);
 
   useEffect(() => {
@@ -436,6 +480,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     return () => subscription.remove();
   }, [activateSession, pushCurrentSnapshot]);
+
+  useEffect(() => {
+    if (syncStatus !== 'offline') return;
+    const retry = setInterval(() => {
+      const current = sessionRef.current;
+      if (AppState.currentState !== 'active' || !current) return;
+      if (syncReadyRef.current) void pushCurrentSnapshot();
+      else void activateSession(current);
+    }, 15000);
+    return () => clearInterval(retry);
+  }, [activateSession, pushCurrentSnapshot, syncStatus]);
 
   const completeOAuth = useCallback((code: string): Promise<void> => {
     if (!ACCOUNT_SYNC_ENABLED || !supabase) return Promise.reject(new Error('A sincronização ainda não está ativada.'));
@@ -599,6 +654,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userId = sessionRef.current.user.id;
       let snapshot = await prepareRoomPhotos(createPersistedState(useLibraryStore.getState()), userId);
       snapshot = await preserveGuestRoomPhotos(supabase, userId, snapshot);
+      snapshot.books = await preserveGuestBookTextures(supabase, userId, snapshot.books);
       snapshot.profile = { ...snapshot.profile, avatar: await guestAvatar(supabase, userId, snapshot.profile.avatar), banner: await guestAvatar(supabase, userId, snapshot.profile.banner) };
       const { error } = await supabase.functions.invoke('delete-account', { body: {} });
       if (error) throw error;

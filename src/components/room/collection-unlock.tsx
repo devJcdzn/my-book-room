@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { TransitionModal } from '@/src/components/transition-modal';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Circle, Group, Image as SkiaImage, Oval, Path, Rect, Skia, useImage } from '@shopify/react-native-skia';
@@ -6,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { cancelAnimation, Easing, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { PAID_COLLECTIONS, useCollectionPurchases, type PaidCollection } from '@/src/services/collection-access';
-import { controls, radii, typography } from '@/src/theme';
+import { colors, controls, radii, typography } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import { getReadingControlsPalette } from '@/src/utils/reading-session';
@@ -44,13 +45,14 @@ function collectionMotifs(size: number) {
   return { ticks: ticks.detach(), constellation: constellation.detach(), steam: steam.detach(), cup: cup.detach(), leaf: leaf.detach() };
 }
 
-function UnlockScene({ collection, onClose }: { collection: PaidCollection; onClose: () => void }) {
+function UnlockScene({ collection, onClose, onCustomize }: { collection: PaidCollection; onClose: () => void; onCustomize: () => void }) {
   const { width, height } = useWindowDimensions();
   const size = Math.min(width - 48, height * .43, 400);
   const ambience = useLibraryStore(state => state.ambienceMode);
   const isNight = resolveAmbience(ambience) === 'night';
   const palette = getReadingControlsPalette(isNight);
   const observatory = collection === 'observatory';
+  const stageColor = observatory ? (isNight ? '#26313F' : '#E5EAF0') : (isNight ? '#343B32' : colors.sageSoft);
   const ink = observatory && !isNight ? '#34465E' : palette.text;
   const accent = observatory ? (isNight ? '#D6BD85' : '#8D713D') : palette.accent;
   const motifs = useMemo(() => collectionMotifs(size), [size]);
@@ -90,7 +92,7 @@ function UnlockScene({ collection, onClose }: { collection: PaidCollection; onCl
       <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose} hitSlop={12} style={({ pressed }) => [styles.close, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && styles.pressed]}><Ionicons name="close" size={21} color={ink} accessible={false} /></Pressable>
     </View>
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={[styles.artwork, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <View style={[styles.artwork, { backgroundColor: stageColor, borderColor: palette.border }]}>
       <Canvas style={{ width: size, height: size }} accessibilityElementsHidden>
         <Group opacity={decorationOpacity}>
           {observatory ? <Group origin={{ x: size / 2, y: size / 2 }} transform={orbitTransform}>
@@ -130,12 +132,12 @@ function UnlockScene({ collection, onClose }: { collection: PaidCollection; onCl
           <Ionicons name="checkmark-circle-outline" color={palette.accent} size={18} accessible={false} />
           <Text style={[styles.subtitle, { color: palette.accent }]}>Coleção desbloqueada</Text>
         </View>
-        <Text style={[styles.description, { color: palette.muted }]}>{observatory ? 'Um novo universo para suas leituras.' : 'Mais calma para cada página.'}</Text>
+        <Text style={[styles.description, { color: palette.muted }]}>{observatory ? 'Experimente os móveis e acabamentos do Observatório na sua sala.' : 'Experimente os móveis e acabamentos da Casa de Chá na sua sala.'}</Text>
       </View>
     </ScrollView>
-    <Pressable accessibilityRole="button" onPress={onClose}
+    <Pressable accessibilityRole="button" onPress={onCustomize}
       style={({ pressed }) => [styles.button, { backgroundColor: palette.action }, pressed && styles.pressed]}>
-      <Text style={[styles.buttonText, { color: palette.actionText }]}>Explorar coleção</Text>
+      <Text style={[styles.buttonText, { color: palette.actionText }]}>Personalizar com a coleção</Text>
       <Ionicons name="arrow-forward" size={19} color={palette.actionText} accessible={false} />
     </Pressable>
   </SafeAreaView>;
@@ -149,7 +151,10 @@ export function CollectionUnlock({ preview, onPreviewClose }: { preview?: PaidCo
     else useCollectionPurchases.setState(state => ({ unlocked: state.unlocked.slice(1) }));
   };
   return <TransitionModal visible={Boolean(collection)} presentationStyle="fullScreen" onRequestClose={close}>
-    <SafeAreaProvider>{collection ? <UnlockScene key={collection} collection={collection} onClose={close} /> : null}</SafeAreaProvider>
+    <SafeAreaProvider>{collection ? <UnlockScene key={collection} collection={collection} onClose={close} onCustomize={() => {
+      close();
+      if (!preview) router.navigate({ pathname: '/', params: { unlockedCollection: collection } });
+    }} /> : null}</SafeAreaProvider>
   </TransitionModal>;
 }
 

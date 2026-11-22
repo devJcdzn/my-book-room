@@ -5,11 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, controls, darkTheme, typography } from '@/src/theme';
 
-export function ScreenHeader({ title, isNight, onBack, right, compactTop = false }: {
+export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compactTop = false }: {
   title: string;
   isNight: boolean;
   onBack: () => void;
   right?: ReactNode;
+  rightWidth?: number;
   compactTop?: boolean;
 }) {
   const insets = useSafeAreaInsets();
@@ -17,7 +18,7 @@ export function ScreenHeader({ title, isNight, onBack, right, compactTop = false
     <View style={[styles.header, { paddingTop: (compactTop ? 0 : insets.top) + 8 }]}>
       <ScreenBackButton isNight={isNight} onPress={onBack} />
       <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, isNight && styles.nightText]}>{title}</Text>
-      <View style={styles.right}>{right}</View>
+      <View style={[styles.right, rightWidth ? { width: rightWidth } : undefined]}>{right}</View>
     </View>
   );
 }
