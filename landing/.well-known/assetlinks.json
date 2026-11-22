@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.bookroom.app",
+      "sha256_cert_fingerprints": [
+        "12:A9:EA:94:8A:F0:2E:69:35:AE:61:01:4D:2E:EC:96:12:65:8F:DA:16:AE:F7:99:C5:E5:AC:2F:B0:9D:09:B7",
+        "9F:62:37:51:D0:27:36:4A:2A:C9:F9:D8:1C:F3:5F:A7:18:DA:23:52:B1:8B:5E:E1:25:DD:11:37:B0:59:22:3B"
+      ]
+    }
+  }
+]

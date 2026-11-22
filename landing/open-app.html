@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Abrir no Nookly</title>
+<style>body{margin:0;background:#FDF7E9;color:#33281F;font:18px/1.6 system-ui;display:grid;min-height:100svh;place-items:center}main{max-width:28rem;padding:32px}h1{font:36px Georgia,serif}a{color:inherit}#open{display:inline-block;background:#536149;color:#fff;padding:12px 24px;border-radius:28px;text-decoration:none}</style></head>
+<body><main><h1>Sua leitura continua no Nookly.</h1><p>Se você já tem o app instalado, abra este conteúdo no Nookly.</p><a id="open" href="mybookroom://">Abrir no Nookly</a><p><a href="https://apps.apple.com/app/id6810810549">Baixar para iOS</a> · <a href="/">Conhecer o Nookly</a></p></main>
+<script>const path=location.pathname.startsWith('/app/')?location.pathname.slice(5):'';document.querySelector('#open').href='mybookroom://'+path+location.search;</script></body></html>

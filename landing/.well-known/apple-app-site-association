@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "4T33U224F6.com.devjc.bookroom"
+        ],
+        "components": [
+          {
+            "/": "/app/*",
+            "comment": "Nookly app routes; marketing pages stay in the browser."
+          }
+        ]
+      }
+    ]
+  }
+}

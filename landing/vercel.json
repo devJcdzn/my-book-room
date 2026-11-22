@@ -10,6 +10,21 @@
     {
       "source": "/reservar-usuario",
       "destination": "/reservar-usuario.html"
+    },
+    {
+      "source": "/app/:path*",
+      "destination": "/open-app.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
     }
   ]
 }
