@@ -4,5 +4,11 @@ plugins {
 }
 group = 'expo.modules.readingsession'
 version = '1.0.0'
-android { namespace 'expo.modules.readingsession' }
+android {
+  namespace 'expo.modules.readingsession'
+  defaultConfig {
+    versionCode 1
+    versionName project.version.toString()
+  }
+}
 dependencies { implementation 'androidx.core:core-ktx:1.15.0' }

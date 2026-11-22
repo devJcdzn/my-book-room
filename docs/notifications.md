@@ -56,4 +56,6 @@ A seleção do aparelho e a deduplicação foram verificadas em testes, mas entr
 
 Build iOS de validação: a primeira tentativa `8c5319f1-ebb4-4039-b431-5a9ea5312787` foi recusada pelo perfil Ad Hoc antigo sem Associated Domains e Push Notifications. O perfil foi atualizado com as duas capacidades, e a nova tentativa é `1eec32dc-f5c4-4e1e-8403-4177cb43236f`. Não confundir build iniciado com instalação ou entrega comprovada.
 
-Build Android de validação: `1619591b-adf1-4910-966f-cb4f34f89363` (development).
+Build Android: a primeira tentativa `1619591b-adf1-4910-966f-cb4f34f89363` identificou falta de `defaultConfig.versionName` nos módulos locais, requisito do plugin Expo SDK57. Scanner e sessão foram corrigidos; nova tentativa `531f4a91-0a14-4835-aea0-ad501f6e4ac5` (development).
+
+O build iOS `1eec32dc-f5c4-4e1e-8403-4177cb43236f` terminou com sucesso. A validação de lembrete no iPhone foi iniciada pelo usuário; resultado ainda pendente.

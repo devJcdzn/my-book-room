@@ -8,6 +8,10 @@ version = '1.0.0'
 
 android {
   namespace 'expo.modules.bookscanner'
+  defaultConfig {
+    versionCode 1
+    versionName project.version.toString()
+  }
 }
 
 dependencies {
