@@ -27,6 +27,7 @@ export default function SettingsScreen() {
 
   const modeLabel = AMBIENCE_LABELS[ambienceMode];
   const links = [
+    { title: 'Notificações', description: 'Lembretes de leitura e retrospectiva', icon: 'notifications-outline', route: '/notifications' },
     { title: 'Editar perfil', description: 'Foto, nome e bio', icon: 'person-outline', route: '/edit-profile' },
     { title: 'Conta e sincronização', description: 'Acesso e dados salvos', icon: 'cloud-outline', route: '/account' },
   ] as const;

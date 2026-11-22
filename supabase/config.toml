@@ -403,3 +403,6 @@ verify_jwt = false
 
 [functions.sync-entitlements]
 verify_jwt = false
+
+[functions.push-notifications]
+verify_jwt = false

@@ -29,5 +29,5 @@ export function canResumeDeepLink(state: {
 }, pathname: string) {
   return ['completed', 'skipped'].includes(state.onboardingStatus)
     && !state.onboardingRewardPending && !state.completingBookId && !state.coverRewardBookId
-    && !['/onboarding', '/onboarding-reward', '/book-reward', '/auth/callback', '/plus'].includes(pathname);
+    && !['/onboarding', '/onboarding-reward', '/book-reward', '/auth/callback', '/plus', '/notifications'].includes(pathname);
 }

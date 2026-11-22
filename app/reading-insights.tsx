@@ -1,8 +1,9 @@
+import { insightsMonthOffset } from '@/src/utils/notifications';
 import { PlusPreview, useOpenPlus } from '@/src/components/plus-cta';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
@@ -38,13 +39,20 @@ const formatShortWeekRange = (first: Date, last: Date) => {
 };
 
 export default function ReadingInsightsScreen() {
+  const { month } = useLocalSearchParams<{ month?: string }>();
   const plus = useCollectionPurchases(state => state.plus);
   const openPlus = useOpenPlus('share');
   const [sharing, setSharing] = useState(false);
   const [period, setPeriod] = useState<InsightsPeriod>('month');
   const [selectedDay, setSelectedDay] = useState<string>();
   const [selectedBookId, setSelectedBookId] = useState<string>();
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useState(() => insightsMonthOffset(month) ?? 0);
+  const [previousMonth, setPreviousMonth] = useState(month);
+  if (previousMonth !== month) {
+    setPreviousMonth(month);
+    const selected = insightsMonthOffset(month);
+    if (selected !== undefined) { setPeriod('month'); setOffset(selected); }
+  }
   const [activityView, setActivityView] = useState<'map' | 'covers'>('covers');
   const [annualMonth, setAnnualMonth] = useState<number>();
   const sessions = useLibraryStore(state => state.readingSessions);

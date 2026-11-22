@@ -1,3 +1,4 @@
+import { useNotifications } from '@/src/store/notification-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, type Href, usePathname, useRootNavigationState } from 'expo-router';
 import { useEffect } from 'react';
@@ -20,6 +21,8 @@ export async function receiveDeepLink(path: string) {
 }
 
 export function DeepLinkLifecycle() {
+  const notificationHydrated = useNotifications(state => state.hydrated);
+  const invitation = useNotifications(state => state.invitation);
   const hydrated = useLibraryStore(state => state._hasHydrated);
   const reward = useLibraryStore(state => state.onboardingRewardPending);
   const status = useLibraryStore(state => state.onboardingStatus);
@@ -32,7 +35,7 @@ export function DeepLinkLifecycle() {
     let active = true;
     let draining = false;
     const drain = async () => {
-      if (!active || draining || !hydrated || isLoading || reward || completing || cover || !root?.key
+      if (!active || draining || !notificationHydrated || invitation === 'pending' || !hydrated || isLoading || reward || completing || cover || !root?.key
         || !canResumeDeepLink(useLibraryStore.getState(), pathname)) return;
       draining = true;
       try {
@@ -54,6 +57,6 @@ export function DeepLinkLifecycle() {
     const changed = () => { void drain(); };
     changed();
     return () => { active = false; };
-  }, [hydrated, isLoading, root?.key, pathname, reward, status, completing, cover]);
+  }, [notificationHydrated, invitation, hydrated, isLoading, root?.key, pathname, reward, status, completing, cover]);
   return null;
 }

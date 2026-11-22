@@ -28,7 +28,7 @@
         ],
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Permite escolher fotos para personalizar os quadros da sua sala de leitura.",
-        "NSPhotoLibraryAddUsageDescription": "Permite salvar imagens do seu refúgio de leitura no seu rolo da câmera.",
+        "NSPhotoLibraryAddUsageDescription": "Permite salvar imagens do seu ref\u00fagio de leitura no seu rolo da c\u00e2mera.",
         "LSApplicationQueriesSchemes": [
           "instagram",
           "instagram-stories"
@@ -127,7 +127,14 @@
       "expo-web-browser",
       "expo-secure-store",
       "expo-apple-authentication",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "reading-reminders",
+          "color": "#536249"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -138,7 +145,7 @@
         "projectId": "c7b7808a-d8c4-4a56-8003-ce654b9904cb"
       }
     },
-    "runtimeVersion": "1.2-reading-session-links-v1",
+    "runtimeVersion": "1.2-notifications-v1",
     "updates": {
       "url": "https://u.expo.dev/c7b7808a-d8c4-4a56-8003-ce654b9904cb"
     }

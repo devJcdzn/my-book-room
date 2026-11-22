@@ -40,3 +40,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase build configuration and service account keys stay outside Git
+/google-services.json
+/*firebase-adminsdk*.json
+/*service-account*.json

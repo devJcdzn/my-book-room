@@ -1,3 +1,4 @@
+import { NotificationLifecycle } from '@/src/services/notification-lifecycle';
 import { DeepLinkLifecycle } from '@/src/services/deep-links';
 import { ReadingSessionLifecycle } from '@/src/services/reading-session-lifecycle';
 import { TOUR } from '@/src/utils/onboarding';
@@ -163,6 +164,7 @@ export default function RootLayout() {
       <CollectionPurchasesLifecycle />
       <DeepLinkLifecycle />
       <ReadingSessionLifecycle />
+      <NotificationLifecycle />
       <StartupSplash />
       <AnalyticsProvider>
       <OnboardingRedirect />

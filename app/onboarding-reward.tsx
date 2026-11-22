@@ -1,3 +1,4 @@
+import { inviteNotifications } from '@/src/services/notifications';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { Text, View } from 'react-native';
@@ -35,7 +36,9 @@ export default function OnboardingReward() {
         </Animated.View>
       </View>
       <PrimaryButton label="Continuar" isNight={night} onPress={() => {
+        const invite = inviteNotifications();
         useLibraryStore.setState({ onboardingRewardPending: false });
+        if (invite) { router.replace('/notifications'); return; }
         router.replace({ pathname: '/plus', params: { from: 'onboarding' } });
       }} />
     </View>
