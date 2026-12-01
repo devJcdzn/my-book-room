@@ -1,4 +1,5 @@
 import type { Book } from '@/src/types/book';
+import { Platform, Share } from 'react-native';
 
 export type ReadingStats = {
   readerName: string;
@@ -111,7 +112,6 @@ export const shareToInstagramOrSystem = async ({
 
     if (imageUri) {
       const uri = shareFileUri(imageUri);
-      const { Platform, Share } = await import('react-native');
       if (Platform.OS === 'ios') {
         // Use the built-in file share API after dismissing our preview sheet.
         await Share.share({ url: uri, title }, { subject: title });
@@ -130,7 +130,6 @@ export const shareToInstagramOrSystem = async ({
       return true;
     }
 
-    const { Share } = await import('react-native');
     const result = await Share.share({ message: message ?? '', title }, {
       dialogTitle,
       subject: title,

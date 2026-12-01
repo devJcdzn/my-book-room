@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Platform, Share } from 'react-native';
 
 import {
   captureRoomSnapshot,
@@ -170,6 +171,20 @@ test('URLs de compartilhamento preservam arquivos e normalizam capturas absoluta
   assert.equal(shareFileUri('file:///tmp/leitura.png'), 'file:///tmp/leitura.png');
   assert.equal(shareFileUri('content://bookroom/story'), 'content://bookroom/story');
   assert.throws(() => shareFileUri('https://example.com/story.png'));
+});
+
+test('compartilha PNG, vídeo e texto no iOS sem carregar módulos nativos opcionais', async (t) => {
+  const previousOS = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+  t.after(() => Object.defineProperty(Platform, 'OS', { value: previousOS, configurable: true }));
+  const nativeShare = t.mock.method(Share, 'share', async () => ({ action: Share.sharedAction }));
+  const { shareToInstagramOrSystem } = await import('../src/services/share-room');
+  for (const [imageUri, mimeType] of [['/tmp/session.png', 'image/png'], ['/tmp/room.mp4', 'video/mp4']] as const) {
+    assert.equal(await shareToInstagramOrSystem({ imageUri, mimeType, dialogTitle: 'Minha leitura' }), true);
+    assert.deepEqual(nativeShare.mock.calls.at(-1)?.arguments, [{ url: `file://${imageUri}`, title: 'Minha leitura' }, { subject: 'Minha leitura' }]);
+  }
+  assert.equal(await shareToInstagramOrSystem({ message: 'Minha leitura' }), true);
+  assert.equal(nativeShare.mock.calls.length, 3);
 });
 
 test('captura para compartilhar termina em sucesso, falha ou prazo excedido sem bloquear a próxima', async () => {
