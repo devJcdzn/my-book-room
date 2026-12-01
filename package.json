@@ -1,7 +1,7 @@
 {
   "name": "my-book-room",
   "main": "expo-router/entry",
-  "version": "1.2",
+  "version": "1.2.1",
   "dependencies": {
     "@expo/ui": "~57.0.22",
     "@expo/vector-icons": "^15.0.2",
