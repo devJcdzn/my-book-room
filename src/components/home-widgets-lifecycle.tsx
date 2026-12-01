@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -85,11 +85,25 @@ export function HomeWidgetsLifecycle() {
   if (!ready || !foreground) return null;
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     style={{ position: 'absolute', left: 0, top: 0, width: 320, height: 368, zIndex: -1 }}>
-    {(['small', 'medium', 'large', 'tall', 'wide'] as const).map(size => <LibraryWidgetImage key={`${scope}:${libraryKey}:${size}`} scope={scope} size={size} identity={libraryKey} />)}
+    <LibraryWidgetImages key={`${scope}:${libraryKey}`} scope={scope} identity={libraryKey} />
   </View>;
 }
 
-function LibraryWidgetImage({ scope, size, identity }: { scope: string; size: WidgetSize; identity: string }) {
+function LibraryWidgetImages({ scope, identity }: { scope: string; identity: string }) {
+  const [settled, setSettled] = useState(false);
+  const [index, setIndex] = useState(0);
+  const complete = useCallback(() => setIndex(value => value + 1), []);
+  const sizes: readonly WidgetSize[] = Platform.OS === 'ios' ? ['medium', 'large'] : ['small', 'medium', 'large', 'tall', 'wide'];
+  useEffect(() => {
+    // Leave the first frames to the room; compose one widget at a time.
+    const timer = setTimeout(() => setSettled(true), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+  const size = sizes[index];
+  return settled && size ? <LibraryWidgetImage key={size} scope={scope} size={size} identity={identity} onComplete={complete} /> : null;
+}
+
+function LibraryWidgetImage({ scope, size, identity, onComplete }: { scope: string; size: WidgetSize; identity: string; onComplete: () => void }) {
   const state = useLibraryStore();
   const ref = useRef<View>(null);
   const [ready, setReady] = useState(false);
@@ -104,11 +118,14 @@ function LibraryWidgetImage({ scope, size, identity }: { scope: string; size: Wi
           uri = widgetFileUri(path);
           if (!uri) throw new Error('A captura do widget não retornou um arquivo local.');
           if (live && canPublishHomeWidgets(scope)) await homeWidgetsNative()?.setWidgetImage(scope, `library-${size}`, uri, identity);
-        } finally { if (uri) { try { new File(uri).delete(); } catch { /* Temporary captures are also cleaned by the OS. */ } } }
+        } finally {
+          if (uri) { try { new File(uri).delete(); } catch { /* Temporary captures are also cleaned by the OS. */ } }
+          if (live) onComplete();
+        }
       })().catch(error => { if (__DEV__) console.warn('Não foi possível capturar a biblioteca para o widget.', error); });
     }, 300);
     return () => { live = false; clearTimeout(timer); };
-  }, [ready, scope, size, identity]);
+  }, [ready, scope, size, identity, onComplete]);
   return <View style={{ position: 'absolute', left: 0, top: 0 }}><LibraryShareCard ref={ref} widgetSize={size} books={state.books} favoriteBookIds={[]} activeBookId={state.activeBookId}
     readerName={state.profile.name} format="story" filter="all" displayMode="mixed" showStats={false}
     backgroundId={state.libraryBackgroundId} shelfStyleId={state.libraryShelfStyleId} wallpaperId={state.libraryWallpaperId}

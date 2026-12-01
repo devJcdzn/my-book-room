@@ -1028,7 +1028,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
             if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
             if (frame > 0) await waitForSnapshotCommit(() => setExportFrame(frame));
             if (animation.signal.aborted || !isScreenFocused.current) break;
-            const composed = await snapshotCanvas.current?.makeImageSnapshotAsync();
+            // The async Skia API in build 25 dereferences a missing native view
+            // when iOS detaches the canvas (for example, while opening a modal).
+            // The synchronous API checks the registry and throws safely instead.
+            const composed = snapshotCanvas.current?.makeImageSnapshot();
             if (!composed) throw new Error('Não foi possível compor o quadro da sala.');
             const file = new File(Paths.cache, 'nookly-room-story-frame.png');
             try {
@@ -1040,7 +1043,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
           }
           return null;
         }
-        const composed = await snapshotCanvas.current?.makeImageSnapshotAsync(options?.widget ? { x: 0, y: 0, width, height: Math.min(width, renderHeight) } : undefined);
+        const composed = snapshotCanvas.current?.makeImageSnapshot(options?.widget ? { x: 0, y: 0, width, height: Math.min(width, renderHeight) } : undefined);
         if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
         if (!composed) throw new Error('Não foi possível compor a sala.');
         if (options?.widget && useRoomEditor.getState().draft) return null;

@@ -1,5 +1,6 @@
 import { trackEvent } from '@/src/services/analytics';
 import { HomeWidgetsLifecycle } from '@/src/components/home-widgets-lifecycle';
+import { MonthlyWrappedLaunchDialog } from '@/src/components/wrapped/monthly-wrapped-launch-dialog';
 import { NotificationLifecycle } from '@/src/services/notification-lifecycle';
 import { DeepLinkLifecycle } from '@/src/services/deep-links';
 import { ReadingSessionLifecycle } from '@/src/services/reading-session-lifecycle';
@@ -285,7 +286,7 @@ export default function RootLayout() {
         </Stack>
         <SaveFeedback />
         <PlusUnlock />
-        {/* Automatic Wrapped invitation paused while the production launch crash is investigated. */}
+        <MonthlyWrappedLaunchDialog />
         <AppDialog enabled={pathname !== '/account' && pathname !== '/book-reward' && pathname !== '/reading-session'} />
       </ThemeProvider>
       </AnalyticsProvider>
