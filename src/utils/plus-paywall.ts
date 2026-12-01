@@ -232,6 +232,36 @@ export const PLUS_FEATURES = {
       },
     ] satisfies readonly PlusOutcome[],
   },
+  journalShare: {
+    eyebrow: 'Cada leitura vira recordação.',
+    title: 'Compartilhe o diário de cada livro.',
+    description: 'Transforme sessões, memórias e stickers em uma linha do tempo editorial pronta para os Stories.',
+    action: 'Desbloquear diário compartilhável',
+    preview: 'Personalize cores pela capa, textura do papel e escolha quais registros entram na imagem.',
+    withoutLabel: 'Sem Nookly+',
+    withLabel: 'Com Nookly+',
+    withoutStatValue: 'Só no app',
+    withoutStatLabel: 'Diário de leitura visível apenas na sua estante',
+    statValue: 'Story HD',
+    statLabel: 'Linha do tempo editorial com capa, memórias e stickers',
+    outcomes: [
+      {
+        icon: 'book-outline',
+        title: 'Sua linha do tempo do livro em formato editorial',
+        description: 'Reúna datas, sessões, memórias favoritas e conclusão em uma única arte.',
+      },
+      {
+        icon: 'sparkles-outline',
+        title: 'Papel tingido pela capa, texturas e seus stickers',
+        description: 'Alterne entre linho, pontilhado ou botânico e dê destaque aos stickers das suas notas.',
+      },
+      {
+        icon: 'share-social-outline',
+        title: 'Curadoria completa pronta para postar nos Stories',
+        description: 'Escolha exatamente quais registros aparecem e exporte em alta definição.',
+      },
+    ] satisfies readonly PlusOutcome[],
+  },
 } as const;
 
 export type PlusFeature = keyof typeof PLUS_FEATURES;

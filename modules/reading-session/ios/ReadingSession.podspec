@@ -10,6 +10,6 @@ Pod::Spec.new do |s|
   s.source = { :git => '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = 'ReadingSessionModule.swift', 'ReadingSessionState.swift', 'ReadingSessionActivity.swift'
+  s.source_files = 'ReadingSessionModule.swift', 'ReadingSessionState.swift', 'ReadingSessionActivity.swift', 'HomeWidgetState.swift'
   s.frameworks = 'ActivityKit', 'WidgetKit', 'SwiftUI', 'AppIntents'
 end

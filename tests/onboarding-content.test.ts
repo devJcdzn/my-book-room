@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HABIT_QUESTIONS, ONBOARDING_VERSION, TOUR, getOnboardingMessage, normalizeOnboardingAnswers, normalizeOnboardingStep } from '../src/utils/onboarding';
+import {
+  HABIT_QUESTIONS,
+  ONBOARDING_VERSION,
+  TOUR,
+  guidedTourProgress,
+  onboardingIntroProgress,
+  onboardingPhase,
+  skippedTourStep,
+  resumedTourStep,
+  readingTourTask,
+  getOnboardingMessage,
+  normalizeOnboardingAnswers,
+  normalizeOnboardingStep,
+} from '../src/utils/onboarding';
 
 test('aceita apenas respostas conhecidas, sem propriedades extras', () => {
   assert.deepEqual(normalizeOnboardingAnswers(undefined), {});
@@ -12,6 +25,11 @@ test('retoma etapas válidas e reinicia o fluxo antigo sem reabrir os concluído
   assert.equal(normalizeOnboardingStep(99, ONBOARDING_VERSION, 'in_progress'), TOUR.goal);
   assert.equal(normalizeOnboardingStep(NaN, ONBOARDING_VERSION, 'in_progress'), 0);
   assert.equal(normalizeOnboardingStep(6, 4, 'in_progress'), TOUR.account);
+  assert.equal(normalizeOnboardingStep(3, 5, 'in_progress'), 3);
+  assert.equal(normalizeOnboardingStep(4, 5, 'in_progress'), TOUR.account);
+  assert.equal(normalizeOnboardingStep(5, 5, 'in_progress'), TOUR.room);
+  assert.equal(normalizeOnboardingStep(TOUR.librarySetup, ONBOARDING_VERSION, 'in_progress'), TOUR.librarySetup);
+  assert.equal(normalizeOnboardingStep(TOUR.profileSetup, ONBOARDING_VERSION, 'in_progress'), TOUR.profileSetup);
   assert.equal(normalizeOnboardingStep(TOUR.memory, ONBOARDING_VERSION, 'in_progress'), TOUR.memory);
   assert.equal(normalizeOnboardingStep(2, 1, 'in_progress'), 0);
   assert.equal(normalizeOnboardingStep(3, 1, 'completed'), TOUR.goal);
@@ -50,4 +68,50 @@ test('o reset remove perfil, onboarding e catálogo do histórico de voltar', as
   assert.deepEqual(room.routes.map((route: { name: string }) => route.name), ['(tabs)']);
   assert.equal(room.routes[0].state.routes[0].name, 'index');
   assert.equal(router.getStateForAction(room, goBack(), options), null);
+});
+
+
+test('fases explicam apresentação, prática e fechamento sem quatorze passos', () => {
+  assert.deepEqual(onboardingPhase(0), { label: 'Seu perfil', index: 0 });
+  assert.equal(onboardingPhase(TOUR.account).index, 0);
+  assert.equal(onboardingPhase(TOUR.room).index, 1);
+  assert.equal(onboardingPhase(TOUR.goal).index, 2);
+});
+
+test('pulos preservam a próxima tarefa e não inventam memória salva', () => {
+  assert.equal(skippedTourStep(TOUR.pause), TOUR.memory);
+  assert.equal(skippedTourStep(TOUR.resume), TOUR.memory);
+  assert.equal(skippedTourStep(TOUR.memory), TOUR.finish);
+  assert.equal(skippedTourStep(TOUR.diary), TOUR.finish);
+  assert.equal(readingTourTask(TOUR.finish, 'paused').target, 'finish');
+  assert.equal(readingTourTask(TOUR.memory, 'paused').target, 'memory');
+  assert.equal(readingTourTask(TOUR.memory, 'review').target, 'save');
+});
+
+test('retoma com o estado real, sem repetir sessão nem voltar metas ao início', () => {
+  assert.equal(resumedTourStep(TOUR.library, 'running', true), TOUR.pause);
+  assert.equal(resumedTourStep(TOUR.pause, 'paused', true), TOUR.resume);
+  assert.equal(resumedTourStep(TOUR.resume, 'running', true), TOUR.memory);
+  assert.equal(resumedTourStep(TOUR.memory, 'review', true), TOUR.finish);
+  assert.equal(resumedTourStep(TOUR.memory, undefined, true), TOUR.start);
+  assert.equal(resumedTourStep(TOUR.finish, undefined, false), TOUR.library);
+  assert.equal(resumedTourStep(TOUR.goal, undefined, false), TOUR.goal);
+  assert.equal(resumedTourStep(TOUR.account, 'running', true), TOUR.account);
+  for (const step of [TOUR.memory, TOUR.diary, TOUR.finish]) {
+    assert.equal(resumedTourStep(step, 'paused', true), step);
+  }
+});
+
+test('progresso fino do onboarding inicial e do tour guiado avança de forma previsível', () => {
+  assert.equal(onboardingIntroProgress(0).current, 1);
+  assert.equal(onboardingIntroProgress(TOUR.librarySetup).current, 5);
+  assert.equal(onboardingIntroProgress(TOUR.account).ratio, 1);
+  assert.equal(onboardingIntroProgress(TOUR.goal).ratio, 1);
+
+  assert.deepEqual(guidedTourProgress(TOUR.room), { current: 1, total: 6, label: 'Sala' });
+  assert.deepEqual(guidedTourProgress(TOUR.library), { current: 2, total: 6, label: 'Estante' });
+  assert.deepEqual(guidedTourProgress(TOUR.start), { current: 3, total: 6, label: 'Iniciar' });
+  assert.deepEqual(guidedTourProgress(TOUR.pause), { current: 4, total: 6, label: 'Cronômetro' });
+  assert.deepEqual(guidedTourProgress(TOUR.memory), { current: 5, total: 6, label: 'Memórias' });
+  assert.deepEqual(guidedTourProgress(TOUR.finish), { current: 6, total: 6, label: 'Concluir' });
 });

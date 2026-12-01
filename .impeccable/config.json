@@ -1,0 +1,38 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "landing/index.html"
+        ],
+        "createdAt": "2026-11-07T19:41:39.003Z",
+        "reason": "Agent: the flagged full-width sections use .section-width side insets and 65–110px vertical padding; the detector reports the section shell, not cramped text."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "landing/index.html",
+          "landing/privacy.html",
+          "landing/support.html",
+          "landing/terms.html"
+        ],
+        "createdAt": "2026-11-07T19:41:44.184Z",
+        "reason": "User requested preserving Nookly's existing visual identity; landing/README.md documents its cream, sage and terracotta palette."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "videos/aquisicao/01-livros-por-status/index.html"
+        ],
+        "createdAt": "2026-11-07T20:43:14.069Z",
+        "reason": "Agent: this background uses Nookly's existing cream token #F6EFE5 from src/theme.ts; the video intentionally follows the app palette."
+      }
+    ]
+  }
+}

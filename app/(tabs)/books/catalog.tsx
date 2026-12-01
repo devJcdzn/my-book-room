@@ -60,6 +60,8 @@ export default function CatalogScreen() {
         title: result.title,
         author: result.author,
         editionKey: result.editionKey,
+        googleVolumeId: result.googleVolumeId,
+        locale: result.locale,
         coverId: result.coverId ? String(result.coverId) : undefined,
         coverUrl: result.coverUrl,
         isbn: result.isbn,
@@ -97,8 +99,8 @@ export default function CatalogScreen() {
         style={[styles.screen, isNight && styles.darkScreen]}
       >
         {from === 'onboarding' && tourStep === TOUR.library && <TourHint night={isNight}
-          text="Use o scanner para fotografar ou importar a capa. Você também pode buscar pelo título ou preencher os dados manualmente."
-          action="Abrir scanner" onAction={addBookManually} onSkipStep={() => router.back()} />}
+          title="Encontre seu primeiro livro" text="Busque pelo título ou escolha uma sugestão abaixo. Prefere um livro físico? Use o scanner."
+          action="Abrir scanner" onAction={addBookManually} skipLabel="Voltar" onSkipStep={() => router.back()} />}
         <View style={[styles.searchField, isNight && styles.darkSearchField, searchFocused && { borderColor: accent }]}>
           <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="search" size={19} />
           <AppTextInput

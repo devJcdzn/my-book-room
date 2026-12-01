@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fullLibraryFixture } from './fixtures/full-library';
 
-import { createCloudLibrarySnapshot, normalizeCloudLibrarySnapshot, saveLibraryBackup } from '../src/services/library-sync';
+import { createCloudLibrarySnapshot, fetchLibraryBackup, normalizeCloudLibrarySnapshot, saveLibraryBackup } from '../src/services/library-sync';
 import { createPersistedState, isDefaultLibrarySnapshot, normalizePersistedState } from '../src/store/library-store';
 import {
   DEFAULT_BOOKCASE_PALETTE_ID,
@@ -18,7 +18,6 @@ import {
 } from '../src/types/room-customization';
 
 const snapshot = createPersistedState({
-    ...normalizePersistedState({}), readingHistoryVersion: 0,
   profile: { name: 'Leitor(a)', bio: 'Sempre imaginei que o paraíso fosse uma espécie de biblioteca.', bioAttribution: 'Jorge Luis Borges' },
   books: [],
   activeBookId: undefined,
@@ -38,6 +37,29 @@ const snapshot = createPersistedState({
   pictureFramePhotoUri: 'file:///private/photo.jpg',
 });
 
+
+test('snapshot antigo da nuvem pede gravação da migração de créditos antes de marcar como sincronizado', async () => {
+  const fetch = async (snapshot: Record<string, unknown>) => {
+    const query = {
+      select() { return this; },
+      eq() { return this; },
+      maybeSingle: async () => ({
+        data: { snapshot, revision: 2, updated_at: '2026-11-22T12:00:00.000Z' },
+        error: null,
+      }),
+    };
+    const client = { from: () => query } as unknown as Parameters<typeof fetchLibraryBackup>[0];
+    return fetchLibraryBackup(client, 'user-id');
+  };
+
+  const old = await fetch({ books: [], stickerRewards: [] });
+  assert.equal(old?.requiresStickerCreditSync, true);
+  assert.equal(old?.snapshot.stickerCreditVersion, 1);
+
+  const current = await fetch({ books: [], stickerRewards: [], stickerCreditVersion: 1, stickerRedemptions: [], roomLayout: { version: 3, pieces: [] } });
+  assert.equal(current?.requiresStickerCreditSync, false);
+});
+
 test('snapshot de nuvem nunca inclui o URI local da galeria', () => {
   const cloud = createCloudLibrarySnapshot(snapshot);
   assert.equal('pictureFramePhotoUri' in cloud, false);
@@ -51,7 +73,6 @@ test('restauração da nuvem preserva a foto deste aparelho', () => {
 
 test('snapshot de nuvem sincroniza entradas do diário junto com os livros', () => {
   const withDiary = createPersistedState({
-    ...normalizePersistedState({}), readingHistoryVersion: 0,
     profile: snapshot.profile,
     books: [{
       id: 'manual-1', source: 'manual', title: 'Livro', author: 'Autora', coverColor: '#336699',

@@ -1,0 +1,500 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-08T15:41:50.283Z",
+  "title": "Design System: Nookly",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "neutral",
+        "displayName": "Cocoa ink",
+        "canonical": "#32251F",
+        "tonalRamp": [
+          "#0E0A09",
+          "#2A221F",
+          "#493D37",
+          "#695A53",
+          "#897972",
+          "#A99B95",
+          "#C9BEBA",
+          "#E9E3E1"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft cocoa ink",
+        "canonical": "#504138",
+        "tonalRamp": [
+          "#0E0A08",
+          "#2A221D",
+          "#493D35",
+          "#6A5A51",
+          "#8A7970",
+          "#AA9B92",
+          "#C9BEB8",
+          "#E9E3E0"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted brown",
+        "canonical": "#71645A",
+        "tonalRamp": [
+          "#0D0B08",
+          "#29231D",
+          "#483E36",
+          "#675B51",
+          "#887A70",
+          "#A89C93",
+          "#C8BFB8",
+          "#E8E4E0"
+        ]
+      },
+      "muted-light": {
+        "role": "neutral",
+        "displayName": "Placeholder brown",
+        "canonical": "#776B63",
+        "tonalRamp": [
+          "#0D0B09",
+          "#29231F",
+          "#473E37",
+          "#665B53",
+          "#877B73",
+          "#A79C95",
+          "#C7BFBA",
+          "#E8E4E1"
+        ]
+      },
+      "cream": {
+        "role": "neutral",
+        "displayName": "Warm cream",
+        "canonical": "#F6EFE5",
+        "tonalRamp": [
+          "#0C0B09",
+          "#27231F",
+          "#443F38",
+          "#625D54",
+          "#827C74",
+          "#A39E96",
+          "#C4C0BA",
+          "#E6E4E1"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Reading paper",
+        "canonical": "#FAF5EE",
+        "tonalRamp": [
+          "#0C0B0A",
+          "#262421",
+          "#423F3A",
+          "#615D57",
+          "#817D76",
+          "#A29E98",
+          "#C3C0BC",
+          "#E6E4E2"
+        ]
+      },
+      "soft-fill": {
+        "role": "neutral",
+        "displayName": "Soft fill",
+        "canonical": "#EFE6D8",
+        "tonalRamp": [
+          "#0D0B08",
+          "#27231D",
+          "#453F35",
+          "#645C51",
+          "#847C70",
+          "#A49D92",
+          "#C5C0B8",
+          "#E7E4E0"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Warm line",
+        "canonical": "#E3D7C7",
+        "tonalRamp": [
+          "#0D0B08",
+          "#28231C",
+          "#473E33",
+          "#665C4E",
+          "#867B6D",
+          "#A69D90",
+          "#C7C0B6",
+          "#E8E4DF"
+        ]
+      },
+      "terracotta": {
+        "role": "primary",
+        "displayName": "Terracotta",
+        "canonical": "#B65A3D",
+        "tonalRamp": [
+          "#180502",
+          "#411304",
+          "#6D250D",
+          "#963F23",
+          "#BB6043",
+          "#D8866D",
+          "#EDB09D",
+          "#FCDDD3"
+        ]
+      },
+      "terracotta-dark": {
+        "role": "primary",
+        "displayName": "Deep terracotta",
+        "canonical": "#8C3F2B",
+        "tonalRamp": [
+          "#170603",
+          "#3E160B",
+          "#682A1A",
+          "#904430",
+          "#B4644F",
+          "#D18976",
+          "#E8B2A4",
+          "#FADDD6"
+        ]
+      },
+      "sage": {
+        "role": "secondary",
+        "displayName": "Sage",
+        "canonical": "#657457",
+        "tonalRamp": [
+          "#090C06",
+          "#1F2718",
+          "#39442E",
+          "#556347",
+          "#748366",
+          "#96A48A",
+          "#BBC5B2",
+          "#E1E7DD"
+        ]
+      },
+      "sage-dark": {
+        "role": "secondary",
+        "displayName": "Deep sage",
+        "canonical": "#536149",
+        "tonalRamp": [
+          "#090C07",
+          "#1F271A",
+          "#394431",
+          "#55634B",
+          "#74836A",
+          "#96A38D",
+          "#BBC5B4",
+          "#E1E6DE"
+        ]
+      },
+      "sage-soft": {
+        "role": "secondary",
+        "displayName": "Pale sage",
+        "canonical": "#E0E5DA",
+        "tonalRamp": [
+          "#0B0C09",
+          "#232520",
+          "#3E413A",
+          "#5B5F56",
+          "#7B7F75",
+          "#9CA097",
+          "#BFC2BC",
+          "#E4E5E2"
+        ]
+      },
+      "danger": {
+        "role": "error",
+        "displayName": "Reading error",
+        "canonical": "#B64135",
+        "tonalRamp": [
+          "#1B0302",
+          "#470905",
+          "#761610",
+          "#A23026",
+          "#C75346",
+          "#E47D6E",
+          "#F7AA9E",
+          "#FFDBD5"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Warm white",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#404040",
+          "#5D5D5D",
+          "#7D7D7D",
+          "#9E9E9E",
+          "#C1C1C1",
+          "#E4E4E4"
+        ]
+      },
+      "night-bg": {
+        "role": "neutral",
+        "displayName": "Night cocoa",
+        "canonical": "#32251F",
+        "tonalRamp": [
+          "#0E0A09",
+          "#2A221F",
+          "#493D37",
+          "#695A53",
+          "#897972",
+          "#A99B95",
+          "#C9BEBA",
+          "#E9E3E1"
+        ]
+      },
+      "night-surface": {
+        "role": "neutral",
+        "displayName": "Night paper",
+        "canonical": "#3D3028",
+        "tonalRamp": [
+          "#0E0A08",
+          "#2A221E",
+          "#493D36",
+          "#695A52",
+          "#897A71",
+          "#A99B93",
+          "#C9BFB9",
+          "#E9E3E0"
+        ]
+      },
+      "night-surface-elevated": {
+        "role": "neutral",
+        "displayName": "Raised night paper",
+        "canonical": "#49372E",
+        "tonalRamp": [
+          "#0E0A08",
+          "#2C211C",
+          "#4B3C34",
+          "#6C594F",
+          "#8D786E",
+          "#AC9A91",
+          "#CBBEB7",
+          "#EAE3DF"
+        ]
+      },
+      "night-border": {
+        "role": "neutral",
+        "displayName": "Night border",
+        "canonical": "#665146",
+        "tonalRamp": [
+          "#0F0A08",
+          "#2C211B",
+          "#4C3C33",
+          "#6D584E",
+          "#8E786C",
+          "#AE9A8F",
+          "#CCBDB6",
+          "#EAE3DF"
+        ]
+      },
+      "night-text": {
+        "role": "neutral",
+        "displayName": "Night text",
+        "canonical": "#F6EFE5",
+        "tonalRamp": [
+          "#0C0B09",
+          "#27231F",
+          "#443F38",
+          "#625D54",
+          "#827C74",
+          "#A39E96",
+          "#C4C0BA",
+          "#E6E4E1"
+        ]
+      },
+      "night-muted": {
+        "role": "neutral",
+        "displayName": "Night muted text",
+        "canonical": "#C6B7A9",
+        "tonalRamp": [
+          "#0D0B08",
+          "#29231C",
+          "#483E34",
+          "#685B4F",
+          "#887B6E",
+          "#A89C90",
+          "#C8BFB7",
+          "#E8E4DF"
+        ]
+      },
+      "night-subtle": {
+        "role": "neutral",
+        "displayName": "Night secondary text",
+        "canonical": "#B5A496",
+        "tonalRamp": [
+          "#0E0A08",
+          "#2A221C",
+          "#493D33",
+          "#695A4E",
+          "#8A7A6D",
+          "#AA9B90",
+          "#C9BFB6",
+          "#E9E3DF"
+        ]
+      },
+      "night-accent": {
+        "role": "primary",
+        "displayName": "Night terracotta",
+        "canonical": "#D99573",
+        "tonalRamp": [
+          "#150703",
+          "#3A1A08",
+          "#613116",
+          "#884C2C",
+          "#AB6B4B",
+          "#C88F73",
+          "#E1B6A2",
+          "#F6DFD5"
+        ]
+      },
+      "night-accent-dark": {
+        "role": "primary",
+        "displayName": "Deep night terracotta",
+        "canonical": "#8F543F",
+        "tonalRamp": [
+          "#140704",
+          "#391A10",
+          "#5F3121",
+          "#854C38",
+          "#A86C56",
+          "#C6907C",
+          "#DFB6A8",
+          "#F5DFD8"
+        ]
+      },
+      "night-danger": {
+        "role": "error",
+        "displayName": "Night error",
+        "canonical": "#EE9B8D",
+        "tonalRamp": [
+          "#160604",
+          "#3D1611",
+          "#662B23",
+          "#8E453A",
+          "#B16559",
+          "#CF8A7E",
+          "#E6B3A9",
+          "#F9DED9"
+        ]
+      },
+      "action-text": {
+        "role": "neutral",
+        "displayName": "Action text",
+        "canonical": "#211C18",
+        "tonalRamp": [
+          "#0C0B0A",
+          "#262321",
+          "#433F3B",
+          "#625C58",
+          "#827C77",
+          "#A39D99",
+          "#C4C0BD",
+          "#E6E4E2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "editorial": {
+        "displayName": "Editorial",
+        "purpose": "Playfair Display for selected screen and section titles and book titles."
+      },
+      "ui": {
+        "displayName": "Platform UI",
+        "purpose": "System sans-serif for body copy, labels, fields, and controls."
+      }
+    },
+    "shadows": [
+      {
+        "name": "book-card",
+        "value": "0 2px 8px rgba(50, 37, 31, 0.04)",
+        "purpose": "Subtle separation around book cards; other surfaces rely on tonal fills and borders."
+      }
+    ],
+    "narrative": {
+      "northStar": "O cantinho de leitura",
+      "overview": "The app carries the landing page's warm, editorial character into daily reading tasks. Cream and paper keep screens calm, cocoa anchors text, and sage and terracotta mark meaningful actions and states. Playfair Display gives selected titles an editorial voice; platform sans-serif keeps controls and reading details familiar.\n\nThe customizable virtual room is Nookly's signature space. Its existing isometric 3D scene and assets provide the dimensional character; library, progress, notes, and settings stay direct and readable.",
+      "keyCharacteristics": [
+        "Warm paper surfaces with cocoa text.",
+        "Restrained terracotta actions and sage reading states.",
+        "Editorial headings paired with native-feeling app controls.",
+        "The virtual reading room remains the distinctive 3D moment."
+      ],
+      "rules": [
+        {
+          "name": "The Foreground Rule",
+          "body": "Use deep terracotta and deep sage for small text; reserve their lighter counterparts for fills, larger accents, or icons.",
+          "section": "colors"
+        },
+        {
+          "name": "The Two-Voice Rule",
+          "body": "Playfair Display is for editorial moments; platform sans-serif is for controls, data, and body copy.",
+          "section": "typography"
+        }
+      ],
+      "dos": [
+        "Do use the shared colors and control geometry from src/theme.ts.",
+        "Do use terracotta-dark, sage-dark, and danger for small foreground text on light surfaces.",
+        "Do preserve platform sans-serif for controls and the reader's primary content.",
+        "Do keep the virtual room personal, readable, and connected to the reader's books."
+      ],
+      "donts": [
+        "Don't imply that Nookly provides ebooks; it organizes the reader's library and activity.",
+        "Don't add decorative gradients or hover treatments to cards.",
+        "Don't replace the existing room assets with generic flat illustrations.",
+        "Don't change route content or flows as part of the shared-token phase."
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main reading-task action in terracotta with a full-height label.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\">Continuar</button>",
+      "css": ".ds-button-primary{min-height:56px;padding:12px 20px;border:0;border-radius:16px;background:#B65A3D;color:#FFFFFF;font:700 16px system-ui,-apple-system,sans-serif;cursor:pointer;transition:opacity .16s,transform .16s}.ds-button-primary:hover{opacity:.92}.ds-button-primary:focus-visible{outline:2px solid #8C3F2B;outline-offset:3px}.ds-button-primary:active{opacity:.78;transform:scale(.99)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary action on a pale sage surface.",
+      "html": "<button type=\"button\" class=\"ds-button-secondary\">Ver detalhes</button>",
+      "css": ".ds-button-secondary{min-height:56px;padding:12px 20px;border:0;border-radius:16px;background:#E0E5DA;color:#32251F;font:700 16px system-ui,-apple-system,sans-serif;cursor:pointer;transition:opacity .16s}.ds-button-secondary:hover{opacity:.9}.ds-button-secondary:focus-visible{outline:2px solid #536149;outline-offset:3px}.ds-button-secondary:active{opacity:.78}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Search and editing field on a paper surface.",
+      "html": "<label class=\"ds-field\"><span>Buscar livros</span><input type=\"text\" placeholder=\"Título ou autor\" /></label>",
+      "css": ".ds-field{display:grid;gap:6px;color:#32251F;font:500 14px system-ui,-apple-system,sans-serif}.ds-field input{box-sizing:border-box;min-height:50px;padding:13px 14px;border:1px solid #E3D7C7;border-radius:10px;background:#FAF5EE;color:#32251F;font:400 15px system-ui,-apple-system,sans-serif}.ds-field input::placeholder{color:#776B63;opacity:1}.ds-field input:focus-visible{outline:2px solid #8C3F2B;outline-offset:2px}"
+    },
+    {
+      "name": "Book Card",
+      "kind": "card",
+      "refersTo": "book-card",
+      "description": "Book cover, editorial title, and reading details.",
+      "html": "<article class=\"ds-book-card\" tabindex=\"0\"><div class=\"ds-cover\" aria-hidden=\"true\"></div><div class=\"ds-book-copy\"><strong>Título do livro</strong><span>Autor</span></div></article>",
+      "css": ".ds-book-card{display:flex;align-items:stretch;overflow:hidden;border-radius:16px;background:#FAF5EE;color:#32251F;box-shadow:0 2px 8px rgba(50,37,31,.04)}.ds-cover{width:64px;flex:none;background:#B65A3D}.ds-book-copy{display:grid;align-content:center;flex:1;gap:8px;padding:13px}.ds-book-copy strong{font:400 17px/1.25 'Playfair Display',Georgia,serif}.ds-book-copy span{color:#71645A;font:400 13px/1.4 system-ui,-apple-system,sans-serif}.ds-book-card:focus-visible{outline:2px solid #8C3F2B;outline-offset:3px}.ds-book-card:active{opacity:.94;transform:scale(.995)}"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "Compact diary and library filter with a clear selected state.",
+      "html": "<button type=\"button\" class=\"ds-filter-chip\" aria-pressed=\"true\">Todas</button>",
+      "css": ".ds-filter-chip{min-height:40px;padding:8px 14px;border:0;border-radius:999px;background:#EFE6D8;color:#504138;font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer}.ds-filter-chip[aria-pressed=true]{background:#B65A3D;color:#FFFFFF}.ds-filter-chip:focus-visible{outline:2px solid #8C3F2B;outline-offset:2px}.ds-filter-chip:active{opacity:.82}"
+    },
+    {
+      "name": "Tab Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-tabs",
+      "description": "Four persistent reading destinations, using each platform's native tab affordances.",
+      "html": "<nav class=\"ds-tab-bar\" aria-label=\"Seções do Nookly\"><a href=\"#ambiente\">Ambiente</a><a class=\"is-active\" href=\"#biblioteca\" aria-current=\"page\">Biblioteca</a><a href=\"#diario\">Diário</a><a href=\"#perfil\">Perfil</a></nav>",
+      "css": ".ds-tab-bar{display:flex;justify-content:space-around;gap:4px;padding:8px;background:#FAF5EE;border-top:1px solid #E3D7C7;font:600 12px system-ui,-apple-system,sans-serif}.ds-tab-bar a{min-width:44px;min-height:44px;display:grid;place-items:center;padding:4px 8px;color:#504138;text-decoration:none}.ds-tab-bar a.is-active{color:#B65A3D}.ds-tab-bar a:focus-visible{outline:2px solid #8C3F2B;outline-offset:2px}"
+    }
+  ]
+}

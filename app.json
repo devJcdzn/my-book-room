@@ -145,7 +145,7 @@
         "projectId": "c7b7808a-d8c4-4a56-8003-ce654b9904cb"
       }
     },
-    "runtimeVersion": "1.2-notifications-v1",
+    "runtimeVersion": "1.2-widgets-v1",
     "updates": {
       "url": "https://u.expo.dev/c7b7808a-d8c4-4a56-8003-ce654b9904cb"
     }

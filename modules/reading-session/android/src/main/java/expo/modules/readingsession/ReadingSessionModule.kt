@@ -13,6 +13,9 @@ class ReadingSessionModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ReadingSession")
     Events("onChange")
+    Function("activateWidgets") { scope: String -> HomeWidgets.activate(context, scope) }
+    Function("updateWidgets") { scope: String, payload: String -> HomeWidgets.update(context, scope, payload) }
+    AsyncFunction("setWidgetImage") { scope: String, key: String, uri: String, identity: String -> HomeWidgets.image(context, scope, key, uri, identity) }
     OnCreate { ReadingSessionState.onChange = { sendEvent("onChange", emptyMap<String, Any>()) } }
     OnDestroy { ReadingSessionState.onChange = null }
     Function("activate") { scope: String, legacy: String ->

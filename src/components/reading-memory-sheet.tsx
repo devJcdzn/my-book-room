@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Keyboard, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Text, View, useWindowDimensions } from 'react-native';
 
 import { DiaryEntryForm } from '@/src/components/diary-entry-form';
 import { LibrarySheet } from '@/src/components/library-sheet';
@@ -17,14 +17,14 @@ export function ReadingMemorySheet({ bookId, visible, isNight, onClose }: {
   };
 
   return (
-    <DiaryEntryForm key={formVersion} bookId={bookId} initialColor={READING_NOTE_COLORS[0]} onSaved={close}
+    <DiaryEntryForm key={`${bookId}:${formVersion}`} bookId={bookId} initialColor={READING_NOTE_COLORS[0]} onSaved={() => { close(); setFormVersion(value => value + 1); }}
       renderSheet={(fields, footer) => (
         <LibrarySheet title="Nova memória" visible={visible} height={height * 0.86} hasForm
-          onClose={close} onDismiss={() => setFormVersion(value => value + 1)}
+          onClose={close}
           backgroundColor={isNight ? darkTheme.surface : colors.paper}
           textColor={isNight ? darkTheme.text : colors.ink} mutedColor={isNight ? darkTheme.textMuted : colors.muted}
           footer={<View style={{ paddingTop: 8 }}>{footer}</View>}>
-          <View style={{ gap: 16 }}>{fields}</View>
+          <View style={{ gap: 16 }}><Text style={{ color: isNight ? darkTheme.textMuted : colors.muted, fontSize: 15, lineHeight: 21 }}>Guarde uma ideia, uma impressão ou um trecho que você quer lembrar. A página e os outros detalhes são opcionais.</Text>{fields}</View>
         </LibrarySheet>
       )} />
   );

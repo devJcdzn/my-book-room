@@ -8,13 +8,28 @@ type Props = ComponentProps<typeof Pressable> & {
   loading?: boolean;
   isNight?: boolean;
   tone?: 'primary' | 'secondary';
+  backgroundColor?: string;
+  textColor?: string;
 };
 
-export function PrimaryButton({ label, loading = false, tone = 'primary', isNight = false, disabled, style, accessibilityLabel, ...props }: Props) {
+export function PrimaryButton({
+  label,
+  loading = false,
+  tone = 'primary',
+  isNight = false,
+  backgroundColor: backgroundColorOverride,
+  textColor: textColorOverride,
+  disabled,
+  style,
+  accessibilityLabel,
+  ...props
+}: Props) {
   const isDisabled = disabled || loading;
   const secondary = tone === 'secondary';
-  const backgroundColor = secondary ? (isNight ? darkTheme.selection : colors.sageSoft) : (isNight ? darkTheme.primary : colors.ink);
-  const color = secondary ? (isNight ? darkTheme.selectionText : colors.ink) : (isNight ? darkTheme.actionText : colors.white);
+  const backgroundColor =
+    backgroundColorOverride ?? (secondary ? (isNight ? darkTheme.selection : colors.sageSoft) : (isNight ? darkTheme.primary : colors.ink));
+  const color =
+    textColorOverride ?? (secondary ? (isNight ? darkTheme.selectionText : colors.ink) : (isNight ? darkTheme.actionText : colors.white));
   return (
     <Pressable
       {...props}

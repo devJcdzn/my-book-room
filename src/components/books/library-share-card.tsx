@@ -1,3 +1,4 @@
+import { WIDGET_SIZES, type WidgetSize } from '@/src/utils/home-widgets';
 import { Image } from 'expo-image';
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -7,6 +8,7 @@ import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { ShelfProp } from '@/src/components/books/shelf-props';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import {
+  SHELF_PROP_DIMENSIONS,
   resolveActiveLibraryPalette,
   type LibraryLightingMode,
   type LibraryPaletteAdaptMode,
@@ -51,6 +53,7 @@ type Props = {
   favoriteBookIds: readonly string[];
   activeBookId?: string;
   readerName: string;
+  libraryName?: string;
   format: LibraryShareFormat;
   filter: LibraryShareFilter;
   displayMode: LibraryShareDisplayMode;
@@ -65,6 +68,7 @@ type Props = {
   fairyLightsActive: boolean;
   shelfProps: readonly ShelfPropId[];
   onReadyChange?: (ready: boolean) => void;
+  widgetSize?: WidgetSize;
 };
 
 export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCard(
@@ -73,6 +77,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
     favoriteBookIds,
     activeBookId,
     readerName,
+    libraryName,
     format,
     filter,
     displayMode,
@@ -87,10 +92,12 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
     fairyLightsActive,
     shelfProps,
     onReadyChange,
+    widgetSize,
   },
   ref,
 ) {
-  const cardHeight = SHARE_CARD_HEIGHT[format];
+  const widget = widgetSize ? WIDGET_SIZES[widgetSize] : undefined;
+  const cardHeight = widget?.height ?? SHARE_CARD_HEIGHT[format];
   const { tokens: palette, isDarkSurface, sceneAmbience } = resolveActiveLibraryPalette(
     backgroundId,
     globalAmbience,
@@ -100,16 +107,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
   const readingShelves = useLibraryStore((state) => state.readingShelves);
   const completedShelves = useLibraryStore((state) => state.completedShelves);
   const wantToReadShelves = useLibraryStore((state) => state.wantToReadShelves);
-  const shelfNames = useLibraryStore((state) => state.shelfNames);
   const propPlacements = useLibraryStore((state) => state.libraryPropPlacements);
-
-  const rowCustomNames = useMemo(() => {
-    const count = Math.max(1, readingShelves.length, completedShelves.length, wantToReadShelves.length);
-    return Array.from({ length: count }, (_, idx) => {
-      const ids = [readingShelves[idx], completedShelves[idx], wantToReadShelves[idx]].filter(Boolean);
-      return ids.map((id) => shelfNames[id]).find(Boolean) ?? '';
-    });
-  }, [readingShelves, completedShelves, wantToReadShelves, shelfNames]);
 
   const selectedBooks = useMemo(
     () => selectLibraryShareBooks(books, filter, favoriteBookIds, activeBookId, format === 'story' ? 30 : 22),
@@ -126,7 +124,8 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
         shelfProps,
         propPlacements,
         format,
-        rowWidth: 266,
+        rowWidth: (widget?.width ?? SHARE_CARD_WIDTH) - 54,
+        rowLimit: widget?.rows,
       });
     }
     return layoutShareShelves({
@@ -147,6 +146,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
     propPlacements,
     format,
     selectedBooks,
+    widget,
   ]);
 
   const stats = useMemo(
@@ -164,7 +164,13 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
   const [imageStates, setImageStates] = useState<ReadonlyMap<string, 'ready' | 'failed'>>(() => new Map());
 
   const slotSignature = useMemo(
-    () => visibleSlots.map((s) => `${s.book.id}:${s.face}:${s.book.coverUrl ?? ''}`).join('|'),
+    () =>
+      visibleSlots
+        .map((s) => {
+          const photo = s.face === 'spine' ? s.book.artwork?.faces.spine : s.book.artwork?.faces.cover;
+          return `${s.book.id}:${s.face}:${photo?.version ?? ''}:${s.book.coverUrl ?? ''}`;
+        })
+        .join('|'),
     [visibleSlots],
   );
 
@@ -215,19 +221,23 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
   const cardOutline = isDarkSurface ? 'rgba(255, 248, 238, 0.14)' : 'rgba(50, 37, 31, 0.10)';
 
   const shelfCount = rows.length;
-  const itemScale = shelfCount <= 1
+  const widestRow = Math.max(1, ...rows.map(row => (row.ordered ?? row.items.map(slot => ({ kind: 'book' as const, slot })))
+    .reduce((width, entry) => width + (entry.kind === 'book' ? entry.slot.width : SHELF_PROP_DIMENSIONS[entry.propId].width * 0.65) + 5, 0)));
+  const widgetScale = widget ? Math.max(0.6, Math.min(2, (widget.width - 44) / widestRow,
+    ((widget.height - 48 - Math.max(0, shelfCount - 1) * 4) / Math.max(1, shelfCount) - 10) / 72)) : 1;
+  const itemScale = widget ? widgetScale : shelfCount <= 1
     ? (format === 'story' ? 1.32 : 1.24)
     : shelfCount === 2
       ? (format === 'story' ? 1.22 : 1.12)
       : shelfCount === 3
         ? (format === 'story' ? 1.04 : 0.96)
         : 0.9;
-  const propSize = shelfCount <= 2 ? 'preview' : 'share';
-  const shelfGap = shelfCount <= 2
-    ? (format === 'story' ? 24 : 16)
+  const propSize = widget ? 'share' : shelfCount <= 2 ? 'preview' : 'share';
+  const shelfGap = widget ? 4 : shelfCount <= 2
+    ? (format === 'story' ? 16 : 12)
     : shelfCount === 3
-      ? (format === 'story' ? 14 : 10)
-      : 8;
+      ? (format === 'story' ? 10 : 8)
+      : 6;
 
   return (
     <View
@@ -236,7 +246,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
       style={[
         styles.captureShell,
         {
-          width: SHARE_CARD_WIDTH,
+          width: widget?.width ?? SHARE_CARD_WIDTH,
           height: cardHeight,
         },
       ]}
@@ -247,6 +257,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
           {
             backgroundColor: palette.background,
             borderColor: cardOutline,
+            ...(widget ? { borderWidth: 0, borderRadius: 0, paddingHorizontal: 12 } : {}),
           },
         ]}
       >
@@ -260,43 +271,52 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
         />
 
         {/* Top Editorial Header */}
-        <View style={[styles.topHeader, format === 'story' ? styles.topHeaderStory : styles.topHeaderFeed]}>
+        {!widget && <View style={[styles.topHeader, format === 'story' ? styles.topHeaderStory : styles.topHeaderFeed]}>
           <Text {...cardText} numberOfLines={1} style={[styles.eyebrow, { color: palette.mutedText }]}>
             {FILTER_SUBTITLE[filter].toUpperCase()}
           </Text>
           <Text {...cardText} numberOfLines={1} style={[styles.title, { color: palette.text }]}>
-            Biblioteca de {stats.readerName}
+            {libraryName?.trim() ? libraryName.trim() : `Biblioteca de ${stats.readerName}`}
           </Text>
-        </View>
+        </View>}
 
         {/* Multi-shelf Bookcase Stage */}
         <View style={[styles.shelvesStage, { gap: shelfGap }]}>
-          {rows.map((row) => {
-            const customLabel = filter === 'all' ? rowCustomNames[row.index] : '';
-            return (
-              <View key={`share-row-${row.index}`} style={styles.shelfRow}>
-                {customLabel ? (
-                  <Text {...cardText} numberOfLines={1} style={[styles.shelfCaption, { color: palette.mutedText }]}>
-                    {customLabel}
-                  </Text>
-                ) : null}
-                <View
-                  style={[
-                    styles.booksCluster,
-                    { minHeight: Math.round(68 * itemScale) },
-                    displayMode === 'covers' && styles.booksClusterCovers,
-                  ]}
-                >
-                  {row.ordered ? (
-                    row.ordered.map((entry) => {
-                      if (entry.kind === 'prop') {
-                        return (
-                          <View key={`row-${row.index}-${entry.key}`} style={styles.propWrapper}>
-                            <ShelfProp propId={entry.propId} size={propSize} lightsOn={lightsOn} animated={false} />
-                          </View>
-                        );
-                      }
-                      const { slot } = entry;
+          {rows.map((row) => (
+            <View key={`share-row-${row.index}`} style={styles.shelfRow}>
+              <View
+                style={[
+                  styles.booksCluster,
+                  { minHeight: Math.round(72 * itemScale) },
+                  displayMode === 'covers' && styles.booksClusterCovers,
+                ]}
+              >
+                {row.ordered ? (
+                  row.ordered.map((entry) => {
+                    if (entry.kind === 'prop') {
+                      return (
+                        <View key={`row-${row.index}-${entry.key}`} style={styles.propWrapper}>
+                          <ShelfProp propId={entry.propId} displayScale={widget ? widgetScale : 1} size={propSize} lightsOn={lightsOn} animated={false} />
+                        </View>
+                      );
+                    }
+                    const { slot } = entry;
+                    const uri = slotUrls.get(`${slot.book.id}:${slot.face}`);
+                    const failed = uri ? imageStates.get(uri) === 'failed' : true;
+                    return (
+                      <ShareBookItem
+                        key={`${slot.book.id}-${slot.face}`}
+                        slot={slot}
+                        itemScale={itemScale}
+                        uri={!failed ? uri : undefined}
+                        rawUri={uri}
+                        onSettled={markImage}
+                      />
+                    );
+                  })
+                ) : (
+                  <>
+                    {row.items.map((slot) => {
                       const uri = slotUrls.get(`${slot.book.id}:${slot.face}`);
                       const failed = uri ? imageStates.get(uri) === 'failed' : true;
                       return (
@@ -309,51 +329,34 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
                           onSettled={markImage}
                         />
                       );
-                    })
-                  ) : (
-                    <>
-                      {row.items.map((slot) => {
-                        const uri = slotUrls.get(`${slot.book.id}:${slot.face}`);
-                        const failed = uri ? imageStates.get(uri) === 'failed' : true;
-                        return (
-                          <ShareBookItem
-                            key={`${slot.book.id}-${slot.face}`}
-                            slot={slot}
-                            itemScale={itemScale}
-                            uri={!failed ? uri : undefined}
-                            rawUri={uri}
-                            onSettled={markImage}
-                          />
-                        );
-                      })}
-                      {row.props.map((propId, idx) => (
-                        <View key={`row-${row.index}-prop-${propId}-${idx}`} style={styles.propWrapper}>
-                          <ShelfProp propId={propId} size={propSize} lightsOn={lightsOn} animated={false} />
-                        </View>
-                      ))}
-                    </>
-                  )}
-                </View>
-                <View style={styles.plankOverlap}>
-                  <BookshelfPlank
-                    ambience={sceneAmbience}
-                    backgroundId={backgroundId}
-                    shelfStyleId={shelfStyleId}
-                    lightingMode={lightingMode}
-                    adaptMode={adaptMode}
-                    showFairyLights={fairyLightsActive}
-                    lightsOn={lightsOn}
-                    animated={false}
-                    size={shelfCount <= 2 ? 'regular' : 'compact'}
-                  />
-                </View>
+                    })}
+                    {row.props.map((propId, idx) => (
+                      <View key={`row-${row.index}-prop-${propId}-${idx}`} style={styles.propWrapper}>
+                        <ShelfProp propId={propId} displayScale={widget ? widgetScale : 1} size={propSize} lightsOn={lightsOn} animated={false} />
+                      </View>
+                    ))}
+                  </>
+                )}
               </View>
-            );
-          })}
+              <View style={styles.plankOverlap}>
+                <BookshelfPlank
+                  ambience={sceneAmbience}
+                  backgroundId={backgroundId}
+                  shelfStyleId={shelfStyleId}
+                  lightingMode={lightingMode}
+                  adaptMode={adaptMode}
+                  showFairyLights={fairyLightsActive}
+                  lightsOn={lightsOn}
+                  animated={false}
+                  size={widget ? 'mini' : shelfCount <= 2 ? 'regular' : 'compact'}
+                />
+              </View>
+            </View>
+          ))}
         </View>
 
         {/* Bottom Stats Strip (Slow Read + Nookly Editorial Style) */}
-        <View style={[styles.footerWrap, format === 'story' ? styles.footerStory : styles.footerFeed]}>
+        {!widget && <View style={[styles.footerWrap, format === 'story' ? styles.footerStory : styles.footerFeed]}>
           {showStats ? (
             <View style={[styles.statsPanel, { backgroundColor: statsCardBg, borderColor: palette.border }]}>
               <View style={styles.statCell}>
@@ -386,7 +389,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
           ) : null}
 
           <NooklyWatermark color={palette.text} size={15} opacity={0.86} />
-        </View>
+        </View>}
       </View>
     </View>
   );
@@ -412,7 +415,7 @@ function ShareBookItem({
   const [loadedSize, setLoadedSize] = useState<{ uri: string; aspect: number }>();
   const aspect = loadedSize && loadedSize.uri === uri ? loadedSize.aspect : undefined;
   const resolvedWidth = isSpine && aspect
-    ? Math.min(Math.round(38 * itemScale), Math.max(8, Math.round(scaledHeight * aspect)))
+    ? Math.min(Math.round(24 * itemScale), Math.max(Math.round(12 * itemScale), Math.round(scaledHeight * aspect)))
     : scaledDefaultWidth;
 
   return (
@@ -432,8 +435,7 @@ function ShareBookItem({
       {uri && rawUri ? (
         <Image
           source={uri}
-          contentFit={isSpine ? 'contain' : 'cover'}
-          contentPosition={isSpine ? { top: '100%', left: '50%' } : 'center'}
+          contentFit={isSpine ? 'fill' : 'cover'}
           onLoad={({ source }) => {
             if (isSpine && source.width > 0 && source.height > 0) {
               setLoadedSize({ uri, aspect: source.width / source.height });

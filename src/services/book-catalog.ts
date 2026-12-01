@@ -2,13 +2,22 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { coverUrlForId, isValidIsbn, normalizeIsbn, OPEN_LIBRARY_PAGE_SIZE } from '@/src/services/open-library';
 import { supabase } from '@/src/services/supabase';
-import type { BookSearchResult } from '@/src/types/book';
+import type { BookPagesSource, BookSearchResult, CatalogLocale } from '@/src/types/book';
+import {
+  getPreferredCatalogLocale,
+  isCanonicalBookKey,
+  isOpenLibraryWorkKey,
+  normalizeCatalogLocale,
+} from '@/src/utils/book-key';
 
-export type CatalogPagesSource = 'open_library' | 'user';
+export type CatalogPagesSource = BookPagesSource;
 
 export type CatalogBookRow = {
-  work_key: string;
+  work_key?: string;
+  book_key?: string;
   edition_key: string | null;
+  google_volume_id?: string | null;
+  wikidata_qid?: string | null;
   title: string;
   author: string;
   isbn: string | null;
@@ -16,6 +25,12 @@ export type CatalogBookRow = {
   total_pages: number | null;
   pages_source: CatalogPagesSource;
   cover_id: number | null;
+  cover_url?: string | null;
+  publisher?: string | null;
+  publish_date?: string | null;
+  description?: string | null;
+  subjects?: string[] | null;
+  matched_locale?: string | null;
   collection_id?: string | null;
   series_title?: string | null;
   series_position?: number | string | null;
@@ -32,11 +47,12 @@ export type CatalogUpsertInput = {
   result: BookSearchResult;
   totalPages?: number;
   totalPagesSource?: CatalogPagesSource;
+  locale?: CatalogLocale;
 };
 
 export type BookCatalogClient = {
   available: boolean;
-  searchBooks: (query: string, page?: number, signal?: AbortSignal) => Promise<CatalogSearchPage>;
+  searchBooks: (query: string, page?: number, signal?: AbortSignal, locale?: CatalogLocale) => Promise<CatalogSearchPage>;
   upsertBook: (input: CatalogUpsertInput) => Promise<void>;
 };
 
@@ -68,6 +84,7 @@ const MAX_AUTHOR_LENGTH = 300;
 const MAX_ISBN_LENGTH = 32;
 const MAX_EDITION_KEY_LENGTH = 200;
 const MAX_WORK_KEY_LENGTH = 200;
+const MAX_COVER_URL_LENGTH = 1000;
 const MAX_PAGE_COUNT = 99_999;
 const DEFAULT_TIMEOUT_MS = 3_500;
 const DEFAULT_RETRY_DELAY_MS = 250;
@@ -83,23 +100,39 @@ const optionalText = (value: unknown, maximum: number) => {
   return trimmed && trimmed.length <= maximum ? trimmed : undefined;
 };
 
-const isWorkKey = (value: string) => /^\/works\/[A-Za-z0-9_-]+$/.test(value) && value.length <= MAX_WORK_KEY_LENGTH;
-
 const isEditionKey = (value: string) => /^\/books\/[A-Za-z0-9_-]+$/.test(value) && value.length <= MAX_EDITION_KEY_LENGTH;
+
+const isSafeCoverUrl = (value: string) => {
+  if (value.length > MAX_COVER_URL_LENGTH || !value.startsWith('https://')) return false;
+  try {
+    const host = new URL(value).hostname;
+    return host === 'covers.openlibrary.org' || host === 'books.google.com' || host === 'books.googleusercontent.com';
+  } catch {
+    return false;
+  }
+};
 
 export const mapCatalogRow = (value: unknown): BookSearchResult | undefined => {
   if (!value || typeof value !== 'object') return undefined;
   const row = value as Partial<CatalogBookRow>;
-  const workKey = optionalText(row.work_key, MAX_WORK_KEY_LENGTH);
+  const workKey = optionalText(row.book_key ?? row.work_key, MAX_WORK_KEY_LENGTH);
   const title = optionalText(row.title, MAX_TITLE_LENGTH);
   const author = optionalText(row.author, MAX_AUTHOR_LENGTH);
-  if (!workKey || !isWorkKey(workKey) || !title || !author) return undefined;
+  if (!workKey || !isCanonicalBookKey(workKey) || !title || !author) return undefined;
 
   const editionKey = typeof row.edition_key === 'string' && isEditionKey(row.edition_key)
     ? row.edition_key
     : undefined;
+  const googleVolumeId = typeof row.google_volume_id === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(row.google_volume_id)
+    ? row.google_volume_id
+    : undefined;
+  const wikidataQid = typeof row.wikidata_qid === 'string' && /^Q\d+$/.test(row.wikidata_qid)
+    ? row.wikidata_qid
+    : undefined;
   const totalPages = positiveInteger(row.total_pages);
   const coverId = positiveInteger(row.cover_id, Number.MAX_SAFE_INTEGER);
+  const rawCoverUrl = optionalText(row.cover_url, MAX_COVER_URL_LENGTH);
+  const coverUrl = (rawCoverUrl && isSafeCoverUrl(rawCoverUrl) ? rawCoverUrl : undefined) ?? coverUrlForId(coverId);
   const firstPublishYear = typeof row.first_publish_year === 'number'
     && Number.isInteger(row.first_publish_year)
     && row.first_publish_year >= 0
@@ -108,20 +141,54 @@ export const mapCatalogRow = (value: unknown): BookSearchResult | undefined => {
     : undefined;
   const isbn = optionalText(row.isbn, MAX_ISBN_LENGTH);
   if (isbn && !/^[0-9Xx-]+$/.test(isbn)) return undefined;
-  if (row.pages_source !== 'open_library' && row.pages_source !== 'user') return undefined;
+  if (row.pages_source !== 'open_library' && row.pages_source !== 'google_books' && row.pages_source !== 'user') {
+    return undefined;
+  }
   const pagesSource = row.pages_source;
+
+  const collectionId = optionalText(row.collection_id, 160);
+  const seriesTitle = optionalText(row.series_title, MAX_TITLE_LENGTH);
+  const rawPos = row.series_position != null ? Number(row.series_position) : undefined;
+  const seriesPosition = rawPos !== undefined && Number.isFinite(rawPos) && rawPos > 0 && rawPos < 1000
+    ? rawPos
+    : undefined;
+
+  const publisher = optionalText(row.publisher, 300);
+  const description = optionalText(row.description, 8_000);
+  const subjects = Array.isArray(row.subjects)
+    ? row.subjects.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 8)
+    : undefined;
+  const locale = row.matched_locale ? normalizeCatalogLocale(row.matched_locale) : undefined;
 
   return {
     workKey,
     editionKey,
+    ...(googleVolumeId ? { googleVolumeId } : {}),
+    ...(wikidataQid ? { wikidataQid } : {}),
+    ...(locale ? { locale } : {}),
     title,
     author,
     totalPages,
     totalPagesSource: totalPages ? pagesSource : undefined,
     coverId,
-    coverUrl: coverUrlForId(coverId),
+    coverUrl,
     isbn,
     firstPublishYear,
+    ...(publisher ? { publisher } : {}),
+    ...(description ? { description } : {}),
+    ...(subjects?.length ? { subjects } : {}),
+    ...(collectionId && seriesTitle
+      ? {
+          series: {
+            collectionId,
+            title: seriesTitle,
+            ...(seriesPosition !== undefined
+              ? { position: seriesPosition, positionLabel: `Livro ${seriesPosition}` }
+              : {}),
+            source: 'combined' as const,
+          },
+        }
+      : {}),
   };
 };
 
@@ -203,21 +270,39 @@ export const createBookCatalogClient = ({
 }: CatalogClientOptions = {}): BookCatalogClient => {
   const inFlight = new Map<string, Promise<void>>();
 
-  const searchBooks = async (query: string, page = 1, signal?: AbortSignal): Promise<CatalogSearchPage> => {
+  const searchBooks = async (
+    query: string,
+    page = 1,
+    signal?: AbortSignal,
+    locale: CatalogLocale = getPreferredCatalogLocale(),
+  ): Promise<CatalogSearchPage> => {
     const trimmed = query.trim();
     if (!client || !trimmed) return { results: [], page, hasMore: false };
 
     const rows = await runWithRetry(async (requestSignal) => {
-      const request = client
+      const rpcRequest = client.rpc('search_catalog_books', {
+        p_query: trimmed,
+        p_locale: locale,
+        p_page: page,
+        p_limit: pageSize,
+      });
+      rpcRequest.abortSignal(requestSignal);
+      const rpcResponse = await rpcRequest;
+      if (!rpcResponse.error && Array.isArray(rpcResponse.data)) {
+        return rpcResponse.data;
+      }
+
+      // Fallback for legacy environments where search_catalog_books is not deployed yet
+      const legacyRequest = client
         .from(TABLE)
         .select(SELECT_COLUMNS)
         .textSearch('search_document', trimmed, { type: 'websearch', config: 'simple' })
         .order('last_seen_at', { ascending: false })
         .range((page - 1) * pageSize, page * pageSize - 1);
-      request.abortSignal(requestSignal);
-      const response = await request;
-      if (response.error) throw response.error;
-      return response.data ?? [];
+      legacyRequest.abortSignal(requestSignal);
+      const legacyResponse = await legacyRequest;
+      if (legacyResponse.error) throw legacyResponse.error;
+      return legacyResponse.data ?? [];
     }, timeoutMs, retryDelayMs, signal);
 
     const results = rows
@@ -244,14 +329,14 @@ export const createBookCatalogClient = ({
 
     const title = optionalText(input.result.title, MAX_TITLE_LENGTH);
     const author = optionalText(input.result.author, MAX_AUTHOR_LENGTH);
-    if (!title || !author || !isWorkKey(input.result.workKey)) {
+    if (!title || !author || !isCanonicalBookKey(input.result.workKey)) {
       return Promise.reject(new Error('Os metadados do livro não são válidos para o catálogo.'));
     }
 
     const pagesSource = input.totalPagesSource
       ?? input.result.totalPagesSource
       ?? 'open_library';
-    if (pagesSource !== 'open_library' && pagesSource !== 'user') {
+    if (pagesSource !== 'open_library' && pagesSource !== 'google_books' && pagesSource !== 'user') {
       return Promise.reject(new Error('A origem das páginas do catálogo é inválida.'));
     }
     if (pagesSource === 'user' && totalPages === undefined) {
@@ -260,18 +345,42 @@ export const createBookCatalogClient = ({
     if (input.result.editionKey && !isEditionKey(input.result.editionKey)) {
       return Promise.reject(new Error('A edição do livro não é válida para o catálogo.'));
     }
+
+    const locale = input.locale ?? input.result.locale ?? getPreferredCatalogLocale();
+    const useLegacyRpc = isOpenLibraryWorkKey(input.result.workKey)
+      && pagesSource !== 'google_books'
+      && !input.result.googleVolumeId
+      && !(input.result.coverUrl?.includes('books.google'));
+
     const promise = runWithRetry(async (requestSignal) => {
-      const request = client.rpc('upsert_open_library_book', {
-        p_author: author,
-        p_cover_id: input.result.coverId ?? null,
-        p_edition_key: input.result.editionKey ?? null,
-        p_first_publish_year: input.result.firstPublishYear ?? null,
-        p_isbn: input.result.isbn ?? null,
-        p_pages_source: pagesSource,
-        p_title: title,
-        p_total_pages: totalPages ?? null,
-        p_work_key: input.result.workKey,
-      });
+      const request = useLegacyRpc
+        ? client.rpc('upsert_open_library_book', {
+            p_author: author,
+            p_cover_id: input.result.coverId ?? null,
+            p_edition_key: input.result.editionKey ?? null,
+            p_first_publish_year: input.result.firstPublishYear ?? null,
+            p_isbn: input.result.isbn ?? null,
+            p_pages_source: pagesSource,
+            p_title: title,
+            p_total_pages: totalPages ?? null,
+            p_work_key: input.result.workKey,
+          })
+        : client.rpc('upsert_catalog_book_user_pages', {
+            p_book_key: input.result.workKey,
+            p_title: title,
+            p_author: author,
+            p_total_pages: totalPages ?? null,
+            p_pages_source: pagesSource,
+            p_locale: locale,
+            p_edition_key: input.result.editionKey ?? null,
+            p_google_volume_id: input.result.googleVolumeId ?? null,
+            p_isbn: input.result.isbn ?? null,
+            p_first_publish_year: input.result.firstPublishYear ?? null,
+            p_cover_id: input.result.coverId ?? null,
+            p_cover_url: input.result.coverUrl && isSafeCoverUrl(input.result.coverUrl)
+              ? input.result.coverUrl
+              : null,
+          });
       request.abortSignal(requestSignal);
       const response = await request;
       if (response.error) throw response.error;
@@ -294,7 +403,7 @@ export const bookCatalogClient = createBookCatalogClient();
 
 export async function rememberCatalogEdition(result: BookSearchResult) {
   await bookCatalogClient.upsertBook({ result });
-  if (!supabase || !result.editionKey || !result.isbn || !isValidIsbn(result.isbn)) return;
+  if (!supabase || !isOpenLibraryWorkKey(result.workKey) || !result.editionKey || !result.isbn || !isValidIsbn(result.isbn)) return;
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
   const { error } = await supabase.rpc('remember_open_library_catalog_edition', {
@@ -303,15 +412,35 @@ export async function rememberCatalogEdition(result: BookSearchResult) {
   if (error) throw error;
 }
 
-export async function findCatalogEditionByIsbn(isbn: string): Promise<BookSearchResult | undefined> {
+export async function findCatalogEditionByIsbn(
+  isbn: string,
+  locale: CatalogLocale = getPreferredCatalogLocale(),
+): Promise<BookSearchResult | undefined> {
   if (!supabase || !isValidIsbn(isbn)) return;
+  const normalized = normalizeIsbn(isbn);
+  const rpc = await supabase.rpc('search_catalog_books', {
+    p_query: normalized,
+    p_locale: locale,
+    p_page: 1,
+    p_limit: 1,
+  });
+  if (!rpc.error && Array.isArray(rpc.data) && rpc.data.length > 0) {
+    const mapped = mapCatalogRow(rpc.data[0]);
+    if (mapped) return mapped;
+  }
+
   const { data, error } = await supabase.from('open_library_catalog_editions')
     .select('isbn,work_key,edition_key,open_library_books(title,author)')
-    .eq('isbn', normalizeIsbn(isbn))
+    .eq('isbn', normalized)
     .maybeSingle();
   if (error || !data) return;
   const work = Array.isArray(data.open_library_books) ? data.open_library_books[0] : data.open_library_books;
   if (!work) return;
-  return { isbn: data.isbn, workKey: data.work_key, editionKey: data.edition_key,
-    title: work.title, author: work.author };
+  return {
+    isbn: data.isbn,
+    workKey: data.work_key,
+    editionKey: data.edition_key,
+    title: work.title,
+    author: work.author,
+  };
 }

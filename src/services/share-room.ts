@@ -72,26 +72,58 @@ export const formatReadingStatsSummary = (stats: ReadingStats): string => {
   return lines.join('\n');
 };
 
+// View-shot returns absolute paths on iOS; native sharing requires a file URL.
+export function shareFileUri(uri: string): string {
+  if (uri.startsWith('file://') || uri.startsWith('content://')) return uri;
+  if (uri.startsWith('/')) return `file://${uri}`;
+  throw new Error('Arquivo de compartilhamento inválido.');
+}
+
+export async function captureShareImage(capture: () => Promise<string>, timeoutMs = 15000): Promise<string> {
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const image = Promise.resolve().then(capture).then(uri => {
+    if (expired) void import('react-native-view-shot').then(({ releaseCapture }) => releaseCapture(uri)).catch(() => {});
+    return uri;
+  });
+  try {
+    return await Promise.race([image, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { expired = true; reject(new Error('A imagem demorou para ficar pronta. Tente novamente.')); }, timeoutMs);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const shareToInstagramOrSystem = async ({
   imageUri,
   message,
   mimeType = 'image/png',
+  dialogTitle = 'Compartilhar quarto',
 }: {
   imageUri?: string | null;
   mimeType?: 'image/png' | 'video/mp4';
   message?: string;
+  dialogTitle?: string;
 }): Promise<boolean> => {
   try {
-    const title = 'Quarto no Nookly';
+    const title = dialogTitle;
 
     if (imageUri) {
+      const uri = shareFileUri(imageUri);
+      const { Platform, Share } = await import('react-native');
+      if (Platform.OS === 'ios') {
+        // Use the built-in file share API after dismissing our preview sheet.
+        await Share.share({ url: uri, title }, { subject: title });
+        return true;
+      }
       const Sharing = await import('expo-sharing');
       if (!(await Sharing.isAvailableAsync())) {
         return false;
       }
 
-      await Sharing.shareAsync(imageUri, {
-        dialogTitle: 'Compartilhar quarto',
+      await Sharing.shareAsync(uri, {
+        dialogTitle,
         mimeType,
         UTI: mimeType === 'video/mp4' ? 'public.mpeg-4' : 'public.png',
       });
@@ -100,7 +132,7 @@ export const shareToInstagramOrSystem = async ({
 
     const { Share } = await import('react-native');
     const result = await Share.share({ message: message ?? '', title }, {
-      dialogTitle: 'Compartilhar quarto',
+      dialogTitle,
       subject: title,
     });
     return result.action === Share.sharedAction;

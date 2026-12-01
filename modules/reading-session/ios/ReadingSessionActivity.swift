@@ -18,8 +18,21 @@ struct ReadingSessionAttributes: ActivityAttributes {
 }
 
 @available(iOS 16.2, *)
+@MainActor
 enum ReadingSessionPresentation {
+  private static var pendingRefresh: Task<Void, Never>?
+
   static func refresh(_ scope: String, allowStart: Bool) async {
+    let previous = pendingRefresh
+    let task = Task {
+      await previous?.value
+      await refreshPresentation(scope, allowStart: allowStart)
+    }
+    pendingRefresh = task
+    await task.value
+  }
+
+  private static func refreshPresentation(_ scope: String, allowStart: Bool) async {
     guard (try? ReadingSessionState.isActive(scope)) == true, let state = try? ReadingSessionState.read(scope) else { return }
     let timer = state["timer"] as? [String: Any]
     let activities = Activity<ReadingSessionAttributes>.activities
@@ -35,6 +48,10 @@ enum ReadingSessionPresentation {
       segmentStartedAt: (timer["segmentStartedAt"] as? String).map(ReadingSessionState.milliseconds),
       coverPath: state["coverPath"] as? String), staleDate: nil)
     if let activity = activities.first(where: { $0.attributes.scope == scope && $0.attributes.sessionId == id }) {
+      // Recover controls duplicated by earlier overlapping refreshes.
+      for duplicate in activities where duplicate.attributes.scope == scope && duplicate.attributes.sessionId == id && duplicate.id != activity.id {
+        await duplicate.end(nil, dismissalPolicy: .immediate)
+      }
       await activity.update(content)
     } else if allowStart, state["presentationStarted"] as? Bool != true, ActivityAuthorizationInfo().areActivitiesEnabled {
       do {
@@ -233,6 +250,9 @@ private struct ReadingSessionClock: View {
 struct ReadingSessionWidgetBundle: WidgetBundle {
   var body: some Widget {
     if #available(iOS 16.2, *) { ReadingSessionActivity() }
+    NooklyReadingWidget()
+    NooklyRoomWidget()
+    NooklyLibraryWidget()
   }
 }
 #endif

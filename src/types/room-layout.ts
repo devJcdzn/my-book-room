@@ -1,6 +1,10 @@
+import { decorModel } from './room-decor';
+import { roomSupportSurfaces, validSupportedPiece } from './room-supports';
 import furnitureManifest from '../../output/room-collections/library-furniture-manifest.json';
 import { normalizeAvatar, type ProfileAvatar } from '@/src/types/profile-avatar';
 export type RoomCategory =
+  | "decoration"
+  | "support"
   | "desk"
   | "seat"
   | "bookcase"
@@ -12,7 +16,7 @@ export type RoomCategory =
   | "plant"
   | "pillow"
   | "cat";
-export type RoomSurface = "floor" | "back-wall" | "left-wall" | "desk";
+export type RoomSurface = "floor" | "back-wall" | "left-wall" | "desk" | "support";
 export type RoomPosition = [number, number, number];
 export type RoomPiece = {
   id: string;
@@ -23,6 +27,8 @@ export type RoomPiece = {
   surface: RoomSurface;
   position: RoomPosition;
   rotation: number;
+  supportId?: string;
+  supportSurfaceId?: string;
   photoUri?: string;
   photo?: ProfileAvatar;
   bookId?: string;
@@ -39,8 +45,10 @@ export const WALL_FINISHES = [
 ] as const;
 export type WallFinish = typeof WALL_FINISHES[number]["id"];
 
-export type RoomLayout = { version: 2; roomSize: RoomSize; pieces: RoomPiece[]; wallFinish?: WallFinish; legacyPhoto?: ProfileAvatar };
+export type RoomLayout = { version: 3; roomSize: RoomSize; pieces: RoomPiece[]; wallFinish?: WallFinish; legacyPhoto?: ProfileAvatar };
 export const ROOM_CATEGORIES: { id: RoomCategory; name: string }[] = [
+  { id: "decoration", name: "Decorações literárias" },
+  { id: "support", name: "Apoios" },
   { id: "desk", name: "Mesa" },
   { id: "seat", name: "Assento" },
   { id: "bookcase", name: "Estante" },
@@ -80,11 +88,12 @@ export const PLANT_VARIANTS = [
 ];
 export const roomPlantScale = (piece: RoomPiece) => {
   const plant = PLANT_VARIANTS.find(plant => plant.id === piece.modelId);
-  return piece.surface === 'desk' ? plant?.deskScale ?? 0.6 : plant?.floorScale ?? 1;
+  return (piece.surface === 'desk' || piece.surface === 'support') ? plant?.deskScale ?? 0.6 : plant?.floorScale ?? 1;
 };
 
 // Subtiles are coordinates only; they add no render geometry.
 export const roomPieceMoveStep = (piece: RoomPiece) =>
+  piece.surface === "support" ? 0.05 :
   piece.surface === "back-wall" || piece.surface === "left-wall" ? 0.1
     : piece.category === "plant" ? (piece.surface === "desk" ? 0.1 : 0.25)
     : ["frame", "poster", "window", "cat", "pillow"].includes(piece.category) ? 0.25 : 0.5;
@@ -97,7 +106,7 @@ export function nudgeRoomPiece(
 ): RoomPiece {
   const snap = (value: number) => Math.round(value * 100) / 100;
   const position: RoomPosition = [...piece.position];
-  if (piece.surface === "floor" || piece.surface === "desk") {
+  if (piece.surface === "floor" || piece.surface === "desk" || piece.surface === "support") {
     const offsets = {
       left: [-1, 1],
       right: [1, -1],
@@ -183,7 +192,8 @@ export function createDefaultRoomLayout(
     ...piece("poster", [-2.88, 1.5, 0.5], "left-wall", Math.PI / 2, "poster"),
     position: [-3 + WALL_INSET, 1.5, 0.5], bookId: legacy.leftWallPosterBookId, aspect: "portrait",
   });
-  return { version: 2, roomSize: 6, pieces: approved };
+  const desk = approved.find(p => p.category === 'desk')!;
+  return { version: 3, roomSize: 6, pieces: approved.map(p => p.surface === 'desk' ? { ...p, surface: 'support', supportId: desk.id, supportSurfaceId: 'top', position: [p.position[0] / ROOM_DESK_SCALE, roomSupportSurfaces(desk)[0].height, p.position[2] / ROOM_DESK_SCALE] as RoomPosition } : p) };
 }
 
 export function resizeRoomLayout(layout: RoomLayout, roomSize: RoomSize): RoomLayout | null {
@@ -278,6 +288,8 @@ function unscaledPieceBounds(piece: RoomPiece): {
   max: RoomPosition;
 } {
   const category = piece.category;
+  const decor = decorModel(piece.modelId);
+  if (decor) return decor.bounds;
   if (category === "poster")
     return { min: [-0.3, 0, -0.02], max: [0.3, 1.2, 0.02] };
   if (category === "cat")
@@ -416,6 +428,8 @@ export function isRoomPlacementValid(
     !Number.isFinite(piece.rotation)
   )
     return false;
+  if (piece.surface !== "support" && (piece.supportId || piece.supportSurfaceId)) return false;
+  if (piece.surface === "support") return validSupportedPiece(piece, pieces);
   if (piece.category === 'plant' && pieces.some(other => other.id !== piece.id && other.category === 'plant' && other.surface === piece.surface)) return false;
   if (piece.surface === "desk") {
     return piece.category === "plant" && pieces.some(p => p.category === "desk") &&
@@ -583,6 +597,7 @@ export function normalizeRoomLayout(
     ? (value as RoomLayout).roomSize
     : 8;
   const pieces: RoomPiece[] = [];
+  const supported: RoomPiece[] = [];
   const migratedPieces = value.pieces.map(raw => {
     if (!raw || typeof raw !== 'object') return raw;
     const piece = raw as RoomPiece;
@@ -598,7 +613,7 @@ export function normalizeRoomLayout(
     const priority = (raw: unknown) => {
       if (!raw || typeof raw !== 'object') return 9;
       const category = (raw as Partial<RoomPiece>).category;
-      return category === 'desk' || category === 'bookcase' ? 0
+      return category === 'desk' || category === 'bookcase' || category === 'support' ? 0
         : category === 'seat' || category === 'lamp' || category === 'rug' ? 1
           : category === 'cat' ? 2 : 3;
     };
@@ -607,6 +622,7 @@ export function normalizeRoomLayout(
   for (const raw of orderedPieces) {
     if (!raw || typeof raw !== "object") continue;
     const p = raw as RoomPiece;
+    if (p.surface === "support") { supported.push(p); continue; }
     if (
       !ROOM_CATEGORIES.some((c) => c.id === p.category) ||
       typeof p.id !== "string" ||
@@ -618,7 +634,7 @@ export function normalizeRoomLayout(
       typeof p.modelId !== "string" ||
       !(p.category === "cat"
         ? p.modelId === "cat"
-        : p.modelId.endsWith(`-${p.category}`))
+        : p.modelId.endsWith(`-${p.category}`) || Boolean(decorModel(p.modelId)))
     )
       continue;
     if (
@@ -628,7 +644,9 @@ export function normalizeRoomLayout(
       !Number.isFinite(p.rotation)
     )
       continue;
-    const wall = p.category === "frame" || p.category === "poster" || p.category === "window";
+    const model = decorModel(p.modelId);
+    if ((p.category === "decoration" || p.category === "support") && !model) continue;
+    const wall = model?.placement === "wall" || p.category === "frame" || p.category === "poster" || p.category === "window";
     if (
       wall
         ? !["back-wall", "left-wall"].includes(p.surface)
@@ -639,12 +657,13 @@ export function normalizeRoomLayout(
           )
     )
       continue;
+    if (model && ((p.category !== (model.id.endsWith("-support") ? "support" : "decoration")) || (model.placement === "support") || (model.placement === "floor" && p.surface !== "floor"))) continue;
     // One plant per surface, including older layouts with repeated decorations.
     if (p.category === 'plant' && pieces.some(piece => piece.category === 'plant' && piece.surface === p.surface)) continue;
     const normalized: RoomPiece = {
       id: p.id.slice(0, 80),
       category: p.category,
-      modelId: p.category === "cat" ? "cat"
+      modelId: model ? model.id : p.category === "cat" ? "cat"
         : (["desk", "seat", "bookcase", "lamp", "rug", "pillow", "window"].includes(p.category) && p.modelId === `botanic-${p.category}`)
           || (["desk", "seat", "bookcase", "lamp", "pillow", "window"].includes(p.category) && p.modelId === `library-${p.category}`)
           || (["desk", "seat", "bookcase", "lamp", "pillow", "window", "frame"].includes(p.category) && p.modelId === `atelier-${p.category}`)
@@ -763,13 +782,30 @@ export function normalizeRoomLayout(
     const cat = pieces.find(piece => piece.category === 'cat')!;
     pieces.push({ id: 'cat-cushion', category: 'pillow', modelId: 'isometric-pillow', finish: 'original', surface: 'floor', position: [cat.position[0], 0, cat.position[2]], rotation: 0 });
   }
+  // Legacy desk plants used local X/Z with a display-scale compensation.
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i];
+    if (p.surface !== 'desk') continue;
+    const desk = pieces.find(item => item.category === 'desk');
+    if (desk) { pieces.splice(i--, 1); supported.push({ ...p, surface: 'support', supportId: desk.id, supportSurfaceId: 'top', position: [p.position[0] / ROOM_DESK_SCALE, roomSupportSurfaces(desk)[0].height, p.position[2] / ROOM_DESK_SCALE] }); }
+  }
+  for (const raw of supported) {
+    if (pieces.length >= MAX_EXTRA_DECORATIONS || typeof raw.id !== 'string' || !raw.id || pieces.some(p => p.id === raw.id) || !Array.isArray(raw.position) || raw.position.length !== 3 || !raw.position.every(Number.isFinite) || !Number.isFinite(raw.rotation)) continue;
+    const model = decorModel(raw.modelId);
+    if (raw.category !== 'plant' && (raw.category !== 'decoration' || model?.placement !== 'support')) continue;
+    const parent = pieces.find(p => p.id === raw.supportId);
+    const area = parent && roomSupportSurfaces(parent).find(area => area.id === raw.supportSurfaceId);
+    if (!area) continue;
+    const candidate: RoomPiece = { id: raw.id.slice(0,80), category: raw.category, modelId: raw.category === 'plant' && !PLANT_VARIANTS.some(p => p.id === raw.modelId) ? 'isometric-plant' : raw.modelId, finish: ROOM_FINISHES.some(f => f.id === raw.finish) ? raw.finish : 'original', color: typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : undefined, surface: 'support', supportId: parent!.id, supportSurfaceId: area.id, position: [raw.position[0], area.height, raw.position[2]], rotation: snapRoomRotation(raw.rotation) };
+    if (validSupportedPiece(candidate, pieces)) pieces.push(candidate);
+  }
   const extras = pieces.filter(
     (p) =>
       (p.category === "plant" && p.id !== "desk-plant") ||
       (p.category === "frame" && !["frame", "poster"].includes(p.id)),
   );
   return {
-    version: 2,
+    version: 3,
     roomSize,
     wallFinish: WALL_FINISHES.find(finish => finish.id === (value as RoomLayout).wallFinish)?.id,
     legacyPhoto: normalizeAvatar((value as RoomLayout).legacyPhoto),

@@ -148,7 +148,6 @@ test('restaurar conta antiga não reabre onboarding concluído neste aparelho', 
 
 test('snapshot local inclui perfil, livros, progresso e sala sem estado transitório', () => {
   const snapshot = createPersistedState({
-    ...normalizePersistedState({}), readingHistoryVersion: 0,
     profile: { name: 'Ana', bio: 'Uma frase', bioAttribution: 'Livro' },
     books: [{ ...readingBook, status: 'completing', currentPage: 200 }],
     activeBookId: readingBook.id,

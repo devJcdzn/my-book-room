@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mergeUniqueResults } from '@/src/services/open-library';
 import { searchBookSources } from '@/src/services/book-search';
 import type { BookSearchResult } from '@/src/types/book';
+import { getPreferredCatalogLocale } from '@/src/utils/book-key';
 
 export type BookSearchStatus =
   | 'idle'
@@ -14,7 +15,7 @@ export type BookSearchStatus =
 
 const messageForError = (error: unknown) => {
   if (error instanceof Error && error.name === 'TimeoutError') {
-    return 'A Open Library demorou para responder. Tente novamente.';
+    return 'O catálogo demorou para responder. Tente novamente.';
   }
   return 'Não foi possível carregar o catálogo agora.';
 };
@@ -47,7 +48,13 @@ export const useBookSearch = (query: string) => {
       setError(undefined);
       setResults([]);
       try {
-        const response = await searchBookSources(normalizedQuery, 1, controller.signal);
+        const response = await searchBookSources(
+          normalizedQuery,
+          1,
+          controller.signal,
+          undefined,
+          getPreferredCatalogLocale(),
+        );
         if (controller.signal.aborted) return;
         setResults(response.results);
         setPage(1);
@@ -78,7 +85,13 @@ export const useBookSearch = (query: string) => {
     setLoadMoreError(undefined);
     try {
       const nextPage = page + 1;
-      const response = await searchBookSources(normalizedQuery, nextPage, controller.signal);
+      const response = await searchBookSources(
+        normalizedQuery,
+        nextPage,
+        controller.signal,
+        undefined,
+        getPreferredCatalogLocale(),
+      );
       if (controller.signal.aborted) return;
       setResults((current) => mergeUniqueResults(current, response.results));
       setPage(nextPage);

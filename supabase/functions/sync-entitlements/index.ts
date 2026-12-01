@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const entitlementIds = ['nookly_plus', 'nookly.collection.observatory', 'nookly.collection.teahouse'];
+// RevenueCat entitlement identifiers (not display names). Keep in sync with src/services/collection-access.ts.
+const entitlementIds = ['Nookly Pro', 'nookly.collection.observatory', 'nookly.collection.teahouse'];
 
 type Purchase = { is_sandbox: boolean; purchase_date: string };
 type Entitlement = {

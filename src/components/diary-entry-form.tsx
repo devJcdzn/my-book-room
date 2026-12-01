@@ -1,3 +1,4 @@
+import { StickerPicker, StickerPickerSheet, StickerRow } from './sticker-picker';
 import type { ReactNode } from 'react';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
@@ -5,7 +6,7 @@ import { AppTextInput, FieldError, formFieldStyles } from '@/src/components/app-
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +16,7 @@ import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, colors, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
 import { READING_FOLDER_COLORS, READING_NOTE_COLORS, getReadingNoteText, normalizeReadingNoteTags, readingNoteSearchKey } from '@/src/utils/reading-note';
+import { getStickerProgress, STICKER_PACKS } from '@/src/utils/sticker-rewards';
 
 type DiaryEntryFormProps = {
   bookId?: string;
@@ -29,6 +31,8 @@ type DiaryEntryFormProps = {
 export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initialFolderId, initialColor, onPageColorChange, onSaved, renderSheet }: DiaryEntryFormProps) {
   const books = useLibraryStore((state) => state.books);
   const readingFolders = useLibraryStore((state) => state.readingFolders);
+  const stickerRewards = useLibraryStore((state) => state.stickerRewards);
+  const stickerRedemptions = useLibraryStore((state) => state.stickerRedemptions);
   const addEntry = useLibraryStore((state) => state.addReadingEntry);
   const updateEntry = useLibraryStore((state) => state.updateReadingEntry);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
@@ -41,13 +45,27 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
   const selectedBookId = selectedBookOverride ?? initialBook?.id ?? '';
   const selectedBook = books.find((book) => book.id === selectedBookId);
   const [description, setDescription] = useState(getReadingNoteText(initialEntry));
+  const [stickerIds,setStickerIds] = useState(initialEntry?.stickerIds ?? []);
   const [tags, setTags] = useState(initialEntry?.tags ?? []);
   const [tagDraft, setTagDraft] = useState('');
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [collectionName, setCollectionName] = useState('');
   const [page, setPage] = useState(initialEntry?.page ? String(initialEntry.page) : '');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [stickersOpen, setStickersOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  const { creditBalance, previewStickerIds } = useMemo(() => {
+    const progress = getStickerProgress(stickerRewards, stickerRedemptions);
+    const unlocked = STICKER_PACKS.filter((pack) => progress.unlockedPackIds.has(pack.id));
+    const picks = unlocked
+      .flatMap((pack) => pack.stickers.slice(0, 1).map((sticker) => sticker.id))
+      .slice(0, 2);
+    const fallback = STICKER_PACKS[0]?.stickers.slice(0, 2).map((sticker) => sticker.id) ?? [];
+    return {
+      creditBalance: progress.creditBalance,
+      previewStickerIds: picks.length >= 2 ? picks : fallback,
+    };
+  }, [stickerRewards, stickerRedemptions]);
   const [pageError, setPageError] = useState('');
   const [noteColor, setNoteColor] = useState(initialEntry?.color ?? initialColor);
   const [isFavorite, setIsFavorite] = useState(initialEntry?.isFavorite ?? false);
@@ -115,6 +133,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     }
     if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const input = {
+      stickerIds,
       title: '',
       text: normalizedDescription,
       page: parsedPage,
@@ -143,7 +162,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
 
   const bookHero = (
     <View style={[styles.bookHero, isNight && styles.nightGroup, pagePalette && styles.pageBook]}>
-      <BookCover color={selectedBook.coverColor} coverUrl={selectedBook.coverUrl} style={styles.cover} />
+      <BookCover bookId={selectedBook.id} color={selectedBook.coverColor} coverUrl={selectedBook.coverUrl} artwork={selectedBook.artwork} style={styles.cover} />
       <View style={styles.bookHeroCopy}>
         <Text numberOfLines={3} style={[styles.bookTitle, { color: text }]}>{selectedBook.title}</Text>
         <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>{selectedBook.author}</Text>
@@ -207,6 +226,79 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         />
       </View>
 
+      {pagePalette ? (
+        stickerIds.length > 0 ? (
+          <View style={styles.stickerShowcase}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Editar stickers da memória"
+              onPress={() => { Keyboard.dismiss(); setStickersOpen(true); }}
+              style={({ pressed }) => [styles.appliedStickers, pressed && styles.pressed]}
+            >
+              <StickerRow ids={stickerIds} size={68} gap={14} scrapbook />
+            </Pressable>
+            {stickerIds.length < 3 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar mais um sticker"
+                onPress={() => { Keyboard.dismiss(); setStickersOpen(true); }}
+                style={({ pressed }) => [
+                  styles.addStickerSlot,
+                  {
+                    borderColor: pagePalette.border,
+                    backgroundColor: isNight ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.34)',
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons name="add" size={22} color={pagePalette.muted} accessible={false} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Decorar com stickers. Escolha até 3 stickers para esta memória."
+            onPress={() => {
+              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+              Keyboard.dismiss();
+              setStickersOpen(true);
+            }}
+            style={({ pressed }) => [
+              styles.stickerCtaCard,
+              {
+                borderColor: pagePalette.border,
+                backgroundColor: isNight ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.56)',
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            <View
+              style={[
+                styles.stickerCtaStage,
+                {
+                  backgroundColor: isNight ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.72)',
+                },
+              ]}
+            >
+              <StickerRow ids={previewStickerIds} size={42} gap={4} scrapbook />
+            </View>
+            <View style={styles.stickerCtaCopy}>
+              <Text style={[styles.stickerCtaTitle, { color: pagePalette.text }]}>
+                Decorar com stickers
+              </Text>
+              <Text style={[styles.stickerCtaSubtitle, { color: pagePalette.muted }]}>
+                {creditBalance.total > 0
+                  ? `Adicione até 3 stickers · ${creditBalance.total} ${creditBalance.total === 1 ? 'crédito disponível' : 'créditos disponíveis'}`
+                  : 'Escolha até 3 stickers para ilustrar esta memória'}
+              </Text>
+            </View>
+            <View style={[styles.stickerCtaAction, { backgroundColor: accent }]}>
+              <Ionicons name="add" size={20} color={actionText} accessible={false} />
+            </View>
+          </Pressable>
+        )
+      ) : null}
     </>
   );
 
@@ -305,6 +397,17 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         </View>
       </View>
 
+      {!pagePalette && (
+        <StickerPicker
+          inline
+          value={stickerIds}
+          onChange={setStickerIds}
+          limit={3}
+          isNight={isNight}
+          onBeforeNavigate={onSaved}
+        />
+      )}
+
       <Pressable
         accessibilityLabel={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
         accessibilityRole="button"
@@ -321,7 +424,9 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
 
   const saveButton = (
     <Pressable accessibilityRole="button" disabled={!description.trim()} onPress={handleSave} style={({ pressed }) => [styles.saveButton, isNight && styles.nightSaveButton, !description.trim() && styles.saveDisabled, pressed && styles.pressed]}>
-      <Text style={[styles.saveText, { color: actionText }]}>{entryId ? 'Salvar alterações' : 'Salvar memória'}</Text>
+      <Text numberOfLines={1} style={[styles.saveText, { color: actionText }]}>
+        {pagePalette ? 'Salvar' : entryId ? 'Salvar alterações' : 'Salvar memória'}
+      </Text>
     </Pressable>
   );
 
@@ -344,15 +449,61 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         </FormScrollView>
         {pagePalette && (
           <View style={[styles.editorFooter, { backgroundColor: background, paddingBottom: Math.max(8, insets.bottom) }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={stickerIds.length > 0 ? `Stickers, ${stickerIds.length} selecionados` : 'Stickers'}
+              onPress={() => {
+                Keyboard.dismiss();
+                setStickersOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.stickerFooterButton,
+                {
+                  borderColor: stickerIds.length > 0 ? accent : pagePalette.border,
+                  backgroundColor: stickerIds.length > 0
+                    ? (isNight ? darkTheme.selection : colors.sageSoft)
+                    : (isNight ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.36)'),
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={stickerIds.length > 0 ? 'sparkles' : 'sparkles-outline'}
+                size={17}
+                color={stickerIds.length > 0 ? accent : pagePalette.text}
+                accessible={false}
+              />
+              <Text style={[styles.favoriteText, { color: stickerIds.length > 0 ? accent : pagePalette.text }]}>
+                Stickers
+              </Text>
+              {stickerIds.length > 0 ? (
+                <View style={[styles.stickerCountBadge, { backgroundColor: accent }]}>
+                  <Text style={[styles.stickerCountText, { color: isNight ? darkTheme.actionText : colors.paper }]}>
+                    {stickerIds.length}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
             <Pressable accessibilityRole="button" onPress={() => { Keyboard.dismiss(); setDetailsOpen(true); }}
               style={({ pressed }) => [styles.detailsButton, { borderColor: pagePalette.border }, pressed && styles.pressed]}>
-              <Ionicons name="options-outline" size={19} color={pagePalette.text} />
+              <Ionicons name="options-outline" size={19} color={pagePalette.text} accessible={false} />
               <Text style={[styles.favoriteText, { color: pagePalette.text }]}>Detalhes</Text>
             </Pressable>
             <View style={styles.editor}>{saveButton}</View>
           </View>
         )}
       </KeyboardAvoidingView>
+
+      {pagePalette && (
+        <StickerPickerSheet
+          visible={stickersOpen}
+          onClose={() => setStickersOpen(false)}
+          value={stickerIds}
+          onChange={setStickerIds}
+          limit={3}
+          isNight={isNight}
+        />
+      )}
 
       {pagePalette && (
         <LibrarySheet hasForm height={590} backgroundColor={isNight ? darkTheme.surface : colors.paper}
@@ -390,7 +541,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
               onPress={() => { setSelectedBookId(book.id); setBookSelectorVisible(false); }}
               style={[styles.bookOption, isNight && styles.nightField]}
             >
-              <BookCover color={book.coverColor} coverUrl={book.coverUrl} style={styles.optionCover} />
+              <BookCover bookId={book.id} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.optionCover} />
               <View style={styles.bookOptionInfo}>
                 <Text numberOfLines={2} style={[styles.bookOptionTitle, isNight && styles.nightText]}>{book.title}</Text>
                 <Text numberOfLines={1} style={[styles.bookOptionAuthor, isNight && styles.nightMuted]}>{book.author}</Text>
@@ -415,8 +566,53 @@ function FieldLabel({ label, optional, isNight }: { label: string; optional?: bo
 
 const styles = StyleSheet.create({
   editor: { flex: 1 },
-  editorFooter: { flexDirection: 'row', alignItems: 'stretch', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
-  detailsButton: { minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium },
+  editorFooter: { flexDirection: 'row', alignItems: 'stretch', gap: 8, paddingHorizontal: 20, paddingTop: 8 },
+  stickerFooterButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
+  stickerCountBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  stickerCountText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  stickerShowcase: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 14, paddingTop: 4, paddingBottom: 8 },
+  appliedStickers: { alignSelf: 'flex-start', paddingVertical: 4 },
+  addStickerSlot: { width: 52, height: 52, borderRadius: radii.medium, borderCurve: 'continuous', borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  stickerCtaCard: {
+    minHeight: 82,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  stickerCtaStage: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 15,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickerCtaCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  stickerCtaTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 18,
+    lineHeight: 23,
+  },
+  stickerCtaSubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  stickerCtaAction: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailsButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
   detailsFields: { gap: 18 },
   detailInput: { minHeight: 44, paddingVertical: 8 },
   tagList: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
@@ -447,7 +643,7 @@ const styles = StyleSheet.create({
   optionalLabel: { color: colors.muted, fontSize: 12 },
   pageBook: { padding: 0, backgroundColor: 'transparent' },
   pageSection: { padding: 0, backgroundColor: 'transparent' },
-  pageWriting: { minHeight: 285, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 8, fontSize: 19, lineHeight: 29 },
+  pageWriting: { minHeight: 136, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 8, fontSize: 19, lineHeight: 29 },
   pageFavorite: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },
   descriptionInput: { minHeight: 215, lineHeight: 25, fontSize: 17 },
   nightField: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder, color: darkTheme.text },

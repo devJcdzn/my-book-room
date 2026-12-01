@@ -162,3 +162,20 @@ test('shareToInstagramOrSystem e canOpenInstagram tratam ambiente sem expo nativ
   });
   assert.equal(typeof shareResult, 'boolean');
 });
+
+
+test('URLs de compartilhamento preservam arquivos e normalizam capturas absolutas do iOS', async () => {
+  const { shareFileUri } = await import('../src/services/share-room');
+  assert.equal(shareFileUri('/var/mobile/tmp/leitura.png'), 'file:///var/mobile/tmp/leitura.png');
+  assert.equal(shareFileUri('file:///tmp/leitura.png'), 'file:///tmp/leitura.png');
+  assert.equal(shareFileUri('content://bookroom/story'), 'content://bookroom/story');
+  assert.throws(() => shareFileUri('https://example.com/story.png'));
+});
+
+test('captura para compartilhar termina em sucesso, falha ou prazo excedido sem bloquear a próxima', async () => {
+  const { captureShareImage } = await import('../src/services/share-room');
+  assert.equal(await captureShareImage(async () => '/tmp/story.png', 100), '/tmp/story.png');
+  await assert.rejects(captureShareImage(async () => { throw new Error('capture failed'); }, 100), /capture failed/);
+  await assert.rejects(captureShareImage(() => new Promise(() => {}), 5), /demorou/);
+  assert.equal(await captureShareImage(async () => '/tmp/retry.png', 100), '/tmp/retry.png');
+});

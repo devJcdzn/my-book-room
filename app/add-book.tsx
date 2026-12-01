@@ -140,7 +140,11 @@ export default function AddBookScreen() {
           totalPages: parsedPages,
         };
         addOpenLibraryBook(catalogBook, { shelfId, status: targetStatus });
-        void bookCatalogClient.upsertBook({ result: catalogBook, totalPagesSource: 'user' }).catch(() => undefined);
+        void bookCatalogClient.upsertBook({
+          result: catalogBook,
+          totalPagesSource: 'user',
+          locale: catalogBook.locale,
+        }).catch(() => undefined);
         if (catalogBook.coverUrl) {
           void extractCoverColor(catalogBook.coverUrl).then((color) => {
             if (color) updateBookCoverColor(catalogBook.workKey, color);
@@ -176,7 +180,7 @@ export default function AddBookScreen() {
 
   return (
     <FormScrollView
-      contentInsetAdjustmentBehavior="automatic"
+      contentInsetAdjustmentBehavior="never"
       contentContainerStyle={styles.content}
       automaticallyAdjustKeyboardInsets
       keyboardDismissMode="on-drag"

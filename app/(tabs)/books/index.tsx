@@ -1,6 +1,5 @@
-import { selectTourBook, TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
+import { selectTourBook, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
-import { AppTextInput } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -8,13 +7,13 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   FadeIn,
   FadeOut,
   LinearTransition,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -28,6 +27,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
+import { showAlert, showMenu } from '@/src/components/app-dialog';
+import { AppTextInput, formFieldStyles } from '@/src/components/app-text-input';
+import { BookModelPreview } from '@/src/components/book-model-preview';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { BookCover } from '@/src/components/book-cover';
 import { BookshelfPlank } from '@/src/components/bookshelf-plank';
@@ -36,20 +38,40 @@ import { ShelfProp } from '@/src/components/books/shelf-props';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
-import { buildShelfRowItems, type ShelfRowItem } from '@/src/services/shelf-order';
-import { resolveAmbience } from '@/src/types/ambience';
-import { useLibraryStore } from '@/src/store/library-store';
+import {
+  buildAllShelfRows,
+  computeRowOccupiedWidth,
+  estimateShelfEntryWidth,
+  SHELF_COVER_HEIGHT,
+  SHELF_COVER_WIDTH,
+  SHELF_ITEM_GAP,
+  SHELF_MAX_SPINE_WIDTH,
+  SHELF_MIN_SPINE_WIDTH,
+  SHELF_SPINE_HEIGHT,
+  type ShelfRowItem,
+} from '@/src/services/shelf-order';
+import {
+  DEFAULT_LIBRARY_NAME,
+  LIBRARY_NAME_MAX_LENGTH,
+  useLibraryStore,
+} from '@/src/store/library-store';
 import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
-import { SHELF_PROP_DIMENSIONS, type LibraryPaletteTokens, type ShelfPropId } from '@/src/library-palette';
+import {
+  getLibrarySheetContrast,
+  SHELF_PROP_DIMENSIONS,
+  SHELF_PROP_SLOT_WIDTH,
+  type LibraryPaletteTokens,
+  type ShelfPropId,
+} from '@/src/library-palette';
 import { bookThickness } from '@/src/types/book-artwork';
 import type { Book } from '@/src/types/book';
 
 type ShelfTab = 'want-to-read' | 'reading' | 'completed';
 type ActiveLibrarySheet =
-  | { type: 'add-book'; shelfId: string; status: ShelfTab }
-  | { type: 'edit-shelf'; shelves: { id: string; status: ShelfTab }[]; index: number; name: string; bookCount: number }
+  | { type: 'add-book'; shelfId?: string; status: ShelfTab }
+  | { type: 'rename-library' }
   | null;
-type ShelfRow = { id: string; shelves: { id: string; status: ShelfTab }[]; index: number; name: string };
+type ShelfRow = { id: string; shelves: { id: string; status: ShelfTab }[]; index: number; addableShelfId?: string };
 type DraggingItem =
   | { kind: 'book'; key: string; book: Book; sourceRowIndex: number; width: number; height: number }
   | { kind: 'prop'; key: string; propId: ShelfPropId; sourceRowIndex: number; width: number; height: number };
@@ -57,31 +79,30 @@ type DropPreview = { rowIndex: number; slotIndex: number };
 type RowRect = { x: number; y: number; width: number; height: number };
 type SlotRect = { x: number; width: number; height: number };
 
-const DRAG_HOLD_MS = 950;
+const DRAG_HOLD_MS = 260;
 
-const SPRING_LAYOUT = LinearTransition.springify()
-  .damping(22)
-  .stiffness(240)
+const SMOOTH_EASE = Easing.out(Easing.cubic);
+const SHELF_LAYOUT = LinearTransition.duration(210)
+  .easing(SMOOTH_EASE)
   .reduceMotion(ReduceMotion.System);
+const spineAspectCache = new Map<string, number>();
 
 export default function BooksScreen() {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const shelfInnerWidth = Math.max(268, Math.min(windowWidth, 680) - 52);
   const books = useLibraryStore((state) => state.books);
   const activeBookId = useLibraryStore((state) => state.activeBookId);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const wantToReadShelves = useLibraryStore((state) => state.wantToReadShelves);
   const readingShelves = useLibraryStore((state) => state.readingShelves);
   const completedShelves = useLibraryStore((state) => state.completedShelves);
-  const shelfNames = useLibraryStore((state) => state.shelfNames);
   const propPlacements = useLibraryStore((state) => state.libraryPropPlacements);
+  const libraryName = useLibraryStore((state) => state.libraryName);
+  const setLibraryName = useLibraryStore((state) => state.setLibraryName);
   const toggleLibraryLights = useLibraryStore((state) => state.toggleLibraryLights);
-  const addLibraryShelf = useLibraryStore((state) => state.addLibraryShelf);
-  const renameLibraryShelf = useLibraryStore((state) => state.renameLibraryShelf);
-  const removeLibraryShelf = useLibraryStore((state) => state.removeLibraryShelf);
   const reorderLibraryBook = useLibraryStore((state) => state.reorderLibraryBook);
   const moveLibraryShelfProp = useLibraryStore((state) => state.moveLibraryShelfProp);
 
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const {
     palette,
     isDarkSurface,
@@ -90,29 +111,23 @@ export default function BooksScreen() {
     fairyLightsActive,
     shelfProps,
   } = useLibraryAppearance();
+  const sheetContrast = useMemo(() => getLibrarySheetContrast(palette), [palette]);
   const [activeSheet, setActiveSheet] = useState<ActiveLibrarySheet>(null);
   const [shareVisible, setShareVisible] = useState(false);
-  const [shelfNameFocused, setShelfNameFocused] = useState(false);
-  const [shelfNameDraft, setShelfNameDraft] = useState('');
-  const [highlight, setHighlight] = useState<string>();
+  const [previewBookId, setPreviewBookId] = useState<string | null>(null);
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
   const [propReactions, setPropReactions] = useState<Partial<Record<ShelfPropId, number>>>({});
   const [dragging, setDragging] = useState<DraggingItem | null>(null);
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
   const [viewportSignal, setViewportSignal] = useState('0');
   const verticalBucket = useRef(0);
-  const horizontalBucket = useRef('');
 
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const lastItemTapAtRef = useRef(0);
-  const highlightRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    highlightRef.current = highlight;
-  }, [highlight]);
+  const displayLibraryName = libraryName || DEFAULT_LIBRARY_NAME;
   const screenRef = useRef<View>(null);
   const screenOriginRef = useRef({ x: 0, y: 0 });
   const rowViewRefs = useRef<Record<number, View | null>>({});
   const rowRectsRef = useRef<Record<number, RowRect>>({});
-  const rowScrollXRef = useRef<Record<number, number>>({});
   const slotLayoutsRef = useRef<Record<number, Map<string, SlotRect>>>({});
   const dropGapRef = useRef<View | null>(null);
   const draggingRef = useRef<DraggingItem | null>(null);
@@ -145,31 +160,49 @@ export default function BooksScreen() {
     if (settlingTimeoutRef.current) clearTimeout(settlingTimeoutRef.current);
   }, []);
 
-  const shelfRows: ShelfRow[] = useMemo(() => Array.from({
-    length: Math.max(readingShelves.length, completedShelves.length, wantToReadShelves.length),
-  }, (_, index) => {
-    const shelves: ShelfRow['shelves'] = [];
-    if (readingShelves[index]) shelves.push({ id: readingShelves[index], status: 'reading' });
-    if (completedShelves[index]) shelves.push({ id: completedShelves[index], status: 'completed' });
-    if (wantToReadShelves[index]) shelves.push({ id: wantToReadShelves[index], status: 'want-to-read' });
-    return {
-      id: shelves[0].id,
-      shelves,
-      index,
-      name: shelves.map(({ id }) => shelfNames[id]).find(Boolean) || `Prateleira ${index + 1}`,
-    };
-  }), [readingShelves, completedShelves, wantToReadShelves, shelfNames]);
+  const shelfRows: ShelfRow[] = useMemo(() => {
+    const baseCount = Math.max(1, readingShelves.length, completedShelves.length, wantToReadShelves.length);
+    let highestRowWithBooks = -1;
+    for (let i = 0; i < baseCount; i += 1) {
+      const rowShelfIds = new Set(
+        [readingShelves[i], completedShelves[i], wantToReadShelves[i]].filter(Boolean),
+      );
+      if (books.some((book) => Boolean(book.shelfId) && rowShelfIds.has(book.shelfId!))) {
+        highestRowWithBooks = i;
+      }
+    }
+    // Always display exactly 1 empty shelf row after the last shelf populated with at least one book
+    const totalRows = Math.max(1, highestRowWithBooks + 2);
+    return Array.from({ length: totalRows }, (_, index) => {
+      const shelves: ShelfRow['shelves'] = [];
+      if (readingShelves[index]) shelves.push({ id: readingShelves[index], status: 'reading' });
+      if (completedShelves[index]) shelves.push({ id: completedShelves[index], status: 'completed' });
+      if (wantToReadShelves[index]) shelves.push({ id: wantToReadShelves[index], status: 'want-to-read' });
+      return {
+        id: shelves[0]?.id ?? `trailing-empty-shelf-${index}`,
+        shelves,
+        index,
+        addableShelfId: readingShelves[index],
+      };
+    });
+  }, [readingShelves, completedShelves, wantToReadShelves, books]);
 
-  const rowItemsByIndex = useMemo(() => shelfRows.map((row, index) => {
-    const shelfBooks = books.filter((book) => row.shelves.some((shelf) => shelf.id === book.shelfId));
-    return buildShelfRowItems({
-      rowIndex: index,
-      rowCount: shelfRows.length,
-      shelfBooks,
+  const previewBook = useMemo(
+    () => (previewBookId ? books.find((book) => book.id === previewBookId) : undefined),
+    [books, previewBookId],
+  );
+
+  const rowItemsByIndex = useMemo(() => {
+    const shelvesByRow = shelfRows.map((row) =>
+      books.filter((book) => row.shelves.some((shelf) => shelf.id === book.shelfId)),
+    );
+    return buildAllShelfRows({
+      shelvesByRow,
       shelfProps,
       propPlacements,
+      maxRowWidth: shelfInnerWidth,
     });
-  }), [shelfRows, books, shelfProps, propPlacements]);
+  }, [shelfRows, books, shelfProps, propPlacements, shelfInnerWidth]);
 
   const rowItemsRef = useRef(rowItemsByIndex);
   useEffect(() => {
@@ -203,8 +236,8 @@ export default function BooksScreen() {
 
     const measured = slotLayoutsRef.current[sourceRowIndex]?.get(baseItem.key);
     const propFallback = baseItem.kind === 'prop' ? SHELF_PROP_DIMENSIONS[baseItem.propId] : undefined;
-    const width = measured?.width ?? propFallback?.width ?? 62;
-    const height = measured?.height ?? propFallback?.height ?? 184;
+    const width = measured?.width ?? (baseItem.kind === 'prop' ? SHELF_PROP_SLOT_WIDTH : propFallback?.width ?? 62);
+    const height = measured?.height ?? propFallback?.height ?? SHELF_COVER_HEIGHT;
     const item: DraggingItem = { ...baseItem, sourceRowIndex, width, height };
 
     const sourceItems = rowItemsRef.current[sourceRowIndex] ?? [];
@@ -216,16 +249,13 @@ export default function BooksScreen() {
 
     dragX.set(absoluteX - screenOriginRef.current.x);
     dragY.set(absoluteY - screenOriginRef.current.y);
-    dragScale.set(withSpring(1.09, { damping: 16, stiffness: 260, reduceMotion: ReduceMotion.System }));
-    dragRotate.set(withSpring(2.8, { damping: 16, stiffness: 260, reduceMotion: ReduceMotion.System }));
+    dragScale.set(withTiming(1.04, { duration: 150, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
+    dragRotate.set(withTiming(1.2, { duration: 150, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
 
-    setHighlight(undefined);
     setDragging(item);
     setDropPreview(initialPreview);
 
-    if (process.env.EXPO_OS === 'ios') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
-    }
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
   }, [dragRotate, dragScale, dragX, dragY, measureGeometry]);
 
   const updateDrag = useCallback((absoluteX: number, absoluteY: number) => {
@@ -257,10 +287,22 @@ export default function BooksScreen() {
       }
     }
 
+    if (targetRowIndex !== active.sourceRowIndex) {
+      const candidateItems = rowItemsRef.current[targetRowIndex] ?? [];
+      const candidateOther = candidateItems.filter((entry) => entry.key !== active.key);
+      const occupied = computeRowOccupiedWidth(candidateOther, SHELF_ITEM_GAP, spineAspectCache);
+      const activeWidth = active.kind === 'prop'
+        ? SHELF_PROP_SLOT_WIDTH
+        : estimateShelfEntryWidth({ kind: 'book', key: active.key, book: active.book });
+      const required = occupied + (candidateOther.length > 0 ? SHELF_ITEM_GAP : 0) + activeWidth;
+      if (required > shelfInnerWidth) {
+        targetRowIndex = active.sourceRowIndex;
+      }
+    }
+
     const rowRect = rects[targetRowIndex];
     const items = rowItemsRef.current[targetRowIndex] ?? [];
-    const scrollX = rowScrollXRef.current[targetRowIndex] ?? 0;
-    const contentX = rowRect ? (absoluteX - rowRect.x) + scrollX : absoluteX + scrollX;
+    const contentX = rowRect ? absoluteX - rowRect.x - 14 : absoluteX;
     const slotMap = slotLayoutsRef.current[targetRowIndex];
 
     const otherItems = items.filter((entry) => entry.key !== active.key);
@@ -279,10 +321,8 @@ export default function BooksScreen() {
     const nextPreview: DropPreview = { rowIndex: targetRowIndex, slotIndex: targetSlotIndex };
     dropPreviewRef.current = nextPreview;
     setDropPreview(nextPreview);
-    if (process.env.EXPO_OS === 'ios') {
-      void Haptics.selectionAsync().catch(() => undefined);
-    }
-  }, [dragX, dragY]);
+    void Haptics.selectionAsync().catch(() => undefined);
+  }, [dragX, dragY, shelfInnerWidth]);
 
   const commitDrop = useCallback((active: DraggingItem, target: DropPreview | null) => {
     if (target) {
@@ -326,8 +366,8 @@ export default function BooksScreen() {
     // Prevent duplicate calls while settling
     draggingRef.current = null;
 
-    dragScale.set(withSpring(1, { damping: 22, stiffness: 300, reduceMotion: ReduceMotion.System }));
-    dragRotate.set(withSpring(0, { damping: 22, stiffness: 300, reduceMotion: ReduceMotion.System }));
+    dragScale.set(withTiming(1, { duration: 155, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
+    dragRotate.set(withTiming(0, { duration: 155, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
 
     let settled = false;
     const finish = () => {
@@ -341,16 +381,16 @@ export default function BooksScreen() {
     };
 
     // Always arm an unconditional fallback timer so drag can never freeze even if measureInWindow skips
-    settlingTimeoutRef.current = setTimeout(finish, 180);
+    settlingTimeoutRef.current = setTimeout(finish, 165);
 
     if (dropGapRef.current) {
       dropGapRef.current.measureInWindow((gx, gy, gw, gh) => {
         if (settled) return;
         if (gw > 0 && gh > 0) {
           const destX = gx - screenOriginRef.current.x + gw * 0.5;
-          const destY = gy - screenOriginRef.current.y + gh * 0.62;
-          dragX.set(withSpring(destX, { damping: 24, stiffness: 320, reduceMotion: ReduceMotion.System }));
-          dragY.set(withSpring(destY, { damping: 24, stiffness: 320, reduceMotion: ReduceMotion.System }));
+          const destY = (gy + gh) - screenOriginRef.current.y - Math.round(active.height * 0.38);
+          dragX.set(withTiming(destX, { duration: 155, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
+          dragY.set(withTiming(destY, { duration: 155, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
         }
       });
     }
@@ -371,16 +411,68 @@ export default function BooksScreen() {
     useLibraryStore.getState().setOnboardingStep(TOUR.library);
     router.navigate({ pathname: '/books/catalog', params: { from: 'onboarding' } });
   };
-  const openBook = useCallback((book: Book) => {
-    cancelDrag();
-    setHighlight(undefined);
-    if (guidedLibrary) {
-      useLibraryStore.getState().setOnboardingStep(TOUR.library);
-      if (selectTourBook(book.id)) return;
+  const closePreviewImmediately = useCallback(() => {
+    setPreviewVisible(false);
+    setPreviewBookId(null);
+  }, []);
+
+  const startReadingFromPreview = useCallback((book: Book) => {
+    const store = useLibraryStore.getState();
+    const activeTimer = store.activeReadingTimer;
+    if (activeTimer && activeTimer.bookId === book.id) {
+      if (activeTimer.phase === 'paused') {
+        store.resumeReadingTimer();
+      }
+      closePreviewImmediately();
+      router.navigate('/(tabs)');
+      return;
     }
-    if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.navigate({ pathname: '/book-progress', params: { bookId: book.id } });
-  }, [cancelDrag, guidedLibrary]);
+    if (activeTimer && activeTimer.bookId !== book.id) {
+      closePreviewImmediately();
+      requestAnimationFrame(() => {
+        showAlert(
+          'Leitura em andamento',
+          'Finalize ou pause a sessão atual na sala antes de iniciar outro livro.',
+        );
+      });
+      return;
+    }
+    if (book.status === 'completed') {
+      store.reopenBook(book.id);
+    }
+    const onDesk = store.deskBookIds.includes(book.id) || store.selectActiveBook(book.id);
+    if (!onDesk) {
+      closePreviewImmediately();
+      requestAnimationFrame(() => {
+        showAlert(
+          'Mesa cheia',
+          'A mesa comporta até três livros. Remova um livro da mesa antes de colocar outro.',
+        );
+      });
+      return;
+    }
+    store.startReadingTimer(book.id);
+    closePreviewImmediately();
+    router.navigate('/(tabs)');
+  }, [closePreviewImmediately]);
+
+  const openRenameSheet = useCallback(() => {
+    setRenameDraft(libraryName || DEFAULT_LIBRARY_NAME);
+    setActiveSheet({ type: 'rename-library' });
+  }, [libraryName]);
+
+  const saveLibraryName = useCallback(() => {
+    setLibraryName(renameDraft);
+    setActiveSheet(null);
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+  }, [renameDraft, setLibraryName]);
+
+  const openLibraryTitleMenu = useCallback(() => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+    showMenu(displayLibraryName, [
+      { text: 'Renomear', onPress: openRenameSheet },
+    ]);
+  }, [displayLibraryName, openRenameSheet]);
 
   const beginDragByKey = useCallback((rowIndex: number, key: string, absoluteX: number, absoluteY: number) => {
     const entry = rowItemsRef.current[rowIndex]?.find((item) => item.key === key);
@@ -393,18 +485,18 @@ export default function BooksScreen() {
   }, [beginDrag]);
 
   const tapItemByKey = useCallback((rowIndex: number, key: string) => {
-    lastItemTapAtRef.current = Date.now();
     if (draggingRef.current) return;
     const entry = rowItemsRef.current[rowIndex]?.find((item) => item.key === key);
     if (!entry) return;
     if (entry.kind === 'book') {
-      if (highlightRef.current === entry.book.id) {
-        setHighlight(undefined);
-        openBook(entry.book);
-      } else {
-        setHighlight(entry.book.id);
-        void Haptics.selectionAsync().catch(() => undefined);
+      cancelDrag();
+      if (guidedLibrary) {
+        useLibraryStore.getState().setOnboardingStep(TOUR.library);
+        if (selectTourBook(entry.book.id)) return;
       }
+      void Haptics.selectionAsync().catch(() => undefined);
+      setPreviewBookId(entry.book.id);
+      setPreviewVisible(true);
     } else {
       if (entry.propId === 'candle' || entry.propId === 'lamp') {
         toggleLibraryLights();
@@ -413,24 +505,9 @@ export default function BooksScreen() {
       }
       void Haptics.selectionAsync().catch(() => undefined);
     }
-  }, [openBook, toggleLibraryLights]);
+  }, [cancelDrag, guidedLibrary, toggleLibraryLights]);
 
   const closeSheet = () => setActiveSheet(null);
-  const openShelfSheet = (row: ShelfRow, bookCount: number) => {
-    setShelfNameFocused(false);
-    setShelfNameDraft(row.name);
-    setActiveSheet({ type: 'edit-shelf', shelves: row.shelves, index: row.index, name: row.name, bookCount });
-  };
-  const saveShelfName = () => {
-    if (activeSheet?.type !== 'edit-shelf' || !shelfNameDraft.trim()) return;
-    activeSheet.shelves.forEach(({ id }) => renameLibraryShelf(id, shelfNameDraft));
-    closeSheet();
-  };
-  const deleteShelf = () => {
-    if (activeSheet?.type !== 'edit-shelf' || activeSheet.index === 0 || activeSheet.bookCount > 0) return;
-    const removed = activeSheet.shelves.every(({ id, status }) => removeLibraryShelf(status, id));
-    if (removed) closeSheet();
-  };
 
   return (
     <View ref={screenRef} collapsable={false} style={[styles.screen, { backgroundColor: palette.background }]}>
@@ -445,56 +522,58 @@ export default function BooksScreen() {
         scrollEventThrottle={100}
         onScroll={({ nativeEvent }) => {
           const bucket = Math.floor(nativeEvent.contentOffset.y / 48);
-          if (verticalBucket.current !== bucket) { verticalBucket.current = bucket; setViewportSignal(`${bucket}:${horizontalBucket.current}`); }
+          if (verticalBucket.current !== bucket) { verticalBucket.current = bucket; setViewportSignal(String(bucket)); }
         }}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }, process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 }]}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, 12) + 96 },
+          process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        onTouchStart={({ nativeEvent }) => {
-          touchStart.current = nativeEvent.touches.length === 1 ? { x: nativeEvent.pageX, y: nativeEvent.pageY } : null;
-        }}
-        onTouchEnd={({ nativeEvent }) => {
-          const start = touchStart.current;
-          touchStart.current = null;
-          if (Date.now() - lastItemTapAtRef.current < 160) return;
-          if (start && Math.hypot(nativeEvent.pageX - start.x, nativeEvent.pageY - start.y) < 8) setHighlight(undefined);
-        }}
-        onTouchCancel={() => { touchStart.current = null; }}
-        onScrollBeginDrag={() => { touchStart.current = null; }}
         style={styles.scroll}
       >
         <View style={styles.header}>
-          <View style={styles.headerGroup}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Buscar livros no catálogo" onPress={guidedLibrary ? openTourCatalog : () => router.navigate('/books/catalog')} style={({ pressed }) => [styles.headerButton, { backgroundColor: palette.surface, borderColor: palette.border }, guidedLibrary && tourTargetStyle(isDarkSurface), pressed && styles.pressed]}>
-              <Ionicons name="search-outline" size={20} color={palette.accent} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: lightsOn }}
-              accessibilityLabel={lightsOn ? 'Apagar luzes da biblioteca' : 'Acender luzes da biblioteca'}
-              onPress={() => {
-                if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                toggleLibraryLights();
-              }}
-              style={({ pressed }) => [
-                styles.headerButton,
-                {
-                  backgroundColor: lightsOn ? (isDarkSurface ? '#3B2F20' : '#FFF4DC') : palette.surface,
-                  borderColor: lightsOn ? (isDarkSurface ? '#87683B' : '#DFC38D') : palette.border,
-                },
-                pressed && styles.pressed,
-              ]}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${displayLibraryName}, opções da biblioteca`}
+            accessibilityHint="Abre opções para renomear a biblioteca"
+            onPress={openLibraryTitleMenu}
+            style={({ pressed }) => [styles.headerTitleButton, pressed && styles.pressed]}
+          >
+            <Text
+              accessibilityRole="header"
+              ellipsizeMode="tail"
+              numberOfLines={1}
+              style={[styles.headerTitle, { color: palette.text }]}
             >
-              <Ionicons
-                name={lightsOn ? 'bulb' : 'bulb-outline'}
-                size={20}
-                color={lightsOn ? (isDarkSurface ? '#FFD685' : '#9E6816') : palette.mutedText}
-              />
-            </Pressable>
-          </View>
-          <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} style={[styles.headerTitle, { color: palette.text }]}>Biblioteca</Text>
-          <View style={styles.headerGroup}>
+              {displayLibraryName}
+            </Text>
+            <Ionicons
+              name="chevron-down"
+              size={18}
+              color={palette.mutedText}
+              style={styles.headerTitleChevron}
+              accessible={false}
+            />
+          </Pressable>
+          <View style={[styles.controlGroup, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <TourSpotlight active={guidedLibrary} night={isDarkSurface}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar livro"
+                onPress={guidedLibrary ? openTourCatalog : () => setActiveSheet({ type: 'add-book', status: 'reading' })}
+                style={[styles.control, guidedLibrary && tourTargetStyle(isDarkSurface)]}
+              >
+                {({ pressed }) => (
+                  <View style={[styles.controlGlyph, pressed && { backgroundColor: isDarkSurface ? darkTheme.selection : colors.sageSoft }]}>
+                    <Ionicons name="add" size={21} color={palette.accent} accessible={false} />
+                  </View>
+                )}
+              </Pressable>
+            </TourSpotlight>
+            <View style={[styles.controlDivider, { backgroundColor: palette.border }]} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Compartilhar biblioteca"
@@ -502,33 +581,56 @@ export default function BooksScreen() {
                 if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                 setShareVisible(true);
               }}
-              style={({ pressed }) => [styles.headerButton, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && styles.pressed]}
+              style={styles.control}
             >
-              <Ionicons name="share-outline" size={20} color={palette.accent} />
+              {({ pressed }) => (
+                <View style={[styles.controlGlyph, pressed && { backgroundColor: isDarkSurface ? darkTheme.selection : colors.sageSoft }]}>
+                  <Ionicons name="share-outline" size={19} color={palette.text} accessible={false} />
+                </View>
+              )}
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Personalizar aparência da biblioteca" onPress={() => router.navigate('/books/appearance')} style={({ pressed }) => [styles.headerButton, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && styles.pressed]}>
-              <Ionicons name="color-palette-outline" size={20} color={palette.accent} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Personalizar aparência da biblioteca"
+              onPress={() => router.navigate('/books/appearance')}
+              style={styles.control}
+            >
+              {({ pressed }) => (
+                <View style={[styles.controlGlyph, pressed && { backgroundColor: isDarkSurface ? darkTheme.selection : colors.sageSoft }]}>
+                  <Ionicons name="color-palette-outline" size={19} color={palette.text} accessible={false} />
+                </View>
+              )}
             </Pressable>
           </View>
         </View>
-        {guidedLibrary && <TourHint night={isDarkSurface}
-          text="Escolha um livro da prateleira ou adicione um novo pelo catálogo. Você também pode escanear a capa."
-          action="Adicionar livro" onAction={openTourCatalog} onSkipStep={() => {
-            const existing = books.find(book => book.id === activeBookId) ?? books.find(book => book.status === 'reading');
-            if (selectTourBook(existing?.id)) return;
-            useLibraryStore.getState().setOnboardingStep(TOUR.goal);
-            router.replace('/onboarding');
-          }} />}
+        {guidedLibrary ? (
+          <View style={styles.tourHintInset}>
+            <TourHint
+              night={isDarkSurface}
+              title={books.length > 0 ? 'Escolha um livro para a mesa' : 'Adicione seu primeiro livro'}
+              text={books.length > 0
+                ? 'Toque em qualquer livro da estante para levar à mesa, ou adicione um novo título no botão +.'
+                : 'Toque no + para buscar um livro no catálogo ou escanear a capa de um livro físico.'}
+              action={books.length > 0 ? 'Adicionar livro' : 'Buscar no catálogo'}
+              onAction={openTourCatalog}
+              onSkipStep={() => {
+                const existing = books.find(book => book.id === activeBookId) ?? books.find(book => book.status === 'reading');
+                if (selectTourBook(existing?.id)) return;
+                useLibraryStore.getState().setOnboardingStep(TOUR.goal);
+                router.replace('/onboarding');
+              }}
+            />
+          </View>
+        ) : null}
         <Shelf
-          highlight={highlight}
           emptyState={!shelfRows.length ? (
             <BookSlot color={palette.accent} label="Adicionar livro" onPress={guidedLibrary ? openTourCatalog : () => router.navigate('/books/catalog')} />
           ) : null}
           bookCount={books.length}
           viewportSignal={viewportSignal}
+          shelfInnerWidth={shelfInnerWidth}
           shelfRows={shelfRows}
           rowItemsByIndex={rowItemsByIndex}
-          addableShelfIds={readingShelves}
           isActive={(book) => book.id === activeBookId}
           isNight={isDarkSurface}
           lightsOn={lightsOn}
@@ -537,11 +639,6 @@ export default function BooksScreen() {
           dropPreview={dropPreview}
           onRegisterRowView={(index, node) => { rowViewRefs.current[index] = node; }}
           onRegisterDropGap={(node) => { dropGapRef.current = node; }}
-          onRowScroll={(index, x) => {
-            rowScrollXRef.current[index] = x;
-            const bucket = `${index}:${Math.floor(x / 48)}`;
-            if (horizontalBucket.current !== bucket) { horizontalBucket.current = bucket; setViewportSignal(`${verticalBucket.current}:${bucket}`); }
-          }}
           onSlotLayout={(rowIndex, key, rect) => {
             let map = slotLayoutsRef.current[rowIndex];
             if (!map) {
@@ -556,11 +653,75 @@ export default function BooksScreen() {
           propReactions={propReactions}
           onTapItem={tapItemByKey}
           palette={palette}
-          onEditShelf={openShelfSheet}
           onAddBook={(shelfId) => guidedLibrary ? openTourCatalog() : setActiveSheet({ type: 'add-book', shelfId, status: 'reading' })}
-          onAddShelf={() => addLibraryShelf('reading')}
         />
       </ScrollView>
+
+      {/* Floating ambient lights toggle at bottom-right */}
+      {!dragging ? (
+        <Animated.View
+          entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}
+          style={[
+            styles.lightsFabWrap,
+            { bottom: Math.max(insets.bottom, 12) + 84 },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: lightsOn }}
+            accessibilityLabel={lightsOn ? 'Apagar luzes da biblioteca' : 'Acender luzes da biblioteca'}
+            onPress={() => {
+              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+              toggleLibraryLights();
+            }}
+            style={({ pressed }) => [
+              styles.lightsFab,
+              {
+                backgroundColor: lightsOn ? (isDarkSurface ? '#3B2F20' : '#FFF4DC') : palette.surface,
+                borderColor: lightsOn ? (isDarkSurface ? '#87683B' : '#DFC38D') : palette.border,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name={lightsOn ? 'bulb' : 'bulb-outline'}
+              size={22}
+              color={lightsOn ? (isDarkSurface ? '#FFD685' : '#9E6816') : palette.mutedText}
+            />
+          </Pressable>
+        </Animated.View>
+      ) : null}
+
+      {/* Interactive 3D Book Viewer with quick-action dock */}
+      {previewBook && previewVisible ? (
+        <BookModelPreview
+          book={previewBook}
+          visible={previewVisible}
+          onClose={closePreviewImmediately}
+          footer={(
+            <PreviewActionDock
+              onOpenBook={() => {
+                const target = previewBook;
+                if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                closePreviewImmediately();
+                router.navigate({ pathname: '/book-progress', params: { bookId: target.id } });
+              }}
+              onStartReading={() => {
+                const target = previewBook;
+                if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                startReadingFromPreview(target);
+              }}
+              onScan={() => {
+                const target = previewBook;
+                if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                closePreviewImmediately();
+                router.navigate({ pathname: '/book-scanner', params: { bookId: target.id } });
+              }}
+            />
+          )}
+        />
+      ) : null}
 
       {/* Subtle editorial status pill while reorganizing */}
       {dragging ? (
@@ -599,7 +760,6 @@ export default function BooksScreen() {
             {dragging.kind === 'book' ? (
               <ShelfBookFace
                 book={dragging.book}
-                active={false}
                 lean={0}
                 label={dragging.book.title}
               />
@@ -612,12 +772,13 @@ export default function BooksScreen() {
 
       <ShareLibraryModal visible={shareVisible} onClose={() => setShareVisible(false)} />
       <LibrarySheet
-        hasForm={activeSheet?.type === 'edit-shelf'}
         backgroundColor={palette.surface}
+        borderColor={palette.border}
+        hasForm={activeSheet?.type === 'rename-library'}
         mutedColor={palette.mutedText}
         onClose={closeSheet}
         textColor={palette.text}
-        title={activeSheet?.type === 'edit-shelf' ? 'Editar prateleira' : 'Adicionar livro'}
+        title={activeSheet?.type === 'rename-library' ? 'Renomear biblioteca' : 'Adicionar livro'}
         visible={activeSheet !== null}
       >
         {activeSheet?.type === 'add-book' ? (
@@ -625,66 +786,82 @@ export default function BooksScreen() {
             <View style={[styles.addBookOptions, { borderColor: palette.border }]}>
               <SheetAction
                 icon="search-outline"
-                isNight={isDarkSurface}
+                iconChipBg={sheetContrast.iconChipBg}
                 palette={palette}
                 title="Buscar no catálogo"
                 onPress={() => {
                   const { shelfId, status } = activeSheet;
                   closeSheet();
-                  router.navigate({ pathname: '/books/catalog', params: { shelfId, status } });
+                  router.navigate({ pathname: '/books/catalog', params: { ...(shelfId ? { shelfId } : {}), status } });
                 }}
               />
               <View style={[styles.addBookDivider, { backgroundColor: palette.border }]} />
-              <SheetAction icon="scan-outline" isNight={isDarkSurface} palette={palette} title="Cadastrar ou escanear"
+              <SheetAction
+                icon="scan-outline"
+                iconChipBg={sheetContrast.iconChipBg}
+                palette={palette}
+                title="Cadastrar ou escanear"
                 onPress={() => {
                   const { shelfId, status } = activeSheet;
                   closeSheet();
-                  router.navigate({ pathname: '/book-scanner', params: { shelfId, status } });
-                }} />
+                  router.navigate({ pathname: '/book-scanner', params: { ...(shelfId ? { shelfId } : {}), status } });
+                }}
+              />
             </View>
           </View>
-        ) : activeSheet?.type === 'edit-shelf' ? (
-          <View style={styles.sheetOptions}>
-            <Text style={[styles.sheetActionTitle, { color: palette.text }]}>Nome</Text>
+        ) : activeSheet?.type === 'rename-library' ? (
+          <View style={styles.renameForm}>
             <AppTextInput
-              accessibilityLabel="Nome da prateleira"
-              onFocus={() => setShelfNameFocused(true)}
-              onBlur={() => setShelfNameFocused(false)}
-              keyboardAppearance={isNight ? 'dark' : 'light'}
-              selectionColor={isNight ? darkTheme.selectionText : colors.sageDark}
-              maxLength={40}
-              onChangeText={setShelfNameDraft}
-              onSubmitEditing={saveShelfName}
-              placeholder="Nome da prateleira"
+              accessibilityLabel="Nome da biblioteca"
+              autoFocus
+              clearButtonMode="while-editing"
+              keyboardAppearance={isDarkSurface ? 'dark' : 'light'}
+              maxLength={LIBRARY_NAME_MAX_LENGTH}
+              onChangeText={setRenameDraft}
+              onSubmitEditing={saveLibraryName}
+              placeholder={DEFAULT_LIBRARY_NAME}
               placeholderTextColor={palette.mutedText}
               returnKeyType="done"
-              style={[styles.shelfNameInput, { backgroundColor: palette.mutedSurface, borderColor: shelfNameFocused ? (isNight ? darkTheme.selectionText : colors.sageDark) : palette.border, color: palette.text }]}
-              value={shelfNameDraft}
+              selectionColor={palette.accent}
+              selectTextOnFocus
+              style={[
+                formFieldStyles.field,
+                isDarkSurface && formFieldStyles.night,
+                styles.renameInput,
+                { borderColor: palette.border, backgroundColor: sheetContrast.inputBg, color: palette.text },
+              ]}
+              value={renameDraft}
             />
-            <Pressable
-              accessibilityRole="button"
-              disabled={!shelfNameDraft.trim() || shelfNameDraft.trim() === activeSheet.name}
-              onPress={saveShelfName}
-              style={({ pressed }) => [styles.saveShelfButton, { backgroundColor: isNight ? darkTheme.primary : colors.ink }, (!shelfNameDraft.trim() || shelfNameDraft.trim() === activeSheet.name) && styles.disabled, pressed && styles.pressed]}
-            >
-              <Text style={[styles.saveShelfText, { color: isNight ? darkTheme.actionText : colors.paper }]}>Salvar</Text>
-            </Pressable>
-            <View style={[styles.sheetSeparator, { backgroundColor: palette.border }]} />
-            <Pressable
-              accessibilityRole="button"
-              disabled={activeSheet.index === 0 || activeSheet.bookCount > 0}
-              accessibilityLabel="Excluir prateleira"
-              onPress={deleteShelf}
-              style={({ pressed }) => [styles.deleteShelfButton, { borderColor: palette.border }, (activeSheet.index === 0 || activeSheet.bookCount > 0) && styles.disabled, pressed && styles.pressed]}
-            >
-              <Ionicons color={activeSheet.index === 0 || activeSheet.bookCount > 0 ? palette.mutedText : (isNight ? darkTheme.danger : colors.danger)} name="trash-outline" size={19} />
-              <Text style={[styles.deleteShelfText, { color: activeSheet.index === 0 || activeSheet.bookCount > 0 ? palette.mutedText : (isNight ? darkTheme.danger : colors.danger) }]}>Excluir</Text>
-            </Pressable>
-            {activeSheet.index === 0 || activeSheet.bookCount > 0 ? (
-              <Text style={[styles.shelfHelpText, { color: palette.mutedText }]}>
-                {activeSheet.index === 0 ? 'A primeira prateleira é fixa.' : 'Esvazie a prateleira para excluir.'}
-              </Text>
-            ) : null}
+            <View style={styles.renameActions}>
+              {libraryName ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setLibraryName('');
+                    setActiveSheet(null);
+                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                  }}
+                  style={({ pressed }) => [
+                    styles.renameSecondaryButton,
+                    { borderColor: palette.border, backgroundColor: sheetContrast.secondaryBg },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={[styles.renameSecondaryLabel, { color: sheetContrast.secondaryText }]}>Restaurar padrão</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                onPress={saveLibraryName}
+                style={({ pressed }) => [
+                  styles.renamePrimaryButton,
+                  { backgroundColor: palette.accent },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.renamePrimaryLabel, { color: sheetContrast.onAccent }]}>Salvar</Text>
+              </Pressable>
+            </View>
           </View>
         ) : null}
       </LibrarySheet>
@@ -692,23 +869,65 @@ export default function BooksScreen() {
   );
 }
 
+function PreviewActionDock({
+  onOpenBook,
+  onStartReading,
+  onScan,
+}: {
+  onOpenBook: () => void;
+  onStartReading: () => void;
+  onScan: () => void;
+}) {
+  return (
+    <View style={styles.previewDock}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ir para o livro"
+        onPress={onOpenBook}
+        style={({ pressed }) => [styles.previewDockButton, pressed && styles.pressed]}
+      >
+        <Ionicons name="book-outline" size={20} color="#F5EFE4" accessible={false} />
+        <Text numberOfLines={1} style={styles.previewDockLabel}>Ir para o livro</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Iniciar leitura"
+        onPress={onStartReading}
+        style={({ pressed }) => [styles.previewDockButton, styles.previewDockPrimaryButton, pressed && styles.pressed]}
+      >
+        <Ionicons name="play" size={19} color="#1C1714" accessible={false} />
+        <Text numberOfLines={1} style={[styles.previewDockLabel, styles.previewDockPrimaryLabel]}>Iniciar leitura</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Escanear"
+        onPress={onScan}
+        style={({ pressed }) => [styles.previewDockButton, pressed && styles.pressed]}
+      >
+        <Ionicons name="scan-outline" size={20} color="#F5EFE4" accessible={false} />
+        <Text numberOfLines={1} style={styles.previewDockLabel}>Escanear</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function SheetAction({
   icon,
-  isNight,
+  iconChipBg,
   onPress,
   palette,
   title,
 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
-  isNight: boolean;
+  iconChipBg: string;
   onPress: () => void;
   palette: LibraryPaletteTokens;
   title: string;
 }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.sheetAction, { backgroundColor: palette.mutedSurface }, pressed && styles.pressed]}>
-      <View style={[styles.sheetActionIcon, { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft }]}>
-        <Ionicons color={isNight ? darkTheme.selectionText : colors.sageDark} name={icon} size={21} accessible={false} />
+      <View style={[styles.sheetActionIcon, { backgroundColor: iconChipBg }]}>
+        <Ionicons color={palette.accent} name={icon} size={21} accessible={false} />
       </View>
       <View style={styles.sheetActionCopy}>
         <Text style={[styles.sheetActionTitle, { color: palette.text }]}>{title}</Text>
@@ -720,8 +939,7 @@ function SheetAction({
 
 function Shelf({
   viewportSignal,
-  addableShelfIds,
-  highlight,
+  shelfInnerWidth,
   emptyState,
   bookCount,
   shelfRows,
@@ -734,7 +952,6 @@ function Shelf({
   dropPreview,
   onRegisterRowView,
   onRegisterDropGap,
-  onRowScroll,
   onSlotLayout,
   onBeginDrag,
   onUpdateDrag,
@@ -742,13 +959,10 @@ function Shelf({
   propReactions,
   onTapItem,
   palette,
-  onEditShelf,
   onAddBook,
-  onAddShelf,
 }: {
   viewportSignal: string;
-  addableShelfIds: string[];
-  highlight?: string;
+  shelfInnerWidth: number;
   emptyState: ReactNode;
   bookCount: number;
   shelfRows: ShelfRow[];
@@ -761,7 +975,6 @@ function Shelf({
   dropPreview: DropPreview | null;
   onRegisterRowView: (index: number, node: View | null) => void;
   onRegisterDropGap: (node: View | null) => void;
-  onRowScroll: (index: number, scrollX: number) => void;
   onSlotLayout: (rowIndex: number, key: string, rect: SlotRect) => void;
   onBeginDrag: (rowIndex: number, key: string, absoluteX: number, absoluteY: number) => void;
   onUpdateDrag: (absoluteX: number, absoluteY: number) => void;
@@ -769,25 +982,24 @@ function Shelf({
   propReactions: Partial<Record<ShelfPropId, number>>;
   onTapItem: (rowIndex: number, key: string) => void;
   palette: LibraryPaletteTokens;
-  onAddBook: (shelfId: string) => void;
-  onAddShelf: () => void;
-  onEditShelf: (row: ShelfRow, bookCount: number) => void;
+  onAddBook: (shelfId?: string) => void;
 }) {
-  const { fontScale } = useWindowDimensions();
   const draggingKey = dragging?.key ?? null;
 
   return (
     <View style={styles.shelfSection}>
       {!shelfRows.length && emptyState ? <View style={styles.emptyBookRow}>{emptyState}</View> : null}
       {shelfRows.map((row, index) => {
-        const addableShelf = row.shelves.find(({ id }) => addableShelfIds.includes(id));
         const items = rowItemsByIndex[index] ?? [];
         const shelfBooks = items.filter((entry): entry is Extract<ShelfRowItem, { kind: 'book' }> => entry.kind === 'book');
-        const selected = shelfBooks.find((entry) => entry.book.id === highlight)?.book;
         const lastBookId = shelfBooks.length > 1 ? shelfBooks[shelfBooks.length - 1].book.id : undefined;
 
         const isDropTargetRow = Boolean(dragging && dropPreview?.rowIndex === index);
         const dropSlotIndex = isDropTargetRow ? dropPreview!.slotIndex : -1;
+
+        const rowOccupiedWidth = computeRowOccupiedWidth(items, SHELF_ITEM_GAP, spineAspectCache);
+        const addSlotSpace = (items.length > 0 ? SHELF_ITEM_GAP : 0) + SHELF_COVER_WIDTH;
+        const showInlineBookSlot = !draggingKey && (rowOccupiedWidth + addSlotSpace <= shelfInnerWidth);
 
         // Build visible sequence keeping the dragged item mounted in its source row (hidden/absolute)
         // so its GestureDetector never unmounts mid-drag, while inserting a smooth animated DropGap at dropSlotIndex.
@@ -801,15 +1013,15 @@ function Shelf({
               key={`drop-gap-${index}`}
               ref={onRegisterDropGap}
               collapsable={false}
-              layout={SPRING_LAYOUT}
-              entering={FadeIn.duration(120).reduceMotion(ReduceMotion.System)}
+              layout={SHELF_LAYOUT}
+              entering={FadeIn.duration(110).reduceMotion(ReduceMotion.System)}
               style={[
                 styles.dropGap,
                 {
-                  width: Math.max(36, dragging.width),
-                  height: Math.min(spineHeight, Math.max(48, dragging.height)),
+                  width: Math.max(26, dragging.width),
+                  height: Math.min(spineHeight, Math.max(36, dragging.height)),
                   borderColor: palette.accent,
-                  backgroundColor: isNight ? 'rgba(255, 244, 224, 0.07)' : 'rgba(50, 37, 31, 0.05)',
+                  backgroundColor: isNight ? 'rgba(255, 244, 224, 0.06)' : 'rgba(50, 37, 31, 0.04)',
                 },
               ]}
             />
@@ -824,7 +1036,6 @@ function Shelf({
           }
 
           if (item.kind === 'book') {
-            const isHighlighted = highlight === item.book.id;
             rowNodes.push(
               <DraggableShelfSlot
                 key={item.key}
@@ -841,7 +1052,6 @@ function Shelf({
               >
                 <ShelfBookFace
                   book={item.book}
-                  active={isHighlighted && !isBeingDragged}
                   lean={item.book.id === lastBookId && !draggingKey ? -3 : 0}
                   label={`${item.book.title}, ${item.book.author}${isActive(item.book) ? ', na mesa' : ''}`}
                 />
@@ -891,41 +1101,16 @@ function Shelf({
             collapsable={false}
             style={styles.singleShelf}
           >
-            <View style={styles.shelfHeading}>
-              <Pressable
-                accessibilityLabel={`Editar ${row.name}`}
-                accessibilityRole="button"
-                onPress={() => onEditShelf(row, shelfBooks.length)}
-                style={({ pressed }) => [styles.shelfTitleButton, pressed && styles.pressed]}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.shelfLabel,
-                    { color: isDropTargetRow ? palette.accent : palette.text },
-                  ]}
-                >
-                  {row.name}
-                </Text>
-                <Ionicons color={isDropTargetRow ? palette.accent : palette.mutedText} name="create-outline" size={14} />
-              </Pressable>
+            <View style={styles.bookRowViewport}>
+              <View style={styles.bookRow}>
+                {rowNodes}
+                {showInlineBookSlot ? (
+                  <Animated.View layout={draggingKey ? SHELF_LAYOUT : undefined}>
+                    <BookSlot color={palette.accent} label="Adicionar livro à prateleira" onPress={() => onAddBook(row.addableShelfId)} />
+                  </Animated.View>
+                ) : index === 0 && items.length === 0 ? emptyState : null}
+              </View>
             </View>
-            <ScrollView
-              horizontal
-              scrollEnabled={!draggingKey}
-              scrollEventThrottle={16}
-              onScroll={(event) => onRowScroll(index, event.nativeEvent.contentOffset.x)}
-              style={styles.bookRowViewport}
-              contentContainerStyle={styles.bookRow}
-              showsHorizontalScrollIndicator={false}
-            >
-              {rowNodes}
-              {addableShelf ? (
-                <Animated.View layout={SPRING_LAYOUT}>
-                  <BookSlot color={palette.accent} label={`Adicionar livro à ${row.name}`} onPress={() => onAddBook(addableShelf.id)} />
-                </Animated.View>
-              ) : index === 0 ? emptyState : null}
-            </ScrollView>
             <View style={[styles.shelfBoard, isDropTargetRow && styles.shelfBoardReceiving]}>
               <BookshelfPlank
                 isNight={isNight}
@@ -934,28 +1119,10 @@ function Shelf({
                 size="regular"
               />
             </View>
-            <View style={{ height: 40 * fontScale }}>
-              {selected && !draggingKey ? (
-                <Animated.View
-                  key={selected.id}
-                  accessibilityLiveRegion="polite"
-                  style={styles.highlightLabel}
-                  entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
-                  exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
-                >
-                  <Text numberOfLines={1} style={[styles.shelfLabel, { color: palette.text }]}>{selected.title}</Text>
-                  <Text numberOfLines={1} style={{ color: palette.mutedText }}>{selected.author}</Text>
-                </Animated.View>
-              ) : null}
-            </View>
           </View>
         );
       })}
       <View style={styles.shelfFooter}>
-        <Pressable accessibilityRole="button" onPress={onAddShelf} style={({ pressed }) => [styles.addShelfButton, { borderColor: palette.border }, pressed && styles.pressed]}>
-          <Ionicons color={palette.accent} name="add-circle-outline" size={21} />
-          <Text style={[styles.addShelfText, { color: palette.text }]}>Adicionar prateleira</Text>
-        </Pressable>
         <Text style={[styles.bookCount, { color: palette.mutedText }]}>{bookCount} {bookCount === 1 ? 'livro' : 'livros'}</Text>
       </View>
     </View>
@@ -998,7 +1165,7 @@ function DraggableShelfSlot({
       .shouldCancelWhenOutside(false)
       .runOnJS(true)
       .onBegin(() => {
-        holdScale.set(withTiming(0.96, { duration: 180, reduceMotion: ReduceMotion.System }));
+        holdScale.set(withTiming(0.97, { duration: 160, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
       })
       .onStart((event) => {
         holdScale.set(1);
@@ -1008,7 +1175,7 @@ function DraggableShelfSlot({
         onUpdateDrag(event.absoluteX, event.absoluteY);
       })
       .onFinalize(() => {
-        holdScale.set(withSpring(1, { damping: 20, stiffness: 260, reduceMotion: ReduceMotion.System }));
+        holdScale.set(withTiming(1, { duration: 140, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
         onEndDrag();
       });
 
@@ -1032,7 +1199,7 @@ function DraggableShelfSlot({
     <GestureDetector gesture={gesture}>
       <Animated.View
         collapsable={false}
-        layout={isBeingDragged ? undefined : SPRING_LAYOUT}
+        layout={dimmed ? SHELF_LAYOUT : undefined}
         onLayout={(event) => {
           if (isBeingDragged) return;
           const { x, width, height } = event.nativeEvent.layout;
@@ -1045,7 +1212,7 @@ function DraggableShelfSlot({
           isBeingDragged && styles.draggedSourceHidden,
         ]}
       >
-        {children}
+        {isBeingDragged ? null : children}
       </Animated.View>
     </GestureDetector>
   );
@@ -1062,59 +1229,58 @@ function BookSlot({ color, label, onPress }: {
   );
 }
 
-const bookHeight = 184;
-const spineHeight = 194;
+const bookHeight = SHELF_COVER_HEIGHT;
+const spineHeight = SHELF_SPINE_HEIGHT;
 
-function ShelfBookFace({ book, active, lean, label }: {
-  book: Book; active: boolean; lean: number; label: string;
+function ShelfBookFace({ book, lean, label }: {
+  book: Book; lean: number; label: string;
 }) {
   const spine = useBookCoverUri(book, 'spine');
-  const [loaded, setLoaded] = useState<{ uri: string; width: number; height: number }>();
-  const size = loaded?.uri === spine ? loaded : undefined;
+  const [loaded, setLoaded] = useState<{ uri: string; aspect: number }>();
+  const cachedAspect = spine ? spineAspectCache.get(spine) : undefined;
   const showingSpine = Boolean(spine && book.shelfFace !== 'cover');
-  const aspect = size ? size.width / size.height : bookThickness(book.totalPages);
+  const aspect = (spine && loaded?.uri === spine ? loaded.aspect : undefined) ?? cachedAspect ?? bookThickness(book.totalPages);
   const naturalWidth = spineHeight * aspect;
-  const spineWidth = Math.min(78, naturalWidth);
+  // Boost readability of very thin spines while preserving natural proportions for medium/thick spines
+  const spineWidth = Math.max(SHELF_MIN_SPINE_WIDTH, Math.min(SHELF_MAX_SPINE_WIDTH, Math.round(naturalWidth)));
   const restingLean = showingSpine ? lean : 0;
-  const animation = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: withSpring(active ? -14 : 0, { damping: 20, overshootClamping: true, reduceMotion: ReduceMotion.System }) },
-      { scale: withSpring(active ? 1.03 : 1, { damping: 20, overshootClamping: true, reduceMotion: ReduceMotion.System }) },
-      { rotate: withSpring(`${active ? 0 : restingLean}deg`, { damping: 20, overshootClamping: true, reduceMotion: ReduceMotion.System }) },
-    ],
-  }));
-  const contactShadow = useAnimatedStyle(() => ({
-    opacity: withSpring(active ? 0.08 : 0.2, { damping: 20, overshootClamping: true, reduceMotion: ReduceMotion.System }),
-    transform: [{ scaleX: withSpring(active ? 0.72 : 1, { damping: 20, overshootClamping: true, reduceMotion: ReduceMotion.System }) }],
-  }));
   return (
     <View
       accessible
       accessibilityLabel={label}
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      accessibilityHint={active ? 'Abre os detalhes do livro' : 'Destaca o livro e mostra o título'}
+      accessibilityHint="Abre a visualização 3D do livro"
       style={[styles.bookButton, restingLean !== 0 && styles.leaningBook]}
     >
-      <Animated.View pointerEvents="none" style={[styles.bookContact, contactShadow]} />
-      <Animated.View style={[styles.bookDepth, animation]}>
+      <View pointerEvents="none" style={styles.bookContact} />
+      <View style={[styles.bookDepth, restingLean !== 0 && { transform: [{ rotate: `${restingLean}deg` }] }]}>
         <View pointerEvents="none" style={[styles.bookSide, showingSpine && styles.spineSide,
           { backgroundColor: book.dominantCoverColor ?? book.coverColor }]}>
           <View style={styles.bookSideShade} />
         </View>
         {showingSpine && spine ? (
-          <Image source={spine} recyclingKey={spine} contentFit="contain" contentPosition={{ top: '100%', left: '50%' }}
+          <Image
+            source={spine}
+            recyclingKey={spine}
+            cachePolicy="memory-disk"
+            contentFit="fill"
+            transition={0}
             onLoad={({ source }) => {
-              if (source.width > 0 && source.height > 0) setLoaded({ uri: spine, width: source.width, height: source.height });
+              if (source.width > 0 && source.height > 0) {
+                const ratio = source.width / source.height;
+                spineAspectCache.set(spine, ratio);
+                setLoaded({ uri: spine, aspect: ratio });
+              }
             }}
-            style={[styles.shelfSpine, { width: spineWidth, height: spineHeight }]} />
+            style={[styles.shelfSpine, { width: spineWidth, height: spineHeight }]}
+          />
         ) : (
-          <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
+          <BookCover instant color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
             {!book.coverUrl && <Text numberOfLines={4} style={styles.coverTitle}>{book.title}</Text>}
           </BookCover>
         )}
         <View pointerEvents="none" style={[styles.bookRim, showingSpine && styles.spineRim]} />
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -1122,28 +1288,127 @@ function ShelfBookFace({ book, active, lean, label }: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   scroll: { flex: 1 },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: 14, paddingBottom: 24, gap: 16 },
-  header: { minHeight: 48, marginHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  headerGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  headerTitle: { flex: 1, textAlign: 'center', fontFamily: typography.editorial, fontSize: 28, lineHeight: 36 },
-  headerButton: { ...controls.iconButton, width: 42, height: 42, borderRadius: 21, borderWidth: 1 },
-  shelfSection: { gap: 16 },
-  shelfFooter: { alignItems: 'center', gap: 10 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: 18, paddingBottom: 24, gap: 18 },
+  header: { minHeight: 52, marginHorizontal: 18, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  headerTitleButton: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 4 },
+  headerTitle: { flexShrink: 1, textAlign: 'left', fontFamily: typography.editorial, fontSize: 30, lineHeight: 38 },
+  headerTitleChevron: { marginTop: 4 },
+  tourHintInset: { marginHorizontal: 18 },
+  controlGroup: { flexDirection: 'row', alignItems: 'center', borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
+  controlDivider: { width: StyleSheet.hairlineWidth, height: 20, alignSelf: 'center' },
+  control: { width: 44, height: 44, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
+  controlGlyph: { width: 32, height: 32, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
+  lightsFabWrap: {
+    position: 'absolute',
+    right: 20,
+    zIndex: 40,
+  },
+  lightsFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 6px 16px rgba(10, 8, 6, 0.22)',
+  },
+  shelfSection: { gap: 6 },
+  shelfFooter: { alignItems: 'center', gap: 10, marginTop: 8 },
   singleShelf: { marginHorizontal: 12 },
-  shelfHeading: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginBottom: -8, zIndex: 3 },
-  shelfTitleButton: { flexShrink: 1, minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 },
-  shelfLabel: { fontSize: 14, fontWeight: '600', flexShrink: 1, letterSpacing: 0.1 },
-  highlightLabel: { position: 'absolute', top: 3, left: 0, right: 0, alignItems: 'center', gap: 1, paddingHorizontal: 12 },
-  bookRowViewport: { height: spineHeight + 16, zIndex: 2 },
+  bookRowViewport: { height: spineHeight + 14, zIndex: 2, overflow: 'hidden' },
   shelfBoard: { marginTop: -5, zIndex: 1 },
   shelfBoardReceiving: { transform: [{ scaleX: 1.006 }] },
-  bookRow: { height: '100%', alignItems: 'flex-end', gap: 6, paddingHorizontal: 14 },
-  shelfPropSlot: { alignSelf: 'flex-end', justifyContent: 'flex-end', marginHorizontal: 2 },
+  bookRow: { height: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: SHELF_ITEM_GAP, paddingHorizontal: 14 },
+  shelfPropSlot: {
+    width: SHELF_PROP_SLOT_WIDTH,
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    justifyContent: 'flex-end',
+  },
+  previewDock: {
+    width: '100%',
+    maxWidth: 420,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 6,
+    borderRadius: 24,
+    borderCurve: 'continuous',
+    backgroundColor: '#1F1B18',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(245, 239, 228, 0.16)',
+    boxShadow: '0px 10px 26px rgba(0, 0, 0, 0.45)',
+  },
+  previewDockButton: {
+    flex: 1,
+    minHeight: 54,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#2D2723',
+  },
+  previewDockPrimaryButton: {
+    backgroundColor: '#F5EFE4',
+  },
+  previewDockLabel: {
+    color: '#F5EFE4',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+  },
+  previewDockPrimaryLabel: {
+    color: '#1C1714',
+  },
+  renameForm: {
+    paddingTop: 10,
+    paddingBottom: 4,
+    gap: 14,
+  },
+  renameInput: {
+    fontSize: 16,
+  },
+  renameActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  renameSecondaryButton: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  renameSecondaryLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  renamePrimaryButton: {
+    minHeight: 44,
+    minWidth: 104,
+    paddingHorizontal: 20,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  renamePrimaryLabel: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '600',
+  },
   draggedSourceHidden: {
     position: 'absolute',
     left: 0,
     bottom: 0,
-    opacity: 0.01,
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
   },
   dimmedWhileDragging: {
     opacity: 0.82,
@@ -1182,11 +1447,11 @@ const styles = StyleSheet.create({
     boxShadow: '0px 18px 34px rgba(12, 8, 5, 0.42)',
   },
   emptyBookRow: { minHeight: 148, justifyContent: 'flex-end', alignItems: 'flex-start', paddingHorizontal: 14 },
-  emptyBookSlot: { width: 122, justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderRadius: radii.small, borderCurve: 'continuous' },
+  emptyBookSlot: { width: SHELF_COVER_WIDTH, height: bookHeight, justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderRadius: radii.small, borderCurve: 'continuous' },
   bookButton: { minHeight: bookHeight, alignItems: 'center', justifyContent: 'flex-end' },
-  leaningBook: { marginLeft: 6 },
+  leaningBook: { marginLeft: 4 },
   bookDepth: { transformOrigin: 'center bottom', boxShadow: '2px 3px 5px rgba(35, 24, 17, 0.20)' },
-  bookContact: { position: 'absolute', left: 1, right: -3, bottom: 0, height: 3, borderRadius: 3, backgroundColor: '#39291D' },
+  bookContact: { position: 'absolute', left: 1, right: -3, bottom: 0, height: 3, borderRadius: 3, backgroundColor: '#39291D', opacity: 0.2 },
   bookSide: { position: 'absolute', top: 2, bottom: 0, right: -2, width: 4, borderRadius: 2, overflow: 'hidden' },
   spineSide: { right: -1, width: 3 },
   bookSideShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(25, 17, 12, 0.36)' },
@@ -1195,12 +1460,9 @@ const styles = StyleSheet.create({
     borderRightColor: 'rgba(30, 20, 15, 0.24)', borderBottomColor: 'rgba(30, 20, 15, 0.25)', borderTopColor: 'rgba(255, 255, 255, 0.34)' },
   spineRim: { borderRadius: 2, borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
   shelfSpine: { borderRadius: 2 },
-  cover: { width: 122, height: bookHeight, borderRadius: 5, borderCurve: 'continuous', justifyContent: 'center', padding: 8 },
-  coverTitle: { color: colors.ink, backgroundColor: colors.paper, borderRadius: 4, overflow: 'hidden', padding: 5, fontFamily: typography.editorial, fontSize: 13, textAlign: 'center' },
-  addShelfButton: { ...controls.button, alignSelf: 'stretch', marginHorizontal: 18, borderWidth: 1, borderStyle: 'dashed', flexDirection: 'row', gap: 8 },
-  addShelfText: { ...controls.buttonText },
+  cover: { width: SHELF_COVER_WIDTH, height: bookHeight, borderRadius: 5, borderCurve: 'continuous', justifyContent: 'center', padding: 8 },
+  coverTitle: { color: colors.ink, backgroundColor: colors.paper, borderRadius: 4, overflow: 'hidden', padding: 5, fontFamily: typography.editorial, fontSize: 12, textAlign: 'center' },
   bookCount: { textAlign: 'center', fontSize: 12 },
-  sheetOptions: { gap: 10, paddingTop: 10, paddingBottom: 8 },
   addBookInset: { paddingTop: 10, paddingBottom: 4 },
   addBookOptions: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous', overflow: 'hidden' },
   addBookDivider: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
@@ -1208,13 +1470,5 @@ const styles = StyleSheet.create({
   sheetActionIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   sheetActionCopy: { flex: 1, gap: 3 },
   sheetActionTitle: { fontSize: 14, fontWeight: '600' },
-  shelfNameInput: { ...controls.input, borderRadius: radii.medium, borderCurve: 'continuous' },
-  saveShelfButton: { ...controls.button },
-  saveShelfText: { ...controls.buttonText, color: '#FFFFFF' },
-  sheetSeparator: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
-  deleteShelfButton: { ...controls.button, minHeight: 44, flexDirection: 'row', gap: 8, borderWidth: StyleSheet.hairlineWidth },
-  deleteShelfText: { ...controls.buttonText },
-  shelfHelpText: { fontSize: 12, lineHeight: 17, textAlign: 'center' },
-  disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
 });

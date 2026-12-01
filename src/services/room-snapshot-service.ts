@@ -5,6 +5,7 @@ export const ROOM_STORY_FRAME_COUNT = 96;
 export type SnapshotOptions = {
   ambience?: SceneAmbience;
   fresh?: boolean;
+  widget?: boolean;
   animation?: {
     signal: AbortSignal;
     appendFrame: (uri: string, frame: number) => Promise<void>;
@@ -46,7 +47,7 @@ export const clearRoomSnapshotCache = () => {
 };
 
 const performCapture = async (options?: SnapshotOptions): Promise<string | null> => {
-  if (options?.animation) return activeSnapshotFn?.(options) ?? null;
+  if (options?.animation || options?.widget) return activeSnapshotFn?.(options) ?? null;
   if (!options?.fresh && options?.ambience && cachedAmbienceUris[options.ambience]) {
     return cachedAmbienceUris[options.ambience]!;
   }
@@ -66,9 +67,13 @@ const performCapture = async (options?: SnapshotOptions): Promise<string | null>
     }
   }
 
-  if (options?.fresh) return null;
+  if (options?.fresh) {
+    return options?.ambience
+      ? (cachedAmbienceUris[options.ambience] ?? lastCapturedUri)
+      : lastCapturedUri;
+  }
   return options?.ambience
-    ? (cachedAmbienceUris[options.ambience] ?? null)
+    ? (cachedAmbienceUris[options.ambience] ?? lastCapturedUri)
     : lastCapturedUri;
 };
 

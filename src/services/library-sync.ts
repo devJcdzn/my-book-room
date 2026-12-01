@@ -13,6 +13,7 @@ export type RemoteLibraryBackup = {
   snapshot: CloudLibrarySnapshot;
   revision: number;
   updatedAt: string;
+  requiresStickerCreditSync?: boolean;
 };
 
 export const createCloudLibrarySnapshot = (
@@ -60,10 +61,14 @@ export const fetchLibraryBackup = async (
   if (error) throw error;
   if (!data) return null;
 
+  const rawSnapshot = data.snapshot && typeof data.snapshot === 'object'
+    ? data.snapshot as { stickerCreditVersion?: unknown; roomLayout?: { version?: number } }
+    : {};
   return {
     snapshot: createCloudLibrarySnapshot(normalizePersistedState(data.snapshot)),
     revision: Number(data.revision),
     updatedAt: String(data.updated_at),
+    requiresStickerCreditSync: typeof rawSnapshot.stickerCreditVersion !== 'number' || rawSnapshot.stickerCreditVersion < 1 || (rawSnapshot.roomLayout?.version ?? 0) < 3,
   };
 };
 

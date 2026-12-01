@@ -1,3 +1,4 @@
+import { StickerPicker, StickerRow } from './sticker-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -25,7 +26,7 @@ const extraColors = [
 ];
 
 export function FolderCover({ folder, isNight, width }: {
-  folder: Pick<ReadingFolder, 'colorId' | 'coverImage'>;
+  folder: Pick<ReadingFolder, 'colorId' | 'coverImage' | 'stickerId'>;
   isNight: boolean;
   width: number;
 }) {
@@ -37,6 +38,11 @@ export function FolderCover({ folder, isNight, width }: {
       <View style={[styles.tab, { backgroundColor: tint }]} />
       <View style={[styles.folder, { backgroundColor: tint }]}>
         {folder.coverImage && <Image source={folder.coverImage} contentFit="cover" style={styles.photo} />}
+        {folder.stickerId && (
+          <View style={styles.folderSticker}>
+            <StickerRow ids={[folder.stickerId]} size={Math.round(width * 0.34)} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -52,6 +58,7 @@ export function CollectionEditor({ folder, isNight, onClose }: {
   const [colorId, setColorId] = useState(folder?.colorId ?? READING_FOLDER_COLORS[0].id);
   const [showMoreColors, setShowMoreColors] = useState(Boolean(folder?.colorId.startsWith('#')));
   const [coverImage, setCoverImage] = useState(folder?.coverImage);
+  const [stickerIds,setStickerIds] = useState(folder?.stickerId ? [folder.stickerId] : []);
   const [picking, setPicking] = useState(false);
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
@@ -84,7 +91,7 @@ export function CollectionEditor({ folder, isNight, onClose }: {
   const save = () => {
     if (disabled) return;
     const store = useLibraryStore.getState();
-    const input = { name, colorId, coverImage };
+    const input = { name, colorId, coverImage, stickerId:stickerIds[0] };
     if (folder) store.updateReadingFolder(folder.id, input);
     else if (!store.addReadingFolder(input)) return;
     onClose();
@@ -99,7 +106,7 @@ export function CollectionEditor({ folder, isNight, onClose }: {
         <AppTextInput accessibilityLabel="Nome da coleção" value={name} onChangeText={setName}
           style={[formFieldStyles.field, isNight && formFieldStyles.night]}
           maxLength={32} returnKeyType="done" keyboardAppearance={isNight ? 'dark' : 'light'} placeholder="Ex.: Trechos favoritos" />
-        <View style={styles.preview}><FolderCover folder={{ colorId, coverImage }} isNight={isNight} width={156} /></View>
+        <View style={styles.preview}><FolderCover folder={{ colorId, coverImage, stickerId:stickerIds[0] }} isNight={isNight} width={156} /></View>
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" disabled={picking} onPress={choosePhoto} style={controls.button}>
             <Text style={[controls.buttonText, { color: accent }]}>{picking ? 'Preparando…' : coverImage ? 'Trocar foto' : 'Adicionar foto'}</Text>
@@ -108,6 +115,7 @@ export function CollectionEditor({ folder, isNight, onClose }: {
             <Text style={[controls.buttonText, { color: isNight ? darkTheme.danger : colors.danger }]}>Remover foto</Text>
           </Pressable>}
         </View>
+        <StickerPicker inline value={stickerIds} onChange={setStickerIds} limit={1} isNight={isNight} onBeforeNavigate={onClose} />
         <Text style={{ color: ink }}>Cor da pasta</Text>
         <View style={styles.swatches}>
           {READING_FOLDER_COLORS.map(color => (
@@ -150,6 +158,7 @@ export function CollectionEditor({ folder, isNight, onClose }: {
 const styles = StyleSheet.create({
   tab: { width: '45%', height: '35%', borderRadius: radii.small },
   folder: { position: 'absolute', top: '16%', bottom: 0, width: '100%', borderRadius: radii.small, borderWidth: StyleSheet.hairlineWidth, borderColor: '#30251F35', overflow: 'hidden' },
+  folderSticker: { position: 'absolute', right: 8, bottom: 8 },
   photo: { position: 'absolute', top: '12%', bottom: '12%', left: '9%', right: '9%', borderRadius: 4 },
   form: { gap: 12 },
   fieldLabel: { fontSize: 14, fontWeight: '600' },

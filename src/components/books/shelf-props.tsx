@@ -21,9 +21,9 @@ export type ShelfPropSize = 'regular' | 'preview' | 'share' | 'compact' | 'thumb
 
 const scales: Record<Exclude<ShelfPropSize, 'thumbnail'>, number> = {
   regular: 1,
-  preview: 0.46,
-  share: 0.42,
-  compact: 0.36,
+  preview: 0.72,
+  share: 0.65,
+  compact: 0.56,
 };
 
 const THUMBNAIL_MAX_W = 44;
@@ -48,6 +48,7 @@ export function ShelfProp({
   lightsOn = true,
   animated = true,
   size = 'regular',
+  displayScale = 1,
   onToggleLights,
   viewportSignal,
   disableInternalPress = false,
@@ -57,6 +58,7 @@ export function ShelfProp({
   lightsOn?: boolean;
   animated?: boolean;
   size?: ShelfPropSize;
+  displayScale?: number;
   onToggleLights?: () => void;
   viewportSignal?: string;
   disableInternalPress?: boolean;
@@ -65,7 +67,7 @@ export function ShelfProp({
   const dimensions = SHELF_PROP_DIMENSIONS[propId];
   const scale = size === 'thumbnail'
     ? Math.min(THUMBNAIL_MAX_W / dimensions.width, THUMBNAIL_MAX_H / dimensions.height)
-    : scales[size];
+    : scales[size] * displayScale;
   const width = Math.round(dimensions.width * scale);
   const height = Math.round(dimensions.height * scale);
   const reduced = useReducedMotion();

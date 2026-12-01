@@ -1,3 +1,4 @@
+import { roomSupportSurfaces } from '../src/types/room-supports';
 import { useRoomEditor } from '../src/store/room-editor-store';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { captureRoomSnapshot, clearRoomSnapshotCache, registerRoomSnapshotHandler } from '../src/services/room-snapshot-service';
@@ -35,7 +36,7 @@ test('version 1 room layouts normalize idempotently into the approved 6-tile col
     pictureFramePhotoUri: 'file:///reading-photo.jpg',
   });
   const migrated = normalizeRoomLayout({ ...legacy, version: 1 });
-  assert.equal(migrated.version, 2);
+  assert.equal(migrated.version, 3);
   assert.equal(migrated.roomSize, 6);
   assert.equal(migrated.pieces.find(piece => piece.id === 'poster')?.bookId, 'book-legacy');
   assert.equal(migrated.pieces.find(piece => piece.id === 'frame')?.photoUri, 'file:///reading-photo.jpg');
@@ -301,12 +302,12 @@ test('small plant nudges move precisely and survive saving', () => {
   const layout = createDefaultRoomLayout();
   const plant = layout.pieces.find(piece => piece.category === 'plant')!;
   const moved = nudgeRoomPiece(plant, 'left');
-  assert.equal(Math.round((moved.position[0] - plant.position[0]) * 100), -10);
-  assert.equal(Math.round((moved.position[2] - plant.position[2]) * 100), 10);
+  assert.equal(Math.round((moved.position[0] - plant.position[0]) * 100), -5);
+  assert.equal(Math.round((moved.position[2] - plant.position[2]) * 100), 5);
   assert.ok(isRoomPlacementValid(moved, layout.pieces, layout.roomSize));
   const saved = normalizeRoomLayout({ ...layout, pieces: layout.pieces.map(piece => piece.id === plant.id ? moved : piece) });
   assert.deepEqual(saved.pieces.find(piece => piece.id === plant.id)?.position, moved.position);
-  assert.deepEqual(nudgeRoomPiece(moved, 'right').position, plant.position);
+  nudgeRoomPiece(moved, 'right').position.forEach((value, axis) => assert.ok(Math.abs(value - plant.position[axis]) < .01));
 });
 
 test('Botânica bookcase remains selected after saving and keeps the original footprint', () => {
@@ -500,7 +501,7 @@ test('the real exported chair and table outlines touch the wall without entering
     const bytes = readFileSync(join(process.cwd(), `output/room-collections/${modelId}.glb`));
     const model = (await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')).scene;
     for (let turn = 0; turn < 8; turn++) {
-      const piece = constrainRoomPieceToWalls({ ...layout.pieces.find(piece => piece.category === category)!, modelId, surface: "floor", rotation: turn * Math.PI / 4, position: [-9, 0, -9] }, 6);
+      const piece = constrainRoomPieceToWalls({ ...layout.pieces.find(piece => piece.category === category)!, modelId, surface: "floor", supportId: undefined, supportSurfaceId: undefined, rotation: turn * Math.PI / 4, position: [-9, 0, -9] }, 6);
       model.scale.setScalar(category === "plant" ? roomPlantScale(piece) : roomFurnitureScale(piece));
       model.rotation.y = piece.rotation; model.position.set(...piece.position); model.updateMatrixWorld(true);
       let minX = Infinity, minZ = Infinity;
@@ -560,12 +561,12 @@ test('plant catalogue models persist on the floor and tabletop with matching sca
     for (const surface of ['floor', 'desk'] as const) {
       const layout = createDefaultRoomLayout();
       const source = layout.pieces.find(piece => piece.category === 'plant')!;
-      const piece = { ...source, modelId: plant.id, surface, position: (surface === 'desk' ? source.position : [-1.2, 0, 1.5]) as [number, number, number] };
+      const piece = { ...source, supportId: undefined, supportSurfaceId: undefined, modelId: plant.id, surface, position: (surface === 'desk' ? source.position : [-1.2, 0, 1.5]) as [number, number, number] };
       assert.ok(isRoomPlacementValid(piece, layout.pieces, 6), plant.id + surface);
       const saved = normalizeRoomLayout({ ...layout, pieces: layout.pieces.map(other => other.id === piece.id ? piece : other) });
       const restored = saved.pieces.find(other => other.id === piece.id)!;
       assert.equal(restored.modelId, plant.id);
-      assert.equal(restored.surface, surface);
+      assert.equal(restored.surface, surface === 'desk' ? 'support' : surface);
       assert.equal(pieceBounds(restored).max[1], plant.height * roomPlantScale(restored));
       if (surface === 'desk') assert.ok(pieceBounds(restored).max[1] <= .8 + 1e-9);
       assert.deepEqual(normalizeRoomLayout(saved), saved);
@@ -616,22 +617,22 @@ test('editing and moving the cat cushion updates the real editor piece and suppo
 });
 
 
-test('plants allow only one per surface in the editor and when restoring older layouts', () => {
+test('plants share free support space while the existing floor limit is preserved', () => {
   const layout = createDefaultRoomLayout();
   const desk = layout.pieces.find(piece => piece.category === 'plant')!;
-  const floor = { ...desk, id: 'floor-plant', surface: 'floor' as const, modelId: 'zz-plant', position: [-1.2, 0, 1.5] as [number, number, number] };
+  const floor = { ...desk, id: 'floor-plant', surface: 'floor' as const, supportId: undefined, supportSurfaceId: undefined, modelId: 'zz-plant', position: [-1.2, 0, 1.5] as [number, number, number] };
   const secondDesk = { ...desk, id: 'second-desk-plant', position: [-.5, desk.position[1], .2] as [number, number, number] };
   const secondFloor = { ...floor, id: 'second-floor-plant', position: [2, 0, 0] as [number, number, number] };
-  assert.ok(!isRoomPlacementValid(secondDesk, layout.pieces, 6));
+  assert.ok(isRoomPlacementValid(secondDesk, layout.pieces, 6));
   assert.ok(isRoomPlacementValid(floor, layout.pieces, 6));
   assert.ok(!isRoomPlacementValid(secondFloor, [...layout.pieces, floor], 6));
   const editor = useRoomEditor.getState();
   editor.begin(layout);
-  assert.ok(!editor.add(secondDesk));
+  assert.ok(editor.add(secondDesk));
   assert.ok(editor.add(floor));
   assert.ok(!editor.add(secondFloor));
   const saved = normalizeRoomLayout({ ...layout, pieces: [...layout.pieces, secondDesk, floor, secondFloor] });
-  assert.equal(saved.pieces.filter(piece => piece.category === 'plant' && piece.surface === 'desk').length, 1);
+  assert.equal(saved.pieces.filter(piece => piece.category === 'plant' && piece.surface === 'support').length, 2);
   assert.equal(saved.pieces.filter(piece => piece.category === 'plant' && piece.surface === 'floor').length, 1);
   assert.deepEqual(normalizeRoomLayout(saved), saved);
   editor.close();
@@ -703,11 +704,11 @@ test('low tea table keeps its plant supported when switching collections and rel
   useRoomEditor.getState().begin(layout);
   assert.ok(useRoomEditor.getState().update({ ...desk, modelId: 'teahouse-desk' }));
   const edited = useRoomEditor.getState().draft!;
-  const expected = roomDeskHeight('teahouse-desk') * Math.sqrt(2 / 3);
-  assert.equal(edited.pieces.find(piece => piece.surface === 'desk')!.position[1], expected);
-  assert.equal(normalizeRoomLayout(edited).pieces.find(piece => piece.surface === 'desk')!.position[1], expected);
+  const expected = roomSupportSurfaces({ ...desk, modelId: 'teahouse-desk' })[0].height;
+  assert.equal(edited.pieces.find(piece => piece.surface === 'support')!.position[1], expected);
+  assert.equal(normalizeRoomLayout(edited).pieces.find(piece => piece.surface === 'support')!.position[1], expected);
   assert.ok(useRoomEditor.getState().update(desk));
-  assert.equal(useRoomEditor.getState().draft!.pieces.find(piece => piece.surface === 'desk')!.position[1], roomDeskHeight(desk.modelId) * Math.sqrt(2 / 3));
+  assert.equal(useRoomEditor.getState().draft!.pieces.find(piece => piece.surface === 'support')!.position[1], roomSupportSurfaces(desk)[0].height);
   useRoomEditor.getState().close();
 });
 

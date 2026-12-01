@@ -11,7 +11,11 @@ export const addCatalogBook = (book: BookSearchResult, shelfId?: string) => {
   store.addOpenLibraryBook(catalogBook, { shelfId });
 
   void bookCatalogClient
-    .upsertBook({ result: catalogBook, totalPagesSource: book.totalPagesSource ?? 'open_library' })
+    .upsertBook({
+      result: catalogBook,
+      totalPagesSource: book.totalPagesSource ?? 'open_library',
+      locale: book.locale,
+    })
     .catch(() => undefined);
 
   if (book.coverUrl) {

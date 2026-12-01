@@ -406,3 +406,6 @@ verify_jwt = false
 
 [functions.push-notifications]
 verify_jwt = false
+
+[functions.search-books]
+verify_jwt = false

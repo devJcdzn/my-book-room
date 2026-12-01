@@ -1,12 +1,12 @@
+import { useShareExport } from '@/src/hooks/use-share-export';
 import { resolveBookTexture } from '@/src/services/book-textures';
 import { supabase } from '@/src/services/supabase';
 import { useLibraryStore } from '@/src/store/library-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import * as Sharing from 'expo-sharing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { captureRef } from 'react-native-view-shot';
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
@@ -43,9 +43,8 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
   const [mode, setMode] = useState<'activity' | 'covers'>('activity');
   const [color, setColor] = useState(0);
   const [coverStates, setCoverStates] = useState<ReadonlyMap<string, 'ready' | 'failed'>>(() => new Map());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const exporting = useRef(false);
+  const sharing = useShareExport('Não foi possível compartilhar a retrospectiva. Tente novamente.', onClose);
+  const { busy, error } = sharing;
   const card = useRef<View>(null);
   const { current, days, byDay, today, start, buckets } = useMemo(
     () => getReadingInsights(sessions, period, new Date(), offset), [sessions, period, offset],
@@ -120,29 +119,12 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
   };
 
   const share = async () => {
-    if (!card.current || !ready || exporting.current) return;
-    exporting.current = true;
-    setBusy(true);
-    setError('');
-    let uri: string | undefined;
-    try {
-      if (!await Sharing.isAvailableAsync()) {
-        setError('O compartilhamento de imagens está indisponível neste aparelho.');
-        return;
-      }
-      uri = await captureRef(card, { format: 'png', result: 'tmpfile', width: 1080, height: 1920 });
-      await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'Retrospectiva de leitura' });
-    } catch {
-      setError('Não foi possível compartilhar a retrospectiva. Tente novamente.');
-    } finally {
-      if (uri) releaseCapture(uri);
-      exporting.current = false;
-      setBusy(false);
-    }
+    if (!card.current || !ready || busy) return;
+    await sharing.share(() => captureRef(card, { format: 'png', result: 'tmpfile', width: 1080, height: 1920 }), { dialogTitle: 'Retrospectiva de leitura' });
   };
 
   return (
-    <LibrarySheet visible height={sheetHeight} title="Retrospectiva" onClose={onClose}
+    <LibrarySheet onDismiss={() => void sharing.onDismiss()} visible={!sharing.hidden} height={sheetHeight} title="Retrospectiva" onClose={onClose}
       backgroundColor={night ? darkTheme.surface : colors.paper} textColor={sheetInk} mutedColor={sheetMuted}
       header={(
         <View style={styles.settings}>

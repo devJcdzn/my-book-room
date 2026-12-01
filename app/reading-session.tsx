@@ -1,7 +1,8 @@
+import { useShareExport } from '@/src/hooks/use-share-export';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
-import { AppDialog, showAlert } from '@/src/components/app-dialog';
+import { AppDialog } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -31,9 +32,10 @@ export default function ReadingSessionSummaryScreen() {
   const sessions = useLibraryStore((state) => state.readingSessions);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const shareImageRef = useRef<View>(null);
-  const [isExporting, setIsExporting] = useState(false);
   const [shareOptionsOverride, setShareOptionsOverride] = useState<boolean | undefined>();
   const isShareOptionsVisible = shareOptionsOverride ?? openShare === '1';
+  const sharing = useShareExport('Não foi possível compartilhar a sessão. Tente novamente.', () => setShareOptionsOverride(false));
+  const isExporting = sharing.busy;
   const [shareImageMode, setShareImageMode] = useState<ShareImageMode>('classic');
   const [cardTone, setCardTone] = useState<'light' | 'dark'>('light');
   const isNight = resolveAmbience(ambienceMode) === 'night';
@@ -44,21 +46,9 @@ export default function ReadingSessionSummaryScreen() {
   const sharePalette = getReadingControlsPalette(cardTone === 'dark');
   const shareSessionImage = async () => {
     if (!session || isExporting || !shareImageRef.current) return;
-
-    setIsExporting(true);
-    try {
-      const imageUri = await captureRef(shareImageRef, { format: 'png', quality: 1, result: 'tmpfile' });
-      const Sharing = await import('expo-sharing');
-      if (!(await Sharing.isAvailableAsync())) {
-        showAlert('Compartilhamento indisponível', 'Não foi possível abrir o menu de compartilhamento neste dispositivo.');
-        return;
-      }
-      await Sharing.shareAsync(imageUri, { mimeType: 'image/png', dialogTitle: 'Compartilhar sessão', UTI: 'public.png' });
-    } catch {
-      showAlert('Não foi possível gerar a imagem', 'Tente novamente em instantes.');
-    } finally {
-      setIsExporting(false);
-    }
+    await sharing.share(() => captureRef(shareImageRef, { format: 'png', quality: 1, result: 'tmpfile' }), {
+      dialogTitle: 'Compartilhar sessão',
+    });
   };
 
   const tourStep = useTourStep();
@@ -74,7 +64,7 @@ export default function ReadingSessionSummaryScreen() {
       {session ? (
         <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
-            <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={styles.cover} />
+            <BookCover bookId={session.bookId} color={session.coverColor} coverUrl={session.coverUrl} style={styles.cover} />
             <View style={styles.heroCopy}>
               <Text numberOfLines={3} style={[styles.bookTitle, { color: palette.text }]}>{session.bookTitle}</Text>
               <Text style={[styles.bookAuthor, { color: palette.muted }]}>{session.bookAuthor}</Text>
@@ -118,10 +108,15 @@ export default function ReadingSessionSummaryScreen() {
             </View>
           ) : null}
 
-          {tourStep === TOUR.goal && <TourHint night={isNight}
-            text="Sua leitura foi registrada. Agora você pode definir quantos livros quer concluir este ano."
-            action="Definir meta anual" onAction={() => router.replace('/onboarding')}
-            onSkipStep={() => { useLibraryStore.getState().completeOnboarding(); router.replace('/(tabs)'); }} />}
+          {tourStep === TOUR.goal && <TourHint
+            night={isNight}
+            title="Primeira leitura registrada"
+            text="Seu histórico já começou. Falta só definir sua meta anual — leva poucos segundos."
+            action="Definir meta anual"
+            skipLabel="Concluir agora"
+            onAction={() => router.replace('/onboarding')}
+            onSkipStep={() => { useLibraryStore.getState().completeOnboarding(); router.replace('/(tabs)'); }}
+          />}
           <View style={styles.shareActions}>
             <Pressable
               accessibilityRole="button"
@@ -171,7 +166,8 @@ export default function ReadingSessionSummaryScreen() {
         onClose={() => setShareOptionsOverride(false)}
         textColor={sheetPalette.text}
         title="Compartilhar"
-        visible={Boolean(session) && isShareOptionsVisible}
+        visible={Boolean(session) && isShareOptionsVisible && !sharing.hidden}
+        onDismiss={() => void sharing.onDismiss()}
         header={(
           <View style={styles.shareControls}>
             <Text style={[styles.shareOptionsTitle, { color: sheetPalette.text }]}>Formato</Text>
@@ -233,7 +229,8 @@ export default function ReadingSessionSummaryScreen() {
           </Pressable>
         )}
       >
-        <AppDialog enabled={pathname === '/reading-session' && isShareOptionsVisible} />
+        <AppDialog enabled={pathname === '/reading-session' && isShareOptionsVisible && !sharing.hidden} />
+        {sharing.error ? <Text accessibilityLiveRegion="polite" style={{ color: sheetPalette.text }}>{sharing.error}</Text> : null}
           <View style={[styles.sharePreview, { backgroundColor: cardTone === 'light' ? colors.softFill : darkTheme.bg }]}>
             {session && (
               <SessionShareCard preview session={session} palette={sharePalette} progressPercent={progressPercent} mode={shareImageMode} />
@@ -268,7 +265,7 @@ function SessionShareCard({
       </View>
 
       <View style={[styles.socialBookRow, vertical && styles.verticalBook]}>
-        <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={[styles.socialCover, preview && styles.socialCoverPreview, vertical && (preview ? styles.verticalCoverPreview : styles.verticalCover)]} />
+        <BookCover bookId={session.bookId} color={session.coverColor} coverUrl={session.coverUrl} style={[styles.socialCover, preview && styles.socialCoverPreview, vertical && (preview ? styles.verticalCoverPreview : styles.verticalCover)]} />
         <View style={[styles.socialBookCopy, vertical && styles.verticalBookCopy]}>
           <Text numberOfLines={2} style={[styles.socialBookTitle, preview && styles.socialBookTitlePreview, vertical && styles.centered, { color: palette.text }]}>{session.bookTitle}</Text>
           <Text numberOfLines={1} style={[styles.socialBookAuthor, preview && styles.socialBookAuthorPreview, vertical && styles.centered, { color: palette.muted }]}>{session.bookAuthor}</Text>
@@ -414,7 +411,7 @@ const styles = StyleSheet.create({
   cancelShareText: { fontSize: 13, fontWeight: '600' },
   homeButton: { ...controls.button, flexDirection: 'row', gap: 9, borderWidth: 1, marginTop: 2 },
   homeButtonText: { ...controls.buttonText,  },
-  exportCanvas: { position: 'absolute', top: 0, left: -1000, width: 360, backgroundColor: 'transparent' },
+  exportCanvas: { position: 'absolute', top: 0, left: 0, zIndex: -1, width: 360, backgroundColor: 'transparent' },
   verticalExport: { width: 320 },
   pressed: controls.buttonPressed,
   emptyState: { flex: 1, justifyContent: 'center', gap: 18, padding: 24 },

@@ -1,3 +1,6 @@
+import { StickerOnboardingCard, StickerRow } from '@/src/components/sticker-picker';
+import { useDismissibleHint } from '@/src/hooks/use-dismissible-hint';
+import { getStickerProgress } from '@/src/utils/sticker-rewards';
 import { localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
@@ -34,7 +37,7 @@ const NOTE_PREVIEW_LINES = 5;
 const estimateCardHeight = (item: DiaryItem) => {
   const folderLines = item.folderLabel ? Math.min(2, Math.max(1, Math.ceil(item.folderLabel.length / 19))) : 0;
   const contentLines = Math.min(NOTE_PREVIEW_LINES, Math.max(1, Math.ceil(item.content.length / 22)));
-  return 100 + folderLines * 18 + contentLines * 22;
+  return 100 + (item.entry.stickerIds?.length ? 64 : 0) + folderLines * 18 + contentLines * 22;
 };
 
 export default function DiaryScreen() {
@@ -43,9 +46,14 @@ export default function DiaryScreen() {
   const columnCount = width < 360 || fontScale > 1.2 ? 1 : 2;
   const books = useLibraryStore((state) => state.books);
   const readingFolders = useLibraryStore((state) => state.readingFolders);
+  const stickerRewards = useLibraryStore((state) => state.stickerRewards);
+  const stickerRedemptions = useLibraryStore((state) => state.stickerRedemptions);
   const toggleFavorite = useLibraryStore((state) => state.toggleReadingEntryFavorite);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const isNight = resolveAmbience(ambienceMode) === 'night';
+  const { creditBalance } = getStickerProgress(stickerRewards, stickerRedemptions);
+  const availableStickerChoices = creditBalance.total;
+  const { visible: showDiaryStickerHint, dismiss: dismissDiaryStickerHint } = useDismissibleHint('nookly:hint:diary-stickers');
   const [showSearchFilters, setShowSearchFilters] = useState(false);
   const [search, setSearch] = useState<NoteSearch>(emptyNoteSearch);
   const [draft, setDraft] = useState<NoteSearch>(emptyNoteSearch);
@@ -152,17 +160,97 @@ export default function DiaryScreen() {
 
       <View style={[styles.screen, isNight && styles.darkScreen]}>
         <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }]}
+          contentInsetAdjustmentBehavior="never"
+          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }, process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[styles.title, isNight && styles.darkTitle]}>Diário</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                availableStickerChoices > 0
+                  ? availableStickerChoices === 1
+                    ? 'Stickers, 1 crédito disponível'
+                    : `Stickers, ${availableStickerChoices} créditos disponíveis`
+                  : 'Stickers'
+              }
+              onPress={() => {
+                if (showDiaryStickerHint) dismissDiaryStickerHint();
+                router.push('/sticker-rewards');
+              }}
+              style={({ pressed }) => [
+                styles.stickerHeaderButton,
+                {
+                  backgroundColor: availableStickerChoices > 0
+                    ? (isNight ? darkTheme.selection : colors.sageSoft)
+                    : (isNight ? darkTheme.surface : colors.paper),
+                  borderColor: availableStickerChoices > 0
+                    ? (isNight ? darkTheme.selectionText : colors.sageDark)
+                    : (isNight ? darkTheme.border : colors.line),
+                },
+                pressed && styles.entryCardPressed,
+              ]}
+            >
+              <Ionicons
+                name={availableStickerChoices > 0 ? 'sparkles' : 'sparkles-outline'}
+                size={15}
+                color={
+                  availableStickerChoices > 0
+                    ? (isNight ? darkTheme.selectionText : colors.sageDark)
+                    : (isNight ? darkTheme.text : colors.ink)
+                }
+                accessible={false}
+              />
+              <Text
+                style={[
+                  styles.stickerHeaderLabel,
+                  {
+                    color: availableStickerChoices > 0
+                      ? (isNight ? darkTheme.selectionText : colors.sageDark)
+                      : (isNight ? darkTheme.text : colors.ink),
+                  },
+                ]}
+              >
+                Stickers
+              </Text>
+              {availableStickerChoices > 0 ? (
+                <View
+                  style={[
+                    styles.stickerHeaderBadge,
+                    { backgroundColor: isNight ? darkTheme.selectionText : colors.sageDark },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stickerHeaderBadgeText,
+                      { color: isNight ? darkTheme.actionText : colors.paper },
+                    ]}
+                  >
+                    {availableStickerChoices}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
           </View>
           <Text style={[styles.subtitle, isNight && styles.darkMutedText]}>
             {activeSection === 'notes' ? 'Reúna reflexões, trechos e ideias das suas leituras.' : 'Organize suas memórias em coleções.'}
           </Text>
+
+          {showDiaryStickerHint ? (
+            <StickerOnboardingCard
+              title="Colecione stickers ao ler"
+              description="Conclua livros para desbloquear conjuntos temáticos e personalizar suas memórias e coleções."
+              stickerIds={['estudo-encantado/book-with-clasp', 'jardim-lunar/crescent-moon']}
+              isNight={isNight}
+              onPress={() => {
+                dismissDiaryStickerHint();
+                router.push('/sticker-rewards');
+              }}
+              onDismiss={dismissDiaryStickerHint}
+            />
+          ) : null}
 
           <SegmentedTabs
             items={[
@@ -239,6 +327,7 @@ export default function DiaryScreen() {
                                     {item.content}
                                   </Text>
                                 </View>
+                                <StickerRow ids={item.entry.stickerIds} size={48} gap={8} scrapbook />
                                 {!!item.entry.tags?.length && (
                                   <Text numberOfLines={1} style={[styles.entryDate, { color: notePalette.muted }]}>
                                     {item.entry.tags.map(tag => `#${tag}`).join(' · ')}
@@ -409,6 +498,10 @@ const tabTransition = FadeIn.duration(90).reduceMotion(ReduceMotion.System);
 
 const styles = StyleSheet.create({
   header: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  stickerHeaderButton: { position: 'absolute', right: 0, minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
+  stickerHeaderLabel: { fontSize: 13, fontWeight: '600' },
+  stickerHeaderBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  stickerHeaderBadgeText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
   title: { fontFamily: typography.editorial, fontSize: 30, lineHeight: 40, color: colors.ink },
   entryFolder: { minHeight: 22, color: colors.inkSoft, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.cream },

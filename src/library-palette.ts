@@ -410,6 +410,44 @@ const blendHex = (hexA: string, hexB: string, ratio: number) => {
   return `#${((1 << 24) + (mix(16) << 16) + (mix(8) << 8) + mix(0)).toString(16).slice(1)}`;
 };
 
+const relativeLuminance = (hex: string): number | null => {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  const channel = (offset: number) => {
+    const srgb = Number.parseInt(clean.slice(offset, offset + 2), 16) / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+};
+
+export const isHexDark = (hex: string): boolean => {
+  const lum = relativeLuminance(hex);
+  return lum !== null ? lum < 0.24 : false;
+};
+
+export const getReadableForeground = (
+  backgroundHex: string,
+  light = '#FAF6F0',
+  dark = '#16181C',
+): string => {
+  const lum = relativeLuminance(backgroundHex);
+  if (lum === null) return light;
+  return lum > 0.34 ? dark : light;
+};
+
+export const getLibrarySheetContrast = (palette: LibraryPaletteTokens) => {
+  const darkSurface = palette.isDarkSurface || isHexDark(palette.surface);
+  return {
+    darkSurface,
+    onAccent: getReadableForeground(palette.accent),
+    grabber: darkSurface ? 'rgba(255, 255, 255, 0.26)' : 'rgba(50, 37, 31, 0.22)',
+    iconChipBg: darkSurface ? 'rgba(255, 255, 255, 0.08)' : 'rgba(50, 37, 31, 0.06)',
+    inputBg: darkSurface ? palette.background : palette.mutedSurface,
+    secondaryBg: palette.mutedSurface,
+    secondaryText: palette.text,
+  };
+};
+
 export const resolveActiveLibraryPalette = (
   id: string,
   ambience: boolean | SceneAmbience,
@@ -655,19 +693,22 @@ export const SHELF_PROPS: ShelfPropDefinition[] = [
   { id: 'bookend', label: 'Porta-livros', description: 'Madeira esculpida com detalhe botânico' },
 ];
 
-// Physically proportioned sprite footprints relative to a 184px book (~22cm),
-// strictly matching each WebP sprite's native aspect ratio (zero distortion).
+// Compact decorative shelf ornament footprints (max ~54px wide × ~84px tall)
+// preserving each WebP sprite's native aspect ratio so ornaments stay delicate next to books.
 export const SHELF_PROP_DIMENSIONS: Record<ShelfPropId, { width: number; height: number }> = {
-  candle: { width: 62, height: 60 },
-  plant: { width: 90, height: 138 },
-  lamp: { width: 116, height: 156 },
-  mug: { width: 89, height: 54 },
-  leaves: { width: 66, height: 52 },
-  cat: { width: 130, height: 68 },
-  hourglass: { width: 75, height: 118 },
-  globe: { width: 105, height: 144 },
-  bookend: { width: 88, height: 112 },
+  candle: { width: 38, height: 37 },
+  plant: { width: 52, height: 80 },
+  lamp: { width: 54, height: 73 },
+  mug: { width: 50, height: 30 },
+  leaves: { width: 42, height: 33 },
+  cat: { width: 54, height: 28 },
+  hourglass: { width: 44, height: 69 },
+  globe: { width: 54, height: 74 },
+  bookend: { width: 48, height: 61 },
 };
+
+// Standardized slot footprint on a shelf row so props and books fit deterministically without horizontal scroll.
+export const SHELF_PROP_SLOT_WIDTH = 54;
 
 export const MAX_SHELF_PROPS = 3;
 

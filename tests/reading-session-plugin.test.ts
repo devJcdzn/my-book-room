@@ -37,5 +37,9 @@ test('Live Activity prebuild is idempotent and configures an isolated widget tar
     const entitlements = plist.parse(await readFile(join(folder, 'ReadingSessionActivity.entitlements'), 'utf8'));
     assert.deepEqual(entitlements['com.apple.security.application-groups'], ['group.com.devjc.bookroom.reading']);
     assert.match(await readFile(join(folder, 'ReadingSessionActivity.swift'), 'utf8'), /ReadingFinishIntent/);
+    for (const source of ['HomeWidgetState.swift', 'HomeWidgets.swift']) {
+      assert.ok(project.hasFile(`ReadingSessionActivity/${source}`));
+      assert.ok((await readFile(join(folder, source), 'utf8')).length > 0);
+    }
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -45,3 +45,13 @@ yarn-error.*
 /google-services.json
 /*firebase-adminsdk*.json
 /*service-account*.json
+
+# Independent web build and local snapshots
+web/dist/
+web/.output/
+web/.tanstack/
+web/.vinxi/
+web/public/models/
+web/.data/
+
+web/public/library-mimos/

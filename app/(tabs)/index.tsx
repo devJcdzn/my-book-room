@@ -1,4 +1,4 @@
-import { TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
+import { TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import { ReadingGoalSummary } from '@/src/components/reading-goal-summary';
 import { RoomReadingSession } from '@/src/components/room/room-reading-session';
@@ -18,6 +18,7 @@ import { LibrarySheet } from '@/src/components/library-sheet';
 import { IsometricScene, resolveAmbience } from '@/src/components/room/isometric-skia-scene';
 import { RoomLoading, type RoomLoadingPhase } from '@/src/components/room/room-loading';
 import { ShareRoomModal } from '@/src/components/room/share-room-modal';
+import { refreshRoomWidget } from '@/src/services/home-widgets';
 import { captureRoomSnapshot } from '@/src/services/room-snapshot-service';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme, radii } from '@/src/theme';
@@ -31,7 +32,11 @@ const tapFeedback = () => {
 const reviewPromptKey = 'nookly_review_prompted';
 
 export default function RoomScreen() {
-  const { posterBookId, unlockedCollection } = useLocalSearchParams<{ posterBookId?: string; unlockedCollection?: string }>();
+  const { posterBookId, unlockedCollection, openShare } = useLocalSearchParams<{
+    posterBookId?: string;
+    unlockedCollection?: string;
+    openShare?: string;
+  }>();
   const clearUnlockTarget = useCallback(() => router.setParams({ posterBookId: undefined, unlockedCollection: undefined }), []);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -46,10 +51,25 @@ export default function RoomScreen() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [readingAction, setReadingAction] = useState<'read' | 'register'>();
   const pendingReading = useRef<{ action: 'read' | 'register'; bookId: string } | null>(null);
-  useFocusEffect(useCallback(() => () => {
-    pendingReading.current = null;
-    setReadingAction(undefined);
-  }, []));
+  const handledShareToken = useRef<string | undefined>(undefined);
+  useFocusEffect(useCallback(() => {
+    let raf1: number | undefined;
+    let raf2: number | undefined;
+    if (openShare && handledShareToken.current !== openShare) {
+      handledShareToken.current = openShare;
+      router.setParams({ openShare: undefined });
+      // Wait two frames so the tab's native GL/Skia surface is fully attached to the window.
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setIsShareModalOpen(true));
+      });
+    }
+    return () => {
+      if (raf1 !== undefined) cancelAnimationFrame(raf1);
+      if (raf2 !== undefined) cancelAnimationFrame(raf2);
+      pendingReading.current = null;
+      setReadingAction(undefined);
+    };
+  }, [openShare]));
   const [readingDockTop, setReadingDockTop] = useState<number | null>(null);
   const books = useLibraryStore((state) => state.books);
   const deskBookIds = useLibraryStore((state) => state.deskBookIds);
@@ -237,6 +257,7 @@ export default function RoomScreen() {
         onSurfaceRecovery={handleSurfaceRecovery}
         onSceneReady={() => {
           setIsSceneReady(true);
+          refreshRoomWidget();
           setShowLoading(false);
         }}
         onOpenLibrary={openLibrary}
@@ -269,10 +290,13 @@ export default function RoomScreen() {
         >
           {!showLoading && tourStep !== undefined && tourStep < TOUR.goal && (
             <View style={{ width: dockWidth, marginBottom: 10 }}>
-              <TourHint night={dockNight}
-                pointRight={tourStep >= TOUR.start && activeBook ? 70 : undefined}
-                text={tourStep >= TOUR.start && activeBook ? 'Toque no botão de leitura para iniciar sua primeira sessão.' : 'Esta é sua sala. Abra a Biblioteca para escolher ou adicionar um livro.'}
-                action={tourStep >= TOUR.start && activeBook ? 'Iniciar leitura' : 'Abrir Biblioteca'}
+              <TourHint
+                night={dockNight}
+                title={tourStep >= TOUR.start && activeBook ? 'Inicie sua primeira sessão' : 'Sua sala de leitura'}
+                text={tourStep >= TOUR.start && activeBook
+                  ? 'Seu livro já está na mesa. Toque em ▶ abaixo ou no botão para iniciar o cronômetro.'
+                  : 'Aqui ficam os livros da sua mesa e suas sessões. Primeiro, escolha um livro na estante.'}
+                action={tourStep >= TOUR.start && activeBook ? 'Iniciar leitura' : 'Abrir estante'}
                 onSkipStep={tourStep >= TOUR.start && activeBook ? () => {
                   useLibraryStore.getState().setOnboardingStep(TOUR.goal);
                   router.replace('/onboarding');
@@ -280,7 +304,8 @@ export default function RoomScreen() {
                 onAction={tourStep >= TOUR.start && activeBook ? startTourReading : () => {
                   useLibraryStore.getState().setOnboardingStep(TOUR.library);
                   openLibrary();
-                }} />
+                }}
+              />
             </View>
           )}
           <View style={[styles.recentReadingDock, { width: dockWidth, backgroundColor: dockNight ? darkTheme.surface : colors.paper, borderColor: dockLine }]}>
@@ -291,21 +316,23 @@ export default function RoomScreen() {
                   <Pressable accessibilityRole="button" accessibilityHint="Abre os detalhes do livro"
                     onPress={() => openProgress(referenceBook.id)}
                     style={({ pressed }) => [styles.resumeBook, pressed && styles.pressed]}>
-                    <BookCover color={referenceBook.coverColor} coverUrl={referenceBook.coverUrl} style={styles.dockCover} />
+                    <BookCover bookId={referenceBook.id} color={referenceBook.coverColor} coverUrl={referenceBook.coverUrl} artwork={referenceBook.artwork} style={styles.dockCover} />
                     <View style={styles.bookCopy}>
                       <Text numberOfLines={2} style={[styles.resumeTitle, { color: dockTextColor }]}>{referenceBook.title}</Text>
                       <Text numberOfLines={1} style={[styles.resumeAuthor, { color: dockMuted }]}>{referenceBook.author}</Text>
                     </View>
                   </Pressable>
                   <View style={styles.resumeActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Ler'}
-                      onPress={tourStep !== undefined && tourStep >= TOUR.start ? startTourReading : () => setReadingAction('read')}
-                      style={({ pressed }) => [styles.resumeAction, { backgroundColor: dockNight ? darkTheme.primary : dockSelection }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
-                    >
-                      <Ionicons name="play" color={dockNight ? darkTheme.actionText : dockAccent} size={16} accessible={false} />
-                    </Pressable>
+                    <TourSpotlight active={tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal} night={dockNight}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Ler'}
+                        onPress={tourStep !== undefined && tourStep >= TOUR.start ? startTourReading : () => setReadingAction('read')}
+                        style={({ pressed }) => [styles.resumeAction, { backgroundColor: dockNight ? darkTheme.primary : dockSelection }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
+                      >
+                        <Ionicons name="play" color={dockNight ? darkTheme.actionText : dockAccent} size={16} accessible={false} />
+                      </Pressable>
+                    </TourSpotlight>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Registrar leitura"
@@ -341,7 +368,7 @@ export default function RoomScreen() {
                 onPress={() => selectReadingBook(book.id)}
                 style={({ pressed }) => [styles.bookOption, pressed && styles.pressed]}>
                 <View style={[styles.choiceFrame, isCurrent && { borderColor: dockAccent, backgroundColor: dockSelection }]}>
-                  <BookCover color={book.coverColor} coverUrl={book.coverUrl} style={styles.choiceCover} />
+                  <BookCover bookId={book.id} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.choiceCover} />
                 </View>
                 <Text numberOfLines={2} style={[styles.choiceTitle, { color: isCurrent ? dockAccent : dockTextColor }]}>
                   {book.title}

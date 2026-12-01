@@ -115,3 +115,38 @@ test('o quadro é liberado uma vez e perfis antigos preservam acesso', () => {
     useLibraryStore.setState(original);
   }
 });
+
+
+test('fechamento pendente persiste, sem repetir quadro ao refazer o guia', () => {
+  const original = useLibraryStore.getState();
+  try {
+    useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingFrameUnlocked: false,
+      onboardingRewardPending: false, onboardingPaywallPending: false });
+    useLibraryStore.getState().completeOnboarding();
+    assert.equal(useLibraryStore.getState().onboardingPaywallPending, true);
+    assert.equal(normalizePersistedState({ onboardingStatus: 'completed', onboardingPaywallPending: true }).onboardingPaywallPending, true);
+    useLibraryStore.setState({ onboardingRewardPending: false, onboardingPaywallPending: false });
+    useLibraryStore.getState().restartOnboarding();
+    useLibraryStore.getState().skipOnboarding();
+    assert.equal(useLibraryStore.getState().onboardingRewardPending, false);
+    assert.equal(useLibraryStore.getState().onboardingPaywallPending, false);
+  } finally { useLibraryStore.setState(original); }
+});
+
+test('escolher um livro pelos controles normais prepara o tour sem exigir o card', () => {
+  const original = useLibraryStore.getState();
+  try {
+    useLibraryStore.setState({ books: [], deskBookIds: [], activeBookId: undefined,
+      activeReadingTimer: undefined, onboardingStatus: 'completed' });
+    useLibraryStore.getState().addCustomBook({ title: 'Escolhido na biblioteca', author: 'Autora', totalPages: 100, coverColor: '#536149' });
+    const book = useLibraryStore.getState().books[0];
+    useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingStep: TOUR.library });
+    assert.equal(useLibraryStore.getState().selectActiveBook(book.id), true);
+    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.start);
+    assert.equal(useLibraryStore.getState().startReadingTimer(book.id), true);
+    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.pause);
+    useLibraryStore.getState().skipOnboarding();
+    assert.equal(useLibraryStore.getState().activeReadingTimer?.bookId, book.id);
+    assert.equal(useLibraryStore.getState().activeReadingTimer?.phase, 'running');
+  } finally { useLibraryStore.setState(original); }
+});

@@ -133,15 +133,15 @@ async function sendBatch(rows: Delivery[]) {
       "send",
       rows.map((row) => ({
         to: row.token,
-        title: "Sua retrospectiva de leitura",
-        body: "Veja como foi sua leitura no mês passado.",
+        title: "Seu Wrapped de leitura chegou",
+        body: "Reveja sua evolução e os livros que marcaram o mês passado.",
         channelId: "monthly-retrospective",
         ttl: 86400,
         data: {
           kind: "monthly-retrospective",
           month: row.period,
           ownerId: row.user_id,
-          url: `https://nooklyapp.site/app/reading-insights?period=month&month=${row.period}`,
+          url: `https://nooklyapp.site/app/monthly-wrapped?month=${row.period}`,
         },
       })),
     );

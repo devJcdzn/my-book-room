@@ -1,3 +1,6 @@
+import { StickerRewardsLink } from '@/src/components/sticker-picker';
+import { MonthlyWrappedBanner, WrappedHistoryLink } from '@/src/components/wrapped/monthly-wrapped-banner';
+import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { useOpenPlus } from '@/src/components/plus-cta';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,8 +25,6 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWi
 import { resolveAmbience } from '@/src/types/ambience';
 import { bookThickness } from '@/src/types/book-artwork';
 import type { Book } from '@/src/types/book';
-import { ShareRoomModal } from '@/src/components/room/share-room-modal';
-import { captureRoomSnapshot } from '@/src/services/room-snapshot-service';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
 
@@ -120,11 +121,11 @@ export default function ProfileScreen() {
   const border = isNight ? darkTheme.border : colors.lineSubtle;
   const line = isNight ? darkTheme.border : colors.line;
   const pageBackground = isNight ? darkTheme.bg : colors.cream;
-  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const wrappedAvailability = useMonthlyWrappedAvailability();
 
   const handleOpenShare = () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setIsShareModalOpen(true);
+    router.navigate({ pathname: '/(tabs)', params: { openShare: String(Date.now()) } });
   };
 
   const activePhotoField = photoSheet ?? 'avatar';
@@ -136,7 +137,7 @@ export default function ProfileScreen() {
     <>
       <StatusBar style={isNight ? 'light' : 'dark'} />
       <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 96 }}
         showsVerticalScrollIndicator={false}
         style={[styles.screen, { backgroundColor: pageBackground }]}
@@ -176,6 +177,25 @@ export default function ProfileScreen() {
           </View>
         </View>
         <View style={styles.body}>
+          {wrappedAvailability.showBanner ? (
+            <MonthlyWrappedBanner
+              monthKey={wrappedAvailability.previousMonthKey}
+              isNight={isNight}
+              isNew
+              onDismiss={wrappedAvailability.dismissBanner}
+            />
+          ) : null}
+          <StickerRewardsLink isNight={isNight}/>
+          <WrappedHistoryLink
+            isNight={isNight}
+            availableCount={wrappedAvailability.availableMonths.length}
+            hasNewPreviousMonth={
+              wrappedAvailability.hasPreviousMonthWrapped &&
+              !wrappedAvailability.showBanner &&
+              wrappedAvailability.seenMonth !== wrappedAvailability.previousMonthKey
+            }
+            previousMonthName={wrappedAvailability.previousMonthLabel.monthName}
+          />
           <View style={[styles.profileCard, isNight && styles.nightCard]}>
             <View style={styles.profileRow}>
               <Pressable
@@ -431,12 +451,6 @@ export default function ProfileScreen() {
           </Pressable>
         ) : null}
       </LibrarySheet>
-
-      <ShareRoomModal
-        onCaptureSnapshot={captureRoomSnapshot}
-        onClose={() => setIsShareModalOpen(false)}
-        visible={isShareModalOpen}
-      />
     </>
   );
 }

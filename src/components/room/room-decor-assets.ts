@@ -1,0 +1,33 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+export const DECOR_ASSETS: Record<string, number> = {
+  'study-clasp-book': require('@/output/literary-decor/estudo-encantado/study-clasp-book.glb'),
+  'study-ink-quill': require('@/output/literary-decor/estudo-encantado/study-ink-quill.glb'),
+  'study-reading-candle': require('@/output/literary-decor/estudo-encantado/study-reading-candle.glb'),
+  'mare-amphora': require('@/output/literary-decor/mare-mitologica/mare-amphora.glb'),
+  'mare-spiral-shell': require('@/output/literary-decor/mare-mitologica/mare-spiral-shell.glb'),
+  'mare-stone-pedestal': require('@/output/literary-decor/mare-mitologica/mare-stone-pedestal.glb'),
+  'archive-magnifier': require('@/output/literary-decor/arquivo-de-misterios/archive-magnifier.glb'),
+  'archive-pocket-watch': require('@/output/literary-decor/arquivo-de-misterios/archive-pocket-watch.glb'),
+  'archive-city-map': require('@/output/literary-decor/arquivo-de-misterios/archive-city-map.glb'),
+  'horror-web-book': require('@/output/literary-decor/terror-de-papel/horror-web-book.glb'),
+  'horror-ceramic-pumpkin': require('@/output/literary-decor/terror-de-papel/horror-ceramic-pumpkin.glb'),
+  'horror-dry-tree': require('@/output/literary-decor/terror-de-papel/horror-dry-tree.glb'),
+  'side-table-support': require('@/output/literary-decor/free-supports/side-table-support.glb'),
+  'low-shelf-support': require('@/output/literary-decor/free-supports/low-shelf-support.glb'),
+};
+export const DECOR_PREVIEWS: Record<string, number> = {
+  'study-clasp-book': require('@/output/literary-decor/estudo-encantado/study-clasp-book-view-1.png'),
+  'study-ink-quill': require('@/output/literary-decor/estudo-encantado/study-ink-quill-view-1.png'),
+  'study-reading-candle': require('@/output/literary-decor/estudo-encantado/study-reading-candle-view-1.png'),
+  'mare-amphora': require('@/output/literary-decor/mare-mitologica/mare-amphora-view-1.png'),
+  'mare-spiral-shell': require('@/output/literary-decor/mare-mitologica/mare-spiral-shell-view-1.png'),
+  'mare-stone-pedestal': require('@/output/literary-decor/mare-mitologica/mare-stone-pedestal-view-1.png'),
+  'archive-magnifier': require('@/output/literary-decor/arquivo-de-misterios/archive-magnifier-view-1.png'),
+  'archive-pocket-watch': require('@/output/literary-decor/arquivo-de-misterios/archive-pocket-watch-view-1.png'),
+  'archive-city-map': require('@/output/literary-decor/arquivo-de-misterios/archive-city-map-view-1.png'),
+  'horror-web-book': require('@/output/literary-decor/terror-de-papel/horror-web-book-view-1.png'),
+  'horror-ceramic-pumpkin': require('@/output/literary-decor/terror-de-papel/horror-ceramic-pumpkin-view-1.png'),
+  'horror-dry-tree': require('@/output/literary-decor/terror-de-papel/horror-dry-tree-view-1.png'),
+  'side-table-support': require('@/output/literary-decor/free-supports/side-table-support.png'),
+  'low-shelf-support': require('@/output/literary-decor/free-supports/low-shelf-support.png'),
+};

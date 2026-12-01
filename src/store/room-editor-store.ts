@@ -1,3 +1,6 @@
+import { useLibraryStore } from './library-store';
+import { decorModel, ownsDecor } from '@/src/types/room-decor';
+import { roomSupportSurfaces, validSupportedPiece } from '@/src/types/room-supports';
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
 import { create } from "zustand";
 import {
@@ -128,7 +131,7 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
     begin: (layout, appearance) =>
       set({
         ...idle,
-        draft: normalizeRoomLayout(structuredClone(layout)),
+        draft: normalizeRoomLayout({ ...structuredClone(layout), pieces: layout.pieces.filter(piece => !decorModel(piece.modelId) || ownsDecor(piece.modelId, useLibraryStore.getState().stickerRedemptions)) }),
         appearance: appearance ? { ...appearance } : null,
       }),
     setCameraMode: (cameraMode) => {
@@ -141,6 +144,7 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
       set({ selectedId, invalid: false, cameraMode: false });
     },
     update: (piece) => {
+      if (decorModel(piece.modelId) && !ownsDecor(piece.modelId, useLibraryStore.getState().stickerRedemptions)) return false;
       const owned = useCollectionPurchases.getState().owned;
       if (lockedCollection(piece.modelId, owned) || lockedCollection(piece.color, owned)) return false;
       const draft = get().draft;
@@ -150,6 +154,14 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
         !draft.pieces.some((p) => p.id === piece.id) ||
         !isRoomPlacementValid(piece, draft.pieces, draft.roomSize)
       ) {
+        set({ invalid: true });
+        return false;
+      }
+      const children = draft.pieces.filter(child => child.supportId === piece.id);
+      const areas = roomSupportSurfaces(piece);
+      const candidatePieces = draft.pieces.map(p => p.id === piece.id ? piece : p);
+      const adapted = candidatePieces.map(p => p.supportId === piece.id ? { ...p, position: [p.position[0], areas.find(a => a.id === p.supportSurfaceId)?.height ?? -99, p.position[2]] as RoomPiece['position'] } : p);
+      if (children.some(child => !validSupportedPiece(adapted.find(p => p.id === child.id)!, adapted))) {
         set({ invalid: true });
         return false;
       }
@@ -165,12 +177,13 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
       }
       commit({
         ...draft,
-        pieces: draft.pieces.map(p => p.id === piece.id ? piece : p.id === movedCompanion?.id ? movedCompanion : piece.category === "desk" && draft.pieces.find(item => item.category === "desk")?.id === piece.id && p.surface === "desk"
+        pieces: adapted.map(p => p.id === piece.id ? piece : p.id === movedCompanion?.id ? movedCompanion : piece.category === "desk" && draft.pieces.find(item => item.category === "desk")?.id === piece.id && p.surface === "desk"
           ? { ...p, position: [p.position[0], roomDeskHeight(piece.modelId) * Math.sqrt(2 / 3), p.position[2]] } : p),
       });
       return true;
     },
     add: (piece) => {
+      if (decorModel(piece.modelId) && !ownsDecor(piece.modelId, useLibraryStore.getState().stickerRedemptions)) return false;
       const owned = useCollectionPurchases.getState().owned;
       if (lockedCollection(piece.modelId, owned) || lockedCollection(piece.color, owned)) return false;
       const draft = get().draft;
@@ -197,7 +210,7 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
       )
         return;
       commit(
-        { ...draft, pieces: draft.pieces.filter((p) => p.id !== id) },
+        { ...draft, pieces: draft.pieces.filter((p) => p.id !== id && p.supportId !== id) },
         draft.pieces.find((p) => p.id !== id && p.category === piece.category)
           ?.id ?? null,
       );

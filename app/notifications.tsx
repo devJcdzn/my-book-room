@@ -406,8 +406,8 @@ export default function NotificationsScreen() {
               </View>
               <Text style={[styles.description, { color: muted }]}>
                 {user && ACCOUNT_SYNC_ENABLED
-                  ? "No dia 1, reveja sua leitura do mês anterior com um aviso silencioso. Requer leitura sincronizada."
-                  : "Conecte sua conta para receber um convite silencioso para rever o mês anterior."}
+                  ? "No dia 1 de cada mês, receba um aviso silencioso quando seu Wrapped mensal estiver pronto. Requer leitura sincronizada."
+                  : "Conecte sua conta para receber um convite silencioso todo dia 1 com seu Wrapped mensal."}
               </Text>
               {!user && ACCOUNT_SYNC_ENABLED && (
                 <Pressable

@@ -12,13 +12,26 @@ type Segment<T extends string> = {
   icon?: keyof typeof Ionicons.glyphMap;
 };
 
-export function SegmentedTabs<T extends string>({ items, selected, onSelect, isNight, style, stacked = false }: {
+export function SegmentedTabs<T extends string>({
+  items,
+  selected,
+  onSelect,
+  isNight,
+  style,
+  stacked = false,
+  accentColor,
+  mutedColor,
+  borderColor,
+}: {
   items: readonly Segment<T>[];
   selected: NoInfer<T>;
   onSelect: (id: T) => void;
   isNight: boolean;
   style?: StyleProp<ViewStyle>;
   stacked?: boolean;
+  accentColor?: string;
+  mutedColor?: string;
+  borderColor?: string;
 }) {
   const width = useSharedValue(0);
   const index = items.findIndex(item => item.id === selected);
@@ -34,13 +47,13 @@ export function SegmentedTabs<T extends string>({ items, selected, onSelect, isN
 
   if (!count) return null;
 
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const muted = mutedColor ?? (isNight ? darkTheme.textMuted : colors.muted);
+  const accent = accentColor ?? (isNight ? darkTheme.selectionText : colors.sageDark);
 
   return (
-    <View accessibilityRole="tablist" style={[styles.track, isNight && styles.trackNight, style]}>
+    <View accessibilityRole="tablist" style={[styles.track, isNight && styles.trackNight, borderColor ? { borderColor } : undefined, style]}>
       <View style={styles.row} onLayout={event => width.set(event.nativeEvent.layout.width)}>
-        {index >= 0 && <Animated.View pointerEvents="none" style={[styles.indicator, isNight && styles.indicatorNight, indicatorStyle]} />}
+        {index >= 0 && <Animated.View pointerEvents="none" style={[styles.indicator, { backgroundColor: accent }, indicatorStyle]} />}
         {items.map(item => {
           const active = item.id === selected;
           return (

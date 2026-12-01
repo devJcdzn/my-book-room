@@ -10,6 +10,8 @@ import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InsightsShareSheet } from '@/src/components/insights-share-sheet';
+import { MonthlyWrappedBanner, WrappedHistoryLink } from '@/src/components/wrapped/monthly-wrapped-banner';
+import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { BookCover } from '@/src/components/book-cover';
 import { ReadingCoverCalendar } from '@/src/components/reading-cover-calendar';
@@ -42,6 +44,7 @@ export default function ReadingInsightsScreen() {
   const { month } = useLocalSearchParams<{ month?: string }>();
   const plus = useCollectionPurchases(state => state.plus);
   const openPlus = useOpenPlus('share');
+  const wrappedAvailability = useMonthlyWrappedAvailability();
   const [sharing, setSharing] = useState(false);
   const [period, setPeriod] = useState<InsightsPeriod>('month');
   const [selectedDay, setSelectedDay] = useState<string>();
@@ -155,6 +158,43 @@ export default function ReadingInsightsScreen() {
           </View>
         )} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+        {(() => {
+          const viewedMonth = period === 'month' && offset < 0 ? start.slice(0, 7) : null;
+          const viewedMonthHasWrapped =
+            Boolean(viewedMonth) && wrappedAvailability.availableMonths.includes(viewedMonth!);
+          const bannerMonth = viewedMonthHasWrapped
+            ? viewedMonth
+            : wrappedAvailability.hasPreviousMonthWrapped
+              ? wrappedAvailability.previousMonthKey
+              : null;
+          const showArchiveLink =
+            wrappedAvailability.availableMonths.length > 0 &&
+            (!bannerMonth || wrappedAvailability.availableMonths.length > 1);
+
+          if (!bannerMonth && !showArchiveLink) return null;
+
+          return (
+            <View style={{ gap: 10 }}>
+              {bannerMonth ? (
+                <MonthlyWrappedBanner
+                  monthKey={bannerMonth}
+                  isNight={night}
+                  isNew={
+                    wrappedAvailability.showBanner &&
+                    bannerMonth === wrappedAvailability.previousMonthKey
+                  }
+                />
+              ) : null}
+              {showArchiveLink ? (
+                <WrappedHistoryLink
+                  variant="insights"
+                  isNight={night}
+                  availableCount={wrappedAvailability.availableMonths.length}
+                />
+              ) : null}
+            </View>
+          );
+        })()}
         <View style={[styles.filters, { backgroundColor: surface }]}>
           <SegmentedTabs items={periods} selected={period} onSelect={value => { if (value !== period) { setOffset(0); setPeriod(value); setAnnualMonth(undefined); } }} isNight={night} />
           <View style={styles.periodNavigation}>
@@ -324,7 +364,7 @@ export default function ReadingInsightsScreen() {
                   <Pressable key={id} accessibilityRole="button" accessibilityHint="Mostra as sessões deste livro"
                     onPress={() => setSelectedBookId(id)}
                     style={({ pressed }) => [styles.session, { backgroundColor: tint }, pressed && controls.buttonPressed]}>
-                    <BookCover color={book.coverColor} coverUrl={book.coverUrl} style={styles.sessionCover} />
+                    <BookCover bookId={id} color={book.coverColor} coverUrl={book.coverUrl} style={styles.sessionCover} />
                     <View style={styles.sessionCopy}>
                       <Text style={{ color: ink }}>{book.bookTitle}</Text>
                       <Text style={{ color: muted }}>{readingTotal(pages, seconds)}</Text>

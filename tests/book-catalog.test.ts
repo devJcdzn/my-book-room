@@ -6,7 +6,7 @@ import {
   mapCatalogRow,
   type BookCatalogClient,
 } from '../src/services/book-catalog';
-import { searchBookSources } from '../src/services/book-search';
+import { searchBookSources, searchScannerBookSources } from '../src/services/book-search';
 import type { BookSearchResult } from '../src/types/book';
 
 type QueryResponse = { data: unknown; error: Error | null };
@@ -205,4 +205,124 @@ test('continua pela Open Library quando o catálogo remoto falha', async () => {
 
   const result = await searchBookSources('fallback', 1, undefined, { catalog, openLibrary });
   assert.deepEqual(result.results, [openLibraryBook]);
+});
+
+test('mapeia linhas multilíngues com cover_url do Google Books e chaves isbn:/gb:', () => {
+  const mapped = mapCatalogRow({
+    book_key: 'isbn:9786555871784',
+    edition_key: null,
+    google_volume_id: 'tudoRioBR',
+    title: 'Tudo é rio',
+    author: 'Carla Madeira',
+    isbn: '9786555871784',
+    first_publish_year: 2014,
+    total_pages: 210,
+    pages_source: 'google_books',
+    cover_id: null,
+    cover_url: 'https://books.google.com/books/content?id=tudoRioBR&img=1&zoom=1',
+    publisher: 'Record',
+    matched_locale: 'pt',
+  });
+  assert.equal(mapped?.workKey, 'isbn:9786555871784');
+  assert.equal(mapped?.googleVolumeId, 'tudoRioBR');
+  assert.equal(mapped?.coverUrl, 'https://books.google.com/books/content?id=tudoRioBR&img=1&zoom=1');
+  assert.equal(mapped?.totalPagesSource, 'google_books');
+  assert.equal(mapped?.locale, 'pt');
+  assert.equal(mapped?.publisher, 'Record');
+});
+
+test('usa a Edge Function search-books quando disponível e faz fallback se ela falhar', async () => {
+  const edgeBook: BookSearchResult = {
+    workKey: 'isbn:9786555871784',
+    googleVolumeId: 'tudoRioBR',
+    locale: 'pt',
+    title: 'Tudo é rio',
+    author: 'Carla Madeira',
+    totalPages: 210,
+    totalPagesSource: 'google_books',
+    coverUrl: 'https://books.google.com/books/content?id=tudoRioBR&img=1&zoom=1',
+  };
+  let openLibraryCalls = 0;
+  const catalog: BookCatalogClient = {
+    available: true,
+    searchBooks: async () => ({ results: [], page: 1, hasMore: false }),
+    upsertBook: async () => undefined,
+  };
+  const openLibrary = {
+    searchBooks: async () => {
+      openLibraryCalls += 1;
+      return { results: [catalogResult], page: 1, hasMore: false };
+    },
+    trendingBooks: async () => ({ results: [], page: 1, hasMore: false }),
+  };
+
+  const fromEdge = await searchBookSources('tudo e rio', 1, undefined, {
+    catalog,
+    openLibrary,
+    edgeSearch: async (body) => {
+      assert.equal(body.locale, 'pt');
+      assert.equal(body.mode, 'catalog');
+      return { results: [edgeBook], page: 1, hasMore: false };
+    },
+  });
+  assert.equal(openLibraryCalls, 0);
+  assert.deepEqual(fromEdge.results, [edgeBook]);
+
+  const fallback = await searchBookSources('tudo e rio', 1, undefined, {
+    catalog,
+    openLibrary,
+    edgeSearch: async () => { throw new Error('Edge offline'); },
+  });
+  assert.equal(openLibraryCalls, 1);
+  assert.deepEqual(fallback.results, [catalogResult]);
+
+  const scannerResults = await searchScannerBookSources(
+    { isbn: '9786555871784', locale: 'pt' },
+    undefined,
+    {
+      catalog,
+      openLibrary,
+      edgeSearch: async (body) => {
+        assert.equal(body.mode, 'scanner');
+        assert.equal(body.isbn, '9786555871784');
+        return { results: [edgeBook], page: 1, hasMore: false };
+      },
+    },
+  );
+  assert.deepEqual(scannerResults, [edgeBook]);
+});
+
+test('upsertBook usa upsert_catalog_book_user_pages para livros do Google Books', async () => {
+  let calledRpc = '';
+  let receivedArgs: Record<string, unknown> | undefined;
+  const client = createBookCatalogClient({
+    client: fakeSupabase({
+      onRpc: (name, args) => {
+        calledRpc = name;
+        receivedArgs = args;
+      },
+    }),
+    timeoutMs: 50,
+    retryDelayMs: 0,
+  });
+
+  await client.upsertBook({
+    result: {
+      workKey: 'isbn:9786555871784',
+      googleVolumeId: 'tudoRioBR',
+      locale: 'pt',
+      title: 'Tudo é rio',
+      author: 'Carla Madeira',
+      totalPages: 210,
+      totalPagesSource: 'google_books',
+      coverUrl: 'https://books.google.com/books/content?id=tudoRioBR&img=1&zoom=1',
+      isbn: '9786555871784',
+    },
+    totalPagesSource: 'user',
+  });
+
+  assert.equal(calledRpc, 'upsert_catalog_book_user_pages');
+  assert.equal(receivedArgs?.p_book_key, 'isbn:9786555871784');
+  assert.equal(receivedArgs?.p_pages_source, 'user');
+  assert.equal(receivedArgs?.p_google_volume_id, 'tudoRioBR');
 });

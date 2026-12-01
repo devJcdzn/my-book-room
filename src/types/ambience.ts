@@ -7,6 +7,16 @@ export const AMBIENCE_LABELS: Record<AmbienceMode, string> = {
   night: 'Noite',
 };
 
+export const AMBIENCE_ICONS: Record<
+  AmbienceMode,
+  'contrast-outline' | 'sunny-outline' | 'partly-sunny-outline' | 'moon-outline'
+> = {
+  auto: 'contrast-outline',
+  day: 'sunny-outline',
+  sunset: 'partly-sunny-outline',
+  night: 'moon-outline',
+};
+
 export type ResolvedAmbience = 'day' | 'night';
 
 export const AMBIENCE_THEMES: Record<ResolvedAmbience, { bgColor: string }> = {

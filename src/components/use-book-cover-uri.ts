@@ -6,18 +6,42 @@ import { useLibraryStore } from '@/src/store/library-store';
 import type { BookFace } from '@/src/types/book-artwork';
 import type { Book } from '@/src/types/book';
 
+const resolvedUriCache = new Map<string, string>();
+
+/**
+ * Resolves the display URI for a book face.
+ * Scanned artwork ALWAYS takes priority; `book.coverUrl` (Open Library / catalog)
+ * is strictly used as a fallback when no scanned cover exists or when resolving
+ * the scanned texture completes without a valid URI.
+ */
 export function useBookCoverUri(book?: Pick<Book, 'coverUrl' | 'artwork'>, face: BookFace = 'cover') {
   const photo = book?.artwork?.faces[face];
   const scope = useLibraryStore.persist.getOptions().name?.split('user:')[1] ?? 'guest';
-  const [resolved, setResolved] = useState<{ key: string; uri?: string }>();
-  const key = photo ? `${scope}:${photo.version}` : undefined;
+  const key = photo ? `${scope}:${face}:${photo.version}` : undefined;
+  const cached = key ? resolvedUriCache.get(key) : undefined;
+  const [resolved, setResolved] = useState<{ key: string; uri?: string; settled: boolean }>(() =>
+    key && cached ? { key, uri: cached, settled: true } : { key: '', settled: false },
+  );
+
   useEffect(() => {
     if (!photo || !key) return;
     let live = true;
-    void resolveBookTexture(supabase, scope, photo).then(uri => {
-      if (live) setResolved({ key, uri });
-    }).catch(() => undefined);
+    void resolveBookTexture(supabase, scope, photo)
+      .then((uri) => {
+        if (uri) resolvedUriCache.set(key, uri);
+        if (live) setResolved({ key, uri, settled: true });
+      })
+      .catch(() => {
+        if (live) setResolved({ key, uri: undefined, settled: true });
+      });
     return () => { live = false; };
   }, [key, photo, scope]);
-  return (resolved?.key === key ? resolved?.uri : undefined) ?? photo?.localUri ?? (face === 'cover' ? book?.coverUrl : undefined);
+
+  const fallbackCover = face === 'cover' ? book?.coverUrl : undefined;
+  if (!photo) return fallbackCover;
+
+  const scannedUri = (resolved.key === key ? resolved.uri : undefined) ?? cached ?? photo.localUri;
+  if (scannedUri) return scannedUri;
+
+  return resolved.key === key && resolved.settled ? fallbackCover : undefined;
 }

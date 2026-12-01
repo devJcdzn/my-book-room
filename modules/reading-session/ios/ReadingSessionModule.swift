@@ -6,6 +6,9 @@ public class ReadingSessionModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ReadingSession")
     Events("onChange")
+    Function("activateWidgets") { (scope: String) throws in try HomeWidgetState.activate(scope) }
+    Function("updateWidgets") { (scope: String, payload: String) throws in try HomeWidgetState.update(scope, payload: payload) }
+    AsyncFunction("setWidgetImage") { (scope: String, key: String, uri: String, identity: String) throws in try HomeWidgetState.image(scope, key: key, uri: uri, identity: identity) }
     OnCreate {
       self.observer = NotificationCenter.default.addObserver(forName: .readingSessionChanged, object: nil, queue: .main) { [weak self] _ in
         self?.sendEvent("onChange", [:])

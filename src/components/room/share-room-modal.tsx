@@ -1,17 +1,32 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import { File } from 'expo-file-system';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Clipboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  Clipboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type ViewProps,
+} from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
+import { showAlert } from '@/src/components/app-dialog';
 import { LibrarySheet } from '@/src/components/library-sheet';
+import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { ROOM_STORY_FRAME_COUNT, type SnapshotOptions } from '@/src/services/room-snapshot-service';
-import { computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
+import { captureShareImage, computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, nooklyWordmark, radii } from '@/src/theme';
+import { colors, darkTheme, radii, typography } from '@/src/theme';
 import { isSunsetAmbience, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
 
 const encoder = Platform.OS === 'ios' ? requireOptionalNativeModule<{
@@ -36,16 +51,19 @@ type PendingShare = {
   mimeType: 'image/png' | 'video/mp4';
 };
 
-const formats = [
-  { id: 'story-image', label: 'Stories em imagem', icon: 'phone-portrait-outline' },
-  { id: 'story-video', label: 'Stories em vídeo', icon: 'videocam-outline' },
+type FormatId = 'story-image' | 'story-video' | 'feed';
+
+const FORMAT_OPTIONS: readonly { id: FormatId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'story-image', label: 'Story', icon: 'phone-portrait-outline' },
+  { id: 'story-video', label: 'Vídeo', icon: 'videocam-outline' },
   { id: 'feed', label: 'Feed', icon: 'grid-outline' },
-] as const;
-const themes = [
+];
+
+const THEME_OPTIONS: readonly { id: SceneAmbience; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'day', label: 'Claro', icon: 'sunny-outline' },
   { id: 'sunset', label: 'Ocaso', icon: 'partly-sunny-outline' },
   { id: 'night', label: 'Noturno', icon: 'moon-outline' },
-] as const;
+];
 
 function deleteVideo(uri: string) {
   const file = new File(uri);
@@ -60,12 +78,13 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const ambienceMode = useLibraryStore(state => state.ambienceMode);
   const roomTheme = isSunsetAmbience(ambienceMode) ? 'sunset' : resolveAmbience(ambienceMode);
   const night = roomTheme === 'night';
+
   const [selectedTheme, setSelectedTheme] = useState<SceneAmbience>();
   const theme = selectedTheme ?? roomTheme;
   const [format, setFormat] = useState<'story' | 'feed'>('story');
   const [medium, setMedium] = useState<'image' | 'video'>('image');
-  const [snapshot, setSnapshot] = useState<{ theme: SceneAmbience; uri: string }>();
-  const [loadedUri, setLoadedUri] = useState<string>();
+  const [snapshots, setSnapshots] = useState<Partial<Record<SceneAmbience, string>>>({});
+  const [loadedUris, setLoadedUris] = useState<Record<string, true>>({});
   const [snapshotError, setSnapshotError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [videoUri, setVideoUri] = useState<string>();
@@ -78,30 +97,60 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const pendingShare = useRef<PendingShare | null>(null);
   const cardRef = useRef<View>(null);
   const chromeRef = useRef<View>(null);
+
   const isVideo = format === 'story' && medium === 'video' && Boolean(encoder);
-  const formatId = format === 'feed' ? 'feed' : isVideo ? 'story-video' : 'story-image';
+  const formatId: FormatId = format === 'feed' ? 'feed' : isVideo ? 'story-video' : 'story-image';
+  const availableFormats = useMemo(
+    () => FORMAT_OPTIONS.filter(option => option.id !== 'story-video' || StoryPreview),
+    [],
+  );
+
   const exportHeight = format === 'story' ? 1920 : 1350;
-  const cardWidth = Math.min(324, width - 44, height * 0.58 * 1080 / exportHeight);
-  const uri = snapshot?.theme === theme ? snapshot.uri : undefined;
-  const ready = sceneReady && Boolean(uri && loadedUri === uri && !snapshotError);
+  const sheetHeight = Math.round(height * 0.88);
+  const maxPreviewHeight = Math.max(220, sheetHeight - 340);
+  const cardWidth = Math.min(316, width - 48, maxPreviewHeight * 1080 / exportHeight);
+  const cardHeight = cardWidth * exportHeight / 1080;
+
+  const uri = snapshots[theme];
+  const hasSnapshot = Boolean(uri);
+  const ready = sceneReady && Boolean(uri && loadedUris[uri] && !snapshotError);
+
   const cardNight = theme === 'night';
-  const background = cardNight ? darkTheme.bg : theme === 'sunset' ? colors.sunsetBackdrop : colors.softFill;
+  const cardSunset = theme === 'sunset';
+  const background = cardNight ? darkTheme.bg : cardSunset ? colors.sunsetBackdrop : colors.cream;
+  const cardSurface = cardNight ? darkTheme.surface : colors.paper;
+  const cardText = cardNight ? darkTheme.text : colors.ink;
+  const cardMuted = cardNight ? darkTheme.textMuted : cardSunset ? colors.inkSoft : colors.muted;
+  const cardAccent = cardNight ? darkTheme.selectionText : cardSunset ? colors.ink : colors.sageDark;
+  const cardBorder = cardNight ? darkTheme.borderSubtle : 'rgba(50, 37, 31, 0.08)';
+
   const text = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
+  const accent = night ? darkTheme.selectionText : colors.sageDark;
+  const selection = night ? darkTheme.selection : colors.sageSoft;
+
   const stats = computeReadingStats(books, name, activeBookId);
+  const roomTitle = name.trim() ? `Quarto de ${name.trim()}` : 'Meu refúgio';
 
   useEffect(() => {
-    if (!visible || !sceneReady || !onCaptureSnapshot) return;
+    if (!visible || !sceneReady || !onCaptureSnapshot || hasSnapshot) return;
+
     let active = true;
     void onCaptureSnapshot({ ambience: theme, fresh: true })
       .then(result => {
         if (!active) return;
-        if (result) setSnapshot({ theme, uri: result });
-        else setSnapshotError(true);
+        if (result) {
+          setSnapshots(prev => ({ ...prev, [theme]: result }));
+          setSnapshotError(false);
+        } else {
+          setSnapshotError(true);
+        }
       })
-      .catch(() => { if (active) setSnapshotError(true); });
+      .catch(() => {
+        if (active) setSnapshotError(true);
+      });
     return () => { active = false; };
-  }, [visible, sceneReady, theme, onCaptureSnapshot, retry]);
+  }, [visible, sceneReady, theme, onCaptureSnapshot, retry, hasSnapshot]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -124,7 +173,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const close = () => {
     generation.current?.abort();
     discardVideo();
-    setSnapshot(undefined);
+    setSnapshots({});
+    setLoadedUris({});
     setSelectedTheme(undefined);
     setSnapshotError(false);
     setRetry(0);
@@ -139,7 +189,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     pendingShare.current = null;
     if (!item) return;
     try {
-      await shareToInstagramOrSystem(item);
+      if (!await shareToInstagramOrSystem(item)) showAlert('Não foi possível compartilhar', 'Tente novamente em instantes.');
     } finally {
       if (item.mimeType === 'video/mp4') deleteVideo(item.imageUri);
       else releaseCapture(item.imageUri);
@@ -151,10 +201,19 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     setBusy(true);
     setError(false);
     try {
-      const imageUri = isVideo ? videoUri! : await captureRef(cardRef, {
-        format: 'png', result: 'tmpfile', width: 1080, height: exportHeight,
-      });
-      pendingShare.current = { imageUri, message: formatReadingStatsSummary(stats), mimeType: isVideo ? 'video/mp4' : 'image/png' };
+      const imageUri = isVideo
+        ? videoUri!
+        : await captureShareImage(() => captureRef(cardRef, {
+            format: 'png',
+            result: 'tmpfile',
+            width: 1080,
+            height: exportHeight,
+          }));
+      pendingShare.current = {
+        imageUri,
+        message: formatReadingStatsSummary(stats),
+        mimeType: isVideo ? 'video/mp4' : 'image/png',
+      };
       if (isVideo) videoFile.current = undefined;
       close();
     } catch {
@@ -174,7 +233,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     let started = false;
     const start = Date.now();
     try {
-      chrome = await captureRef(chromeRef, { format: 'png', result: 'tmpfile' });
+      chrome = await captureShareImage(() => captureRef(chromeRef, { format: 'png', result: 'tmpfile' }));
       if (job.signal.aborted) return;
       await encoder.begin(chrome);
       started = true;
@@ -214,140 +273,552 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
 
   const generating = progress !== undefined;
   const action = isVideo && !videoUri ? generate : share;
-  const switchGroup = (
-    label: string,
-    options: readonly { id: string; label: string; icon: keyof typeof Ionicons.glyphMap }[],
-    value: string,
-    onSelect: (id: string) => void,
-  ) => (
-    <View accessibilityRole="tablist" accessibilityLabel={label}
-      style={[styles.switchGroup, {
-        backgroundColor: night ? darkTheme.surfaceElevated : colors.softFill,
-      }]}>
-      {options.map(option => {
-        const selected = option.id === value;
-        return (
-          <Pressable key={option.id} accessibilityRole="tab" accessibilityLabel={option.label} hitSlop={3}
-            accessibilityState={{ selected, disabled: generating || busy }} disabled={generating || busy}
-            onPress={() => {
-              if (!selected) {
-                discardVideo();
-                onSelect(option.id);
-              }
-            }}
-            style={({ pressed }) => [
-              styles.segment,
-              selected && { backgroundColor: night ? darkTheme.selection : colors.sageSoft },
-              pressed && styles.pressed,
-            ]}>
-            <Ionicons name={option.icon} size={17}
-              color={selected ? (night ? darkTheme.selectionText : colors.sageDark) : muted} />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+
+  const handleCopySummary = () => {
+    Clipboard.setString(formatReadingStatsSummary(stats));
+    if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setCopied(true);
+  };
+
   return (
-    <LibrarySheet visible={visible} height={height * 0.86} title="Compartilhar Refúgio"
-      onClose={close} onDismiss={() => void sharePending()}
-      backgroundColor={night ? darkTheme.surface : colors.paper} textColor={text} mutedColor={muted}
+    <LibrarySheet
+      visible={visible}
+      height={sheetHeight}
+      title="Compartilhar Refúgio"
+      onClose={close}
+      onDismiss={() => void sharePending()}
+      backgroundColor={night ? darkTheme.surface : colors.paper}
+      textColor={text}
+      mutedColor={muted}
       header={
-        <View style={styles.controlRow}>
-          {switchGroup('Formato', formats.filter(option => option.id !== 'story-video' || StoryPreview), formatId, id => {
-            setFormat(id === 'feed' ? 'feed' : 'story');
-            setMedium(id === 'story-video' ? 'video' : 'image');
-          })}
-          {switchGroup('Iluminação', themes, theme, id => {
-            setSnapshotError(false);
-            setSelectedTheme(id as SceneAmbience);
-          })}
+        <View style={styles.controlsHeader}>
+          <SegmentedTabs
+            items={availableFormats}
+            selected={formatId}
+            isNight={night}
+            onSelect={id => {
+              if (generating || busy) return;
+              discardVideo();
+              setFormat(id === 'feed' ? 'feed' : 'story');
+              setMedium(id === 'story-video' ? 'video' : 'image');
+            }}
+          />
+          <View accessibilityRole="tablist" accessibilityLabel="Iluminação do quarto" style={styles.themeRow}>
+            {THEME_OPTIONS.map(option => {
+              const selected = option.id === theme;
+              return (
+                <Pressable
+                  key={option.id}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`Iluminação ${option.label}`}
+                  accessibilityState={{ selected, disabled: generating || busy }}
+                  disabled={generating || busy}
+                  onPress={() => {
+                    if (selected) return;
+                    if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                    discardVideo();
+                    setSnapshotError(false);
+                    setSelectedTheme(option.id);
+                  }}
+                  style={({ pressed }) => [
+                    styles.themePill,
+                    {
+                      backgroundColor: selected
+                        ? selection
+                        : night
+                          ? darkTheme.surfaceElevated
+                          : colors.softFill,
+                    },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={option.icon}
+                    size={15}
+                    color={selected ? accent : muted}
+                    accessible={false}
+                  />
+                  <Text style={[styles.themePillText, { color: selected ? accent : muted }]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       }
       footer={
         <View style={styles.footer}>
-          {error && <Text accessibilityRole="alert" style={{ color: night ? darkTheme.danger : colors.danger }}>
-            {isVideo ? 'Não foi possível gerar o vídeo.' : 'Não foi possível preparar o compartilhamento.'}
-          </Text>}
+          {error ? (
+            <Text accessibilityRole="alert" style={[styles.errorText, { color: night ? darkTheme.danger : colors.danger }]}>
+              {isVideo ? 'Não foi possível gerar o vídeo.' : 'Não foi possível preparar o compartilhamento.'}
+            </Text>
+          ) : null}
           {generating ? (
             <>
-              <Text accessibilityRole="progressbar" accessibilityValue={{ now: Math.round(progress * 100), min: 0, max: 100 }}
-                style={[styles.progress, { color: muted }]}>Preparando vídeo · {Math.round(progress * 100)}%</Text>
-              <PrimaryButton label="Cancelar geração" tone="secondary" isNight={night} onPress={() => generation.current?.abort()} />
+              <Text
+                accessibilityRole="progressbar"
+                accessibilityValue={{ now: Math.round(progress * 100), min: 0, max: 100 }}
+                style={[styles.progress, { color: muted }]}
+              >
+                Preparando vídeo · {Math.round(progress * 100)}%
+              </Text>
+              <PrimaryButton
+                label="Cancelar geração"
+                tone="secondary"
+                isNight={night}
+                onPress={() => generation.current?.abort()}
+              />
             </>
           ) : (
             <>
-              <PrimaryButton label={error ? 'Tentar novamente' : isVideo ? videoUri ? 'Compartilhar vídeo' : 'Gerar vídeo' : 'Salvar card'}
-                isNight={night} loading={busy} disabled={!ready} onPress={() => void action()} />
+              <PrimaryButton
+                label={
+                  error
+                    ? 'Tentar novamente'
+                    : isVideo
+                      ? videoUri
+                        ? 'Compartilhar vídeo'
+                        : 'Gerar vídeo'
+                      : 'Compartilhar card'
+                }
+                isNight={night}
+                loading={busy}
+                disabled={!ready}
+                onPress={() => void action()}
+              />
               {isVideo && error ? (
-                <PrimaryButton label="Usar imagem" tone="secondary" isNight={night} onPress={() => { discardVideo(); setMedium('image'); }} />
-              ) : !isVideo ? (
-                <PrimaryButton label="Compartilhar no Instagram" tone="secondary" isNight={night}
-                  disabled={busy || !ready} onPress={() => void share()} />
-              ) : null}
+                <PrimaryButton
+                  label="Usar imagem"
+                  tone="secondary"
+                  isNight={night}
+                  onPress={() => { discardVideo(); setMedium('image'); }}
+                />
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={handleCopySummary}
+                  style={({ pressed }) => [styles.copyAction, pressed && styles.pressed]}
+                >
+                  <Ionicons
+                    name={copied ? 'checkmark' : 'copy-outline'}
+                    size={15}
+                    color={copied ? accent : muted}
+                    accessible={false}
+                  />
+                  <Text style={[styles.copyLabel, { color: copied ? accent : muted }]}>
+                    {copied ? 'Resumo copiado' : 'Copiar resumo de leitura'}
+                  </Text>
+                </Pressable>
+              )}
             </>
           )}
         </View>
-      }>
+      }
+    >
       <View style={styles.content}>
-        <View style={[styles.preview, { width: cardWidth }]}>
-          <View ref={cardRef} collapsable={false} style={[styles.card, {
-            width: cardWidth, height: cardWidth * exportHeight / 1080, backgroundColor: background,
-          }]}>
-            {uri && <Image key={uri} accessibilityLabel="Prévia da sala" contentFit="contain" transition={0}
-              onLoad={() => setLoadedUri(uri)} onError={() => setSnapshotError(true)}
-              source={{ uri }} style={styles.room} />}
+        <View style={[styles.preview, { width: cardWidth, height: cardHeight, borderRadius: Math.round(cardWidth * 0.088) }]}>
+          <View
+            ref={cardRef}
+            collapsable={false}
+            style={{
+              width: cardWidth,
+              height: cardHeight,
+              backgroundColor: 'transparent',
+            }}
+          >
+            <View
+              style={[
+                styles.card,
+                {
+                  width: cardWidth,
+                  height: cardHeight,
+                  backgroundColor: background,
+                  borderRadius: Math.round(cardWidth * 0.088),
+                  borderColor: cardBorder,
+                },
+              ]}
+            >
+            {uri ? (
+              <Image
+                key={uri}
+                accessibilityLabel="Prévia da sala"
+                contentFit="contain"
+                transition={0}
+                onLoad={() => setLoadedUris(prev => (prev[uri] ? prev : { ...prev, [uri]: true }))}
+                onError={() => setSnapshotError(true)}
+                source={{ uri }}
+                style={styles.room}
+              />
+            ) : null}
+
             <View ref={chromeRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <View style={[styles.stats, { backgroundColor: cardNight ? darkTheme.surfaceElevated : colors.paper }]}>
-                <Text allowFontScaling={false} numberOfLines={1} style={{ color: cardNight ? darkTheme.text : colors.ink, fontSize: cardWidth * 0.042 }}>
-                  <Text style={styles.number}>{stats.totalPagesRead.toLocaleString('pt-BR')}</Text>
-                  {stats.totalPagesRead === 1 ? ' página' : ' páginas'} · <Text style={styles.number}>{stats.completedCount}</Text>
-                  {stats.completedCount === 1 ? ' livro' : ' livros'}
-                </Text>
-              </View>
-              <View style={styles.signature}>
-                <Text allowFontScaling={false} numberOfLines={1} style={{ flex: 1, color: cardNight ? darkTheme.text : colors.ink, fontSize: cardWidth * 0.042 }}>
-                  {name.trim() ? `Quarto de ${name.trim()}` : 'Meu quarto'}
-                </Text>
-                <Text allowFontScaling={false} style={{ color: cardNight ? darkTheme.text : colors.ink, fontSize: cardWidth * 0.048, fontWeight: nooklyWordmark.fontWeight, letterSpacing: cardWidth * 0.048 * nooklyWordmark.tracking }}>nookly</Text>
-              </View>
+              {format === 'story' ? (
+                <>
+                  {/* Story Top Editorial Header */}
+                  <View style={[styles.storyHeader, { top: cardHeight * 0.055 }]}>
+                    <Text
+                      allowFontScaling={false}
+                      style={[
+                        styles.storyEyebrow,
+                        { color: cardAccent, fontSize: cardWidth * 0.032 },
+                      ]}
+                    >
+                      MEU REFÚGIO
+                    </Text>
+                    <Text
+                      allowFontScaling={false}
+                      numberOfLines={1}
+                      style={[
+                        styles.storyTitle,
+                        {
+                          color: cardText,
+                          fontSize: cardWidth * 0.076,
+                          lineHeight: cardWidth * 0.092,
+                        },
+                      ]}
+                    >
+                      {roomTitle}
+                    </Text>
+                  </View>
+
+                  {/* Story Bottom Stats Card + Wordmark */}
+                  <View style={[styles.storyBottom, { bottom: cardHeight * 0.045, paddingHorizontal: cardWidth * 0.065 }]}>
+                    <View
+                      style={[
+                        styles.storyStatsCard,
+                        {
+                          backgroundColor: cardSurface,
+                          borderColor: cardBorder,
+                          borderRadius: cardWidth * 0.055,
+                          paddingVertical: cardWidth * 0.038,
+                          paddingHorizontal: cardWidth * 0.042,
+                          gap: cardWidth * 0.028,
+                        },
+                      ]}
+                    >
+                      <View style={styles.storyMetricsRow}>
+                        <View style={styles.storyMetricItem}>
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[
+                              styles.storyMetricValue,
+                              { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
+                            ]}
+                          >
+                            {stats.totalPagesRead.toLocaleString('pt-BR')}
+                          </Text>
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[styles.storyMetricLabel, { color: cardMuted, fontSize: cardWidth * 0.03 }]}
+                          >
+                            {stats.totalPagesRead === 1 ? 'página lida' : 'páginas lidas'}
+                          </Text>
+                        </View>
+
+                        <View style={[styles.storyMetricDivider, { backgroundColor: cardBorder }]} />
+
+                        <View style={styles.storyMetricItem}>
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[
+                              styles.storyMetricValue,
+                              { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
+                            ]}
+                          >
+                            {stats.completedCount}
+                          </Text>
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[styles.storyMetricLabel, { color: cardMuted, fontSize: cardWidth * 0.03 }]}
+                          >
+                            {stats.completedCount === 1 ? 'concluído' : 'concluídos'}
+                          </Text>
+                        </View>
+
+                        <View style={[styles.storyMetricDivider, { backgroundColor: cardBorder }]} />
+
+                        <View style={styles.storyMetricItem}>
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[
+                              styles.storyMetricValue,
+                              { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
+                            ]}
+                          >
+                            {stats.totalBooks}
+                          </Text>
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[styles.storyMetricLabel, { color: cardMuted, fontSize: cardWidth * 0.03 }]}
+                          >
+                            no acervo
+                          </Text>
+                        </View>
+                      </View>
+
+                      {stats.activeBook ? (
+                        <View style={[styles.storyActiveBookRow, { borderTopColor: cardBorder, paddingTop: cardWidth * 0.025 }]}>
+                          <Ionicons name="book-outline" size={cardWidth * 0.034} color={cardAccent} />
+                          <Text
+                            allowFontScaling={false}
+                            numberOfLines={1}
+                            style={[styles.storyActiveBookText, { color: cardMuted, fontSize: cardWidth * 0.031 }]}
+                          >
+                            Lendo: <Text style={{ color: cardText, fontWeight: '600' }}>{stats.activeBook.title}</Text>
+                            {stats.activeBookProgress > 0 ? ` · ${stats.activeBookProgress}%` : ''}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <NooklyWatermark
+                      color={cardText}
+                      size={Math.max(12, Math.round(cardWidth * 0.048))}
+                      opacity={0.86}
+                    />
+                  </View>
+                </>
+              ) : (
+                <>
+                  {/* Feed (4:5) Compact Top Bar */}
+                  <View style={[styles.feedTopBar, { top: cardHeight * 0.04, paddingHorizontal: cardWidth * 0.065 }]}>
+                    <Text
+                      allowFontScaling={false}
+                      numberOfLines={1}
+                      style={[
+                        styles.feedTitle,
+                        { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
+                      ]}
+                    >
+                      {roomTitle}
+                    </Text>
+                    <NooklyWatermark
+                      color={cardText}
+                      size={Math.max(12, Math.round(cardWidth * 0.045))}
+                      opacity={0.86}
+                    />
+                  </View>
+
+                  {/* Feed (4:5) Compact Bottom Stats Pill */}
+                  <View
+                    style={[
+                      styles.feedStatsPill,
+                      {
+                        bottom: cardHeight * 0.042,
+                        backgroundColor: cardSurface,
+                        borderColor: cardBorder,
+                        paddingHorizontal: cardWidth * 0.045,
+                        paddingVertical: cardWidth * 0.024,
+                      },
+                    ]}
+                  >
+                    <Text allowFontScaling={false} numberOfLines={1} style={{ color: cardMuted, fontSize: cardWidth * 0.034 }}>
+                      <Text style={{ color: cardText, fontWeight: '700' }}>{stats.totalPagesRead.toLocaleString('pt-BR')}</Text>
+                      {stats.totalPagesRead === 1 ? ' página' : ' páginas'} ·{' '}
+                      <Text style={{ color: cardText, fontWeight: '700' }}>{stats.completedCount}</Text>
+                      {stats.completedCount === 1 ? ' concluído' : ' concluídos'} ·{' '}
+                      <Text style={{ color: cardText, fontWeight: '700' }}>{stats.totalBooks}</Text>
+                      {' no acervo'}
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
+
             {!ready && (snapshotError ? (
-              <Pressable accessibilityRole="button" onPress={() => { setSnapshotError(false); setLoadedUri(undefined); setSnapshot(undefined); setRetry(value => value + 1); }}
-                style={[StyleSheet.absoluteFill, styles.loading]}>
-                <Text style={{ color: cardNight ? darkTheme.text : colors.ink }}>Tentar carregar a sala</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setSnapshotError(false);
+                  setSnapshots(prev => {
+                    const next = { ...prev };
+                    delete next[theme];
+                    return next;
+                  });
+                  setRetry(value => value + 1);
+                }}
+                style={[StyleSheet.absoluteFill, styles.loading]}
+              >
+                <Ionicons name="refresh-outline" size={22} color={cardAccent} />
+                <Text style={[styles.retryLabel, { color: cardText }]}>Tentar carregar a sala</Text>
               </Pressable>
-            ) : <ActivityIndicator style={[StyleSheet.absoluteFill, styles.loading]} color={cardNight ? darkTheme.selectionText : colors.sageDark} />)}
+            ) : (
+              <ActivityIndicator
+                style={[StyleSheet.absoluteFill, styles.loading]}
+                color={cardNight ? darkTheme.selectionText : colors.sageDark}
+              />
+            ))}
+            </View>
           </View>
-          {isVideo && videoUri && StoryPreview && (
+
+          {isVideo && videoUri && StoryPreview ? (
             <StoryPreview uri={videoUri} style={StyleSheet.absoluteFill} accessibilityLabel="Prévia animada da sala" />
-          )}
+          ) : null}
         </View>
-        <Pressable accessibilityRole="button" disabled={generating || busy}
-          onPress={() => {
-            Clipboard.setString(formatReadingStatsSummary(stats));
-            setCopied(true);
-          }} style={styles.copy}>
-          <Text style={{ color: muted }}>{copied ? 'Resumo copiado' : 'Copiar resumo de leitura'}</Text>
-        </Pressable>
       </View>
     </LibrarySheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14 },
-  footer: { paddingTop: 8, gap: 8 },
-  copy: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  progress: { textAlign: 'center' },
-  preview: { alignSelf: 'center', borderRadius: radii.large, overflow: 'hidden' },
-  card: { justifyContent: 'center' },
-  room: { width: '100%', aspectRatio: 1 },
-  loading: { alignItems: 'center', justifyContent: 'center' },
-  stats: { position: 'absolute', top: '8%', alignSelf: 'center', maxWidth: '86%', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 18 },
-  number: { fontWeight: '600' },
-  controlRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingTop: 12, paddingBottom: 20 },
-  switchGroup: { flexDirection: 'row', padding: 3, borderRadius: 999 },
-  segment: { width: 38, height: 38, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.75 },
-  signature: { position: 'absolute', left: '7%', right: '7%', bottom: '6%', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  controlsHeader: {
+    gap: 12,
+    paddingTop: 4,
+    paddingBottom: 14,
+  },
+  themeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themePill: {
+    flex: 1,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: radii.full,
+  },
+  themePillText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  content: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  preview: {
+    alignSelf: 'center',
+    borderRadius: radii.large,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+  },
+  card: {
+    justifyContent: 'center',
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  room: {
+    width: '100%',
+    aspectRatio: 1,
+  },
+  loading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  retryLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  storyHeader: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 2,
+  },
+  storyEyebrow: {
+    fontWeight: '700',
+    letterSpacing: 1.4,
+  },
+  storyTitle: {
+    fontFamily: typography.editorial,
+    textAlign: 'center',
+  },
+  storyBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    gap: 10,
+  },
+  storyStatsCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  storyMetricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  storyMetricItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 1,
+  },
+  storyMetricValue: {
+    fontFamily: typography.editorial,
+    fontVariant: ['tabular-nums'],
+  },
+  storyMetricLabel: {
+    fontWeight: '500',
+  },
+  storyMetricDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: '72%',
+  },
+  storyActiveBookRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  storyActiveBookText: {
+    flexShrink: 1,
+  },
+  feedTopBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  feedTitle: {
+    flex: 1,
+    fontFamily: typography.editorial,
+  },
+  feedStatsPill: {
+    position: 'absolute',
+    alignSelf: 'center',
+    maxWidth: '90%',
+    borderRadius: radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  footer: {
+    paddingTop: 10,
+    gap: 6,
+  },
+  errorText: {
+    textAlign: 'center',
+    fontSize: 13,
+  },
+  progress: {
+    textAlign: 'center',
+    fontSize: 13,
+  },
+  copyAction: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  copyLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  pressed: {
+    opacity: 0.75,
+  },
 });

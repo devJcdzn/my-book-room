@@ -130,6 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const sessionRef = useRef<Session | null>(null);
   const metadataRef = useRef<SyncMetadata | null>(null);
   const syncReadyRef = useRef(false);
+  const stickerCreditSyncRequiredRef = useRef(false);
   const switchingRef = useRef(false);
   const syncRequestRef = useRef<() => Promise<void>>(async () => {});
   const syncOperationRef = useRef<Promise<void> | null>(null);
@@ -163,7 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let synchronizedHash = hashSnapshot(initialSnapshot);
     let confirmed = false;
     let incompatibleHistory = false;
-    if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !metadataRef.current.roomPhotoCleanup?.length && !hasPendingBookTextures(initialSnapshot.books) && !initialSnapshot.profile.banner?.pending && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
+    if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !stickerCreditSyncRequiredRef.current && !metadataRef.current.roomPhotoCleanup?.length && !hasPendingBookTextures(initialSnapshot.books) && !initialSnapshot.profile.banner?.pending && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
       setSyncStatus('synced');
       return;
     }
@@ -210,6 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!isCurrent()) return;
         synchronizedHash = hashSnapshot(snapshot);
         confirmed = true;
+        stickerCreditSyncRequiredRef.current = false;
         stage = 'registrar confirmação local';
         await recordBackup(userId, backup, snapshot);
         if (!isCurrent()) return;
@@ -311,6 +313,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const activateSession = useCallback(async (nextSession: Session) => {
     if (!supabase || switchingRef.current) return;
     switchingRef.current = true;
+    stickerCreditSyncRequiredRef.current = false;
     const accountScope = `user:${nextSession.user.id}` as const;
     const alreadyLocal = isLibraryStorageScope(accountScope);
     if (!alreadyLocal) setIsLoading(true);
@@ -376,6 +379,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       if (sessionError) throw sessionError;
       const remote = await fetchLibraryBackup(supabase, userId);
+      stickerCreditSyncRequiredRef.current = Boolean(remote?.requiresStickerCreditSync);
       if (sessionRef.current !== nextSession) {
         switchingRef.current = false;
         setIsLoading(false);
@@ -620,6 +624,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authenticationRef.current = true;
     setIsAuthenticating(true);
     try {
+      stickerCreditSyncRequiredRef.current = false;
       const userId = sessionRef.current?.user.id;
       const accountScope = userId ? `user:${userId}` as const : undefined;
       if (accountScope && isLibraryStorageScope(accountScope)) {

@@ -1,3 +1,5 @@
+import { DECOR_ASSETS } from './room-decor-assets';
+import { freeShelfSpans, roomSupportSurfaces, supportedRect, worldRoomPiece } from '@/src/types/room-supports';
 import { applyWallFinish } from './wall-finish-material';
 import { resolveBookTexture } from '@/src/services/book-textures';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -28,6 +30,7 @@ const MODEL_ASSETS = {
   desk: require('@/output/room-3d-prototype/glb/mesa.glb'),
   seat: require('@/output/room-3d-prototype/glb/cadeira.glb'),
   ...COLLECTION_ASSETS,
+  ...DECOR_ASSETS,
   bookcase: require('@/output/room-3d-prototype/glb/estante.glb'),
   book: require('@/output/room-3d-prototype/glb/livro.glb'),
   openBook: require('@/output/room-3d-prototype/glb/livro-aberto.glb'),
@@ -111,7 +114,7 @@ function pieceModelKey(piece: RoomPiece): ModelKey | undefined {
   if (rug) return rug.shape === 'rectangle'
     ? (rug.theme.id === 'isometric' ? 'rug' : 'botanic-rug')
     : `library-${rug.shape}-rug`;
-  return piece.modelId in COLLECTION_ASSETS ? piece.modelId as ModelKey : MODEL_BY_CATEGORY[piece.category];
+  return (piece.modelId in COLLECTION_ASSETS || piece.modelId in DECOR_ASSETS) ? piece.modelId as ModelKey : MODEL_BY_CATEGORY[piece.category];
 }
 
 function loadModel(source: number, cache: RoomModelCache): Promise<THREE.Group> {
@@ -650,35 +653,28 @@ function updateBooks(runtime: Runtime, props: Props) {
       const thickness = 0.35 * bookThickness(book.totalPages);
       const tabletopWidth = 1.8;
       const scale = Math.min(1.6 / ROOM_DESK_SCALE, (tabletopWidth / 5) / width, 0.10 / thickness);
+      if (props.layout.pieces.some(p => p.supportId === desk.id && p.supportSurfaceId === 'top' && (() => {
+        const r = supportedRect(p); return x + width * scale / 2 > r.x0 && x - width * scale / 2 < r.x1 && z + .175 * scale > r.z0 && z - .175 * scale < r.z1;
+      })())) return;
       placements.set(book.id, { book, parent, position: [x, top + stackHeight, z], standing: false, open, scale });
       if (index === 1) stackHeight = thickness * scale;
     });
   }
   const shelved = props.books.filter(book => !placements.has(book.id));
-  const shelves = props.layout.pieces.filter((piece) => piece.category === 'bookcase');
+  const shelves = props.layout.pieces.filter((piece) => piece.category === 'bookcase' || piece.modelId === 'low-shelf-support');
   let shelfOffset = 0;
   shelves.forEach((shelf) => {
-    const atelier = shelf.modelId === 'atelier-bookcase';
-    const observatory = shelf.modelId === 'observatory-bookcase';
-    const teahouse = shelf.modelId === 'teahouse-bookcase';
-    const botanic = shelf.modelId === 'botanic-bookcase';
-    const library = shelf.modelId === 'library-bookcase';
     const parent = runtime.roots.get(shelf.id);
     if (!parent) return;
-    const levels = teahouse ? [1, 0] : [2, 1, 3, 0];
-    for (const level of levels) {
-      const divider = atelier ? (level % 2 === 0 ? -0.24 : 0.24)
-        : botanic && level % 2 === 0 ? (level === 0 ? 0.15 : -0.15) : undefined;
-      const edge = library ? 0.60 : 0.65;
-      const niches = divider === undefined
-        ? [[-edge, edge]]
-        : [[-edge, divider - 0.065], [divider + 0.065, edge]].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
-      const firstSurface = atelier || observatory ? 0.13 : library ? 0.13 : 0.08;
-      const base = (teahouse ? 0.60 + level * 0.47
-        : library && level > 0 ? 0.76 + (level - 1) * 0.63
-          : firstSurface + level * 0.63) * HEIGHT_UNIT;
-      const maxScale = teahouse ? (level === 1 ? 0.68 : 0.80) : observatory && level === 3 ? 0.63 : 1.16;
-      for (const [left, right] of niches) {
+    const levelOrder = shelf.modelId === 'low-shelf-support' ? [0, 1] : shelf.modelId === 'teahouse-bookcase' ? [1, 0] : [2, 1, 3, 0];
+    const areas = roomSupportSurfaces(shelf).filter(area => area.books).sort((a, b) =>
+      levelOrder.indexOf(Number(a.id.split('-')[1])) - levelOrder.indexOf(Number(b.id.split('-')[1])) || (b.x1-b.x0) - (a.x1-a.x0));
+    for (const area of areas) {
+      const base = area.height;
+      const level = Number(area.id.split('-')[1]);
+      const oldScale = shelf.modelId === 'teahouse-bookcase' ? (level === 1 ? .68 : .80) : shelf.modelId === 'observatory-bookcase' && level === 3 ? .63 : 1.16;
+      const maxScale = Math.min(oldScale, area.clearance / .35);
+      for (const [left, right] of freeShelfSpans(area, shelf.id, props.layout.pieces)) {
         const row: { book: RoomBook; scale: number; width: number; depth: number }[] = [];
         const gap = 0.022;
         let span = 0;
@@ -698,7 +694,7 @@ function updateBooks(runtime: Runtime, props: Props) {
         for (const { book, scale, width, depth } of row) {
           placements.set(book.id, {
             book, parent, standing: true, scale,
-            position: [cursor + width / 2, base + 0.175 * scale, (library ? 0.20 : 0.24) - depth / 2],
+            position: [cursor + width / 2, base + 0.175 * scale, area.z1 - depth / 2],
           });
           cursor += width + gap;
         }
@@ -815,15 +811,16 @@ function updateScene(runtime: Runtime, props: Props, present = true) {
       const isDeskPlant = piece.category === 'plant';
       root.position.set(piece.position[0] / ROOM_DESK_SCALE, isDeskPlant ? roomDeskHeight(props.layout.pieces.find(item => item.category === "desk")?.modelId ?? "") * HEIGHT_UNIT : piece.position[1], piece.position[2] / ROOM_DESK_SCALE);
     } else {
-      root.position.set(...piece.position);
-      root.position.y += roomFloorLift(props.layout.pieces, piece);
+      const world = worldRoomPiece(piece, props.layout.pieces);
+      root.position.set(...world.position);
+      if (!piece.supportId) root.position.y += roomFloorLift(props.layout.pieces, piece);
     }
     if (piece.category === 'poster') {
       // Thin paper sits against the wall face rather than at the frame's deeper inset.
       if (piece.surface === 'back-wall') root.position.z -= 0.055;
       else root.position.x -= 0.055;
     }
-    root.rotation.set(0, piece.rotation, 0);
+    root.rotation.set(0, worldRoomPiece(piece, props.layout.pieces).rotation, 0);
     if (piece.category === 'window') root.scale.set(proceduralWindow ? 0.7 : 1, proceduralWindow ? 0.6 * HEIGHT_UNIT : 1, 1);
     if (['desk', 'seat', 'pillow', 'bookcase', 'lamp', 'rug'].includes(piece.category)) root.scale.setScalar(roomFurnitureScale(piece));
     if (piece.category === 'plant') root.scale.setScalar(roomPlantScale(piece) / (piece.surface === 'desk' ? ROOM_DESK_SCALE : 1));
@@ -955,7 +952,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
     if (!loaded || !current) return;
     const variants = new Set(props.layout.pieces.map(pieceModelKey).filter((key): key is ModelKey => Boolean(key)));
     for (const key of variants) {
-      if (!(key in COLLECTION_ASSETS) || current.modelSources.has(key) || loadingCollection.current.has(key)) continue;
+      if (!(key in COLLECTION_ASSETS || key in DECOR_ASSETS) || current.modelSources.has(key) || loadingCollection.current.has(key)) continue;
       loadingCollection.current.add(key);
       void loadModel(MODEL_ASSETS[key], latest.current.modelCache).then(model => {
         if (runtime.current !== current) return;
@@ -1128,7 +1125,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       runtime.current = nextRuntime;
       const { modelCache } = latest.current;
       await Promise.all((Object.keys(MODEL_ASSETS) as ModelKey[]).filter(key =>
-        !(key in COLLECTION_ASSETS)
+        !(key in COLLECTION_ASSETS) && !(key in DECOR_ASSETS)
       ).map(async key => {
         nextRuntime.modelSources.set(key, await loadModel(MODEL_ASSETS[key], modelCache));
       }));

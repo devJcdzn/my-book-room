@@ -25,6 +25,10 @@ type Dialog = {
 
 const useDialog = create<{ current: Dialog | null }>(() => ({ current: null }));
 
+export function useHasActiveAppDialog() {
+  return useDialog((state) => state.current !== null);
+}
+
 export function showAlert(
   title: string,
   message?: string,

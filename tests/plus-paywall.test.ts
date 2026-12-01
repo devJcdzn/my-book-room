@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import { PLUS_FEATURES, PLUS_GENERAL_PAYWALL, plusFeature } from '../src/utils/plus-paywall';
 
 test('each supported paywall context resolves its own message and unknown links use the general paywall', () => {
-  for (const feature of ['activity', 'estimate', 'routine', 'favorites', 'share'] as const) {
+  for (const feature of ['activity', 'estimate', 'routine', 'favorites', 'share', 'journalShare'] as const) {
     assert.equal(plusFeature(feature), feature);
     assert.ok(PLUS_FEATURES[feature].title);
     assert.ok(PLUS_FEATURES[feature].action);
@@ -12,7 +12,7 @@ test('each supported paywall context resolves its own message and unknown links 
     assert.ok(PLUS_FEATURES[feature].statValue);
   }
   for (const value of [undefined, null, '', 'constructor', '__proto__', ['routine'], 'premium']) assert.equal(plusFeature(value), null);
-  assert.equal(new Set(Object.values(PLUS_FEATURES).map(copy => copy.action)).size, 5);
+  assert.equal(new Set(Object.values(PLUS_FEATURES).map(copy => copy.action)).size, Object.keys(PLUS_FEATURES).length);
   assert.ok(PLUS_GENERAL_PAYWALL.testimonials.length >= 3);
   assert.ok(PLUS_GENERAL_PAYWALL.outcomes.length >= 4);
 });
@@ -24,37 +24,48 @@ async function fixture() {
   const stubs: Record<string, string> = {
     react: 'export const useEffect = callback => { callback(); }; export default {};',
     'react/jsx-runtime': 'export const jsx = () => null; export const jsxs = jsx;',
-    'react-native': 'export const Platform = { OS: "ios" }; export const AppState = { addEventListener: () => ({ remove() {} }) };',
+    'react-native': 'export const Platform = { OS: "ios" }; export const AppState = { addEventListener: () => ({ remove() {} }) }; export const Linking = { openURL: async url => { globalThis.__plusSDK.openedUrl = url; } };',
     'expo-constants': 'export default { appOwnership: "standalone" };',
     'expo-router': 'export const router = { push() {} };',
     './collection-access': `
       export const PLUS_ENTITLEMENT = 'nookly_plus', PLUS_OFFERING = 'plus', PAID_COLLECTIONS = {};
+      export const EMPTY_PLUS_DETAILS = { status: 'none', plan: 'unknown', periodType: 'normal', store: null, isSandbox: false, willRenew: false, expirationDate: null, latestPurchaseDate: null, unsubscribeDetectedAt: null, billingIssueDetectedAt: null, ownershipType: 'UNKNOWN', productIdentifier: null, managementURL: null };
+      export const plusSubscriptionDetails = info => {
+        const ent = info?.entitlements?.active?.nookly_plus ?? info?.entitlements?.all?.nookly_plus;
+        if (!ent) return EMPTY_PLUS_DETAILS;
+        const willRenew = ent.isActive ? ent.willRenew !== false : false;
+        return { ...EMPTY_PLUS_DETAILS, status: !ent.isActive ? 'expired' : willRenew ? 'active' : 'canceling', willRenew, store: ent.store ?? null, ownershipType: ent.ownershipType ?? 'PURCHASED', productIdentifier: ent.productIdentifier ?? null, managementURL: info?.managementURL ?? null };
+      };
       export const ownedCollections = () => [], newlyUnlockedCollections = () => [];
-      let state = { ready: true, checked: true, busy: false, plus: false, owned: [] };
+      let state = { ready: true, checked: true, busy: false, plus: false, plusDetails: EMPTY_PLUS_DETAILS, owned: [] };
       export const useCollectionPurchases = { getState: () => state, setState: next => { state = {...state, ...next}; } };
     `,
     '@/src/services/supabase': `export const supabase = { functions: { invoke: async () => ({ error: null }) } };`,
-    '@/src/components/app-dialog': 'export const showAlert = () => {};',
+    '@/src/components/app-dialog': 'export const showAlert = (title, message) => { globalThis.__plusSDK.lastAlert = { title, message }; };',
     '@/src/components/room/collection-unlock': 'export const CollectionUnlock = () => null;',
     '@/src/config/features': 'export const IAP_ENABLED = true;',
     '@/src/providers/auth-provider': 'export const useAuth = () => globalThis.__plusAuth;',
     'react-native-purchases': `
       const state = () => globalThis.__plusSDK;
+      export const REFUND_REQUEST_STATUS = { SUCCESS: 0, USER_CANCELLED: 1, ERROR: 2 };
       export default {
         isConfigured: async () => true,
         isAnonymous: async () => false,
         getAppUserID: async () => state().account,
         logIn: async id => { state().account = id; },
+        invalidateCustomerInfoCache: async () => { state().invalidations = (state().invalidations ?? 0) + 1; },
         getCustomerInfo: async () => state().info,
         addCustomerInfoUpdateListener() {}, removeCustomerInfoUpdateListener() {},
         purchasePackage: async pack => { state().purchased = pack; if(state().wait) await state().wait; if(state().error) throw state().error; return { customerInfo: state().info }; },
         restorePurchases: async () => { state().restores++; return state().info; },
+        showManageSubscriptions: async () => { state().managedSubscriptions = (state().managedSubscriptions ?? 0) + 1; if (state().onManage) state().onManage(); },
+        beginRefundRequestForEntitlement: async ent => { state().refundEntitlement = ent; return state().refundStatus ?? 0; },
       };
     `,
   };
   process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY = 'test_local';
   Object.assign(globalThis, { __DEV__: true });
-  const info = { entitlements: { active: {} } };
+  const info: { entitlements: { active: Record<string, unknown>; all?: Record<string, unknown> } } = { entitlements: { active: {} } };
   const auth = { user: { id: 'reader-a' }, isLoading: false };
   const sdk = { account: 'reader-a', info, purchased: undefined as unknown, restores: 0, error: undefined as unknown, wait: undefined as Promise<void> | undefined };
   Object.assign(globalThis, { __plusAuth: auth, __plusSDK: sdk });
@@ -100,6 +111,26 @@ test('cancellation and pending payment keep access locked and release the purcha
   }
 });
 
+test('a charged purchase without entitlement keeps waiting and celebrates once it is released', async () => {
+  const { module, sdk } = await fixture();
+  sdk.info = { entitlements: { active: {} } };
+  assert.equal(await module.completePlusPurchase('reader-a', { identifier: '$rc_annual' }, 'activity'), 'inactive');
+  assert.equal(module.useCollectionPurchases.getState().plusCelebration.active, false);
+  assert.equal(await module.confirmPlusPurchase('reader-a', [0, 0]), 'inactive');
+  sdk.info = { entitlements: { active: { nookly_plus: { isActive: true } } } };
+  assert.equal(await module.confirmPlusPurchase('reader-a', [0, 0]), 'active');
+  assert.equal(module.useCollectionPurchases.getState().plus, true);
+  assert.deepEqual(module.useCollectionPurchases.getState().plusCelebration, { active: true, feature: 'activity' });
+});
+
+test('a restore that finds nothing does not celebrate a later unrelated update', async () => {
+  const { module, sdk } = await fixture();
+  sdk.info = { entitlements: { active: {} } };
+  assert.equal(await module.completePlusPurchase('reader-a'), 'inactive');
+  module.applyPurchaseInfo({ entitlements: { active: { nookly_plus: { isActive: true } } } });
+  assert.equal(module.useCollectionPurchases.getState().plusCelebration.active, false);
+});
+
 test('a purchase from an old account cannot grant access after switching accounts', async () => {
   const { module, auth, sdk } = await fixture();
   let finish!: () => void;
@@ -115,4 +146,54 @@ test('a purchase from an old account cannot grant access after switching account
   assert.equal(await pending, 'stale');
   assert.equal(module.useCollectionPurchases.getState().plus, false);
   assert.equal(await module.completePlusPurchase('reader-a'), 'stale');
+});
+
+test('subscription management refreshes cancellation state on iOS and handles Test Store and Family Sharing', async () => {
+  const { module, sdk } = await fixture();
+  const s = sdk as Record<string, unknown>;
+
+  sdk.info = { entitlements: { active: { nookly_plus: { isActive: true, willRenew: true, store: 'APP_STORE' } } } };
+  module.applyPurchaseInfo(sdk.info);
+  assert.equal(module.useCollectionPurchases.getState().plusDetails.status, 'active');
+
+  s.onManage = () => {
+    sdk.info = { entitlements: { active: { nookly_plus: { isActive: true, willRenew: false, store: 'APP_STORE' } } } };
+  };
+  assert.equal(await module.openSubscriptionManagement(), 'opened');
+  assert.equal(s.managedSubscriptions, 1);
+  assert.equal(module.useCollectionPurchases.getState().plusDetails.status, 'canceling');
+
+  sdk.info = { entitlements: { active: { nookly_plus: { isActive: true, willRenew: true, store: 'TEST_STORE' } } } };
+  module.applyPurchaseInfo(sdk.info);
+  assert.equal(await module.openSubscriptionManagement(), 'test_store');
+
+  sdk.info = { entitlements: { active: { nookly_plus: { isActive: true, willRenew: true, store: 'APP_STORE', ownershipType: 'FAMILY_SHARED' } } } };
+  module.applyPurchaseInfo(sdk.info);
+  assert.equal(await module.openSubscriptionManagement(), 'family_shared');
+
+  assert.equal(
+    module.storeSubscriptionsUrl('nookly_pro_yearly', null, 'android'),
+    'https://play.google.com/store/account/subscriptions?sku=nookly_pro_yearly&package=com.bookroom.app',
+  );
+  assert.equal(
+    module.storeSubscriptionsUrl('nookly_pro_yearly', 'https://custom.manage/url', 'android'),
+    'https://custom.manage/url',
+  );
+});
+
+test('settings restore celebrates newly restored Plus and refund requests respect cancellation', async () => {
+  const { module, sdk } = await fixture();
+  const s = sdk as Record<string, unknown>;
+
+  sdk.info = { entitlements: { active: { nookly_plus: { isActive: true, store: 'APP_STORE' } }, all: { nookly_plus: { isActive: true, store: 'APP_STORE' } } } };
+  await module.restoreCollectionPurchases();
+  assert.equal(module.useCollectionPurchases.getState().plus, true);
+  assert.equal(module.useCollectionPurchases.getState().plusCelebration.active, true);
+
+  s.refundStatus = 1; // USER_CANCELLED
+  assert.equal(await module.requestPlusRefund(), 'cancelled');
+
+  s.refundStatus = 0; // SUCCESS
+  assert.equal(await module.requestPlusRefund(), 'submitted');
+  assert.equal((s.lastAlert as { title: string }).title, 'Solicitação enviada');
 });

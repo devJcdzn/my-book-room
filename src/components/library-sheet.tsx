@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
+import { isHexDark } from '@/src/library-palette';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 
 export function LibrarySheet({
@@ -19,6 +20,7 @@ export function LibrarySheet({
   title,
   visible,
   backgroundColor,
+  borderColor,
   textColor,
   mutedColor,
 }: {
@@ -33,17 +35,21 @@ export function LibrarySheet({
   title: string;
   visible: boolean;
   backgroundColor: string;
+  borderColor?: string;
   textColor: string;
   mutedColor: string;
 }) {
   const insets = useSafeAreaInsets();
+  const darkSurface = backgroundColor === darkTheme.surface || isHexDark(backgroundColor);
+  const resolvedBorderColor = borderColor ?? (darkSurface ? darkTheme.borderSubtle : colors.lineSubtle);
+  const grabberColor = darkSurface ? 'rgba(255, 255, 255, 0.26)' : 'rgba(50, 37, 31, 0.22)';
 
   return (
     <TransitionModal sheet onDismiss={onDismiss} onRequestClose={onClose} transparent visible={visible}>
       <View style={styles.overlay}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View style={[styles.sheet, { backgroundColor, borderColor: backgroundColor === darkTheme.surface ? darkTheme.borderSubtle : colors.lineSubtle, height, paddingBottom: Math.max(insets.bottom, 20) }]}>
-          <View style={styles.grabber} />
+        <View style={[styles.sheet, { backgroundColor, borderColor: resolvedBorderColor, height, paddingBottom: Math.max(insets.bottom, 20) }]}>
+          <View style={[styles.grabber, { backgroundColor: grabberColor }]} />
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={[styles.title, { color: textColor }]}>{title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose}

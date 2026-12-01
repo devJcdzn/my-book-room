@@ -12,4 +12,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, resolvedName, platform);
 };
 
+const previousBlockList = config.resolver.blockList;
+config.resolver.blockList = [
+  ...(Array.isArray(previousBlockList) ? previousBlockList : previousBlockList ? [previousBlockList] : []),
+  ...['web', 'landing', 'videos', 'carrosseis', 'supabase'].map(folder =>
+    new RegExp(`${__dirname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/${folder}/.*`)),
+];
+
 module.exports = config;

@@ -10,7 +10,7 @@ function configureProject(project, config, iosRoot) {
   const folder = path.join(iosRoot, TARGET);
   fs.mkdirSync(folder, { recursive: true });
   const bundleId = `${config.ios.bundleIdentifier}.${TARGET}`;
-  const files = ['ReadingSessionState.swift', 'ReadingSessionActivity.swift'];
+  const files = ['ReadingSessionState.swift', 'ReadingSessionActivity.swift', 'HomeWidgetState.swift', 'HomeWidgets.swift'];
   for (const file of files) fs.copyFileSync(path.join(config._projectRoot, 'modules/reading-session/ios', file), path.join(folder, file));
   fs.writeFileSync(path.join(folder, 'Info.plist'), plist.build({
     CFBundleDisplayName: 'Sessão de leitura', CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
@@ -28,6 +28,10 @@ function configureProject(project, config, iosRoot) {
     project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', created.uuid);
     project.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', created.uuid);
   }
+  for (const file of files) {
+    const source = `${TARGET}/${file}`;
+    if (!project.hasFile(source)) project.addSourceFile(source, { target: target[0] });
+  }
   const configurations = project.pbxXCBuildConfigurationSection();
   const configList = project.pbxXCConfigurationList()[target[1].buildConfigurationList];
   const parentList = project.pbxXCConfigurationList()[project.getFirstTarget().firstTarget.buildConfigurationList];
@@ -40,7 +44,7 @@ function configureProject(project, config, iosRoot) {
       INFOPLIST_FILE: `${TARGET}/Info.plist`, CODE_SIGN_ENTITLEMENTS: `${TARGET}/${TARGET}.entitlements`,
       APPLICATION_EXTENSION_API_ONLY: 'YES', GENERATE_INFOPLIST_FILE: 'NO', TARGETED_DEVICE_FAMILY: '1',
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: '"$(inherited) READING_SESSION_EXTENSION"',
-      CURRENT_PROJECT_VERSION: parent.CURRENT_PROJECT_VERSION ?? '1', MARKETING_VERSION: parent.MARKETING_VERSION ?? config.version,
+      CURRENT_PROJECT_VERSION: parent.CURRENT_PROJECT_VERSION ?? '1', MARKETING_VERSION: config.version ?? parent.MARKETING_VERSION,
       CODE_SIGN_STYLE: 'Automatic', ...(parent.DEVELOPMENT_TEAM ? { DEVELOPMENT_TEAM: parent.DEVELOPMENT_TEAM } : {}),
     });
   }

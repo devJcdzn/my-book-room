@@ -18,8 +18,17 @@ export function NotificationLifecycle() {
   const notificationHydrated = useNotifications((state) => state.hydrated);
   const invitation = useNotifications((state) => state.invitation);
   const reward = useLibraryStore((state) => state.onboardingRewardPending);
+  const paywall = useLibraryStore(state => state.onboardingPaywallPending);
+  const status = useLibraryStore(state => state.onboardingStatus);
   const pathname = usePathname();
   const root = useRootNavigationState();
+  useEffect(() => {
+    if (!isLoading && hydrated && notificationHydrated && paywall && !reward
+      && invitation !== 'pending' && ['completed', 'skipped'].includes(status) && root?.key
+      && !['/onboarding-reward', '/notifications', '/onboarding', '/auth/callback', '/plus'].includes(pathname)) {
+      router.replace({ pathname: '/plus', params: { from: 'onboarding' } });
+    }
+  }, [isLoading, hydrated, notificationHydrated, paywall, reward, invitation, status, root?.key, pathname]);
   useEffect(() => {
     if (
       !isLoading &&

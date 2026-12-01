@@ -405,3 +405,36 @@ test('cached Portuguese work text skips the work request and preserves edition d
   assert.equal(details?.firstPublishDate, '2001');
   assert.equal(details?.editionPageCount, 220);
 });
+
+test('livros com chave gb: buscam detalhes no Google Books sem requisitar /works/gb: na Open Library', async () => {
+  const requests: string[] = [];
+  const client = createOpenLibraryClient({
+    minIntervalMs: 0,
+    fetcher: async (url) => {
+      requests.push(url);
+      return jsonResponse({
+        volumeInfo: {
+          description: 'Romance brasileiro contemporâneo.',
+          categories: ['Ficção'],
+          publisher: 'Record',
+          publishedDate: '2021-03-01',
+          pageCount: 210,
+          industryIdentifiers: [{ identifier: '9786555871784' }],
+        },
+      });
+    },
+  });
+
+  const details = await client.getBookDetails({
+    workKey: 'gb:tudoRioBR',
+    title: 'Tudo é rio',
+    author: 'Carla Madeira',
+  });
+
+  assert.deepEqual(requests, ['https://www.googleapis.com/books/v1/volumes/tudoRioBR']);
+  assert.equal(details?.description, 'Romance brasileiro contemporâneo.');
+  assert.deepEqual(details?.subjects, ['Ficção']);
+  assert.deepEqual(details?.publishers, ['Record']);
+  assert.equal(details?.editionPageCount, 210);
+  assert.equal(details?.isbn, '9786555871784');
+});

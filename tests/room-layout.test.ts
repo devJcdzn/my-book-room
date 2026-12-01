@@ -64,7 +64,7 @@ test('editor limits additional decoration and protects functional furniture',()=
   assert.ok(useRoomEditor.getState().draft?.pieces.some(p=>p.id==='desk'));
   const frame=layout.pieces.find(p=>p.id==='frame')!;
   const extras=Array.from({length:40-layout.pieces.length},(_,i)=>({...frame,id:`extra-${i}`}));
-  useRoomEditor.setState({draft:{version:2,roomSize:12,pieces:[...layout.pieces,...extras]}});
+  useRoomEditor.setState({draft:{version:3,roomSize:12,pieces:[...layout.pieces,...extras]}});
   assert.equal(useRoomEditor.getState().add({...frame,id:'extra-40',position:[0,.8,-3.53]}),false);
   useRoomEditor.getState().restore();
   assert.deepEqual(normalizeRoomLayout(useRoomEditor.getState().draft),normalizeRoomLayout(createDefaultRoomLayout()));
@@ -144,8 +144,8 @@ test('precise movement follows the fixed camera and keeps each surface anchored'
   assert.deepEqual(nudgeRoomPiece(leftFrame, 'left', 0.5).position, [-3.43, 2, 1]);
   const plant = saved.pieces.find(p => p.id === 'desk-plant')!;
   const movedPlant = nudgeRoomPiece(plant, 'up');
-  assert.equal(movedPlant.surface, 'desk');
-  assert.deepEqual(movedPlant.position, [0.3, plant.position[1], -0.25]);
+  assert.equal(movedPlant.surface, 'support');
+  assert.deepEqual(movedPlant.position, [Math.round((plant.position[0] - .05) * 100) / 100, plant.position[1], Math.round((plant.position[2] - .05) * 100) / 100]);
 });
 
 test('existing rooms gain a cat without losing wall images or furniture', () => {

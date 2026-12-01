@@ -1,15 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PurchasesOffering } from 'react-native-purchases';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { showAlert } from '@/src/components/app-dialog';
+import { PlusPendingRelease, type PlusReleaseState } from '@/src/components/plus-pending-release';
 import { getLibraryPalette } from '@/src/library-palette';
-import { completePlusPurchase } from '@/src/services/collection-purchases';
+import { completePlusPurchase, confirmPlusPurchase, getPlusPurchaseDiagnostics, type PlusPurchaseDiagnostics } from '@/src/services/collection-purchases';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { colors, controls, darkTheme, nooklyWordmark, radii, typography } from '@/src/theme';
 import { PLUS_FEATURES, PLUS_GENERAL_PAYWALL, type PlusFeature, type PlusOutcome, type PlusTestimonial } from '@/src/utils/plus-paywall';
@@ -21,6 +22,7 @@ const FEATURE_HERO_ART = {
   routine: require('@/assets/onboarding/niko-rhythm.webp'),
   favorites: require('@/assets/onboarding/book-stack.webp'),
   share: require('@/assets/onboarding/niko-moment.webp'),
+  journalShare: require('@/assets/onboarding/reading-journal.webp'),
 } as const;
 
 export function ContextualPlusPaywall({
@@ -47,7 +49,12 @@ export function ContextualPlusPaywall({
   const [compareWithPlus, setCompareWithPlus] = useState(true);
   const [working, setWorking] = useState<'purchase' | 'restore' | null>(null);
   const submitting = useRef(false);
+  const releasing = useRef(false);
+  const mounted = useRef(true);
+  const [release, setRelease] = useState<PlusReleaseState | null>(null);
+  const [diagnostics, setDiagnostics] = useState<PlusPurchaseDiagnostics | null>(null);
   const busy = useCollectionPurchases(state => state.busy);
+  useEffect(() => () => { mounted.current = false; }, []);
 
   const specific = feature ? PLUS_FEATURES[feature] : null;
   const copy = specific ?? PLUS_GENERAL_PAYWALL;
@@ -80,29 +87,43 @@ export function ContextualPlusPaywall({
     submitting.current = true;
     setWorking(restore ? 'restore' : 'purchase');
     try {
-      const result = await completePlusPurchase(accountId, restore ? undefined : selected!);
+      const result = await completePlusPurchase(accountId, restore ? undefined : selected!, feature);
       if (result === 'active') onClose();
-      else if (result === 'inactive') showAlert(
-        restore ? 'Nenhuma assinatura ativa' : 'Aguardando confirmação',
-        restore
-          ? 'Nenhum plano Nookly+ ativo foi encontrado na conta da loja. Confira a conta usada na compra.'
-          : 'O acesso será liberado quando a loja confirmar sua assinatura.',
+      else if (result === 'inactive' && restore) showAlert(
+        'Nenhuma assinatura ativa',
+        'Nenhum plano Nookly+ ativo foi encontrado na conta da loja. Confira a conta usada na compra.',
       );
+      else if (result === 'inactive') void awaitRelease();
       else if (result === 'stale') showAlert('Sua conta mudou', 'Volte e abra os planos novamente para continuar com sua conta atual.');
     } catch (error) {
       const failure = error as { userCancelled?: boolean; code?: string; message?: string };
       if (!failure.userCancelled) {
         const { PURCHASES_ERROR_CODE } = await import('react-native-purchases');
-        showAlert(
-          failure.code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR ? 'Compra pendente' : 'Não foi possível continuar',
-          failure.code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR
-            ? 'A loja está aguardando aprovação. Seu acesso será atualizado após a confirmação.'
-            : failure.message || 'Verifique sua conexão e tente novamente.',
-        );
+        if (failure.code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR) setRelease('approval');
+        else showAlert('Não foi possível continuar', failure.message || 'Verifique sua conexão e tente novamente.');
       }
     } finally {
       submitting.current = false;
       setWorking(null);
+    }
+  };
+
+  // The store already charged: keep the reader informed while the entitlement arrives.
+  const awaitRelease = async () => {
+    if (!accountId || releasing.current) return;
+    releasing.current = true;
+    setRelease('checking');
+    try {
+      const result = await confirmPlusPurchase(accountId);
+      if (!mounted.current) return;
+      setDiagnostics(getPlusPurchaseDiagnostics());
+      if (result === 'active') { setRelease(null); onClose(); }
+      else if (result === 'stale') {
+        setRelease(null);
+        showAlert('Sua conta mudou', 'Volte e abra os planos novamente para continuar com sua conta atual.');
+      } else setRelease('delayed');
+    } finally {
+      releasing.current = false;
     }
   };
 
@@ -395,6 +416,14 @@ export function ContextualPlusPaywall({
           </Pressable>
         </View>
       </View>
+
+      <PlusPendingRelease
+        state={release}
+        night={night}
+        diagnostics={diagnostics}
+        onRetry={() => void awaitRelease()}
+        onDismiss={() => { setRelease(null); onClose(); }}
+      />
     </View>
   );
 }

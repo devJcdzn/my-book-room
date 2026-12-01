@@ -1,3 +1,4 @@
+import { useShareExport } from '@/src/hooks/use-share-export';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { captureRef } from 'react-native-view-shot';
 
 import {
   LibraryShareCard,
@@ -21,6 +22,7 @@ import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
+import { getLibrarySheetContrast } from '@/src/library-palette';
 import type {
   LibraryShareFilter,
   LibraryShareFormat,
@@ -28,7 +30,6 @@ import type {
 import {
   computeReadingStats,
   formatReadingStatsSummary,
-  shareToInstagramOrSystem,
 } from '@/src/services/share-room';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme, radii } from '@/src/theme';
@@ -65,6 +66,7 @@ export function ShareLibraryModal({
   const favoriteBookIds = useLibraryStore((state) => state.favoriteBookIds);
   const activeBookId = useLibraryStore((state) => state.activeBookId);
   const readerName = useLibraryStore((state) => state.profile.name);
+  const libraryName = useLibraryStore((state) => state.libraryName);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const appearance = useLibraryAppearance();
 
@@ -77,11 +79,10 @@ export function ShareLibraryModal({
   const [shareLightsOverride, setShareLightsOverride] = useState<boolean | null>(null);
   const [cardReady, setCardReady] = useState(false);
   const [timedOutKey, setTimedOutKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const sharing = useShareExport('Não foi possível compartilhar a biblioteca. Tente novamente.', onClose);
+  const { busy, error, setError } = sharing;
 
   const cardRef = useRef<View>(null);
-  const exporting = useRef(false);
   const shareLightsOn = shareLightsOverride ?? appearance.lightsOn;
   const readinessKey = `${format}:${filter}`;
   const forceReady = timedOutKey === readinessKey;
@@ -103,6 +104,8 @@ export function ShareLibraryModal({
   const sheetText = appearance.palette.text;
   const sheetMuted = appearance.palette.mutedText;
   const sheetAccent = appearance.palette.accent;
+  const sheetBorder = appearance.palette.border;
+  const sheetContrast = useMemo(() => getLibrarySheetContrast(appearance.palette), [appearance.palette]);
   const pillIdleBg = appearance.palette.background;
   const pillActiveBg = appearance.palette.mutedSurface;
 
@@ -121,43 +124,19 @@ export function ShareLibraryModal({
   );
 
   const handleShare = async () => {
-    if (!cardRef.current || !readyToCapture || exporting.current) return;
-    exporting.current = true;
-    setBusy(true);
-    setError('');
-    if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-    let uri: string | undefined;
-    try {
-      const targetWidth = 1080;
-      const targetHeight = format === 'story' ? 1920 : 1350;
-      uri = await captureRef(cardRef, {
-        format: 'png',
-        result: 'tmpfile',
-        width: targetWidth,
-        height: targetHeight,
-      });
-      await shareToInstagramOrSystem({
-        imageUri: uri,
-        message: formatReadingStatsSummary(stats),
-        mimeType: 'image/png',
-      });
-    } catch {
-      setError('Não foi possível gerar a imagem da biblioteca. Tente novamente.');
-    } finally {
-      if (uri) releaseCapture(uri);
-      exporting.current = false;
-      setBusy(false);
-    }
+    if (!cardRef.current || !readyToCapture || busy) return;
+    await sharing.share(() => captureRef(cardRef, { format: 'png', result: 'tmpfile', width: 1080, height: format === 'story' ? 1920 : 1350 }), { message: formatReadingStatsSummary(stats), dialogTitle: 'Compartilhar biblioteca' });
   };
 
   return (
     <LibrarySheet
-      visible={visible}
+      onDismiss={() => void sharing.onDismiss()}
+      visible={visible && !sharing.hidden}
       height={sheetHeight}
       title="Compartilhar"
       onClose={handleClose}
       backgroundColor={sheetBg}
+      borderColor={sheetBorder}
       textColor={sheetText}
       mutedColor={sheetMuted}
       header={(
@@ -166,6 +145,9 @@ export function ShareLibraryModal({
             items={FORMAT_TABS}
             selected={format}
             isNight={isDark}
+            accentColor={sheetAccent}
+            mutedColor={sheetMuted}
+            borderColor={sheetBorder}
             onSelect={(next) => {
               if (next !== format && !busy) {
                 if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
@@ -189,7 +171,10 @@ export function ShareLibraryModal({
                   }}
                   style={({ pressed }) => [
                     styles.softPill,
-                    { backgroundColor: selected ? pillActiveBg : pillIdleBg },
+                    {
+                      backgroundColor: selected ? sheetAccent : pillIdleBg,
+                      borderColor: selected ? sheetAccent : sheetBorder,
+                    },
                     pressed && styles.pressed,
                   ]}
                 >
@@ -197,7 +182,7 @@ export function ShareLibraryModal({
                     numberOfLines={1}
                     style={[
                       styles.softPillText,
-                      { color: selected ? sheetAccent : sheetMuted },
+                      { color: selected ? sheetContrast.onAccent : sheetText },
                       selected && styles.softPillTextActive,
                     ]}
                   >
@@ -220,6 +205,8 @@ export function ShareLibraryModal({
             label={busy ? 'Preparando...' : 'Compartilhar imagem'}
             disabled={busy || !readyToCapture}
             isNight={isDark}
+            backgroundColor={sheetAccent}
+            textColor={sheetContrast.onAccent}
             onPress={() => { void handleShare(); }}
           />
         </View>
@@ -252,6 +239,7 @@ export function ShareLibraryModal({
                 favoriteBookIds={favoriteBookIds}
                 activeBookId={activeBookId}
                 readerName={readerName}
+                libraryName={libraryName}
                 format={format}
                 filter={filter}
                 displayMode="mixed"
@@ -289,7 +277,10 @@ export function ShareLibraryModal({
             }}
             style={({ pressed }) => [
               styles.togglePill,
-              { backgroundColor: shareLightsOn ? pillActiveBg : pillIdleBg },
+              {
+                backgroundColor: shareLightsOn ? pillActiveBg : pillIdleBg,
+                borderColor: shareLightsOn ? sheetAccent : sheetBorder,
+              },
               pressed && styles.pressed,
             ]}
           >
@@ -299,7 +290,7 @@ export function ShareLibraryModal({
               color={shareLightsOn ? sheetAccent : sheetMuted}
               accessible={false}
             />
-            <Text style={[styles.togglePillText, { color: shareLightsOn ? sheetAccent : sheetMuted }]}>
+            <Text style={[styles.togglePillText, { color: shareLightsOn ? sheetText : sheetMuted }]}>
               {shareLightsOn ? 'Luzes acesas' : 'Luzes apagadas'}
             </Text>
           </Pressable>
@@ -315,7 +306,10 @@ export function ShareLibraryModal({
             }}
             style={({ pressed }) => [
               styles.togglePill,
-              { backgroundColor: showStats ? pillActiveBg : pillIdleBg },
+              {
+                backgroundColor: showStats ? pillActiveBg : pillIdleBg,
+                borderColor: showStats ? sheetAccent : sheetBorder,
+              },
               pressed && styles.pressed,
             ]}
           >
@@ -325,7 +319,7 @@ export function ShareLibraryModal({
               color={showStats ? sheetAccent : sheetMuted}
               accessible={false}
             />
-            <Text style={[styles.togglePillText, { color: showStats ? sheetAccent : sheetMuted }]}>
+            <Text style={[styles.togglePillText, { color: showStats ? sheetText : sheetMuted }]}>
               {showStats ? 'Com métricas' : 'Sem métricas'}
             </Text>
           </Pressable>
@@ -350,6 +344,7 @@ const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 8,
     borderRadius: radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -390,6 +385,7 @@ const styles = StyleSheet.create({
     minHeight: 38,
     paddingHorizontal: 12,
     borderRadius: radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

@@ -2,7 +2,7 @@ import { PrimaryButton } from '@/src/components/primary-button';
 import { ReviewAudience } from '@/src/components/review-audience';
 import { useAuth } from '@/src/providers/auth-provider';
 import { supabase } from '@/src/services/supabase';
-import { isValidIsbn, normalizeIsbn } from '@/src/services/open-library';
+import { resolveCommunityReviewKey } from '@/src/utils/book-key';
 import { CompletionShareSheet } from '@/src/components/completion-share-sheet';
 import { BookReviewSheet } from '@/src/components/book-review-sheet';
 import type { Book, BookCompletion } from '@/src/types/book';
@@ -103,8 +103,7 @@ function CompletionEditor({ book, completion, isNight, onClose, onSave }: {
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const { user } = useAuth();
   const isbn = book.catalogIsbn ?? book.isbn;
-  const bookKey = book.openLibraryWorkKey ? `/works/${book.openLibraryWorkKey.split('/').pop()}`
-    : isbn && isValidIsbn(isbn) ? `isbn:${normalizeIsbn(isbn)}` : undefined;
+  const bookKey = resolveCommunityReviewKey({ workKey: book.openLibraryWorkKey, isbn });
   const canShare = Boolean(supabase && user && bookKey && (book.completions?.at(-1)?.id ?? '') === completion.id);
   const [audience, setAudience] = useState<boolean>();
   const [saving, setSaving] = useState(false);

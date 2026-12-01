@@ -39,7 +39,10 @@ export default function ActivityScreen() {
 
   return (
     <View style={[styles.screen, isNight && styles.darkScreen]}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }]}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }, process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 }]}
+      >
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, isNight && styles.darkTitle]}>Atividade</Text>
         </View>
@@ -156,8 +159,8 @@ function ActivityRow({
         onPress={onOpen}
         style={({ pressed }) => [styles.activityPost, pressed && styles.entryCardPressed]}
       >
-        <BookCover color={session.coverColor} coverUrl={session.coverUrl} style={styles.activityCover}>
-          {!session.coverUrl && <Ionicons name="book-outline" size={18} color={colors.paper} accessible={false} />}
+        <BookCover bookId={session.bookId} color={session.coverColor} coverUrl={session.coverUrl} style={styles.activityCover}>
+          <Ionicons name="book-outline" size={18} color={colors.paper} accessible={false} />
         </BookCover>
         <View style={styles.activityCopy}>
           <Text style={[styles.activityName, { color: text }]}>{title}</Text>

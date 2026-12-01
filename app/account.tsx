@@ -11,6 +11,7 @@ import { ProfileAvatar } from '@/src/components/profile-avatar';
 import { resolveAmbience } from '@/src/types/ambience';
 import { ACCOUNT_SYNC_ENABLED } from '@/src/config/features';
 import { useAuth, type SyncStatus } from '@/src/providers/auth-provider';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme, radii, typography } from '@/src/theme';
 
@@ -29,6 +30,8 @@ export default function AccountScreen() {
   const pathname = usePathname();
   const profile = useLibraryStore(state => state.profile);
   const ambienceMode = useLibraryStore(state => state.ambienceMode);
+  const plus = useCollectionPurchases(state => state.plus);
+  const plusDetails = useCollectionPurchases(state => state.plusDetails);
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const [action, setAction] = useState<AccountAction | null>(null);
   const actionInProgress = useRef(false);
@@ -64,12 +67,16 @@ export default function AccountScreen() {
     }
   };
 
+  const autoRenewActive = plus && plusDetails.willRenew && plusDetails.plan !== 'lifetime';
   const confirmDelete = () => showAlert(
     'Excluir sua conta?',
-    'Sua conta e tudo que está salvo nela serão apagados. Sua sala, biblioteca e fotos atuais continuarão neste aparelho.',
+    autoRenewActive
+      ? 'Sua conta e tudo que está salvo nela serão apagados, mantendo seus dados atuais neste aparelho. Importante: sua assinatura Nookly+ é cobrada pela loja e continua renovando até você cancelá-la em Assinatura e compras.'
+      : 'Sua conta e tudo que está salvo nela serão apagados. Sua sala, biblioteca e fotos atuais continuarão neste aparelho.',
     [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Excluir conta', style: 'destructive', onPress: () => { void runAction('delete', deleteAccount); } },
+      ...(autoRenewActive ? [{ text: 'Gerenciar assinatura primeiro', onPress: () => router.push('/subscription') }] : []),
+      { text: 'Cancelar', style: 'cancel' as const },
+      { text: 'Excluir conta', style: 'destructive' as const, onPress: () => { void runAction('delete', deleteAccount); } },
     ],
   );
 

@@ -1,3 +1,4 @@
+import { supportedRect } from '@/src/types/room-supports';
 import { DESK_BOOK_OFFSETS, pieceBounds, roomDeskHeight, roomFurnitureScale, roomFloorLift, transformRoomPoint, type RoomLayout, type RoomPiece } from '@/src/types/room-layout';
 
 export type NikoPoint = { x: number; y: number; z: number };
@@ -30,17 +31,17 @@ export function findNikoRoute(layout: RoomLayout, cat: RoomPiece): NikoPoint[] {
   });
   const scale = roomFurnitureScale(desk);
   const tabletop = pieceBounds(desk);
-  const plants = layout.pieces.filter(piece => piece.surface === 'desk' && piece.category === 'plant');
+  const plants = layout.pieces.filter(piece => piece.surface === 'desk' || (piece.supportId === desk.id && piece.supportSurfaceId === 'top'));
   const reserved = [
     ...DESK_BOOK_OFFSETS.slice(0, 2).map(([x, z], index) => ({
       x: x * scale, z: z * scale, width: index === 0 ? 0.36 * scale : 0.15, depth: index === 0 ? 0.28 : 0.22,
     })),
     ...plants.map(plant => {
-      const bounds = pieceBounds(plant);
+      const rect = supportedRect(plant, scale);
       return {
-        x: plant.position[0], z: plant.position[2],
-        width: Math.max(-bounds.min[0], bounds.max[0]),
-        depth: Math.max(-bounds.min[2], bounds.max[2]),
+        x: (rect.x0 + rect.x1) * scale / 2, z: (rect.z0 + rect.z1) * scale / 2,
+        width: (rect.x1 - rect.x0) * scale / 2,
+        depth: (rect.z1 - rect.z0) * scale / 2,
       };
     }),
   ];

@@ -14,6 +14,7 @@ export type ReadingEntry = {
   color?: string;
   folderId?: string;
   tags?: string[];
+  stickerIds?: string[];
 };
 
 export type ReadingFolder = {
@@ -21,6 +22,7 @@ export type ReadingFolder = {
   name: string;
   colorId: string;
   coverImage?: string;
+  stickerId?: string;
 };
 
 export type ReadingTimerPhase = 'running' | 'paused' | 'review';
@@ -63,17 +65,68 @@ export type ReadingSession = ReadingSessionDetails & (
   | { source: 'manual'; startedAt?: never; endedAt?: never; durationSeconds?: number }
 );
 
+export type BookSeriesSource = 'open_library' | 'google_books' | 'wikidata' | 'combined';
+
+export type BookSeriesMembership = {
+  collectionId: string;
+  title: string;
+  position?: number;
+  positionLabel?: string;
+  wikidataQid?: string;
+  openLibrarySeries?: string;
+  totalBooks?: number;
+  source: BookSeriesSource;
+};
+
+export type BookCollectionItem = {
+  itemKey: string;
+  workKey?: string;
+  editionKey?: string;
+  isbn?: string;
+  wikidataQid?: string;
+  title: string;
+  author: string;
+  position?: number;
+  positionLabel?: string;
+  firstPublishYear?: number;
+  totalPages?: number;
+  coverId?: number;
+  coverUrl?: string;
+  source: BookSeriesSource;
+};
+
+export type BookCollection = {
+  id: string;
+  title: string;
+  author?: string;
+  wikidataQid?: string;
+  openLibrarySeries?: string;
+  totalBooks: number;
+  items: BookCollectionItem[];
+  sources: BookSeriesSource[];
+};
+
+export type CatalogLocale = 'pt' | 'en' | 'es';
+export type BookPagesSource = 'open_library' | 'google_books' | 'user';
+
 export type BookSearchResult = {
   workKey: string;
   editionKey?: string;
+  googleVolumeId?: string;
+  wikidataQid?: string;
+  locale?: CatalogLocale;
   title: string;
   author: string;
   totalPages?: number;
-  totalPagesSource?: 'open_library' | 'user';
+  totalPagesSource?: BookPagesSource;
   coverId?: number;
   coverUrl?: string;
   isbn?: string;
   firstPublishYear?: number;
+  publisher?: string;
+  description?: string;
+  subjects?: string[];
+  series?: BookSeriesMembership;
 };
 
 export type BookCompletion = {
@@ -86,6 +139,8 @@ export type BookCompletion = {
 };
 
 export type Book = {
+  genres?: import('../utils/sticker-rewards').Genre[];
+  genresConfirmed?: boolean;
   id: string;
   source: BookSource;
   openLibraryWorkKey?: string;
@@ -112,4 +167,5 @@ export type Book = {
   categoryRatings?: BookCategoryRatings;
   notes?: string;
   readingEntries?: ReadingEntry[];
+  series?: BookSeriesMembership;
 };

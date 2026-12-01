@@ -2,24 +2,41 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  getLibrarySheetContrast,
   getLibraryThemePreset,
+  getReadableForeground,
   getWallpaperEffectLabel,
+  isHexDark,
+  LIBRARY_PALETTES,
   MAX_SHELF_PROPS,
   SHELF_PROPS,
   SHELF_PROP_DIMENSIONS,
+  SHELF_PROP_SLOT_WIDTH,
   resolveActiveLibraryPalette,
   resolveLibraryAmbience,
 } from '../src/library-palette';
 import { createCloudLibrarySnapshot, normalizeCloudLibrarySnapshot } from '../src/services/library-sync';
-import { buildShelfRowItems } from '../src/services/shelf-order';
+import {
+  buildAllShelfRows,
+  buildShelfRowItems,
+  estimateShelfBookWidth,
+  maxPropsForShelfBooks,
+  SHELF_COVER_HEIGHT,
+  SHELF_COVER_WIDTH,
+  SHELF_MIN_SPINE_WIDTH,
+  SHELF_SPINE_HEIGHT,
+} from '../src/services/shelf-order';
 import {
   layoutRealLibraryShareShelves,
   layoutShareShelves,
   selectLibraryShareBooks,
 } from '../src/services/share-library';
 import {
+  DEFAULT_LIBRARY_NAME,
   getCurrentLibrarySnapshot,
   isDefaultLibrarySnapshot,
+  LIBRARY_NAME_MAX_LENGTH,
+  normalizeLibraryName,
   normalizePersistedState,
   useLibraryStore,
 } from '../src/store/library-store';
@@ -144,15 +161,35 @@ test('seleção e layout da biblioteca compartilhável priorizam ativo/favoritos
     books: ordered,
     shelfProps: ['candle', 'plant'],
     format: 'story',
-    displayMode: 'covers',
+    displayMode: 'mixed',
     rowWidth: 160,
   });
 
   assert.ok(rows.length >= 2);
   const renderedBooks = rows.flatMap((r) => r.items);
   assert.equal(renderedBooks.length, ordered.length);
+  // Unscanned books must never be forced into synthetic spines even in 'mixed' mode
   assert.ok(renderedBooks.every((item) => item.face === 'cover'));
   assert.deepEqual(rows.flatMap((r) => r.props), ['candle', 'plant']);
+
+  // Only books with real scanned spine artwork render as 'spine' in 'mixed' mode
+  const scannedSpineBook = sampleBook({
+    id: 'scanned-1',
+    title: 'Escaneado',
+    artwork: {
+      faces: {
+        spine: { source: 'custom', localUri: 'file:///spine.jpg', version: '1' },
+      },
+    },
+  });
+  const { rows: mixedRows } = layoutShareShelves({
+    books: [scannedSpineBook, ordered[0]],
+    shelfProps: [],
+    format: 'story',
+    displayMode: 'mixed',
+  });
+  assert.equal(mixedRows[0].items[0]?.face, 'spine');
+  assert.equal(mixedRows[0].items[1]?.face, 'cover');
 });
 
 test('reordenação de livros e mimos funciona dentro da prateleira, entre prateleiras e persiste no backup', () => {
@@ -237,4 +274,100 @@ test('os nove mimos mantêm identidade e posição no backup e nos cards compart
     for (const prop of SHELF_PROPS) useLibraryStore.getState().toggleLibraryShelfProp(prop.id);
     assert.equal(useLibraryStore.getState().libraryShelfProps.length, MAX_SHELF_PROPS);
   } finally { useLibraryStore.setState(before); }
+});
+
+test('lombadas finas têm largura mínima legível, capas e mimos são compactos e prateleiras não estouram horizontalmente', () => {
+  // Spines are slightly taller than covers (172 vs 156) and very thin spines get clamped to SHELF_MIN_SPINE_WIDTH
+  assert.ok(SHELF_SPINE_HEIGHT > SHELF_COVER_HEIGHT);
+  assert.equal(SHELF_COVER_WIDTH, 104);
+  assert.equal(SHELF_COVER_HEIGHT, 156);
+  assert.equal(SHELF_SPINE_HEIGHT, 172);
+
+  const thinSpineBook = sampleBook({
+    id: 'thin-spine',
+    title: 'Poemas',
+    totalPages: 60,
+    artwork: {
+      faces: {
+        spine: { source: 'custom', localUri: 'file:///spine.jpg', version: '1' },
+      },
+      thickness: 0.04,
+    },
+  });
+  assert.equal(estimateShelfBookWidth(thinSpineBook), SHELF_MIN_SPINE_WIDTH);
+
+  // Decorative props are compact and fit inside standardized slot width
+  for (const prop of SHELF_PROPS) {
+    const dim = SHELF_PROP_DIMENSIONS[prop.id];
+    assert.ok(dim.width <= SHELF_PROP_SLOT_WIDTH);
+    assert.ok(dim.height <= 84);
+  }
+
+  // Row with 3 covers (3 * 104 + 2 * 6 = 324px) has 0 remaining prop capacity at 324px max width,
+  // so buildAllShelfRows relocates props to the next shelf that has space
+  const c1 = sampleBook({ id: 'c1', title: 'Capa 1' });
+  const c2 = sampleBook({ id: 'c2', title: 'Capa 2' });
+  const c3 = sampleBook({ id: 'c3', title: 'Capa 3' });
+  const c4 = sampleBook({ id: 'c4', title: 'Capa 4' });
+  assert.equal(maxPropsForShelfBooks([c1, c2, c3], 324), 0);
+  assert.ok(maxPropsForShelfBooks([c4], 324) >= 2);
+
+  const rows = buildAllShelfRows({
+    shelvesByRow: [[c1, c2, c3], [c4]],
+    shelfProps: ['globe', 'plant'],
+    propPlacements: {
+      globe: { shelfIndex: 0, position: 1 },
+      plant: { shelfIndex: 0, position: 2 },
+    },
+    maxRowWidth: 324,
+  });
+  assert.equal(rows[0].filter((item) => item.kind === 'prop').length, 0);
+  assert.equal(rows[1].filter((item) => item.kind === 'prop').length, 2);
+});
+
+test('nome personalizado da biblioteca normaliza, persiste no backup na nuvem e restaura padrão', () => {
+  assert.equal(normalizeLibraryName(''), '');
+  assert.equal(normalizeLibraryName('   '), '');
+  assert.equal(normalizeLibraryName(DEFAULT_LIBRARY_NAME), '');
+  assert.equal(normalizeLibraryName('  biblioteca  '), '');
+  assert.equal(normalizeLibraryName('  Estante do Jean  '), 'Estante do Jean');
+  assert.equal(normalizeLibraryName('A'.repeat(LIBRARY_NAME_MAX_LENGTH + 10)).length, LIBRARY_NAME_MAX_LENGTH);
+
+  const before = getCurrentLibrarySnapshot();
+  try {
+    useLibraryStore.getState().setLibraryName('  Cantinho de Leitura  ');
+    assert.equal(useLibraryStore.getState().libraryName, 'Cantinho de Leitura');
+
+    const snapshot = getCurrentLibrarySnapshot();
+    assert.equal(isDefaultLibrarySnapshot(snapshot), false);
+
+    const cloud = createCloudLibrarySnapshot(snapshot);
+    const restored = normalizeCloudLibrarySnapshot(JSON.parse(JSON.stringify(cloud)), null);
+    assert.equal(restored.libraryName, 'Cantinho de Leitura');
+
+    useLibraryStore.getState().setLibraryName(DEFAULT_LIBRARY_NAME);
+    assert.equal(useLibraryStore.getState().libraryName, '');
+  } finally {
+    useLibraryStore.setState(before);
+  }
+});
+
+test('contraste adaptativo das sheets garante texto legível sobre o accent em todas as paletas da biblioteca', () => {
+  for (const palette of LIBRARY_PALETTES) {
+    for (const tokens of [palette.light, palette.dark]) {
+      const contrast = getLibrarySheetContrast(tokens);
+      const accentIsDark = isHexDark(tokens.accent);
+      const fgIsDark = isHexDark(contrast.onAccent);
+      // Foreground on accent must always oppose accent luminance (dark text on light pastel accent, light text on dark accent)
+      assert.notEqual(
+        accentIsDark,
+        fgIsDark,
+        `Contraste insuficiente para ${palette.id} (${tokens.accent} / ${contrast.onAccent})`,
+      );
+      assert.equal(contrast.darkSurface, tokens.isDarkSurface);
+    }
+  }
+  // Midnight dark pastel blue (#BDD5F0) must receive dark text, while Paper sage (#536149) must receive light text
+  assert.equal(isHexDark(getReadableForeground('#BDD5F0')), true);
+  assert.equal(isHexDark(getReadableForeground('#536149')), false);
 });

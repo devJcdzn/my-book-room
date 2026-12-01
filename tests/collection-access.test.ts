@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IAP_ENABLED } from '../src/config/features';
-import { accessibleRoomLayout, newlyUnlockedCollections, ownedCollections, lockedCollection, useCollectionPurchases } from '../src/services/collection-access';
+import {
+  EMPTY_PLUS_DETAILS,
+  PLUS_ENTITLEMENT,
+  accessibleRoomLayout,
+  lockedCollection,
+  newlyUnlockedCollections,
+  ownedCollections,
+  plusSubscriptionDetails,
+  useCollectionPurchases,
+} from '../src/services/collection-access';
 import { ROOM_COLOR_CATEGORIES } from '../src/types/room-customization';
 import { createDefaultRoomLayout, normalizeRoomLayout } from '../src/types/room-layout';
 import { useRoomEditor } from '../src/store/room-editor-store';
@@ -108,4 +117,84 @@ test('wall finishes participate in editor undo and redo', () => {
   } finally {
     editor.close();
   }
+});
+
+test('plusSubscriptionDetails classifies active, trial, canceling, grace period and expired plans accurately', () => {
+  assert.deepEqual(plusSubscriptionDetails({ entitlements: { active: {}, all: {} } }), EMPTY_PLUS_DETAILS);
+
+  const activeAnnual = plusSubscriptionDetails({
+    managementURL: 'https://apps.apple.com/account/subscriptions',
+    entitlements: {
+      active: {
+        [PLUS_ENTITLEMENT]: {
+          isActive: true,
+          willRenew: true,
+          periodType: 'TRIAL',
+          store: 'APP_STORE',
+          isSandbox: true,
+          expirationDate: '2027-01-10T00:00:00Z',
+          productIdentifier: 'nookly_pro_yearly',
+          ownershipType: 'PURCHASED',
+        },
+      },
+    },
+  });
+  assert.equal(activeAnnual.status, 'active');
+  assert.equal(activeAnnual.plan, 'annual');
+  assert.equal(activeAnnual.periodType, 'trial');
+  assert.equal(activeAnnual.willRenew, true);
+  assert.equal(activeAnnual.isSandbox, true);
+  assert.equal(activeAnnual.managementURL, 'https://apps.apple.com/account/subscriptions');
+
+  const cancelingMonthly = plusSubscriptionDetails({
+    entitlements: {
+      active: {
+        [PLUS_ENTITLEMENT]: {
+          isActive: true,
+          willRenew: false,
+          unsubscribeDetectedAt: '2026-11-24T12:00:00Z',
+          expirationDate: '2026-12-24T12:00:00Z',
+          productIdentifier: 'nookly_pro_montly',
+          store: 'TEST_STORE',
+        },
+      },
+    },
+  });
+  assert.equal(cancelingMonthly.status, 'canceling');
+  assert.equal(cancelingMonthly.plan, 'monthly');
+  assert.equal(cancelingMonthly.willRenew, false);
+
+  const gracePeriod = plusSubscriptionDetails({
+    entitlements: {
+      active: {
+        [PLUS_ENTITLEMENT]: {
+          isActive: true,
+          willRenew: true,
+          billingIssueDetectedAt: '2026-11-24T10:00:00Z',
+          expirationDate: '2026-11-30T10:00:00Z',
+          productIdentifier: 'nookly_pro',
+          store: 'PLAY_STORE',
+        },
+      },
+    },
+  });
+  assert.equal(gracePeriod.status, 'grace_period');
+  assert.equal(gracePeriod.plan, 'monthly');
+
+  const expired = plusSubscriptionDetails({
+    entitlements: {
+      active: {},
+      all: {
+        [PLUS_ENTITLEMENT]: {
+          isActive: false,
+          willRenew: false,
+          expirationDate: '2026-10-01T00:00:00Z',
+          productIdentifier: 'nookly_pro_yearly',
+          store: 'APP_STORE',
+        },
+      },
+    },
+  });
+  assert.equal(expired.status, 'expired');
+  assert.equal(expired.willRenew, false);
 });

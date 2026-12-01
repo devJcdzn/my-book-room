@@ -1,5 +1,5 @@
 import { SHELF_PROP_DIMENSIONS, type ShelfPropId } from '@/src/library-palette';
-import { buildShelfRowItems } from '@/src/services/shelf-order';
+import { buildAllShelfRows } from '@/src/services/shelf-order';
 import type { ShelfPropPlacement } from '@/src/store/library-store';
 import type { Book } from '@/src/types/book';
 import { bookThickness } from '@/src/types/book-artwork';
@@ -28,8 +28,10 @@ export type ShareShelfRow = {
 };
 
 const COVER_WIDTH = 44;
-const COVER_HEIGHT = 64;
-const SPINE_HEIGHT = 68;
+const COVER_HEIGHT = 66;
+const SPINE_HEIGHT = 72;
+const MIN_SPINE_WIDTH = 12;
+const MAX_SPINE_WIDTH = 24;
 
 const statusPriority: Record<Book['status'], number> = {
   reading: 0,
@@ -69,16 +71,17 @@ export function selectLibraryShareBooks(
 
 export function resolveShareBookSlot(
   book: Book,
-  indexInRow: number,
+  _indexInRow: number,
   displayMode: LibraryShareDisplayMode,
 ): ShareBookSlot {
   const hasSpine = Boolean(book.artwork?.faces.spine);
-  const preferCover =
+  // Never force a synthetic spine for unscanned books — only books with real scanned spine artwork show as a spine
+  const showCover =
     displayMode === 'covers'
-    || book.shelfFace === 'cover'
-    || (!hasSpine && (indexInRow === 1 || indexInRow === 4));
+    || !hasSpine
+    || book.shelfFace === 'cover';
 
-  if (preferCover) {
+  if (showCover) {
     return {
       book,
       face: 'cover',
@@ -88,16 +91,15 @@ export function resolveShareBookSlot(
     };
   }
 
-  const aspect = bookThickness(book.totalPages || 240);
+  const aspect = book.artwork?.thickness ?? bookThickness(book.totalPages || 240);
   const computedWidth = Math.round(SPINE_HEIGHT * aspect);
-  const width = Math.max(15, Math.min(27, computedWidth));
-  const heightVariation = (book.title.length % 3) * 2;
+  const width = Math.max(MIN_SPINE_WIDTH, Math.min(MAX_SPINE_WIDTH, computedWidth));
 
   return {
     book,
     face: 'spine',
     width,
-    height: SPINE_HEIGHT - heightVariation,
+    height: SPINE_HEIGHT,
     lean: 0,
   };
 }
@@ -126,7 +128,7 @@ export function layoutShareShelves({
   if (books.length === 0) return { rows, remainingCount: 0 };
 
   const propReserve = (rowIdx: number) => rows[rowIdx].props.reduce((width, id) =>
-    width + Math.round(SHELF_PROP_DIMENSIONS[id].width * 0.44) + 8, 0);
+    width + Math.round(SHELF_PROP_DIMENSIONS[id].width * 0.65) + 8, 0);
   const gap = displayMode === 'covers' ? 8 : 5;
   let bookCursor = 0;
 
@@ -176,6 +178,7 @@ export function layoutRealLibraryShareShelves({
   propPlacements,
   format,
   rowWidth = 266,
+  rowLimit,
 }: {
   books: readonly Book[];
   readingShelves: readonly string[];
@@ -185,27 +188,32 @@ export function layoutRealLibraryShareShelves({
   propPlacements: Record<string, ShelfPropPlacement>;
   format: LibraryShareFormat;
   rowWidth?: number;
+  rowLimit?: number;
 }): { rows: ShareShelfRow[]; remainingCount: number } {
   const totalRealRows = Math.max(1, readingShelves.length, completedShelves.length, wantToReadShelves.length);
   const maxRows = format === 'story' ? 4 : 3;
-  const visibleRowCount = Math.min(totalRealRows, maxRows);
+  const visibleRowCount = Math.min(totalRealRows, rowLimit ?? maxRows);
   const gap = 5;
+
+  const shelvesByRow = Array.from({ length: visibleRowCount }, (_, rowIndex) => {
+    const rowShelfIds = new Set(
+      [readingShelves[rowIndex], completedShelves[rowIndex], wantToReadShelves[rowIndex]].filter(Boolean),
+    );
+    return books.filter((b) => Boolean(b.shelfId) && rowShelfIds.has(b.shelfId!));
+  });
+
+  const unifiedRows = buildAllShelfRows({
+    shelvesByRow,
+    shelfProps,
+    propPlacements,
+  });
 
   const rows: ShareShelfRow[] = [];
   let shownBooks = 0;
 
-  for (let rowIndex = 0; rowIndex < visibleRowCount; rowIndex += 1) {
-    const rowShelfIds = new Set(
-      [readingShelves[rowIndex], completedShelves[rowIndex], wantToReadShelves[rowIndex]].filter(Boolean),
-    );
-    const shelfBooks = books.filter((b) => Boolean(b.shelfId) && rowShelfIds.has(b.shelfId!));
-    const unified = buildShelfRowItems({
-      rowIndex,
-      rowCount: totalRealRows,
-      shelfBooks,
-      shelfProps,
-      propPlacements,
-    });
+  const rowCount = rowLimit ? Math.max(1, Math.min(unifiedRows.length, rowLimit)) : visibleRowCount;
+  for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+    const unified = unifiedRows[rowIndex] ?? [];
 
     const ordered: ShareOrderedEntry[] = [];
     const items: ShareBookSlot[] = [];
@@ -214,24 +222,7 @@ export function layoutRealLibraryShareShelves({
 
     for (const entry of unified) {
       if (entry.kind === 'book') {
-        const hasSpine = Boolean(entry.book.artwork?.faces.spine);
-        const showCover = !hasSpine || entry.book.shelfFace === 'cover';
-        const aspect = bookThickness(entry.book.totalPages || 240);
-        const slot: ShareBookSlot = showCover
-          ? {
-            book: entry.book,
-            face: 'cover',
-            width: COVER_WIDTH,
-            height: COVER_HEIGHT,
-            lean: 0,
-          }
-          : {
-            book: entry.book,
-            face: 'spine',
-            width: Math.max(15, Math.min(27, Math.round(SPINE_HEIGHT * aspect))),
-            height: SPINE_HEIGHT,
-            lean: 0,
-          };
+        const slot = resolveShareBookSlot(entry.book, items.length, 'mixed');
         const nextWidth = ordered.length === 0 ? slot.width : usedWidth + gap + slot.width;
         if (nextWidth > rowWidth && ordered.length > 0) continue;
         usedWidth = nextWidth;
@@ -239,7 +230,7 @@ export function layoutRealLibraryShareShelves({
         ordered.push({ kind: 'book', key: entry.key, slot });
         shownBooks += 1;
       } else {
-        const w = Math.round(SHELF_PROP_DIMENSIONS[entry.propId].width * 0.44);
+        const w = Math.round(SHELF_PROP_DIMENSIONS[entry.propId].width * 0.65);
         const nextWidth = ordered.length === 0 ? w : usedWidth + gap + w;
         if (nextWidth > rowWidth && ordered.length > 0) continue;
         usedWidth = nextWidth;

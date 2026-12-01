@@ -3,13 +3,23 @@ import { router } from 'expo-router';
 import { supabase } from '@/src/services/supabase';
 import { showAlert } from '@/src/components/app-dialog';
 import { useEffect } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/auth-provider';
 import { IAP_ENABLED } from '@/src/config/features';
 import { CollectionUnlock } from '@/src/components/room/collection-unlock';
-import { PAID_COLLECTIONS, PLUS_ENTITLEMENT, PLUS_OFFERING, newlyUnlockedCollections, ownedCollections, useCollectionPurchases, type PaidCollection } from './collection-access';
+import {
+  EMPTY_PLUS_DETAILS,
+  PAID_COLLECTIONS,
+  PLUS_ENTITLEMENT,
+  PLUS_OFFERING,
+  newlyUnlockedCollections,
+  ownedCollections,
+  plusSubscriptionDetails,
+  useCollectionPurchases,
+  type PaidCollection,
+} from './collection-access';
 
 let identityVersion = 0;
 let accountId: string | undefined;
@@ -21,17 +31,62 @@ export function reconcileEntitlements() {
   }).catch(() => console.warn('Não foi possível sincronizar os entitlements.'));
 }
 let pendingUnlock: { version: number; collection: PaidCollection; before: PaidCollection[]; restored: boolean } | null = null;
+// A Plus purchase the store already charged but whose entitlement has not reached
+// this device yet. Whichever path confirms it first (purchase result, polling or the
+// SDK listener) shows the celebration exactly once.
+let pendingPlus: { version: number; feature: PlusFeature | null } | null = null;
+
+export type PlusPurchaseDiagnostics = {
+  entitlement: string;
+  activeEntitlements: string[];
+  activeSubscriptions: string[];
+  purchasedProducts: string[];
+};
+let lastPlusDiagnostics: PlusPurchaseDiagnostics | null = null;
+export const getPlusPurchaseDiagnostics = () => lastPlusDiagnostics;
+
+function recordPlusDiagnostics(info: CustomerInfo) {
+  if (!__DEV__) return;
+  lastPlusDiagnostics = {
+    entitlement: PLUS_ENTITLEMENT,
+    activeEntitlements: Object.keys(info.entitlements?.active ?? {}),
+    activeSubscriptions: [...(info.activeSubscriptions ?? [])],
+    purchasedProducts: [...(info.allPurchasedProductIdentifiers ?? [])],
+  };
+  if (info.entitlements?.active?.[PLUS_ENTITLEMENT]?.isActive !== true) {
+    const apiKey = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY : process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY;
+    const allEntitlements = Object.fromEntries(Object.entries(info.entitlements?.all ?? {}).map(([id, item]) =>
+      [id, { active: item.isActive, product: item.productIdentifier, store: item.store, sandbox: item.isSandbox, expires: item.expirationDate }]));
+    // Single string: the RN console drops extra arguments on some platforms.
+    console.warn(`[Nookly+] Compra sem entitlement "${PLUS_ENTITLEMENT}" ativo.\n${JSON.stringify({
+      platform: Platform.OS,
+      store: apiKey?.startsWith('test_') ? 'RevenueCat Test Store' : 'loja real (sandbox/produção)',
+      appUserId: info.originalAppUserId,
+      ...lastPlusDiagnostics,
+      allEntitlements,
+      subscriptions: Object.fromEntries(Object.entries(info.subscriptionsByProductIdentifier ?? {}).map(([id, item]) =>
+        [id, { active: item.isActive, store: item.store, sandbox: item.isSandbox, expires: item.expiresDate }])),
+    }, null, 2)}`);
+  }
+}
+
 export const applyPurchaseInfo = (info: CustomerInfo, version = identityVersion, expectedAccount: string | null | undefined = accountId) => {
   if (version !== identityVersion || (expectedAccount ?? undefined) !== accountId) return;
   const owned = ownedCollections(info);
   const confirmed = pendingUnlock?.version === version && owned.includes(pendingUnlock.collection) ? pendingUnlock : null;
   if (confirmed) pendingUnlock = null;
+  const plus = info.entitlements.active[PLUS_ENTITLEMENT]?.isActive === true;
+  const plusDetails = plusSubscriptionDetails(info);
+  const plusConfirmed = plus && pendingPlus?.version === version ? pendingPlus : null;
+  if (plusConfirmed) pendingPlus = null;
   useCollectionPurchases.setState({
     owned,
-    plus: info.entitlements.active[PLUS_ENTITLEMENT]?.isActive === true,
+    plus,
+    plusDetails,
     ready: true,
     checked: true,
     ...(confirmed ? { unlocked: newlyUnlockedCollections(confirmed.before, confirmed.restored ? owned : [confirmed.collection]) } : {}),
+    ...(plusConfirmed ? { plusCelebration: { active: true, feature: plusConfirmed.feature } } : {}),
   });
 };
 let identityOperation: Promise<void> = Promise.resolve();
@@ -54,10 +109,11 @@ export function CollectionPurchasesLifecycle() {
     const version = ++identityVersion;
     accountId = user?.id;
     pendingUnlock = null;
+    pendingPlus = null;
     let disposed = false;
     let unsubscribe = () => {};
     let listening = false;
-    useCollectionPurchases.setState({ owned: [], plus: false, ready: false, checked: false, unlocked: [] });
+    useCollectionPurchases.setState({ owned: [], plus: false, plusDetails: EMPTY_PLUS_DETAILS, ready: false, checked: false, unlocked: [], plusCelebration: { active: false } });
     const refresh = () => {
       identityOperation = identityOperation.catch(() => {}).then(async () => {
         if (disposed) return;
@@ -85,9 +141,10 @@ export function CollectionPurchasesLifecycle() {
       disposed = true;
       if (version === identityVersion) {
         pendingUnlock = null;
+        pendingPlus = null;
         identityVersion += 1;
         accountId = undefined;
-        useCollectionPurchases.setState({ owned: [], plus: false, ready: false, checked: false, unlocked: [] });
+        useCollectionPurchases.setState({ owned: [], plus: false, plusDetails: EMPTY_PLUS_DETAILS, ready: false, checked: false, unlocked: [], plusCelebration: { active: false } });
       }
       unsubscribe();
       subscription.remove();
@@ -132,20 +189,187 @@ export async function restoreCollectionPurchases() {
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
   try {
+    const before = useCollectionPurchases.getState().owned;
+    const hadPlusBefore = useCollectionPurchases.getState().plus;
     await (refreshPurchases?.() ?? identityOperation);
     if (version !== identityVersion) return;
     if (!useCollectionPurchases.getState().ready) throw new Error('Compras indisponíveis nesta versão do app.');
-    const before = useCollectionPurchases.getState().owned;
     const { default: Purchases } = await import('react-native-purchases');
     const info = await Purchases.restorePurchases();
     applyPurchaseInfo(info, version);
     if (version !== identityVersion) return;
     reconcileEntitlements();
-    const unlocked = newlyUnlockedCollections(before, ownedCollections(info));
-    useCollectionPurchases.setState({ unlocked });
-    if (!unlocked.length) showAlert('Compras restauradas', useCollectionPurchases.getState().owned.length ? 'Suas coleções estão disponíveis.' : 'Nenhuma compra dessas coleções foi encontrada.');
+    const afterOwned = ownedCollections(info);
+    const unlocked = newlyUnlockedCollections(before, afterOwned);
+    const hasPlusNow = useCollectionPurchases.getState().plus;
+    const newlyPlus = !hadPlusBefore && hasPlusNow;
+    useCollectionPurchases.setState({
+      unlocked,
+      ...(newlyPlus ? { plusCelebration: { active: true, feature: null } } : {}),
+    });
+    if (!unlocked.length && !newlyPlus) {
+      const title = hasPlusNow || afterOwned.length ? 'Compras sincronizadas' : 'Nenhuma compra encontrada';
+      const message = hasPlusNow && afterOwned.length
+        ? 'Sua assinatura Nookly+ e suas coleções da sala já estão disponíveis neste aparelho.'
+        : hasPlusNow
+          ? 'Sua assinatura Nookly+ já está ativa neste aparelho.'
+          : afterOwned.length
+            ? 'Suas coleções da sala estão disponíveis neste aparelho.'
+            : 'Nenhuma assinatura ativa ou coleção comprada foi encontrada nesta conta da loja.';
+      showAlert(title, message);
+    }
   } catch { showAlert('Não foi possível restaurar', 'Verifique sua conexão e tente novamente.'); }
   finally { useCollectionPurchases.setState({ busy: false }); }
+}
+
+const ANDROID_PACKAGE = 'com.bookroom.app';
+const APPLE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
+
+export function storeSubscriptionsUrl(
+  productIdentifier?: string | null,
+  managementURL?: string | null,
+  os: string = Platform.OS,
+) {
+  if (managementURL) return managementURL;
+  if (os === 'ios') return APPLE_SUBSCRIPTIONS_URL;
+  return productIdentifier
+    ? `https://play.google.com/store/account/subscriptions?sku=${encodeURIComponent(productIdentifier)}&package=${ANDROID_PACKAGE}`
+    : `https://play.google.com/store/account/subscriptions?package=${ANDROID_PACKAGE}`;
+}
+
+export async function refreshSubscriptionStatus() {
+  if (!IAP_ENABLED || useCollectionPurchases.getState().busy) return;
+  const version = identityVersion;
+  try {
+    await (refreshPurchases?.() ?? identityOperation);
+    if (version !== identityVersion || !useCollectionPurchases.getState().ready) return;
+    const { default: Purchases } = await import('react-native-purchases');
+    await Purchases.invalidateCustomerInfoCache?.();
+    const info = await Purchases.getCustomerInfo();
+    if (version !== identityVersion) return;
+    applyPurchaseInfo(info, version);
+    reconcileEntitlements();
+  } catch {
+    // Silent refresh when opening or returning to subscription settings.
+  }
+}
+
+export async function openSubscriptionManagement(): Promise<'opened' | 'test_store' | 'promotional' | 'family_shared' | 'unavailable'> {
+  if (useCollectionPurchases.getState().busy) return 'unavailable';
+  const version = identityVersion;
+  useCollectionPurchases.setState({ busy: true });
+  try {
+    if (IAP_ENABLED) await (refreshPurchases?.() ?? identityOperation).catch(() => {});
+    if (version !== identityVersion) return 'unavailable';
+    const { ready, plusDetails } = useCollectionPurchases.getState();
+
+    if (plusDetails.ownershipType === 'FAMILY_SHARED') {
+      showAlert(
+        'Compartilhamento Familiar',
+        'Esta assinatura foi compartilhada com você em família. Alterações de plano ou cancelamento precisam ser feitos pela pessoa organizadora da família.',
+      );
+      return 'family_shared';
+    }
+
+    if (plusDetails.store === 'PROMOTIONAL') {
+      showAlert(
+        'Acesso promocional',
+        'Seu acesso ao Nookly+ é cortesia e não gera cobranças. Ele se encerra automaticamente na data indicada, sem precisar cancelar.',
+      );
+      return 'promotional';
+    }
+
+    if (plusDetails.store === 'TEST_STORE' && !plusDetails.managementURL) {
+      showAlert(
+        'Assinatura de teste (Test Store)',
+        'Compras feitas pela Test Store da RevenueCat são simuladas apenas para desenvolvimento e expiram sozinhas em poucos minutos, sem cobrança real ou painel externo de loja.',
+      );
+      return 'test_store';
+    }
+
+    if (IAP_ENABLED && ready && Platform.OS === 'ios' && (!plusDetails.store || plusDetails.store === 'APP_STORE')) {
+      const { default: Purchases } = await import('react-native-purchases');
+      try {
+        await Purchases.showManageSubscriptions();
+        if (version === identityVersion) {
+          await Purchases.invalidateCustomerInfoCache?.();
+          const info = await Purchases.getCustomerInfo();
+          applyPurchaseInfo(info, version);
+          reconcileEntitlements();
+        }
+        return 'opened';
+      } catch {
+        // Fall back to the App Store subscriptions URL if the native sheet cannot open.
+      }
+    }
+
+    await Linking.openURL(storeSubscriptionsUrl(plusDetails.productIdentifier, plusDetails.managementURL));
+    return 'opened';
+  } catch {
+    showAlert(
+      'Não foi possível abrir a loja',
+      Platform.OS === 'ios'
+        ? 'Você também pode gerenciar sua assinatura em Ajustes → Seu Nome → Assinaturas.'
+        : 'Você também pode gerenciar sua assinatura na Google Play Store → Pagamentos e assinaturas.',
+    );
+    return 'unavailable';
+  } finally {
+    useCollectionPurchases.setState({ busy: false });
+  }
+}
+
+export async function requestPlusRefund(): Promise<'submitted' | 'cancelled' | 'external' | 'unavailable'> {
+  if (useCollectionPurchases.getState().busy) return 'unavailable';
+  const version = identityVersion;
+  useCollectionPurchases.setState({ busy: true });
+  try {
+    if (IAP_ENABLED) await (refreshPurchases?.() ?? identityOperation).catch(() => {});
+    if (version !== identityVersion) return 'unavailable';
+    const { ready, plusDetails } = useCollectionPurchases.getState();
+
+    if (plusDetails.store === 'TEST_STORE') {
+      showAlert('Ambiente de teste', 'Compras na Test Store são simuladas e não possuem cobrança real para reembolso.');
+      return 'unavailable';
+    }
+
+    if (Platform.OS === 'ios' && IAP_ENABLED && ready) {
+      const { default: Purchases, REFUND_REQUEST_STATUS } = await import('react-native-purchases');
+      const info = await Purchases.getCustomerInfo();
+      const entitlement = info.entitlements?.all?.[PLUS_ENTITLEMENT] ?? info.entitlements?.active?.[PLUS_ENTITLEMENT];
+      if (!entitlement) {
+        showAlert('Assinatura não encontrada', 'Nenhuma cobrança do Nookly+ foi encontrada nesta conta para solicitar reembolso.');
+        return 'unavailable';
+      }
+      const status = await Purchases.beginRefundRequestForEntitlement(entitlement);
+      if (version === identityVersion) {
+        await Purchases.invalidateCustomerInfoCache?.();
+        applyPurchaseInfo(await Purchases.getCustomerInfo(), version);
+        reconcileEntitlements();
+      }
+      if (status === REFUND_REQUEST_STATUS.USER_CANCELLED) return 'cancelled';
+      if (status === REFUND_REQUEST_STATUS.SUCCESS) {
+        showAlert('Solicitação enviada', 'A Apple recebeu seu pedido de reembolso e enviará a resposta pelo e-mail do seu ID Apple.');
+        return 'submitted';
+      }
+    }
+
+    await Linking.openURL(
+      Platform.OS === 'ios'
+        ? 'https://reportaproblem.apple.com/'
+        : 'https://play.google.com/store/account/orderhistory',
+    );
+    return 'external';
+  } catch {
+    showAlert(
+      'Não foi possível iniciar o pedido',
+      Platform.OS === 'ios'
+        ? 'Você pode solicitar reembolso diretamente em reportaproblem.apple.com.'
+        : 'Você pode solicitar reembolso pelo histórico de pedidos da Google Play.',
+    );
+    return 'unavailable';
+  } finally {
+    useCollectionPurchases.setState({ busy: false });
+  }
 }
 
 export async function openPlusPaywall(feature?: PlusFeature) {
@@ -176,7 +400,11 @@ export async function openPlusPaywall(feature?: PlusFeature) {
 }
 
 // Both contextual purchases and restores use the same account boundary as the SDK lifecycle.
-export async function completePlusPurchase(expectedAccount: string, selected?: PurchasesPackage) {
+export async function completePlusPurchase(
+  expectedAccount: string,
+  selected?: PurchasesPackage,
+  feature?: PlusFeature | null,
+) {
   if (useCollectionPurchases.getState().busy) return 'busy';
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
@@ -189,15 +417,62 @@ export async function completePlusPurchase(expectedAccount: string, selected?: P
       throw new Error('Conecte sua conta novamente antes de continuar.');
     }
     if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
-    if (selected && useCollectionPurchases.getState().plus) return 'active';
-    const info = selected
-      ? (await Purchases.purchasePackage(selected)).customerInfo
-      : await Purchases.restorePurchases();
+    const hadPlusBefore = useCollectionPurchases.getState().plus;
+    if (selected && hadPlusBefore) return 'active';
+    if (!hadPlusBefore) pendingPlus = { version, feature: feature ?? null };
+    let info: CustomerInfo;
+    try {
+      info = selected
+        ? (await Purchases.purchasePackage(selected)).customerInfo
+        : await Purchases.restorePurchases();
+    } catch (error) {
+      // Pending store approval (Ask to Buy, slow payment methods) can still confirm later.
+      if (pendingPlus?.version === version && String((error as { code?: unknown }).code) !== '20') pendingPlus = null;
+      throw error;
+    }
     if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
+    recordPlusDiagnostics(info);
     applyPurchaseInfo(info, version, expectedAccount);
     reconcileEntitlements();
-    return info.entitlements.active[PLUS_ENTITLEMENT]?.isActive ? 'active' : 'inactive';
+    const isActive = info.entitlements.active[PLUS_ENTITLEMENT]?.isActive === true;
+    // A restore that finds nothing is final; a charged purchase stays pending.
+    if (!isActive && !selected && pendingPlus?.version === version) pendingPlus = null;
+    return isActive ? 'active' : 'inactive';
   } finally {
     useCollectionPurchases.setState({ busy: false });
   }
+}
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * The store can charge before RevenueCat exposes the entitlement to this device.
+ * Re-reads CustomerInfo from the network with a short backoff (~30s in total).
+ * The SDK listener keeps watching afterwards, so a late confirmation still unlocks.
+ */
+export async function confirmPlusPurchase(
+  expectedAccount: string,
+  delays: readonly number[] = [1500, 2500, 4000, 6000, 8000, 10000],
+): Promise<'active' | 'inactive' | 'stale'> {
+  const version = identityVersion;
+  const { default: Purchases } = await import('react-native-purchases');
+  for (const delay of delays) {
+    await wait(delay);
+    if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
+    if (useCollectionPurchases.getState().plus) return 'active';
+    try {
+      await Purchases.invalidateCustomerInfoCache?.();
+      const info = await Purchases.getCustomerInfo();
+      if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
+      recordPlusDiagnostics(info);
+      applyPurchaseInfo(info, version, expectedAccount);
+      if (useCollectionPurchases.getState().plus) {
+        reconcileEntitlements();
+        return 'active';
+      }
+    } catch {
+      // Offline or rate limited: keep trying until the window closes.
+    }
+  }
+  return useCollectionPurchases.getState().plus ? 'active' : 'inactive';
 }

@@ -18,8 +18,10 @@ import { PrimaryButton } from '@/src/components/primary-button';
 import { SpineInspection } from '@/src/components/spine-inspection';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { cropScanImage, faceLabels, nativeBookScanner, normalizeScanImage, readScanImage, type ScanDraft, type ScanImage, persistBookScan } from '@/src/services/book-scan';
-import { bookCatalogClient, findCatalogEditionByIsbn, rememberCatalogEdition } from '@/src/services/book-catalog';
-import { isValidIsbn, normalizeIsbn, openLibraryClient } from '@/src/services/open-library';
+import { rememberCatalogEdition } from '@/src/services/book-catalog';
+import { searchScannerBookSources } from '@/src/services/book-search';
+import { isValidIsbn, normalizeIsbn } from '@/src/services/open-library';
+import { getPreferredCatalogLocale } from '@/src/utils/book-key';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
@@ -211,20 +213,12 @@ export default function BookScanner() {
     const text = [draft.title, draft.author].filter(Boolean).join(' ').trim();
     if (!isbn && !text) { setSheet('details'); setMessage('Informe o ISBN ou um título para buscar.'); return; }
     setSheet('results');
-    let matches: BookSearchResult[] = [];
-    if (isbn) {
-      const official = await openLibraryClient.searchBooks(normalizeIsbn(isbn)).catch(() => undefined);
-      matches = official?.results ?? [];
-      if (!matches.length) {
-        const cached = await findCatalogEditionByIsbn(isbn).catch(() => undefined);
-        if (cached) matches = [cached];
-      }
-    }
-    if (!matches.length && text) {
-      matches = (await bookCatalogClient.searchBooks(text).catch(() => ({ results: [] }))).results;
-      if (!matches.length) matches = (await openLibraryClient.searchBooks(text)).results;
-      if (!matches.length && draft.author && draft.title) matches = (await openLibraryClient.searchBooks(draft.title)).results;
-    }
+    const matches = await searchScannerBookSources({
+      isbn,
+      title: draft.title,
+      author: draft.author,
+      locale: getPreferredCatalogLocale(),
+    });
     setResults(matches.slice(0, 6));
     if (!matches.length) setMessage('Nenhuma edição encontrada. Você pode preencher os dados manualmente.');
   });
@@ -507,9 +501,9 @@ export default function BookScanner() {
               Escanear é opcional. Use suas fotos, a capa do catálogo ou uma capa colorida.
             </Text>
             {from === 'onboarding' && tourStep === TOUR.library && <TourHint night={night}
-              text="Fotografe a capa para personalizar o livro. Se preferir, preencha os dados sem usar a câmera."
+              title="Escaneie ou cadastre" text="Fotografe a capa para deixar o livro 3D igual ao seu, ou preencha os dados manualmente."
               action="Fotografar capa" onAction={busy ? undefined : () => startCamera('cover')}
-              onSkipStep={busy ? undefined : () => setSheet('details')} />}
+              skipLabel="Sem câmera" onSkipStep={busy ? undefined : () => setSheet('details')} />}
             <View style={styles.bookSlots}>
               {(['spine', 'cover', 'back', 'edge'] as const).map(face => {
                 const image = draft.faces[face]?.uri ?? {

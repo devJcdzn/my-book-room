@@ -1,6 +1,6 @@
 import { useReadingClock } from '@/src/hooks/use-reading-clock';
-import { TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
-import { TOUR } from '@/src/utils/onboarding';
+import { skipTourStep, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
+import { readingTourTask, TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
@@ -13,6 +13,7 @@ import { ReadingMemorySheet } from '@/src/components/reading-memory-sheet';
 import { getReadingTimerElapsedMs, useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme } from '@/src/theme';
 import type { ReadingTimer } from '@/src/types/book';
+import type { BookArtwork } from '@/src/types/book-artwork';
 
 export function RoomReadingSession({ timer, isNight, bottom, top }: {
   timer: ReadingTimer; isNight: boolean; bottom: number; top: number;
@@ -37,40 +38,50 @@ export function RoomReadingSession({ timer, isNight, bottom, top }: {
   const tourStep = useTourStep();
   const guided = tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal
     && store.activeBookId === timer.bookId;
-  const guideAction = !guided || timer.phase === 'review' ? undefined
-    : tourStep === TOUR.finish ? 'finish'
-    : tourStep === TOUR.diary ? undefined
-    : timer.phase === 'paused' || tourStep <= TOUR.pause ? 'toggle' : 'memory';
+  const task = readingTourTask(tourStep ?? TOUR.pause, timer.phase);
+  const guideAction = guided && (task.target === 'toggle' || task.target === 'memory' || task.target === 'finish') ? task.target : undefined;
   const toggle = timer.phase === 'running' ? store.pauseReadingTimer : store.resumeReadingTimer;
-  const skipStep = () => {
-    if (tourStep === TOUR.pause || tourStep === TOUR.resume || tourStep === TOUR.start) {
-      if (timer.phase === 'paused') store.resumeReadingTimer();
-      store.setOnboardingStep(TOUR.memory);
-    } else store.setOnboardingStep(TOUR.finish);
-  };
+  const [targets, setTargets] = useState<Partial<Record<'toggle' | 'memory' | 'finish', number>>>({});
   return <>
     <View style={[styles.topActions, { top }]}>
       {action('Modo foco', 'expand-outline', openTimer, false, true)}
       {action('Cancelar sessão', 'close', () => confirmReadingSessionDiscard(store.discardReadingTimer), false, true)}
     </View>
     {focused && guided && !sheet && <View style={[styles.tourHint, { bottom: bottom + 70 }]}>
-      <TourHint night={isNight}
-        pointRight={timer.phase === 'review' ? undefined : guideAction === 'toggle' ? 111 : guideAction === 'memory' ? 23 : guideAction === 'finish' ? 67 : undefined}
-        text={timer.phase === 'review' ? 'A sessão está pronta para revisão. Confirme a página final para registrar a leitura.'
-          : tourStep === TOUR.diary ? 'Memória salva. Abra o Diário do livro para encontrá-la.'
-          : guideAction === 'finish' ? 'Toque em Finalizar para revisar a página em que você parou.'
-          : guideAction === 'memory' ? 'Toque no lápis para guardar uma ideia ou um trecho desta leitura.'
-          : timer.phase === 'paused' ? 'Toque em Continuar para retomar a leitura.'
-          : 'Toque em Pausar para interromper o cronômetro.'}
-        action={timer.phase === 'review' ? 'Revisar sessão' : tourStep === TOUR.diary ? 'Abrir Diário' : undefined}
-        onSkipStep={timer.phase !== 'review' && tourStep !== TOUR.finish ? skipStep : undefined}
-        onAction={timer.phase === 'review' ? openTimer : tourStep === TOUR.diary
-          ? () => router.push({ pathname: '/book-journal', params: { bookId: timer.bookId } })
-          : undefined} />
+      <TourHint
+        night={isNight}
+        pointLeft={guideAction ? targets[guideAction] : undefined}
+        title={task.title}
+        text={task.text}
+        tapTargetHint={
+          timer.phase !== 'review' && tourStep !== TOUR.diary && task.target !== 'memory'
+            ? 'Toque no botão destacado'
+            : undefined
+        }
+        action={
+          timer.phase === 'review'
+            ? 'Revisar sessão'
+            : tourStep === TOUR.diary
+              ? 'Abrir Diário'
+              : task.target === 'memory'
+                ? 'Escrever memória'
+                : undefined
+        }
+        onSkipStep={skipTourStep}
+        onAction={
+          timer.phase === 'review'
+            ? openTimer
+            : tourStep === TOUR.diary
+              ? () => router.push({ pathname: '/book-journal', params: { bookId: timer.bookId } })
+              : task.target === 'memory'
+                ? () => setSheet('memory')
+                : undefined
+        }
+      />
     </View>}
-    <ReadingSessionDock isNight={isNight} bottom={bottom} title={timer.bookTitle} clock={clock}
+    <ReadingSessionDock isNight={isNight} bottom={bottom} bookId={timer.bookId} artwork={book?.artwork} title={timer.bookTitle} clock={clock}
       coverColor={timer.coverColor} coverUrl={timer.coverUrl} onDetails={() => setSheet('details')}
-      running={timer.phase === 'running'} onToggle={timer.phase === 'review' ? undefined : toggle} guideAction={guideAction}
+      running={timer.phase === 'running'} onToggle={timer.phase === 'review' ? undefined : toggle} guideAction={guideAction} onTargetLayout={(target, center) => setTargets(current => current[target] === center ? current : { ...current, [target]: center })}
       onFinish={() => { store.finishReadingTimer(); openTimer(); }} onMemory={() => setSheet('memory')} />
     <LibrarySheet title="Detalhes da leitura" visible={sheet === 'details'} height={360}
       onClose={() => setSheet(undefined)} backgroundColor={paper} textColor={ink} mutedColor={muted}>
@@ -82,24 +93,26 @@ export function RoomReadingSession({ timer, isNight, bottom, top }: {
   </>;
 }
 
-export function ReadingSessionDock({ isNight, bottom, title, clock, coverColor, coverUrl, running, onToggle, onFinish, onDetails, onMemory, toggleLabel, guideAction }: {
-  isNight: boolean; bottom?: number; title: string; clock: string; coverColor: string; coverUrl?: string;
+export function ReadingSessionDock({ isNight, bottom, bookId, artwork, title, clock, coverColor, coverUrl, running, onToggle, onFinish, onDetails, onMemory, toggleLabel, guideAction, onTargetLayout }: {
+  isNight: boolean; bottom?: number; bookId?: string; artwork?: BookArtwork; title: string; clock: string; coverColor: string; coverUrl?: string;
   running: boolean; onToggle?: () => void; onFinish?: () => void; onDetails?: () => void; onMemory?: () => void; toggleLabel?: string;
-  guideAction?: 'toggle' | 'finish' | 'memory';
+  guideAction?: 'toggle' | 'finish' | 'memory'; onTargetLayout?: (target: 'toggle' | 'finish' | 'memory', center: number) => void;
 }) {
   const ink = isNight ? darkTheme.text : colors.ink;
   const paper = isNight ? darkTheme.surface : colors.paper;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const action = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress?: () => void, primary = false, highlighted = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!onPress} onPress={onPress}
-      style={({ pressed }) => [controls.iconButton, primary && { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
-        highlighted && tourTargetStyle(isNight),
-        !onPress && controls.buttonDisabled, pressed && controls.buttonPressed]}>
-      <Ionicons name={icon} size={18} color={primary ? (isNight ? darkTheme.selectionText : colors.sageDark) : ink} />
-    </Pressable>
+  const action = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress?: () => void, primary = false, target?: 'toggle' | 'finish' | 'memory') => (
+    <TourSpotlight active={Boolean(target && target === guideAction)} night={isNight}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!onPress} onPress={onPress} onLayout={target ? event => onTargetLayout?.(target, event.nativeEvent.layout.x + event.nativeEvent.layout.width / 2) : undefined}
+        style={({ pressed }) => [controls.iconButton, primary && { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
+          target === guideAction && tourTargetStyle(isNight),
+          !onPress && controls.buttonDisabled, pressed && controls.buttonPressed]}>
+        <Ionicons name={icon} size={18} color={primary ? (isNight ? darkTheme.selectionText : colors.sageDark) : ink} />
+      </Pressable>
+    </TourSpotlight>
   );
   const contents = <>
-    <BookCover color={coverColor} coverUrl={coverUrl} style={styles.cover} />
+    <BookCover bookId={bookId} color={coverColor} coverUrl={coverUrl} artwork={artwork} style={styles.cover} />
     <View style={styles.copy}>
       <Text numberOfLines={1} style={{ color: ink, fontWeight: '600' }}>{title}</Text>
       <Text style={{ color: muted, fontVariant: ['tabular-nums'] }}>{clock}</Text>
@@ -111,9 +124,9 @@ export function ReadingSessionDock({ isNight, bottom, title, clock, coverColor, 
       {onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Detalhes da leitura" style={styles.book} onPress={onDetails}>
         {contents}
       </Pressable> : <View style={styles.book}>{contents}</View>}
-      {action(toggleLabel ?? (running ? 'Pausar' : 'Continuar'), running ? 'pause' : 'play', onToggle, true, guideAction === 'toggle')}
-      {action('Finalizar', 'stop', onFinish, false, guideAction === 'finish')}
-      {onMemory && action('Nova memória', 'create-outline', onMemory, false, guideAction === 'memory')}
+      {action(toggleLabel ?? (running ? 'Pausar' : 'Continuar'), running ? 'pause' : 'play', onToggle, true, 'toggle')}
+      {action('Finalizar', 'stop', onFinish, false, 'finish')}
+      {onMemory && action('Nova memória', 'create-outline', onMemory, false, 'memory')}
     </View>
   );
 }

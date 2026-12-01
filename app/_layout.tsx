@@ -1,10 +1,14 @@
+import { trackEvent } from '@/src/services/analytics';
+import { HomeWidgetsLifecycle } from '@/src/components/home-widgets-lifecycle';
 import { NotificationLifecycle } from '@/src/services/notification-lifecycle';
 import { DeepLinkLifecycle } from '@/src/services/deep-links';
 import { ReadingSessionLifecycle } from '@/src/services/reading-session-lifecycle';
-import { TOUR } from '@/src/utils/onboarding';
+import { resumedTourStep, TOUR } from '@/src/utils/onboarding';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SaveFeedback } from '@/src/components/save-feedback';
 import { AppDialog } from '@/src/components/app-dialog';
+import { PlusUnlock } from '@/src/components/celebrations/plus-unlock';
+import { MonthlyWrappedLaunchDialog } from '@/src/components/wrapped/monthly-wrapped-launch-dialog';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -18,7 +22,7 @@ import { CollectionPurchasesLifecycle } from '@/src/services/collection-purchase
 import { AnalyticsProvider } from '@/src/providers/analytics-provider';
 import { AuthProvider, useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, typography } from '@/src/theme';
+import { colors, darkTheme } from '@/src/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SplashScreen.setOptions({
@@ -66,7 +70,16 @@ function OnboardingRedirect() {
   const onboardingStatus = useLibraryStore((state) => state.onboardingStatus);
   const step = useLibraryStore(state => state.onboardingStep);
   const hydrated = useLibraryStore(state => state._hasHydrated);
+  const timer = useLibraryStore(state => state.activeReadingTimer);
+  const books = useLibraryStore(state => state.books);
+  const activeBookId = useLibraryStore(state => state.activeBookId);
   const initialRouteChecked = useRef(false);
+  useEffect(() => useLibraryStore.subscribe((state, previous) => {
+    if (previous.onboardingStatus === 'in_progress' && state.onboardingStatus === 'in_progress'
+      && state.onboardingStep !== previous.onboardingStep) {
+      trackEvent('onboarding_step_changed', { step: previous.onboardingStep, next_step: state.onboardingStep });
+    }
+  }), []);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -75,6 +88,18 @@ function OnboardingRedirect() {
     const initialRoute = !initialRouteChecked.current;
     initialRouteChecked.current = true;
     if (onboardingStatus !== 'not_started' && onboardingStatus !== 'in_progress') return;
+    const store = useLibraryStore.getState();
+    if (step >= TOUR.room && step < TOUR.goal && store.activeReadingTimer
+      && store.activeBookId !== store.activeReadingTimer.bookId) {
+      store.selectActiveBook(store.activeReadingTimer.bookId);
+    }
+    const next = resumedTourStep(step, store.activeReadingTimer?.phase,
+      store.books.some(book => book.id === store.activeBookId && book.status === 'reading'));
+    if (next !== step) {
+      store.setOnboardingStep(next);
+      if (next === TOUR.library) router.replace('/(tabs)/books');
+      return;
+    }
     if (pathname === '/open-link') {
       router.replace(step < TOUR.room || step === TOUR.goal ? '/onboarding' : step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
       return;
@@ -90,7 +115,7 @@ function OnboardingRedirect() {
       return;
     }
     if (pathname === '/onboarding' || pathname === '/open-link') router.replace(step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
-  }, [hydrated, isLoading, onboardingStatus, pathname, router, step]);
+  }, [hydrated, isLoading, onboardingStatus, pathname, router, step, timer, books, activeBookId]);
   return null;
 }
 
@@ -164,6 +189,7 @@ export default function RootLayout() {
       <CollectionPurchasesLifecycle />
       <DeepLinkLifecycle />
       <ReadingSessionLifecycle />
+      <HomeWidgetsLifecycle />
       <NotificationLifecycle />
       <StartupSplash />
       <AnalyticsProvider>
@@ -184,6 +210,8 @@ export default function RootLayout() {
           }}
         >
         <Stack.Screen name="book-reward" options={{ headerShown: false, presentation: 'fullScreenModal', animation: reduceMotion ? 'none' : 'fade' }} />
+        <Stack.Screen name="monthly-wrapped" options={{ headerShown: false, presentation: 'fullScreenModal', animation: reduceMotion ? 'none' : 'fade' }} />
+        <Stack.Screen name="wrapped-history" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="onboarding"
@@ -224,28 +252,24 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: isNight ? darkTheme.bg : colors.terracotta },
           }}
         />
+        <Stack.Screen name="sticker-rewards" options={{headerShown:false}} />
+        <Stack.Screen name="sticker-credits" options={{headerShown:false}} />
         <Stack.Screen name="reading-log" options={{ headerBackButtonDisplayMode: 'minimal', animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         {/* The timer confirms exit before starting a pop. An interactive swipe would expose the previous screen first. */}
         <Stack.Screen name="book-scanner" options={{ headerShown: false }} />
         <Stack.Screen name="reading-timer" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right', gestureEnabled: false }} />
+        <Stack.Screen name="book-completion-activity" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+        <Stack.Screen name="book-collection" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+        <Stack.Screen name="book-journal" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         <Stack.Screen name="reading-session" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+        <Stack.Screen name="subscription" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         <Stack.Screen
           name="edit-profile"
           options={{
             presentation: 'card',
             animation: reduceMotion ? 'none' : 'slide_from_right',
             gestureEnabled: true,
-            title: 'Editar perfil',
-            headerShown: true,
-            headerBackButtonDisplayMode: 'minimal',
-            headerShadowVisible: false,
-            headerStyle: { backgroundColor: isNight ? darkTheme.bg : colors.cream },
-            headerTintColor: isNight ? darkTheme.text : colors.ink,
-            headerTitleStyle: {
-              color: isNight ? darkTheme.text : colors.ink,
-              fontFamily: typography.editorial,
-              fontSize: 21,
-            },
+            headerShown: false,
             contentStyle: { backgroundColor: isNight ? darkTheme.bg : colors.cream },
           }}
         />
@@ -261,6 +285,8 @@ export default function RootLayout() {
         />
         </Stack>
         <SaveFeedback />
+        <PlusUnlock />
+        <MonthlyWrappedLaunchDialog />
         <AppDialog enabled={pathname !== '/account' && pathname !== '/book-reward' && pathname !== '/reading-session'} />
       </ThemeProvider>
       </AnalyticsProvider>

@@ -288,33 +288,31 @@ export default function EditReadingSessionScreen() {
       }} />
       <FormScrollView
         ref={scroll}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
         <View style={styles.bookHero}>
-          <BookCover color={coverColor} coverUrl={coverUrl} style={styles.cover}>
-            {!coverUrl ? (
-              <View style={styles.coverFallback}>
-                <View style={[styles.coverSpine, { backgroundColor: coverInk, opacity: 0.15 }]} />
-                <Text
-                  allowFontScaling={false}
-                  numberOfLines={4}
-                  style={[styles.coverTitle, { color: coverInk }]}
-                >
-                  {title}
-                </Text>
-                <Text
-                  allowFontScaling={false}
-                  numberOfLines={2}
-                  style={[styles.coverAuthor, { color: coverInk }]}
-                >
-                  {author}
-                </Text>
-              </View>
-            ) : null}
+          <BookCover bookId={book?.id ?? session?.bookId} color={coverColor} coverUrl={coverUrl} artwork={book?.artwork} style={styles.cover}>
+            <View style={styles.coverFallback}>
+              <View style={[styles.coverSpine, { backgroundColor: coverInk, opacity: 0.15 }]} />
+              <Text
+                allowFontScaling={false}
+                numberOfLines={4}
+                style={[styles.coverTitle, { color: coverInk }]}
+              >
+                {title}
+              </Text>
+              <Text
+                allowFontScaling={false}
+                numberOfLines={2}
+                style={[styles.coverAuthor, { color: coverInk }]}
+              >
+                {author}
+              </Text>
+            </View>
           </BookCover>
           <View style={styles.bookCopy}>
             <Text style={[styles.bookTitle, { color: palette.text }]}>{title}</Text>

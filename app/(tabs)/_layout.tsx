@@ -84,11 +84,11 @@ export default function TabLayout() {
   const isOrganizing = useRoomEditor(state => Boolean(state.draft));
   const hasReadingSession = useLibraryStore(state => Boolean(state.activeReadingTimer));
   const hidden = pathname === '/diary/note' || (pathname === '/' && (isOrganizing || hasReadingSession));
-  const isDiarySubscreen = pathname === '/diary/note' || pathname === '/diary/collection';
+  const hasOwnTopInset = pathname === '/diary/note' || pathname === '/diary/collection' || pathname === '/books/catalog';
   return <Tabs screenOptions={{ headerShown: false, animation: 'none' }}
     screenLayout={({ children, route }) => Platform.OS === 'ios' && route.name !== 'index'
       ? <SafeAreaView
-          edges={route.name === 'diary' && isDiarySubscreen ? [] : ['top']}
+          edges={hasOwnTopInset ? [] : ['top']}
           style={{ flex: 1, backgroundColor: route.name === 'books' && pathname !== '/books/catalog' ? libraryBg : (night ? darkTheme.bg : colors.cream) }}
         >
           {children}

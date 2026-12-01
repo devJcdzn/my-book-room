@@ -1,3 +1,4 @@
+import { StickerRow } from '@/src/components/sticker-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -45,7 +46,7 @@ export default function DiaryCollectionScreen() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: isNight ? darkTheme.bg : colors.cream }}>
       <ScreenHeader title="Coleção" isNight={isNight}
         onBack={goBack} right={folder && (
           <Pressable accessibilityRole="button" accessibilityLabel="Opções da coleção" onPress={openMenu}
@@ -77,6 +78,7 @@ export default function DiaryCollectionScreen() {
                         onPress={() => router.push({ pathname: '/(tabs)/diary/note', params: { bookId: book.id, entryId: entry.id, color } })}
                         style={({ pressed }) => [styles.tile, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && controls.buttonPressed]}>
                         <Text numberOfLines={5} style={[styles.note, { color: palette.text }]}>{preview}</Text>
+                        <StickerRow ids={entry.stickerIds} size={48} gap={8} scrapbook />
                         <Text numberOfLines={1} style={[styles.book, { color: palette.muted }]}>{book.title}</Text>
                       </Pressable>
                     );

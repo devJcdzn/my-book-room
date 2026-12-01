@@ -1,7 +1,7 @@
 import { readingSessionNative } from '@/src/services/reading-session-native';
 import { useReadingClock } from '@/src/hooks/use-reading-clock';
-import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
-import { TOUR } from '@/src/utils/onboarding';
+import { skipTourStep, TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
+import { readingTourTask, TOUR } from '@/src/utils/onboarding';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { SessionPageReview } from '@/src/components/session-page-review';
 import { goalSessionFeedback } from '@/src/utils/reading-goal';
@@ -46,6 +46,8 @@ export default function ReadingTimerScreen() {
   const finishTimer = useLibraryStore((state) => state.finishReadingTimer);
   const discardTimer = useLibraryStore((state) => state.discardReadingTimer);
   const tourStep = useTourStep();
+  const task = readingTourTask(tourStep ?? TOUR.pause, timer?.phase ?? 'running');
+  const guided = tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal;
   const saveSession = useLibraryStore((state) => state.saveReadingSession);
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const palette = getReadingControlsPalette(isNight);
@@ -186,6 +188,13 @@ export default function ReadingTimerScreen() {
       }
     });
 
+  const guide = guided ? <TourHint night={isNight} title={task.title} text={task.text}
+    tapTargetHint={task.target !== 'diary' && task.target !== 'memory' && task.target !== 'save' ? 'Toque no botão destacado' : undefined}
+    action={task.target === 'diary' ? 'Abrir Diário' : task.target === 'memory' ? 'Escrever memória' : undefined}
+    onAction={task.target === 'diary' ? () => router.push({ pathname: '/book-journal', params: { bookId: timer.bookId } })
+      : task.target === 'memory' ? () => setNoteVisible(true) : undefined}
+    onSkipStep={skipTourStep} /> : null;
+
   const content = (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top + 10 }]}>
       <StatusBar style={isNight ? 'light' : 'dark'} />
@@ -200,7 +209,7 @@ export default function ReadingTimerScreen() {
             accessibilityRole="button"
             disabled={!book}
             onPress={() => setNoteVisible(true)}
-            style={({ pressed }) => [styles.noteButton, { backgroundColor: fieldBackground, borderColor: fieldBorder }, !book && styles.disabled, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.noteButton, guided && task.target === 'memory' && tourTargetStyle(isNight), { backgroundColor: fieldBackground, borderColor: fieldBorder }, !book && styles.disabled, pressed && styles.pressed]}
           >
             <Ionicons color={palette.accent} name="create-outline" size={21} />
           </Pressable>
@@ -216,6 +225,7 @@ export default function ReadingTimerScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {guided && <TourHint night={isNight} title={task.title} text={task.text} onSkipStep={skipTourStep} />}
             <BookIdentity timer={timer} palette={palette} compact />
             <View style={[styles.bookStats, { backgroundColor: palette.surface }]}>
               <View style={styles.bookStat}>
@@ -268,13 +278,11 @@ export default function ReadingTimerScreen() {
               <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
             </View>
 
-            {tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal && <TourHint night={isNight}
-              text="Confira a página final. Ao salvar, esta leitura entra no seu histórico." />}
             <Pressable
               accessibilityRole="button"
               disabled={!sessionName.trim() || !isPageValid}
               onPress={saveReading}
-              style={({ pressed }) => [styles.primaryButton, { backgroundColor: palette.action }, (!sessionName.trim() || !isPageValid) && styles.disabled, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.primaryButton, guided && tourTargetStyle(isNight), { backgroundColor: palette.action }, (!sessionName.trim() || !isPageValid) && styles.disabled, pressed && styles.pressed]}
             >
               <Text style={[styles.primaryButtonText, { color: palette.actionText }]}>Salvar sessão</Text>
             </Pressable>
@@ -286,7 +294,7 @@ export default function ReadingTimerScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.bookProgressSection}>
-            <BookIdentity timer={timer} palette={palette} />
+            <BookIdentity timer={timer} palette={palette} compact={guided} />
             <View style={[styles.progressSection, { backgroundColor: palette.surface }]}>
               <View style={[styles.progressTrack, { backgroundColor: fieldBorder }]}>
                 <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: palette.accent }]} />
@@ -305,24 +313,27 @@ export default function ReadingTimerScreen() {
             <Text adjustsFontSizeToFit minimumFontScale={0.5} numberOfLines={1} style={[styles.timerValue, { color: palette.text }]}>{formatReadingDuration(elapsedSeconds)}</Text>
           </View>
 
-          <View style={styles.timerActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={timer.phase === 'running' ? pauseTimer : resumeTimer}
-              style={({ pressed }) => [styles.primaryButton, styles.timerActionButton, { backgroundColor: palette.action }, pressed && styles.pressed]}
-            >
-              <Ionicons color={palette.actionText} name={timer.phase === 'running' ? 'pause' : 'play'} size={18} />
-              <Text style={[styles.primaryButtonText, styles.timerActionText, { color: palette.actionText }]}>{timer.phase === 'running' ? 'Pausar' : 'Continuar'}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityLabel="Encerrar leitura e revisar sessão"
-              accessibilityRole="button"
-              onPress={finishTimer}
-              style={({ pressed }) => [styles.primaryButton, styles.timerActionButton, { backgroundColor: palette.selection }, pressed && styles.pressed]}
-            >
-              <Ionicons name="stop" size={16} color={palette.accent} accessible={false} />
-              <Text style={[styles.primaryButtonText, styles.timerActionText, { color: palette.accent }]}>Finalizar</Text>
-            </Pressable>
+          <View style={{ gap: 12 }}>
+            {guide}
+            <View style={styles.timerActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={timer.phase === 'running' ? pauseTimer : resumeTimer}
+                style={({ pressed }) => [styles.primaryButton, styles.timerActionButton, guided && task.target === 'toggle' && tourTargetStyle(isNight), { backgroundColor: palette.action }, pressed && styles.pressed]}
+              >
+                <Ionicons color={palette.actionText} name={timer.phase === 'running' ? 'pause' : 'play'} size={18} />
+                <Text style={[styles.primaryButtonText, styles.timerActionText, { color: palette.actionText }]}>{timer.phase === 'running' ? 'Pausar' : 'Continuar'}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityLabel="Encerrar leitura e revisar sessão"
+                accessibilityRole="button"
+                onPress={finishTimer}
+                style={({ pressed }) => [styles.primaryButton, styles.timerActionButton, guided && task.target === 'finish' && tourTargetStyle(isNight), { backgroundColor: palette.selection }, pressed && styles.pressed]}
+              >
+                <Ionicons name="stop" size={16} color={palette.accent} accessible={false} />
+                <Text style={[styles.primaryButtonText, styles.timerActionText, { color: palette.accent }]}>Finalizar</Text>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       )}
@@ -342,8 +353,8 @@ function BookIdentity({ timer, palette, compact = false }: {
 }) {
   return (
     <View style={[styles.bookIdentity, compact && styles.compactIdentity]}>
-      <BookCover color={timer.coverColor} coverUrl={timer.coverUrl} style={[styles.cover, compact && styles.compactCover]}>
-        {!timer.coverUrl && <Ionicons name="book-outline" color={colors.paper} size={compact ? 23 : 32} accessible={false} />}
+      <BookCover bookId={timer.bookId} color={timer.coverColor} coverUrl={timer.coverUrl} style={[styles.cover, compact && styles.compactCover]}>
+        <Ionicons name="book-outline" color={colors.paper} size={compact ? 23 : 32} accessible={false} />
       </BookCover>
       <View style={[styles.identityCopy, compact && styles.compactIdentityCopy]}>
         <Text numberOfLines={compact ? 3 : 2} style={[styles.bookTitle, { color: palette.text }, compact && styles.compactBookTitle]}>{timer.bookTitle}</Text>

@@ -1,3 +1,4 @@
+import { freeShelfSpans, localSupportPosition, roomSupportSurfaces, validSupportedPiece, worldRoomPiece } from '@/src/types/room-supports';
 import { extractDominantCoverColor } from '@/src/services/cover-color';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Circle, Oval, ColorMatrix, Group, Image as SkiaImage, Paint, Path, RadialGradient, Rect, Skia, vec, useCanvasRef, useImage, type SkImage } from '@shopify/react-native-skia';
@@ -21,7 +22,7 @@ import { useRoomEditor } from '@/src/store/room-editor-store';
 import { findNikoRoute, nikoTravelDuration, NIKO_CURIOUS_MS, NIKO_JUMP_MS, NIKO_REST_MS, NIKO_STEP_MS, NIKO_YAWN_MS } from "./niko-route";
 import { getReadingTimerElapsedMs, useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme, nooklyWordmark, radii } from '@/src/theme';
-import { AMBIENCE_LABELS, AMBIENCE_THEMES, isSunsetAmbience, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { AMBIENCE_ICONS, AMBIENCE_LABELS, AMBIENCE_THEMES, isSunsetAmbience, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
 import { projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
 import { roomPieceMoveStep, pieceBounds, roomFurnitureScale, roomFloorLift, roomWallHeight, transformRoomPoint, type RoomPiece } from '@/src/types/room-layout';
 
@@ -414,7 +415,8 @@ function SleepZ({ phase, index, x, y, tile, night }: { phase: SharedValue<number
 }
 
 function footprintPath(piece: RoomPiece, state: SceneState) {
-  if (piece.surface !== 'floor') return null;
+  if (piece.surface !== 'floor' && piece.surface !== 'support') return null;
+  piece = worldRoomPiece(piece, state.pieces);
   const bounds = pieceBounds(piece);
   const corner = (x: number, z: number) => transformPoint([x, 0.025, z], piece, state);
   return polygon([
@@ -533,11 +535,11 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     return () => clearTimeout(timer);
   }, [ambienceMode, isActive]);
 
-  const shelfCapacity = (editor.draft ?? savedLayout).pieces.reduce((total, piece) => {
-    if (piece.category !== 'bookcase') return total;
-    if (piece.modelId === 'teahouse-bookcase') return total + 14;
-    return total + (['atelier-bookcase', 'observatory-bookcase'].includes(piece.modelId) ? 28 : 32);
-  }, 0);
+  const shelfLayout = editor.draft ?? savedLayout;
+  const shelfCapacity = shelfLayout.pieces.reduce((total, support) => total + roomSupportSurfaces(support)
+    .filter(area => area.books)
+    .reduce((count, area) => count + freeShelfSpans(area, support.id, shelfLayout.pieces)
+      .reduce((sum, [a,b]) => sum + Math.floor((b-a) / .04), 0), 0), 0);
   useEffect(() => {
     if (!isActive) return;
     let active = true;
@@ -766,7 +768,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     }
 
     const desk = selected.surface === 'desk' ? current.pieces.find(piece => piece.category === 'desk') : undefined;
-    const world = desk ? transformRoomPoint(selected.position, desk) : selected.position;
+    const world = selected.supportId ? worldRoomPiece(selected, current.pieces).position : desk ? transformRoomPoint(selected.position, desk) : selected.position;
     const center = point(world[0], world[1] + pieceBounds(selected).max[1] * 0.4, world[2], current);
     const zoom = 1.6;
     const scale = zoom * editorPreviewScale;
@@ -802,6 +804,27 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     if (!current) return;
     if (gesture.current.selected) {
       const selected = gesture.current.selected;
+      if (selected.surface === 'support') {
+        const start = worldRoomPiece(selected, current.pieces);
+        const anchor = point(...start.position, current);
+        const target = { x: anchor.x + dx / gesture.current.startZoom, y: anchor.y + dy / gesture.current.startZoom };
+        const candidates: { piece: RoomPiece; distance: number; height: number }[] = [];
+        for (const support of current.pieces) for (const area of roomSupportSurfaces(support)) {
+          const probe: RoomPiece = { ...selected, surface: 'support', supportId: support.id, supportSurfaceId: area.id, rotation: start.rotation - support.rotation, position: [0, area.height, 0] };
+          const planeY = worldRoomPiece(probe, current.pieces).position[1];
+          const base = point(0, planeY, 0, current);
+          const delta = unprojectScreenDelta(target.x - base.x, target.y - base.y, current.tile, current.camera.zoom, current.camera.rotation);
+          const local = localSupportPosition([delta.x, planeY, delta.z], support, current.pieces);
+          const candidate: RoomPiece = { ...probe, position: [Math.round(local[0] * 20) / 20, area.height, Math.round(local[2] * 20) / 20] };
+          if (!validSupportedPiece(candidate, current.pieces)) continue;
+          const projected = point(...worldRoomPiece(candidate, current.pieces).position, current);
+          candidates.push({ piece: candidate, distance: Math.hypot(projected.x - target.x, projected.y - target.y), height: planeY });
+        }
+        candidates.sort((a,b) => Math.abs(a.distance - b.distance) < .5 ? b.height - a.height : a.distance - b.distance);
+        if (candidates[0]) useRoomEditor.getState().update(candidates[0].piece);
+        else useRoomEditor.setState({ invalid: true });
+        return;
+      }
       if (selected.surface === 'back-wall' || selected.surface === 'left-wall') {
         const { horizontal, height } = unprojectWallDelta(dx, dy, current.tile, gesture.current.startZoom, current.camera.rotation ?? 0, selected.surface);
         const grid = 1 / roomPieceMoveStep(selected);
@@ -926,11 +949,17 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   }, []);
 
 
+  const isScreenFocused = useRef(false);
   useFocusEffect(useCallback(() => {
+    isScreenFocused.current = true;
     setIsActive(AppState.currentState === 'active');
     const subscription = AppState.addEventListener('change', value => setIsActive(value === 'active'));
     onCanvasReady?.();
-    return () => { subscription.remove(); setIsActive(false); };
+    return () => {
+      isScreenFocused.current = false;
+      subscription.remove();
+      setIsActive(false);
+    };
   }, [onCanvasReady, setIsActive]));
 
   const captureFraming = useRef({ width, height: renderHeight, tile: captureTile, originY: captureOriginY });
@@ -972,29 +1001,33 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       };
       try {
         const deadline = Date.now() + 4000;
-        while ((!sceneReady.current || AppState.currentState !== 'active') && Date.now() < deadline) {
+        while ((!sceneReady.current || !isScreenFocused.current || AppState.currentState !== 'active') && Date.now() < deadline) {
           await new Promise(resolve => setTimeout(resolve, 80));
           if (options?.animation?.signal.aborted) return null;
         }
-        if (!sceneReady.current || AppState.currentState !== 'active') return null;
+        if (!sceneReady.current || !isScreenFocused.current || AppState.currentState !== 'active') return null;
+        if (options?.widget && useRoomEditor.getState().draft) return null;
         const generation = surfaceGeneration.current;
         captureNikoClock.set(nikoClock.get());
         await waitForSnapshotCommit(() => {
           setSnapshotMode(true);
           setAmbienceOverride(options?.ambience ?? null);
         });
+        if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
         const image = roomSceneRef.current?.snapshot({ ...captureFraming.current, isLampOn: useLibraryStore.getState().isLampOn || Boolean(useLibraryStore.getState().activeReadingTimer) || options?.ambience === 'night' }, options?.ambience);
-        if (generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
+        if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
         if (!image) throw new Error('Não foi possível ler a imagem 3D.');
         const animation = options?.animation;
         await waitForSnapshotCommit(() => {
           setGlSnapshotImage(image);
           if (animation) setExportFrame(0);
         });
+        if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
         if (animation) {
           for (let frame = 0; frame < ROOM_STORY_FRAME_COUNT && !animation.signal.aborted; frame++) {
+            if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
             if (frame > 0) await waitForSnapshotCommit(() => setExportFrame(frame));
-            if (animation.signal.aborted) break;
+            if (animation.signal.aborted || !isScreenFocused.current) break;
             const composed = await snapshotCanvas.current?.makeImageSnapshotAsync();
             if (!composed) throw new Error('Não foi possível compor o quadro da sala.');
             const file = new File(Paths.cache, 'nookly-room-story-frame.png');
@@ -1007,9 +1040,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
           }
           return null;
         }
-        const composed = await snapshotCanvas.current?.makeImageSnapshotAsync();
-        if (generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
+        const composed = await snapshotCanvas.current?.makeImageSnapshotAsync(options?.widget ? { x: 0, y: 0, width, height: Math.min(width, renderHeight) } : undefined);
+        if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
         if (!composed) throw new Error('Não foi possível compor a sala.');
+        if (options?.widget && useRoomEditor.getState().draft) return null;
         const file = new File(Paths.cache, `room-share-${Date.now()}.png`);
         file.write(composed.encodeToBytes());
         return file.uri;
@@ -1018,7 +1052,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       }
     });
     return unregister;
-  }, [snapshotCanvas, captureNikoClock, nikoClock]);
+  }, [snapshotCanvas, captureNikoClock, nikoClock, width, renderHeight]);
   useEffect(() => { clearRoomSnapshotCache(); }, [layout, books, wallPaletteId, floorPaletteId, catId, ambienceMode, isLampOn, rugPaletteId, bookcasePaletteId, windowStyleId, deskBookIds, referenceBookId, timerBookId, width, height]);
 
   const cycleAmbience = () => {
@@ -1028,6 +1062,16 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   };
   const selectedPiece = pieces.find((piece) => piece.id === editor.selectedId);
   const selectedFootprint = panelOpen && selectedPiece ? footprintPath(selectedPiece, state) : null;
+  const supportHighlights = panelOpen && selectedPiece?.surface === 'support' ? pieces.flatMap(support => roomSupportSurfaces(support).filter(area => {
+    const b = pieceBounds(selectedPiece);
+    return b.max[1] <= area.clearance && b.max[0] - b.min[0] <= area.x1-area.x0 && b.max[2]-b.min[2] <= area.z1-area.z0;
+  }).map(area => {
+    const corners = [[area.x0, area.z0], [area.x1, area.z0], [area.x1, area.z1], [area.x0, area.z1]].map(([x,z]) => {
+      const probe: RoomPiece = { ...selectedPiece, supportId: support.id, supportSurfaceId: area.id, position: [x, area.height, z] };
+      return point(...worldRoomPiece(probe, pieces).position, state);
+    });
+    return { id: support.id + area.id, path: polygon(corners) };
+  })) : [];
   const lampPiece = pieces.find((piece) => piece.category === 'lamp');
 
   const roomControlSurface = {
@@ -1105,7 +1149,8 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
                 sleeping={<CatSprite piece={cat} state={state} catVariant={catId} night={isNight}
                   animate={isActive && !panelOpen && !reduceMotion} atlas={catAtlas} fallback={catFallback} />} /> : null}
             </Group>
-            {selectedFootprint ? <Path path={selectedFootprint} color={editor.invalid ? '#bf4e43' : '#738b5e'} style="stroke" strokeWidth={2} opacity={0.92} /> : null}
+            {supportHighlights.map(area => <Path key={area.id} path={area.path} color="#71805B" opacity={.5} style="stroke" strokeWidth={1.5} />)}
+              {selectedFootprint ? <Path path={selectedFootprint} color={editor.invalid ? '#bf4e43' : '#738b5e'} style="stroke" strokeWidth={2} opacity={0.92} /> : null}
           </Canvas>
         </Animated.View>
       </View>
@@ -1139,7 +1184,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
         <View style={[styles.header, { top: insets.top + 8, left: insets.left + 18, right: insets.right + 18 }]}>
           <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.title, isNight && styles.titleNight]}>nookly</Text>
           <View style={[styles.controlGroup, roomControlSurface]}>
-            {roomControl('Alternar iluminação', isNight ? 'moon-outline' : isSunset ? 'partly-sunny-outline' : 'sunny-outline', cycleAmbience,
+            {roomControl('Alternar iluminação', AMBIENCE_ICONS[ambienceMode], cycleAmbience,
               AMBIENCE_LABELS[ambienceMode])}
             {roomControl('Reenquadrar quarto', 'scan-outline', () => resetCamera(true))}
             <View style={[styles.controlDivider, { backgroundColor: roomControlSurface.borderColor }]} />

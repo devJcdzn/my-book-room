@@ -20,7 +20,7 @@ export function AppTextInput({
   const ambience = useLibraryStore(state => state.ambienceMode);
   const isNight = keyboardAppearance === 'dark' ||
     (keyboardAppearance !== 'light' && resolveAmbience(ambience) === 'night');
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const accent = selectionColor ?? (isNight ? darkTheme.selectionText : colors.sageDark);
   const frame = StyleSheet.flatten(style);
   const hasBorder = Boolean(frame?.borderWidth || frame?.borderBottomWidth);
 

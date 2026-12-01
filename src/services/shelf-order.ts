@@ -1,10 +1,71 @@
-import type { ShelfPropId } from '@/src/library-palette';
+import { SHELF_PROP_SLOT_WIDTH, type ShelfPropId } from '@/src/library-palette';
 import type { ShelfPropPlacement } from '@/src/store/library-store';
 import type { Book } from '@/src/types/book';
+import { bookThickness } from '@/src/types/book-artwork';
 
 export type ShelfRowItem =
   | { kind: 'book'; key: string; book: Book }
   | { kind: 'prop'; key: string; propId: ShelfPropId; placement: ShelfPropPlacement };
+
+export const SHELF_COVER_WIDTH = 104;
+export const SHELF_COVER_HEIGHT = 156;
+export const SHELF_SPINE_HEIGHT = 172;
+export const SHELF_MIN_SPINE_WIDTH = 26;
+export const SHELF_MAX_SPINE_WIDTH = 56;
+export const SHELF_ITEM_GAP = 6;
+
+export function estimateShelfBookWidth(book: Book, measuredSpineAspect?: number): number {
+  const hasSpine = Boolean(book.artwork?.faces.spine);
+  const showingSpine = hasSpine && book.shelfFace !== 'cover';
+  if (!showingSpine) {
+    return SHELF_COVER_WIDTH;
+  }
+  const aspect = measuredSpineAspect ?? book.artwork?.thickness ?? bookThickness(book.totalPages);
+  const naturalWidth = Math.round(SHELF_SPINE_HEIGHT * aspect);
+  return Math.max(SHELF_MIN_SPINE_WIDTH, Math.min(SHELF_MAX_SPINE_WIDTH, naturalWidth));
+}
+
+export function estimateShelfEntryWidth(entry: ShelfRowItem, measuredSpineAspect?: number): number {
+  if (entry.kind === 'prop') {
+    return SHELF_PROP_SLOT_WIDTH;
+  }
+  return estimateShelfBookWidth(entry.book, measuredSpineAspect);
+}
+
+export function computeRowOccupiedWidth(
+  items: readonly ShelfRowItem[],
+  gap = SHELF_ITEM_GAP,
+  spineAspects?: ReadonlyMap<string, number>,
+): number {
+  if (items.length === 0) return 0;
+  let total = 0;
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const spineUri = item.kind === 'book' ? item.book.artwork?.faces.spine?.localUri : undefined;
+    const aspect = spineUri ? spineAspects?.get(spineUri) : undefined;
+    total += estimateShelfEntryWidth(item, aspect);
+    if (i > 0) total += gap;
+  }
+  return total;
+}
+
+export function maxPropsForShelfBooks(
+  shelfBooks: readonly Book[],
+  maxRowWidth = 324,
+  gap = SHELF_ITEM_GAP,
+): number {
+  const bookItems: ShelfRowItem[] = shelfBooks.map((book) => ({
+    kind: 'book',
+    key: `book:${book.id}`,
+    book,
+  }));
+  const booksWidth = computeRowOccupiedWidth(bookItems, gap);
+  const remaining = maxRowWidth - booksWidth;
+  if (remaining <= 0) return 0;
+  const perPropCost = SHELF_PROP_SLOT_WIDTH + (bookItems.length > 0 ? gap : 0);
+  if (remaining < perPropCost) return 0;
+  return Math.max(0, Math.floor((remaining + (bookItems.length === 0 ? gap : 0)) / (SHELF_PROP_SLOT_WIDTH + gap)));
+}
 
 export function resolvePropPlacement(
   propId: ShelfPropId,
@@ -34,12 +95,14 @@ export function buildShelfRowItems({
   shelfBooks,
   shelfProps,
   propPlacements,
+  maxRowWidth,
 }: {
   rowIndex: number;
   rowCount: number;
   shelfBooks: readonly Book[];
   shelfProps: readonly ShelfPropId[];
   propPlacements: Record<string, ShelfPropPlacement>;
+  maxRowWidth?: number;
 }): ShelfRowItem[] {
   const items: ShelfRowItem[] = shelfBooks.map((book) => ({
     kind: 'book',
@@ -63,8 +126,12 @@ export function buildShelfRowItems({
 
   rowProps.sort((a, b) => a.placement.position - b.placement.position || a.order - b.order);
 
+  const allowedProps = maxRowWidth !== undefined
+    ? Math.min(rowProps.length, maxPropsForShelfBooks(shelfBooks, maxRowWidth))
+    : rowProps.length;
+
   let lastInsertedAt = -1;
-  for (const entry of rowProps) {
+  for (const entry of rowProps.slice(0, allowedProps)) {
     let insertAt = Math.min(Math.max(0, entry.placement.position), items.length);
     if (insertAt <= lastInsertedAt) {
       insertAt = Math.min(lastInsertedAt + 1, items.length);
@@ -79,4 +146,75 @@ export function buildShelfRowItems({
   }
 
   return items;
+}
+
+export function buildAllShelfRows({
+  shelvesByRow,
+  shelfProps,
+  propPlacements,
+  maxRowWidth = 324,
+}: {
+  shelvesByRow: readonly (readonly Book[])[];
+  shelfProps: readonly ShelfPropId[];
+  propPlacements: Record<string, ShelfPropPlacement>;
+  maxRowWidth?: number;
+}): ShelfRowItem[][] {
+  const rowCount = Math.max(1, shelvesByRow.length);
+  const propCapacities = shelvesByRow.map((shelfBooks) => maxPropsForShelfBooks(shelfBooks, maxRowWidth));
+  const assignedByRow: { propId: ShelfPropId; placement: ShelfPropPlacement; order: number }[][] =
+    Array.from({ length: rowCount }, () => []);
+
+  shelfProps.forEach((propId, propIndex) => {
+    const preferred = resolvePropPlacement(
+      propId,
+      propIndex,
+      rowCount,
+      propPlacements,
+      (rIdx) => Math.min(2, shelvesByRow[rIdx]?.length ?? 0),
+    );
+
+    if (assignedByRow[preferred.shelfIndex].length < propCapacities[preferred.shelfIndex]) {
+      assignedByRow[preferred.shelfIndex].push({ propId, placement: preferred, order: propIndex });
+      return;
+    }
+
+    // Relocate to the nearest shelf row that still has capacity for an ornament
+    for (let offset = 1; offset < rowCount; offset += 1) {
+      const candidateRow = (preferred.shelfIndex + offset) % rowCount;
+      if (assignedByRow[candidateRow].length < propCapacities[candidateRow]) {
+        const relocated: ShelfPropPlacement = {
+          shelfIndex: candidateRow,
+          position: Math.min(preferred.position, shelvesByRow[candidateRow]?.length ?? 0),
+        };
+        assignedByRow[candidateRow].push({ propId, placement: relocated, order: propIndex });
+        return;
+      }
+    }
+  });
+
+  return shelvesByRow.map((shelfBooks, rowIndex) => {
+    const items: ShelfRowItem[] = shelfBooks.map((book) => ({
+      kind: 'book',
+      key: `book:${book.id}`,
+      book,
+    }));
+    const rowProps = assignedByRow[rowIndex] ?? [];
+    rowProps.sort((a, b) => a.placement.position - b.placement.position || a.order - b.order);
+
+    let lastInsertedAt = -1;
+    for (const entry of rowProps) {
+      let insertAt = Math.min(Math.max(0, entry.placement.position), items.length);
+      if (insertAt <= lastInsertedAt) {
+        insertAt = Math.min(lastInsertedAt + 1, items.length);
+      }
+      items.splice(insertAt, 0, {
+        kind: 'prop',
+        key: `prop:${entry.propId}`,
+        propId: entry.propId,
+        placement: entry.placement,
+      });
+      lastInsertedAt = insertAt;
+    }
+    return items;
+  });
 }

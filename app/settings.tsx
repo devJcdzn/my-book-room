@@ -5,7 +5,8 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AMBIENCE_LABELS, resolveAmbience } from '@/src/types/ambience';
+import { AMBIENCE_ICONS, AMBIENCE_LABELS, resolveAmbience } from '@/src/types/ambience';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 
@@ -14,6 +15,9 @@ export default function SettingsScreen() {
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const setAmbienceMode = useLibraryStore((state) => state.setAmbienceMode);
   const restartOnboarding = useLibraryStore((state) => state.restartOnboarding);
+  const plus = useCollectionPurchases((state) => state.plus);
+  const plusDetails = useCollectionPurchases((state) => state.plusDetails);
+  const owned = useCollectionPurchases((state) => state.owned);
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const palette = {
     background: isNight ? darkTheme.bg : colors.cream,
@@ -23,7 +27,27 @@ export default function SettingsScreen() {
     border: isNight ? darkTheme.border : colors.line,
     accent: isNight ? darkTheme.selectionText : colors.sageDark,
     selection: isNight ? darkTheme.selection : colors.sageSoft,
+    danger: isNight ? darkTheme.danger : colors.danger,
   };
+
+  const subscriptionDescription = (() => {
+    if (plusDetails.status === 'grace_period') return 'Pagamento pendente · Toque para atualizar';
+    if (plusDetails.status === 'canceling') {
+      const end = plusDetails.expirationDate ? new Date(plusDetails.expirationDate) : null;
+      const dateText = end && !Number.isNaN(end.getTime())
+        ? end.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+        : null;
+      return dateText ? `Ativo até ${dateText} · Renovação desativada` : 'Acesso ativo até o fim do período';
+    }
+    if (plus) {
+      const cycle = plusDetails.plan === 'annual' ? 'Anual' : plusDetails.plan === 'monthly' ? 'Mensal' : '';
+      return `Nookly+${cycle ? ` ${cycle}` : ''} ativo · Alterar plano ou cancelar`;
+    }
+    if (owned.length > 0) {
+      return `Plano gratuito · ${owned.length} ${owned.length === 1 ? 'coleção desbloqueada' : 'coleções desbloqueadas'}`;
+    }
+    return 'Planos Nookly+, cancelamento e restaurar compras';
+  })();
 
   const modeLabel = AMBIENCE_LABELS[ambienceMode];
   const links = [
@@ -54,6 +78,33 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       </View>
+      <View style={styles.section}>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Assinatura e compras</Text>
+        <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.navigate('/subscription')}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}>
+              <Ionicons name="sparkles-outline" size={19} color={palette.accent} accessible={false} />
+            </View>
+            <View style={styles.copy}>
+              <Text style={[styles.label, { color: palette.text }]}>Nookly+ e compras</Text>
+              <Text
+                style={[
+                  styles.description,
+                  { color: plusDetails.status === 'grace_period' ? palette.danger : plus ? palette.accent : palette.muted },
+                ]}
+              >
+                {subscriptionDescription}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={palette.muted} />
+          </Pressable>
+        </View>
+      </View>
+
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Perfil e conta</Text>
         <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -91,7 +142,7 @@ export default function SettingsScreen() {
             })))}
           >
               <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}>
-                <Ionicons name={ambienceMode === 'night' ? 'moon-outline' : ambienceMode === 'auto' ? 'time-outline' : 'sunny-outline'} size={19} color={palette.accent} accessible={false} />
+                <Ionicons name={AMBIENCE_ICONS[ambienceMode]} size={19} color={palette.accent} accessible={false} />
               </View>
               <View style={styles.copy}>
                 <Text style={[styles.label, { color: palette.text }]}>Modo de iluminação</Text>

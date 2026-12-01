@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, controls, darkTheme, radii } from '@/src/theme';
+import { colors, controls, darkTheme } from '@/src/theme';
 import { localDateKey } from '@/src/utils/reading-days';
 
 const weekdays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -50,7 +50,12 @@ export function CompletionDatePicker({ date, onChange, isNight }: {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill }]}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill },
+      ]}
+    >
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
         accessibilityLabel={`Data da conclusão, ${selected ? fullDate.format(selected) : 'não informada'}`}
         onPress={() => {
@@ -60,11 +65,11 @@ export function CompletionDatePicker({ date, onChange, isNight }: {
           setExpanded(!expanded);
         }}
         style={({ pressed }) => [styles.trigger, pressed && controls.buttonPressed]}>
-        <Ionicons name="calendar-outline" size={19} color={accent} />
-        <View style={styles.dateCopy}>
-          <Text style={{ color: text, fontWeight: '600' }}>Data da conclusão</Text>
-          <Text style={{ color: muted }}>{date === today ? 'Hoje' : selected ? fullDate.format(selected) : 'Selecionar data'}</Text>
-        </View>
+        <Ionicons name="calendar-outline" size={18} color={muted} />
+        <Text style={[styles.triggerTitle, { color: text }]}>Data da conclusão</Text>
+        <Text style={[styles.dateText, { color: muted }]}>
+          {date === today ? 'Hoje' : selected ? fullDate.format(selected) : 'Selecionar'}
+        </Text>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={muted} />
       </Pressable>
       {expanded && <View style={styles.calendar}>
@@ -128,10 +133,27 @@ export function CompletionDatePicker({ date, onChange, isNight }: {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radii.medium },
-  trigger: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
-  dateCopy: { flex: 1, gap: 2 },
-  calendar: { paddingHorizontal: 4, paddingBottom: 8 },
+  card: {
+    borderRadius: 16,
+    borderCurve: 'continuous',
+  },
+  trigger: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  triggerTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  dateText: {
+    fontSize: 13.5,
+  },
+  calendar: { paddingHorizontal: 6, paddingBottom: 10 },
   month: { flexDirection: 'row', alignItems: 'center' },
   periodButton: { flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
   yearCell: { width: '33.333%', minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

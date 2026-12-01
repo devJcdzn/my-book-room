@@ -1,7 +1,13 @@
+import { StickerRow } from '@/src/components/sticker-picker';
+import { ShareBookJournalModal } from '@/src/components/books/share-book-journal-modal';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
+import { useOpenPlus } from '@/src/components/plus-cta';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -45,17 +51,53 @@ export default function BookJournal() {
   ].sort((a, b) => b.day.localeCompare(a.day) || b.timestamp.localeCompare(a.timestamp));
 
   const tourStep = useTourStep();
+  const [guidedVisit] = useState(tourStep === TOUR.diary);
+  useEffect(() => {
+    if (tourStep === TOUR.diary && book && useLibraryStore.getState().activeBookId === book.id) {
+      useLibraryStore.getState().setOnboardingStep(TOUR.finish);
+    }
+  }, [tourStep, book]);
+  const plus = useCollectionPurchases(state => state.plus);
+  const openPlus = useOpenPlus('journalShare');
+  const [shareVisible, setShareVisible] = useState(false);
+
   return (
     <View style={[styles.screen, { backgroundColor: night ? darkTheme.bg : colors.cream }]}>
-      <ScreenHeader title="Diário do livro" isNight={night}
-        onBack={() => router.canGoBack() ? router.back() : router.replace('/books')} />
-      {tourStep === TOUR.diary && <View style={{ marginHorizontal: 20, marginBottom: 12 }}>
-        <TourHint night={night} text="Suas memórias ficam reunidas no Diário do livro. Volte à sala para concluir a sessão."
-          action="Voltar à leitura" onAction={() => {
+      <ScreenHeader
+        title="Diário do livro"
+        isNight={night}
+        onBack={() => router.canGoBack() ? router.back() : router.replace('/books')}
+        right={book ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={plus ? 'Compartilhar diário de leitura' : 'Desbloquear compartilhamento do diário com Nookly+'}
+            onPress={() => {
+              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+              if (plus) setShareVisible(true);
+              else openPlus();
+            }}
+            style={({ pressed }) => [
+              styles.shareButton,
+              { backgroundColor: surface, borderColor: border },
+              pressed && controls.buttonPressed,
+            ]}
+          >
+            <Ionicons name="share-outline" size={20} color={plus ? text : accent} accessible={false} />
+          </Pressable>
+        ) : undefined}
+      />
+      {guidedVisit && <View style={{ marginHorizontal: 20, marginBottom: 12 }}>
+        <TourHint
+          night={night}
+          title="Memória guardada no Diário"
+          text="Todas as suas notas e trechos ficam reunidos aqui. Volte à leitura para concluir a sessão."
+          action="Voltar à leitura"
+          onAction={() => {
             useLibraryStore.getState().setOnboardingStep(TOUR.finish);
             if (router.canGoBack()) router.back();
             else router.replace('/(tabs)');
-          }} />
+          }}
+        />
       </View>}
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
         {book && <>
@@ -133,6 +175,7 @@ export default function BookJournal() {
                         {entry.note.page !== undefined && <Text style={{ color: tint?.text ?? muted }}>p. {entry.note.page}</Text>}
                       </View>
                       <Text numberOfLines={6} style={[styles.memoryText, { color: tint?.text ?? text }]}>{entry.note.text}</Text>
+                      <StickerRow ids={entry.note.stickerIds} size={52} gap={10} scrapbook />
                       {(folder || Boolean(entry.note.tags?.length)) && (
                         <View style={styles.tags}>
                           {folder && <View style={[styles.tag, { borderColor: tint?.border ?? border }]}>
@@ -152,12 +195,21 @@ export default function BookJournal() {
           );
         })}
       </ScrollView>
+      {book && plus ? (
+        <ShareBookJournalModal
+          visible={shareVisible}
+          book={book}
+          sessions={sessions}
+          onClose={() => setShareVisible(false)}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  shareButton: { ...controls.iconButton, borderWidth: StyleSheet.hairlineWidth },
   content: { padding: 20, maxWidth: 680, width: '100%', alignSelf: 'center' },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 18 },
   cover: { width: 48, height: 70, borderRadius: 5 },

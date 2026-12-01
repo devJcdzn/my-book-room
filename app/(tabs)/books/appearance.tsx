@@ -25,6 +25,7 @@ import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
 import {
   getLibraryPalette,
   getLibraryThemePreset,
+  getReadableForeground,
   getShelfStyle,
   getWallpaperEffectLabel,
   LIBRARY_PALETTES,
@@ -115,7 +116,7 @@ export default function LibraryAppearanceScreen() {
   const pageMuted = themePalette.mutedText;
   const pageBorder = themePalette.border;
   const pageAccent = themePalette.accent;
-  const checkIconColor = previewDark ? '#1A1613' : '#FAF6F0';
+  const checkIconColor = getReadableForeground(pageAccent);
 
   const currentPreset = getLibraryThemePreset(themePresetId);
   const currentPaletteEntry = getLibraryPalette(selectedId);
@@ -401,6 +402,7 @@ export default function LibraryAppearanceScreen() {
         title={activeSheet ? SHEET_TITLE[activeSheet] : ''}
         onClose={() => setActiveSheet(null)}
         backgroundColor={pageSurface}
+        borderColor={pageBorder}
         textColor={pageText}
         mutedColor={pageMuted}
         header={(

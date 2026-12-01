@@ -1,3 +1,7 @@
+import { RoomDecorCatalog, RoomSupportPicker } from './room-decor-catalog';
+import { DECOR_PREVIEWS } from './room-decor-assets';
+import { decorModel, type DecorModel } from '@/src/types/room-decor';
+import { findSupportPlacement, localSupportPosition, worldRoomPiece } from '@/src/types/room-supports';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
 import { showAlert } from '@/src/components/app-dialog';
@@ -55,6 +59,8 @@ import {
 type Tool = "pieces" | "position" | "model" | "environment";
 type Icon = React.ComponentProps<typeof Ionicons>["name"];
 const ROOM_PREVIEWS: Record<RoomCategory, number> = {
+  decoration: DECOR_PREVIEWS['study-clasp-book'],
+  support: DECOR_PREVIEWS['side-table-support'],
   desk: require('@/assets/isometric-room/desk-0.png'),
   seat: require('@/assets/room-previews/seat.webp'),
   bookcase: require('@/assets/room-previews/bookcase.webp'),
@@ -105,6 +111,7 @@ const surfaceName = (piece: RoomPiece) =>
   ({
     floor: "No piso",
     desk: "Sobre a mesa",
+    support: "Sobre um apoio",
     "back-wall": "Parede do fundo",
     "left-wall": "Parede esquerda",
   })[piece.surface];
@@ -163,9 +170,10 @@ export function RoomEditorPanel({
   const completedBooks = books.filter((book) => book.status === 'completed');
   const setLayout = useLibraryStore((state) => state.setRoomLayout);
   const [busy, setBusy] = useState(false);
+  const [supportPiece, setSupportPiece] = useState<RoomPiece>();
   const [tool, setTool] = useState<Tool>(() => selectedId ? "position" : "pieces");
   const [emptyCategory, setEmptyCategory] = useState<RoomCategory | null>(null);
-  const [piecesTab, setPiecesTab] = useState<"items" | "add">("items");
+  const [piecesTab, setPiecesTab] = useState<"items" | "add" | "collectibles">("items");
   const [collapsed, setCollapsed] = useState(() => !selectedId);
   const [colorFilter, setColorFilter] = useState<{ selection: string; category: string } | null>(null);
   const [collectionId, setCollectionId] = useState<string | null>(null);
@@ -233,7 +241,10 @@ export function RoomEditorPanel({
   const placeNew = (piece: RoomPiece) => {
     if (!draft) return false;
     // Find a free slot rather than creating overlapping duplicates.
-    if (piece.surface === "desk") {
+    if (piece.surface === 'support') {
+      const candidate = findSupportPlacement(piece, draft.pieces);
+      if (candidate) return add(candidate);
+    } else if (piece.surface === "desk") {
       for (const z of [-0.2, 0.2]) for (const x of [0.5, 0, -0.5]) {
         const candidate = { ...piece, position: [x, roomDeskHeight(draft.pieces.find(item => item.category === "desk")?.modelId ?? "") * Math.sqrt(2 / 3), z] as [number, number, number] };
         if (isRoomPlacementValid(candidate, draft.pieces, draft.roomSize)) return add(candidate);
@@ -268,7 +279,7 @@ export function RoomEditorPanel({
               return add(candidate);
           }
     }
-    showAlert("Sem espaço", "Mova algumas peças para abrir espaço.");
+    showAlert(piece.surface === 'support' ? 'Sem apoio disponível' : 'Sem espaço', piece.surface === 'support' ? 'Adicione um apoio ou libere espaço em uma mesa ou prateleira. O modelo continua disponível.' : 'Mova algumas peças para abrir espaço.');
     return false;
   };
   function addDecoration(category: RoomCategory, surface?: "floor" | "desk", modelId?: string, bookId?: string) {
@@ -291,12 +302,21 @@ export function RoomEditorPanel({
       rotation: 0,
     };
     if (category === 'frame' && !useLibraryStore.getState().onboardingFrameUnlocked) return;
+    if (piece.surface === 'desk') piece.surface = 'support';
     if (placeNew(piece)) {
       setEmptyCategory(null);
       setTool(category === "poster" ? "model" : "position");
       setCollapsed(false);
       feedback();
     }
+  }
+  function placeDecor(model: DecorModel) {
+    if (!draft) return;
+    const piece: RoomPiece = {
+      id: nextDecorationId(model.id), category: model.id.endsWith('-support') ? 'support' : 'decoration',
+      modelId: model.id, finish: 'original', surface: model.placement === 'support' ? 'support' : model.placement === 'wall' ? 'back-wall' : 'floor', position: [0,0,0], rotation: 0,
+    };
+    if (placeNew(piece)) { setEmptyCategory(null); setTool('position'); setCollapsed(false); }
   }
   useEffect(() => {
     if (!draft || (!posterBookId && !unlockedCollection)) return;
@@ -434,7 +454,14 @@ export function RoomEditorPanel({
   const move = (direction: "left" | "right" | "up" | "down") => {
     const state = useRoomEditor.getState();
     const piece = state.draft?.pieces.find((p) => p.id === state.selectedId);
-    if (piece) apply(nudgeRoomPiece(piece, direction, roomPieceMoveStep(piece)));
+    if (piece) {
+      const parent = state.draft?.pieces.find(p => p.id === piece.supportId);
+      if (parent && state.draft) {
+        const world = worldRoomPiece(piece, state.draft.pieces);
+        const next = nudgeRoomPiece({ ...world, surface: 'floor' }, direction, roomPieceMoveStep(piece));
+        apply({ ...piece, position: localSupportPosition(next.position, parent, state.draft.pieces) });
+      } else apply(nudgeRoomPiece(piece, direction, roomPieceMoveStep(piece)));
+    }
   };
   const arrow = (
     direction: "left" | "right" | "up" | "down",
@@ -480,10 +507,10 @@ export function RoomEditorPanel({
   };
   const collectionLocked = collection ? lockedCollection(collection.id, owned) : null;
   const addableCategories = (Object.keys(ROOM_PREVIEWS) as RoomCategory[]).filter(category =>
-    category !== "cat" && (category !== "plant" || ["desk", "floor"].some(surface =>
+    category !== "cat" && category !== "decoration" && (category !== "plant" || ["desk", "floor"].some(surface =>
       !draft.pieces.some(piece => piece.category === "plant" && piece.surface === surface))));
   const catalogCategory = selected?.category ?? emptyCategory;
-  const canColor = Boolean(selected && !['cat', 'desk', 'bookcase', 'poster'].includes(selected.category)
+  const canColor = Boolean(selected && !['cat', 'desk', 'bookcase', 'poster', 'decoration', 'support'].includes(selected.category)
     && (selected.category !== 'lamp' || ['observatory-lamp', 'atelier-lamp'].includes(selected.modelId)));
   const activeTool = tool;
   const closePanel = () => {
@@ -500,10 +527,11 @@ export function RoomEditorPanel({
       <View style={[styles.closeControl, surface, { top: insets.top + 8, right: Math.max(insets.right, 14) }]}>
         {action(collapsed ? "Cancelar edição" : "Fechar painel", collapsed ? finish : closePanel, { icon: "close", iconOnly: true, quiet: true })}
       </View>
-      <Animated.View style={[styles.rail, railMotion, { left: Math.max(insets.left, 14), top: height * 0.5 - 82 }]}>
+      <Animated.View style={[styles.rail, railMotion, { left: Math.max(insets.left, 14), top: height * 0.5 - 108 }]}>
         {([
           { id: "items", label: "Móveis", icon: "cube-outline" },
           { id: "add", label: "Adicionar", icon: "add-outline" },
+          { id: "collectibles", label: "Colecionáveis", icon: "gift-outline" },
           { id: "environment", label: "Sala", icon: "layers-outline" },
         ] as const).map(item => {
           const current = !collapsed && (item.id === "environment" ? activeTool === "environment" :
@@ -567,7 +595,7 @@ export function RoomEditorPanel({
           ) : (
             <Ionicons
               name={
-                activeTool === "environment" ? "layers-outline" : selected?.category === "cat" ? "paw-outline" : "grid-outline"
+                activeTool === "environment" ? "layers-outline" : activeTool === "pieces" && piecesTab === "collectibles" ? "gift-outline" : selected?.category === "cat" ? "paw-outline" : "grid-outline"
               }
               size={28}
               color={text.color}
@@ -579,14 +607,14 @@ export function RoomEditorPanel({
                 ? "Sala e cores"
                 : emptyCategory ? categoryName(emptyCategory) : selected && activeTool !== "pieces"
                   ? (selected.modelId === "library-seat" ? "Poltrona" : categoryName(selected.category))
-                  : piecesTab === "add" ? "Adicionar" : "Móveis"}
+                  : piecesTab === "collectibles" ? "Colecionáveis" : piecesTab === "add" ? "Adicionar" : "Móveis"}
             </Text>
             <Text style={[styles.caption, muted]}>
               {collection ? "Visão da coleção" : activeTool === "environment"
                 ? "Paredes, piso e espaço"
                 : selected && activeTool !== "pieces"
                   ? surfaceName(selected)
-                  : emptyCategory && emptyCategory !== "plant" ? "Escolha uma coleção" : "Escolha um item"}
+                  : activeTool === "pieces" && piecesTab === "collectibles" ? "Coleções literárias" : emptyCategory && emptyCategory !== "plant" ? "Escolha uma coleção" : "Escolha um item"}
             </Text>
           </View>
           {!collection && selected && (activeTool === "position" || activeTool === "model") ? action(
@@ -628,7 +656,7 @@ export function RoomEditorPanel({
                 })}
               </View>
             </> : <>
-            {activeTool === 'model' && selected && !['plant', 'cat', 'poster'].includes(selected.category) ?
+            {activeTool === 'model' && selected && !['plant', 'cat', 'poster', 'decoration', 'support'].includes(selected.category) ?
               action('Ver coleção', () => openCollection(selected.modelId.split('-')[0]), { icon: 'images-outline' }) : null}
             {activeTool === "pieces" ? (
               <>
@@ -639,7 +667,7 @@ export function RoomEditorPanel({
                       <Pressable
                         key={p.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`Selecionar ${p.modelId === "library-seat" ? "Poltrona" : categoryName(p.category)} ${i + 1}, ${surfaceName(p)}`}
+                        accessibilityLabel={`Selecionar ${decorModel(p.modelId)?.name ?? (p.modelId === "library-seat" ? "Poltrona" : categoryName(p.category))} ${i + 1}, ${surfaceName(p)}`}
                         accessibilityState={{ selected: p.id === selectedId }}
                         onPress={() => {
                           if (!requireAccess(p.modelId)) return;
@@ -662,14 +690,14 @@ export function RoomEditorPanel({
                           />
                         ) : null}
                         <Image
-                          source={COLLECTION_PREVIEWS[p.modelId] ?? ROOM_PREVIEWS[p.category]}
+                          source={DECOR_PREVIEWS[p.modelId] ?? COLLECTION_PREVIEWS[p.modelId] ?? ROOM_PREVIEWS[p.category]}
                           style={styles.piecePreview}
                           contentFit="contain"
                         />
                         {p.category !== "poster" ? collectionMark(p.modelId) : null}
                         {lockedCollection(p.modelId, owned) ? <Ionicons name="lock-closed-outline" size={18} color={accent} style={styles.selectionCheck} /> : null}
                         <Text numberOfLines={1} style={[styles.buttonText, text]}>
-                          {p.modelId === "library-seat" ? "Poltrona" : categoryName(p.category)}
+                          {decorModel(p.modelId)?.name ?? (p.modelId === "library-seat" ? "Poltrona" : categoryName(p.category))}
                           {draft.pieces.filter(
                             (other) => other.category === p.category,
                           ).length > 1
@@ -682,6 +710,8 @@ export function RoomEditorPanel({
                       </Pressable>
                     ))}
                 </View>
+                ) : piecesTab === "collectibles" ? (
+                  <RoomDecorCatalog night={isNight} onPlace={placeDecor} />
                 ) : addableCategories.length ? (
                   <View style={styles.grid}>
                     {addableCategories.map(category => (
@@ -709,13 +739,15 @@ export function RoomEditorPanel({
                   icon: "grid-outline",
                 })
               : null}
+            {activeTool === 'model' && (catalogCategory === 'decoration' || catalogCategory === 'support') ? <RoomDecorCatalog night={isNight} free={catalogCategory === 'support'} onPlace={model => { if (selected?.category === 'support' && model.cost === 0) { if (!update({ ...selected, modelId: model.id })) showAlert('Os objetos não cabem', 'Mova ou guarde os objetos deste apoio antes de trocar o móvel.'); } else placeDecor(model); }} /> : null}
             {selected && activeTool === "position" ? (
               <>
+                {selected.surface === 'support' ? action('Colocar em…', () => setSupportPiece(selected), { icon: 'layers-outline' }) : null}
                 <View style={[styles.positionControls, { borderColor: isNight ? darkTheme.border : colors.line }]}>
                   <Text style={[styles.positionLabel, text]}>Mover</Text>
                   <Text style={[styles.hint, muted]}>Arraste na sala ou use as setas.</Text>
                   <View style={styles.directionPad}>
-                    {arrow("up", selected.surface === "floor" || selected.surface === "desk" ? "Mover para o fundo" : "Mover para cima", "chevron-up")}
+                    {arrow("up", selected.surface === "floor" || selected.surface === "desk" || selected.surface === "support" ? "Mover para o fundo" : "Mover para cima", "chevron-up")}
                     <View style={styles.directionRow}>
                       {arrow("left", "Mover para a esquerda", "chevron-back")}
                       <View style={styles.directionCenter}>
@@ -723,9 +755,9 @@ export function RoomEditorPanel({
                       </View>
                       {arrow("right", "Mover para a direita", "chevron-forward")}
                     </View>
-                    {arrow("down", selected.surface === "floor" || selected.surface === "desk" ? "Mover para a frente" : "Mover para baixo", "chevron-down")}
+                    {arrow("down", selected.surface === "floor" || selected.surface === "desk" || selected.surface === "support" ? "Mover para a frente" : "Mover para baixo", "chevron-down")}
                   </View>
-                  {selected.surface === "floor" ? (
+                  {selected.surface === "floor" || selected.surface === "support" ? (
                     <View style={styles.rotationRow}>
                       <View style={styles.flex}>
                         <Text style={[styles.positionLabel, text]}>Girar</Text>
@@ -748,8 +780,12 @@ export function RoomEditorPanel({
                   ) : null}
                 </View>
                 {canRemove ? action("Remover", () => {
-                  remove(selected.id);
-                  feedback();
+                  const children = draft.pieces.filter(p => p.supportId === selected.id);
+                  if (children.length) showAlert('Guardar objetos do apoio?', `${children.length} objeto(s) serão retirados da sala e continuarão disponíveis para colocar novamente.`, [
+                    { text: 'Cancelar', style: 'cancel' },
+                    { text: 'Guardar e remover', onPress: () => { remove(selected.id); feedback(); } },
+                  ]);
+                  else { remove(selected.id); feedback(); }
                 }, { icon: "trash-outline", danger: true }) : null}
               </>
             ) : null}
@@ -884,7 +920,7 @@ export function RoomEditorPanel({
                 </View>
               </>
             ) : null}
-            {catalogCategory && !["rug", "plant", "cat"].includes(catalogCategory) && activeTool === "model" ? (
+            {catalogCategory && !["rug", "plant", "cat", "decoration", "support"].includes(catalogCategory) && activeTool === "model" ? (
               <>
                 <Text style={[styles.hint, muted]}>{selected ? "Toque em um modelo para trocar a peça." : "Escolha um modelo para adicionar à sala."}</Text>
                 <View style={styles.grid}>
@@ -1050,6 +1086,7 @@ export function RoomEditorPanel({
           { primary: true, icon: collectionLocked ? "lock-closed-outline" : undefined, disabled: Boolean(collectionLocked && purchaseBusy) },
         )}
       </Animated.View>
+      <RoomSupportPicker piece={supportPiece} layout={draft} night={isNight} onClose={() => setSupportPiece(undefined)} onPlace={piece => { apply(piece); }} />
     </View>
   );
 }

@@ -27,6 +27,7 @@ export default function PlusScreen() {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    if (from === 'onboarding') useLibraryStore.setState({ onboardingPaywallPending: false });
     if (from !== 'onboarding' && router.canGoBack()) router.back();
     else router.replace('/(tabs)');
   }, [from]);

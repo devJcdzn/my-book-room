@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   nightScreen: { backgroundColor: darkTheme.bg },
   content: { width: '100%', maxWidth: 600, alignSelf: 'center', gap: 18, paddingHorizontal: 18 },
-  header: { minHeight: 94, alignItems: 'center', justifyContent: 'center' },
+  header: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   headingCopy: { maxWidth: 250, paddingHorizontal: 18, alignItems: 'center', gap: 5 },
   title: { color: colors.ink, fontFamily: typography.editorial, fontSize: 25, lineHeight: 34 },
   subtitle: { color: colors.inkSoft, fontFamily: typography.ui, fontSize: 14, lineHeight: 20, textAlign: 'center' },

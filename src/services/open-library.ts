@@ -1,5 +1,12 @@
 import { supabase } from '@/src/services/supabase';
-import type { BookSearchResult } from '@/src/types/book';
+import type { BookSearchResult, CatalogLocale } from '@/src/types/book';
+import {
+  extractGoogleVolumeId,
+  extractIsbnFromBookKey,
+  getPreferredCatalogLocale,
+  isCanonicalBookKey,
+  isOpenLibraryWorkKey,
+} from '@/src/utils/book-key';
 
 const API_URL = 'https://openlibrary.org';
 const COVER_URL = 'https://covers.openlibrary.org/b/id';
@@ -66,6 +73,7 @@ type EditionDetailsResponse = {
   publish_date?: string;
   isbn_10?: string[];
   isbn_13?: string[];
+  series?: string[];
 };
 
 export type OpenLibraryBookDetails = {
@@ -76,11 +84,14 @@ export type OpenLibraryBookDetails = {
   publishDate?: string;
   editionPageCount?: number;
   isbn?: string;
+  series?: string[];
 };
 
 export type BookDetailsLookup = {
   workKey?: string;
   editionKey?: string;
+  googleVolumeId?: string;
+  locale?: CatalogLocale;
   isbn?: string;
   title: string;
   author: string;
@@ -98,6 +109,50 @@ type CachedBookText = {
   subjects_pt_br: string[];
   first_publish_date: string | null;
 };
+
+type CachedCatalogLocaleDetails = {
+  description: string | null;
+  subjects: string[] | null;
+  publisher: string | null;
+  publish_date: string | null;
+  total_pages: number | null;
+  isbn: string | null;
+};
+
+async function getCachedCatalogLocaleDetails(
+  bookKey: string,
+  locale: CatalogLocale,
+  signal?: AbortSignal,
+): Promise<OpenLibraryBookDetails | undefined> {
+  if (!supabase || !isCanonicalBookKey(bookKey)) return undefined;
+  try {
+    const request = supabase
+      .from('catalog_book_locales')
+      .select('description,subjects,publisher,publish_date,total_pages,isbn')
+      .eq('book_key', bookKey)
+      .eq('locale', locale);
+    if (signal) request.abortSignal(signal);
+    const { data, error } = await request.maybeSingle<CachedCatalogLocaleDetails>();
+    if (error || !data) return undefined;
+    const description = cleanText(data.description);
+    const subjects = cleanTextList(data.subjects);
+    const publisher = cleanText(data.publisher);
+    const publishDate = cleanText(data.publish_date);
+    const editionPageCount = positivePageCount(data.total_pages);
+    const isbn = data.isbn && isValidIsbn(data.isbn) ? normalizeIsbn(data.isbn) : undefined;
+    if (!description && !subjects.length && !publisher && !publishDate) return undefined;
+    return {
+      description,
+      subjects,
+      publishers: publisher ? [publisher] : [],
+      publishDate,
+      editionPageCount,
+      isbn,
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 async function getCachedBookText(workKey: string, signal?: AbortSignal): Promise<CachedBookText | undefined> {
   if (!supabase || !/^\/works\/OL\d{1,16}W$/.test(workKey)) return;
@@ -125,6 +180,7 @@ async function getCachedBookText(workKey: string, signal?: AbortSignal): Promise
 
 type ClientOptions = {
   getBookText?: typeof getCachedBookText;
+  getCatalogLocaleDetails?: typeof getCachedCatalogLocaleDetails;
   fetcher?: FetchLike;
   minIntervalMs?: number;
   timeoutMs?: number;
@@ -292,6 +348,7 @@ const isAbortError = (error: unknown) => error instanceof Error && error.name ==
 
 export const createOpenLibraryClient = ({
   getBookText,
+  getCatalogLocaleDetails,
   fetcher = expoFetch,
   minIntervalMs = 1_100,
   timeoutMs = 15_000,
@@ -399,11 +456,11 @@ export const createOpenLibraryClient = ({
     return positivePageCount(response.number_of_pages);
   };
 
-  const getBookDetails = async (
+  const getOpenLibraryDetails = async (
     book: BookDetailsLookup,
     signal?: AbortSignal,
   ): Promise<OpenLibraryBookDetails | undefined> => {
-    let workKey = cleanKey(book.workKey, 'works');
+    let workKey = isOpenLibraryWorkKey(book.workKey) ? cleanKey(book.workKey, 'works') : undefined;
     let editionKey = cleanKey(book.editionKey, 'books');
 
     if (!workKey && !editionKey) {
@@ -469,6 +526,8 @@ export const createOpenLibraryClient = ({
     const isbn = [edition?.isbn_13?.[0], edition?.isbn_10?.[0], book.isbn]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
 
+    const editionSeries = cleanTextList(edition?.series, 4);
+
     return {
       description: portugueseDescription ?? cleanText(cached?.description_pt_br) ?? descriptionText(work?.description),
       firstPublishDate: cleanText(cached?.first_publish_date ?? work?.first_publish_date),
@@ -478,6 +537,7 @@ export const createOpenLibraryClient = ({
       publishDate: cleanText(edition?.publish_date),
       editionPageCount: positivePageCount(edition?.number_of_pages),
       isbn: isbn ? normalizeIsbn(isbn) : undefined,
+      ...(editionSeries.length ? { series: editionSeries } : {}),
     };
   };
 
@@ -549,7 +609,128 @@ export const createOpenLibraryClient = ({
     };
   };
 
+  type GoogleVolumeInfo = {
+    industryIdentifiers?: { identifier: string }[];
+    description?: string;
+    categories?: string[];
+    publisher?: string;
+    publishedDate?: string;
+    pageCount?: number;
+  };
+
+  const fetchGoogleVolumeDetails = async (
+    options: { volumeId?: string; isbn?: string },
+    signal?: AbortSignal,
+  ): Promise<GoogleVolumeInfo | undefined> => {
+    if (options.volumeId) {
+      const response = await requestJson<{ volumeInfo?: GoogleVolumeInfo }>(
+        `https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(options.volumeId)}`,
+        SEARCH_TTL,
+        signal,
+      );
+      if (response.volumeInfo) return response.volumeInfo;
+    }
+    if (options.isbn) {
+      const query = new URLSearchParams({ q: `isbn:${options.isbn}`, maxResults: '5' });
+      const response = await requestJson<{ items?: { volumeInfo?: GoogleVolumeInfo }[] }>(
+        `https://www.googleapis.com/books/v1/volumes?${query}`,
+        SEARCH_TTL,
+        signal,
+      );
+      return response.items?.map(item => item.volumeInfo).find(info =>
+        info?.industryIdentifiers?.some(item => normalizeIsbn(item.identifier) === options.isbn));
+    }
+    return undefined;
+  };
+
+  const mergeGoogleDetails = (
+    base: OpenLibraryBookDetails | undefined,
+    match: GoogleVolumeInfo,
+    fallbackIsbn?: string,
+  ): OpenLibraryBookDetails => {
+    const matchedIsbn = match.industryIdentifiers
+      ?.map((entry) => entry.identifier)
+      .find((value) => value && isValidIsbn(value));
+    const publisher = cleanText(match.publisher);
+    return {
+      publishers: base?.publishers.length ? base.publishers : publisher ? [publisher] : [],
+      isbn: base?.isbn ?? fallbackIsbn ?? (matchedIsbn ? normalizeIsbn(matchedIsbn) : undefined),
+      publishDate: base?.publishDate ?? cleanText(match.publishedDate),
+      firstPublishDate: base?.firstPublishDate,
+      editionPageCount: base?.editionPageCount ?? positivePageCount(match.pageCount),
+      series: base?.series,
+      description: base?.description ?? cleanText(match.description),
+      subjects: base?.subjects.length ? base.subjects : cleanTextList(match.categories),
+    };
+  };
+
+  const getBookDetails = async (book: BookDetailsLookup, signal?: AbortSignal) => {
+    const locale = book.locale ?? getPreferredCatalogLocale();
+    const keyIsbn = extractIsbnFromBookKey(book.workKey);
+    const rawIsbn = book.isbn ?? keyIsbn;
+    const isbn = rawIsbn && isValidIsbn(rawIsbn) ? normalizeIsbn(rawIsbn) : undefined;
+    const googleVolumeId = book.googleVolumeId ?? extractGoogleVolumeId(book.workKey);
+    const hasOpenLibraryKey = isOpenLibraryWorkKey(book.workKey);
+
+    const cachedLocale = book.workKey
+      ? await getCatalogLocaleDetails?.(book.workKey, locale, signal)
+      : undefined;
+
+    if (cachedLocale?.description && (cachedLocale.subjects.length || cachedLocale.publishers.length)) {
+      return cachedLocale;
+    }
+
+    // Books keyed solely by Google Volume ID (gb:...) skip Open Library to avoid invalid /works/gb:... requests.
+    if (googleVolumeId && !hasOpenLibraryKey) {
+      try {
+        const match = await fetchGoogleVolumeDetails({ volumeId: googleVolumeId, isbn }, signal);
+        return match ? mergeGoogleDetails(cachedLocale, match, isbn) : cachedLocale;
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return cachedLocale;
+      }
+    }
+
+    const openLibraryDetails = await getOpenLibraryDetails(book, signal).catch(error => {
+      if ((!isbn && !cachedLocale) || signal?.aborted) throw error;
+      return undefined;
+    });
+
+    const mergedBase: OpenLibraryBookDetails | undefined = cachedLocale || openLibraryDetails
+      ? {
+          description: cachedLocale?.description ?? openLibraryDetails?.description,
+          firstPublishDate: openLibraryDetails?.firstPublishDate,
+          subjects: cachedLocale?.subjects.length
+            ? cachedLocale.subjects
+            : openLibraryDetails?.subjects ?? [],
+          publishers: cachedLocale?.publishers.length
+            ? cachedLocale.publishers
+            : openLibraryDetails?.publishers ?? [],
+          publishDate: cachedLocale?.publishDate ?? openLibraryDetails?.publishDate,
+          editionPageCount: cachedLocale?.editionPageCount ?? openLibraryDetails?.editionPageCount,
+          isbn: cachedLocale?.isbn ?? openLibraryDetails?.isbn ?? isbn,
+          ...(openLibraryDetails?.series?.length ? { series: openLibraryDetails.series } : {}),
+        }
+      : undefined;
+
+    if ((!isbn && !googleVolumeId) || (mergedBase?.description && mergedBase.subjects.length)) {
+      return mergedBase;
+    }
+
+    try {
+      const match = await fetchGoogleVolumeDetails({ volumeId: googleVolumeId, isbn }, signal);
+      if (!match) return mergedBase;
+      return mergeGoogleDetails(mergedBase, match, isbn);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return mergedBase;
+    }
+  };
+
   return { searchBooks, trendingBooks, getBookDetails };
 };
 
-export const openLibraryClient = createOpenLibraryClient({ getBookText: getCachedBookText });
+export const openLibraryClient = createOpenLibraryClient({
+  getBookText: getCachedBookText,
+  getCatalogLocaleDetails: getCachedCatalogLocaleDetails,
+});
