@@ -8,7 +8,6 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { SaveFeedback } from '@/src/components/save-feedback';
 import { AppDialog } from '@/src/components/app-dialog';
 import { PlusUnlock } from '@/src/components/celebrations/plus-unlock';
-import { MonthlyWrappedLaunchDialog } from '@/src/components/wrapped/monthly-wrapped-launch-dialog';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -286,7 +285,7 @@ export default function RootLayout() {
         </Stack>
         <SaveFeedback />
         <PlusUnlock />
-        <MonthlyWrappedLaunchDialog />
+        {/* Automatic Wrapped invitation paused while the production launch crash is investigated. */}
         <AppDialog enabled={pathname !== '/account' && pathname !== '/book-reward' && pathname !== '/reading-session'} />
       </ThemeProvider>
       </AnalyticsProvider>
