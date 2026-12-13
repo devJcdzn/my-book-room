@@ -1,4 +1,4 @@
-# Nookly — landing e TestFlight
+# Nookly — landing
 
 Landing page estática, sem build step. Para testar localmente:
 
@@ -19,39 +19,17 @@ Após publicar, confira as páginas sem estar autenticado e configure no Google 
 
 Confira os escopos efetivamente solicitados pelo provedor Google no Supabase e declarados no console: o app usa login e perfil básico, sem integração com Gmail, Drive, contatos ou calendário. Somente depois de validar a publicação e essas configurações, reenvie para verificação. Alterações nos arquivos não atualizam automaticamente o console OAuth nem confirmam aprovação pelo Google.
 
-O `config.js` aponta para a função pública do projeto Bookroom. O Turnstile é opcional: para ativá-lo, configure a site key pública no arquivo e o secret apenas na função. Nunca coloque o secret do Turnstile nem o webhook do Discord no código da landing.
+## Lista antiga do TestFlight
 
-No Supabase:
+As inscrições públicas foram encerradas. `GET` e `POST` na função existente retornam HTTP 410 com `{"error":"waitlist_closed"}`. A função não consulta nem altera a tabela `testflight_waitlist`; os registros antigos permanecem intactos.
+
+Para publicar o encerramento no Supabase:
 
 ```bash
-npx supabase db push
 npx supabase functions deploy testflight-waitlist
-npx supabase secrets set \
-  DISCORD_WAITLIST_WEBHOOK_URL=...
 ```
 
-`WAITLIST_ALLOWED_ORIGINS` é opcional. Se for usado, inclua todos os domínios de produção, preview e desenvolvimento separados por vírgula; uma origem ausente recebe HTTP 403. Sem esse secret, a função aceita qualquer origem web. Use o Turnstile para proteção anti-spam.
-
-Configuração atual:
-
-```bash
-npx supabase secrets set \
-  WAITLIST_ALLOWED_ORIGINS=https://testmybookroom.netlify.app,http://127.0.0.1:4173,http://localhost:4173
-```
-
-Para ativar o Turnstile depois:
-
-```bash
-npx supabase secrets set TURNSTILE_SECRET_KEY=...
-```
-
-O canal do Discord usado pelo webhook deve ser privado. A função mantém a inscrição mesmo quando a notificação falha, permitindo recuperação pelo campo `discord_notified_at`.
-
-## Identidade e imagens
-
-Paleta do app: creme, sálvia e terracota. Ícone e Niko vêm de `assets/` do projeto. Os arquivos `*-iphone.webp` foram exportados dos mockups com telas reais do arquivo Figma BJ-Screenshots (página 0:1, nós 4054:26, 4054:54, 4054:82 e 4054:110). Para atualizar as telas, exporte esses mockups novamente e substitua as imagens. A fonte Playfair Display é servida localmente.
-
-A página mantém o endpoint existente e o cadastro do TestFlight. O nome interno `BOOKROOM_CONFIG` foi preservado para compatibilidade. Termos, privacidade e suporte descrevem o login opcional, a sincronização e a ausência de compras na versão atual.
+Não apague a tabela nem os registros existentes. `landing/config.js` aponta para o link de campanha da App Store usado pelos botões da landing.
 
 ## Reserva de nome de usuário
 
@@ -60,3 +38,18 @@ A página `/reservar-usuario` consulta e grava reservas na tabela `username_rese
 `landing/config.js` contém a URL do Supabase e a chave publishable do projeto para chamar a função. Essa chave é pública por definição; nunca coloque uma chave `secret` ou `service_role` na landing. Os arquivos locais não aplicam a migration nem publicam a função automaticamente.
 
 O caminho curto `/reservar-usuario` é um rewrite da Vercel; no servidor local do README, abra `/reservar-usuario.html` diretamente.
+
+## Atribuição orgânica
+
+- Botões da landing: campanha `site` (link já configurado em `config.js`).
+- Bio do TikTok: https://apps.apple.com/app/apple-store/id6810810549?pt=128672223&ct=tiktok&mt=8
+- Bio do Instagram: https://apps.apple.com/app/apple-store/id6810810549?pt=128672223&ct=instagram&mt=8
+- A campanha `landing` também foi criada no App Store Connect; use-a apenas se houver um posicionamento separado da landing que justifique distingui-la de `site`.
+
+Os links medem a origem por plataforma no App Store Connect. A rede social continua sendo a fonte das métricas de cada vídeo. A Apple pode atrasar a consolidação e oculta campanha com menos de cinco downloads de primeira vez.
+
+## Identidade e imagens
+
+Paleta do app: creme, sálvia e terracota. Ícone e Niko vêm de `assets/` do projeto. Os arquivos `*-iphone.webp` foram exportados dos mockups com telas reais do arquivo Figma BJ-Screenshots (página 0:1, nós 4054:26, 4054:54, 4054:82 e 4054:110). Para atualizar as telas, exporte esses mockups novamente e substitua as imagens. A fonte Playfair Display é servida localmente.
+
+Termos, privacidade e suporte descrevem o login opcional, a sincronização, as compras avulsas de coleções e a lista encerrada do TestFlight.

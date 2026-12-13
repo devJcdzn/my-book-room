@@ -28,9 +28,9 @@
         <header class="legal-intro">
           <h1>Política de Privacidade</h1>
           <p class="legal-summary">
-            O Nookly: Sua biblioteca pessoal é um aplicativo para iPhone que organiza livros, acompanha leituras, registra notas e personaliza uma sala virtual. Ele funciona sem conta, com seus conteúdos no aparelho, e oferece login opcional para sincronização. Esta política explica quais dados tratamos, como os usamos e com quem os compartilhamos.
+            O Nookly: Sua biblioteca pessoal é um aplicativo para iOS e Android que organiza livros, acompanha leituras, registra notas e personaliza uma sala virtual. Ele funciona sem conta, com seus conteúdos no aparelho, e oferece login opcional para sincronização. Esta política explica quais dados tratamos, como os usamos e com quem os compartilhamos.
           </p>
-          <p class="legal-updated">Última atualização: 11 de novembro de 2026</p>
+          <p class="legal-updated">Última atualização: 13 de dezembro de 2026</p>
         </header>
 
         <section>
@@ -44,32 +44,40 @@
           <h2>2. Dados tratados pelo aplicativo</h2>
           <h3>Biblioteca e perfil local</h3>
           <p>
-            Livros, páginas lidas, avaliações, notas, nome de perfil, bio e personalizações da sala ficam armazenados localmente no aparelho. O Nookly não exige uma conta para o uso principal.
+            Livros, listas de favoritos e de próximas leituras, páginas lidas, sessões, avaliações, resenhas, notas, nome de perfil, bio e personalizações da estante e da sala ficam armazenados localmente no aparelho. O Nookly não exige uma conta para o uso principal.
           </p>
 
-          <h3>Fotos do perfil e da sala</h3>
-          <p>Ao escolher uma foto para seu perfil ou para os quadros da sala, o Nookly mantém uma cópia no aparelho. Com uma conta conectada, essas fotos também são enviadas ao armazenamento privado do Supabase para sincronização. O acesso à fototeca depende das permissões do sistema e da sua escolha de imagens.</p>
+          <h3>Importação de leituras</h3>
+          <p>Quando você seleciona um arquivo, o aplicativo lê os dados no aparelho. Você pode revisar livros, progresso e anotações antes de importar. Os registros que você salvar passam a seguir as mesmas regras de sincronização da biblioteca.</p>
+          <h3>Câmera e imagens</h3>
+          <p>Ao escanear um livro ou escolher imagens para capas, lombadas, outras faces do livro, diário, perfil ou quadros da sala, o Nookly mantém uma cópia no aparelho. Com uma conta conectada, essas fotos também são enviadas ao armazenamento privado do Supabase para sincronização. O acesso à fototeca depende das permissões do sistema e da sua escolha de imagens.</p>
 
 
           <h3>Busca de livros</h3>
           <p>
-            Ao pesquisar um livro, os termos de busca ou o ISBN informado podem ser enviados à Open Library e ao catálogo público mantido no Supabase para retornar títulos, autores, capas e dados bibliográficos. Esses serviços podem receber dados técnicos comuns de uma conexão, como endereço IP e informações do dispositivo.
+            Ao pesquisar um livro, termos de busca, ISBN ou identificadores da edição podem ser enviados à Open Library, ao Google Books e ao catálogo do Nookly no Supabase para retornar títulos, autores, capas e dados bibliográficos. Esses serviços podem receber dados técnicos comuns de uma conexão, como endereço IP e informações do dispositivo.
           </p>
 
           <h3>Conta e login opcional</h3>
           <p>Você pode entrar com Google ou, no iOS, com Apple. Recebemos do provedor o identificador da conta, email e dados básicos de perfil, como nome e foto, quando fornecidos. A Apple pode fornecer um endereço de email privado caso você escolha ocultar seu email. O Nookly não recebe sua senha do Google ou da Apple.</p>
           <p>O Supabase fornece autenticação e mantém a sessão. Quando você entra, a biblioteca, o progresso, as notas, o perfil, as configurações da sala e as fotos selecionadas são sincronizados com a conta. O uso sem conta mantém esses conteúdos localmente.</p>
+          <h3>Comunidade e visibilidade</h3>
+          <p>Ao ativar o perfil público, outros leitores podem ver seu perfil, a sala, as fotos dos quadros e o total de páginas lidas. Inícios de leitura, sessões com duração e páginas, conclusões e resenhas públicas podem aparecer automaticamente no feed. Confira a visibilidade da avaliação antes de salvar.</p>
+          <p>A opção “Mostrar biblioteca” permite que outros leitores vejam também a estante, as capas escaneadas e o progresso por livro. Você pode alterar essas opções nas configurações da comunidade. Outras pessoas podem ter guardado cópias do que já viram.</p>
+          <p>Para operar a comunidade e tratar abusos, processamos interações entre leitores, visitas a perfis, bloqueios e denúncias, incluindo o motivo e a referência ao conteúdo denunciado.</p>
+          <h3>Notificações</h3>
+          <p>Os lembretes de leitura podem ser agendados no aparelho. Para enviar notificações remotas, registramos no Supabase o identificador da instalação, o token de envio, a plataforma e o fuso horário. A entrega usa o serviço de notificações da Expo e os serviços da Apple ou do Google. Você pode desativar as notificações nos ajustes do aparelho.</p>
           <h3>Dados recebidos do Google</h3>
           <p>Quando você escolhe entrar com Google e autoriza o acesso, recebemos seu identificador de conta Google, endereço de email e informações básicas de perfil, como nome e foto, quando disponibilizados. Usamos esses dados para autenticar você, identificar sua conta no Nookly e vincular a ela os conteúdos sincronizados. O aplicativo não solicita acesso ao Gmail, Google Drive, contatos ou calendário, nem recebe sua senha do Google.</p>
           <p>Esses dados de conta são tratados e armazenados pelo Supabase, nosso fornecedor de autenticação. O aplicativo mantém uma sessão no aparelho para permitir o acesso à conta. Para analisar e melhorar o funcionamento do Nookly, compartilhamos com o Himetrica o identificador da conta no Supabase, email, nome disponível no perfil do Nookly, provedor de login e data de criação da conta, conforme detalhado abaixo. Não enviamos ao Himetrica sua foto do Google, senha ou tokens de autenticação.</p>
           <p>Os dados recebidos do Google não são vendidos nem usados para publicidade direcionada ou treinamento de modelos de inteligência artificial. Seu uso e compartilhamento se limitam às finalidades descritas nesta política e observam a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado.</p>
           <p>Mantemos os dados de conta enquanto sua conta estiver ativa, ressalvadas as situações de retenção descritas na seção 6. Você pode excluir a conta no aplicativo ou solicitar assistência pelo email desta política. Também pode revogar a conexão do Nookly na <a href="https://myaccount.google.com/connections">página de conexões da sua Conta Google</a>. Revogar essa conexão não exclui automaticamente sua conta no Nookly, os conteúdos sincronizados ou os registros de análise já recebidos; para isso, use os procedimentos de exclusão descritos nesta política.</p>
           <h3>Análise de uso</h3>
-          <p>Na versão publicada, usamos Himetrica para entender a navegação e melhorar o Nookly. Registramos telas visitadas, sessões e ações como adicionar livros, concluir leituras, salvar notas ou personalizar a sala. Os eventos incluem plataforma, versão do aplicativo e uso com ou sem conta; sessões de leitura incluem duração e quantidade de páginas. Um identificador aleatório permite medir o uso sem login.</p>
+          <p>Nas versões com análise de uso habilitada, usamos Himetrica para entender a navegação e melhorar o Nookly. Registramos telas visitadas, sessões e ações como adicionar livros, concluir leituras, salvar notas ou personalizar a sala. Os eventos incluem plataforma, versão do aplicativo e uso com ou sem conta; sessões de leitura incluem duração e quantidade de páginas. Um identificador aleatório permite medir o uso sem login.</p>
           <p>Ao entrar, associamos esses registros ao identificador da conta no Supabase, nome disponível, email, provedor de login e data de criação da conta. Não enviamos ao Himetrica títulos de livros, buscas, conteúdo de notas, resenhas, bio, fotos, tokens ou URLs de arquivos. Essa integração não é usada para publicidade nem rastreamento entre aplicativos.</p>
           <p>Conforme a <a href="https://www.himetrica.com/privacy">política do Himetrica</a>, o serviço usa o endereço IP da conexão para estimar país, região e cidade, sem mantê-lo na base de análise após essa estimativa. Não solicitamos acesso à localização do aparelho. A retenção dos registros de uso depende do plano contratado com o fornecedor.</p>
           <h3>Pagamentos</h3>
-          <p>O Nookly oferece coleções opcionais da sala virtual como compras avulsas dentro do app. A App Store mostra o preço antes da confirmação e processa o pagamento. O app usa RevenueCat para consultar a compra, restaurar compras e liberar a coleção; esse serviço recebe identificadores técnicos da compra e um identificador do usuário do app, que pode ser anônimo ou vinculado à conta quando você entra. O Nookly não recebe os dados completos do seu cartão ou de pagamento.</p>
+          <p>As coleções estão gratuitas nesta fase. Quando houver ofertas de compra ou assinatura, a loja apresentará as condições antes da confirmação. Na versão para iOS, a App Store apresenta os preços e processa o pagamento; na versão para Android, isso é feito pelo Google Play. Nas versões com compras habilitadas, o app usa RevenueCat para consultar compras e assinaturas, restaurar compras elegíveis e liberar os recursos correspondentes. Esse serviço recebe identificadores técnicos da compra e um identificador do usuário do app, que pode ser anônimo ou vinculado à conta quando você entra. O Nookly não recebe os dados completos do seu cartão ou de pagamento.</p>
 
 
           <h3>Inscrições antigas do TestFlight</h3>
@@ -84,7 +92,8 @@
           <ul>
             <li>oferecer e manter as funções do aplicativo;</li>
             <li>salvar seu progresso e suas preferências;</li>
-            <li>registrar e preparar a migração dos nomes de usuário reservados para o lançamento dos recursos sociais;</li>
+            <li>gerenciar reservas de nomes, mostrar as atividades compartilhadas e analisar denúncias;</li>
+            <li>entregar lembretes e notificações autorizados;</li>
             <li>buscar informações bibliográficas e capas;</li>
             <li>autenticar sua conta, quando você escolher entrar;</li>
             <li>sincronizar sua biblioteca, perfil, sala e fotos quando você usar uma conta;</li>
@@ -107,19 +116,23 @@
           <p>O Nookly pode compartilhar somente os dados necessários com:</p>
           <ul>
             <li>Apple e Google, para distribuição e login;</li>
-            <li>Supabase, para catálogo, inscrições antigas do TestFlight, reservas de nomes de usuário, autenticação, armazenamento de fotos e sincronização;</li>
+            <li>Supabase, para catálogo, inscrições antigas do TestFlight, reservas de nomes de usuário, autenticação, armazenamento de imagens, comunidade, notificações e sincronização;</li>
             <li>Himetrica, para análise de navegação, eventos de uso e identificação da conta;</li>
-            <li>RevenueCat, para consultar e restaurar compras de coleções opcionais;</li>
-            <li>Open Library, para pesquisa e dados de livros;</li>
+            <li>RevenueCat, para consultar compras e assinaturas, restaurar compras elegíveis e liberar os recursos adquiridos;</li>
+            <li>Open Library e Google Books, para pesquisa, capas e dados de livros;</li>
+            <li>Expo, Apple e Google, para entrega de notificações;</li>
+            <li>Amazon, se você abrir um link de compra. A busca pode incluir ISBN, título ou autor e um código de afiliado do Nookly;</li>
             <li>Discord e Cloudflare, que puderam receber dados durante o funcionamento da lista do TestFlight.</li>
           </ul>
           <p>Esses fornecedores tratam dados de acordo com suas próprias políticas e podem operar em outros países, incluindo os Estados Unidos. Quando houver transferência internacional, o tratamento deve observar os mecanismos e as garantias exigidos pela legislação aplicável.</p>
         </section>
 
-        <section>
-          <h2>6. Retenção e exclusão</h2>
+        <section id="excluir-conta">
+          <h2>6. Retenção e exclusão da conta Nookly</h2>
+          <p>No aplicativo, abra a tela da conta, toque em “Excluir conta” e confirme.</p>
+          <p>Sem acesso ao app, solicite a exclusão da conta e dos dados associados por <a href="mailto:lopesjean81@gmail.com?subject=Excluir%20conta%20Nookly">lopesjean81@gmail.com</a>. Informe o email da conta. Podemos pedir confirmação de titularidade. Nunca envie senhas ou códigos de acesso.</p>
           <p>
-            Dados locais permanecem no aparelho até serem removidos por você ou pela desinstalação do aplicativo, conforme o comportamento do sistema operacional. Você pode excluir sua conta dentro do Nookly. Essa operação remove a conta, a biblioteca associada na nuvem e as fotos armazenadas para essa conta. Antes da exclusão, o aplicativo preserva o conteúdo disponível no aparelho e volta ao modo sem conta; portanto, excluir a conta não apaga essa cópia local. Para removê-la, exclua os itens no aplicativo ou remova seus dados do aparelho. Registros exigidos por obrigação legal ou para defesa de direitos podem ser conservados pelo prazo necessário.
+            Dados locais permanecem no aparelho até serem removidos por você ou pela desinstalação do aplicativo, conforme o comportamento do sistema operacional. A exclusão remove a conta, a biblioteca sincronizada e as imagens vinculadas à conta na nuvem. Quando você exclui pelo app, o aplicativo preserva o conteúdo disponível no aparelho e volta ao modo sem conta; portanto, excluir a conta não apaga essa cópia local. Para removê-la, exclua os itens no aplicativo ou remova seus dados do aparelho. Registros exigidos por obrigação legal ou para defesa de direitos podem ser conservados pelo prazo necessário.
           </p>
           <p>
             Para pedir a exclusão do email cadastrado na lista antiga do TestFlight ou tratar de outro dado, escreva para <a href="mailto:lopesjean81@gmail.com">lopesjean81@gmail.com</a>.
