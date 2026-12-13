@@ -80,7 +80,7 @@ test('buildBookCelebrationPalette generates valid, distinct palettes across extr
 
 test('all 10 sticker packs resolve to unique dedicated thematic worlds and unknown packs fall back by genre', () => {
   const seenMotifs = new Set<string>();
-  for (const pack of STICKER_PACKS) {
+  for (const pack of STICKER_PACKS.filter(pack => !pack.campaign)) {
     const world = resolveStickerPackWorld(pack.id, pack.genres);
     assert.equal(world.id, pack.id, `Expected dedicated world for ${pack.id}`);
     assert.ok(world.tagline.length > 0);
@@ -88,7 +88,7 @@ test('all 10 sticker packs resolve to unique dedicated thematic worlds and unkno
     assert.ok(resolveWorldTone(world, true).accent);
     seenMotifs.add(world.motif);
   }
-  assert.equal(seenMotifs.size, STICKER_PACKS.length);
+  assert.equal(seenMotifs.size, STICKER_PACKS.filter(pack => !pack.campaign).length);
 
   // Unknown future remote pack resolves gracefully by genre
   const fallback = resolveStickerPackWorld('future-pack-scifi', ['science_fiction']);

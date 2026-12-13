@@ -27,7 +27,7 @@
           "pt-BR"
         ],
         "ITSAppUsesNonExemptEncryption": false,
-        "NSPhotoLibraryUsageDescription": "Permite escolher fotos para personalizar os quadros da sua sala de leitura.",
+        "NSPhotoLibraryUsageDescription": "Permite escolher imagens para os livros, o diário, o perfil e a sala.",
         "NSPhotoLibraryAddUsageDescription": "Permite salvar imagens do seu ref\u00fagio de leitura no seu rolo da c\u00e2mera.",
         "LSApplicationQueriesSchemes": [
           "instagram",
@@ -120,6 +120,14 @@
           "cameraPermission": "Permita que o Nookly escaneie seus livros.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false,
+          "photosPermission": "Permite escolher imagens para os livros, o diário, o perfil e a sala.",
+          "cameraPermission": "Permita que o Nookly escaneie seus livros."
         }
       ],
       "expo-image",

@@ -28,7 +28,13 @@ export function useBookCoverUri(book?: Pick<Book, 'coverUrl' | 'artwork'>, face:
     let live = true;
     void resolveBookTexture(supabase, scope, photo)
       .then((uri) => {
-        if (uri) resolvedUriCache.set(key, uri);
+        if (uri) {
+          resolvedUriCache.set(key, uri);
+          if (resolvedUriCache.size > 256) {
+            const oldest = resolvedUriCache.keys().next().value;
+            if (oldest) resolvedUriCache.delete(oldest);
+          }
+        }
         if (live) setResolved({ key, uri, settled: true });
       })
       .catch(() => {

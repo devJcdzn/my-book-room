@@ -27,7 +27,7 @@ test('normaliza URLs de capa do Google Books para HTTPS sem dobra edge=curl', ()
   assert.equal(normalizeGoogleCoverUrl('https://evil.example.com/cover.jpg'), undefined);
 });
 
-test('mescla Open Library em inglês com Google Books em PT-BR preservando workKey canônico, capa BR e ambos os locales', () => {
+test('mescla Open Library em inglês com Google Books em PT-BR mantendo texto PT-BR, capa original em inglês e ambos os locales', () => {
   const openLibraryCandidate: NormalizedBookCandidate = {
     source: 'open_library',
     workKey: '/works/OL17352669W',
@@ -43,6 +43,7 @@ test('mescla Open Library em inglês com Google Books em PT-BR preservando workK
     coverId: 1111,
     coverUrl: 'https://covers.openlibrary.org/b/id/1111-M.jpg?default=false',
     coverSource: 'open_library',
+    coverLanguage: 'en',
   };
 
   const googlePtCandidate: NormalizedBookCandidate = {
@@ -58,6 +59,7 @@ test('mescla Open Library em inglês com Google Books em PT-BR preservando workK
     totalPagesSource: 'google_books',
     coverUrl: 'http://books.google.com/books/content?id=brVol1234&printsec=frontcover&img=1&zoom=1&edge=curl',
     coverSource: 'google_books',
+    coverLanguage: 'pt',
     publisher: 'Suma',
     description: 'Na China dos anos 1960, um projeto secreto militar envia sinais ao espaço.',
   };
@@ -74,8 +76,8 @@ test('mescla Open Library em inglês com Google Books em PT-BR preservando workK
   assert.equal(book.firstPublishYear, 2008);
   assert.equal(book.totalPages, 320);
   assert.equal(book.publisher, 'Suma');
-  assert.ok(book.coverUrl?.startsWith('https://books.google.com/'));
-  assert.ok(!book.coverUrl?.includes('edge=curl'));
+  assert.equal(book.coverUrl, 'https://covers.openlibrary.org/b/id/1111-M.jpg?default=false');
+  assert.equal(book.coverSource, 'open_library');
   assert.equal(book.metadataSource, 'merged');
   assert.equal(book.extraLocales.length, 1);
   assert.equal(book.extraLocales[0]?.locale, 'en');
@@ -228,4 +230,16 @@ test('helpers de chave canônica e reviewKey protegem contra chaves /works/gb: i
   assert.equal(resolveCommunityReviewKey({ workKey: 'isbn:9788535914849' }), 'isbn:9788535914849');
   assert.equal(resolveCommunityReviewKey({ workKey: 'gb:abc12345', isbn: '978-85-359-1484-9' }), 'isbn:9788535914849');
   assert.equal(resolveCommunityReviewKey({ workKey: 'gb:abc12345' }), 'gb:abc12345');
+});
+
+
+test('ISBN search preserves the requested edition identifier without changing normal title results', () => {
+  const books = mergeBookCandidates([{
+    source: 'open_library', workKey: '/works/OL262758W', title: 'The Hobbit', author: 'J.R.R. Tolkien',
+    language: 'en', isbn: '9780547928227', isbns: ['9780547928227', '9786555110913'],
+  }], 'pt');
+  const preferred = books[0].isbn;
+  assert.equal(rankMergedBooks(books, '9780547928227', 'pt')[0].isbn, '9780547928227');
+  assert.equal(rankMergedBooks(books, 'The Hobbit', 'pt')[0].isbn, preferred);
+  assert.equal(books[0].isbn, preferred);
 });

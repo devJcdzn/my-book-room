@@ -11,18 +11,15 @@ import { showAlert } from '@/src/components/app-dialog';
 import { PlusPendingRelease, type PlusReleaseState } from '@/src/components/plus-pending-release';
 import { getLibraryPalette } from '@/src/library-palette';
 import { completePlusPurchase, confirmPlusPurchase, getPlusPurchaseDiagnostics, type PlusPurchaseDiagnostics } from '@/src/services/collection-purchases';
+import { trackEvent } from '@/src/services/analytics';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { colors, controls, darkTheme, nooklyWordmark, radii, typography } from '@/src/theme';
-import { PLUS_FEATURES, PLUS_GENERAL_PAYWALL, type PlusFeature, type PlusOutcome, type PlusTestimonial } from '@/src/utils/plus-paywall';
+import { PLUS_FEATURES, PLUS_GENERAL_PAYWALL, type PlusFeature, type PlusOutcome } from '@/src/utils/plus-paywall';
 
 const FEATURE_HERO_ART = {
   general: require('@/assets/onboarding/niko-reading.webp'),
-  activity: require('@/assets/onboarding/reading-journal.webp'),
-  estimate: require('@/assets/onboarding/reading-timer.webp'),
   routine: require('@/assets/onboarding/niko-rhythm.webp'),
   favorites: require('@/assets/onboarding/book-stack.webp'),
-  share: require('@/assets/onboarding/niko-moment.webp'),
-  journalShare: require('@/assets/onboarding/reading-journal.webp'),
 } as const;
 
 export function ContextualPlusPaywall({
@@ -55,6 +52,12 @@ export function ContextualPlusPaywall({
   const [diagnostics, setDiagnostics] = useState<PlusPurchaseDiagnostics | null>(null);
   const busy = useCollectionPurchases(state => state.busy);
   useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    trackEvent('plus_paywall_opened', {
+      source: fromOnboarding ? 'onboarding' : feature ? 'contextual' : 'general',
+      feature: feature ?? 'general',
+    });
+  }, [feature, fromOnboarding]);
 
   const specific = feature ? PLUS_FEATURES[feature] : null;
   const copy = specific ?? PLUS_GENERAL_PAYWALL;
@@ -141,11 +144,16 @@ export function ContextualPlusPaywall({
         <Text accessibilityRole="header" style={[styles.wordmark, { color: ink }]}>nookly</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Fechar planos"
+          accessibilityLabel={fromOnboarding ? 'Continuar grátis' : 'Fechar planos'}
           onPress={onClose}
-          style={({ pressed }) => [styles.close, { backgroundColor: surface, borderColor: line }, pressed && controls.buttonPressed]}
+          style={({ pressed }) => [
+            fromOnboarding ? styles.continueFree : [styles.close, { backgroundColor: surface, borderColor: line }],
+            pressed && controls.buttonPressed,
+          ]}
         >
-          <Ionicons name="close" size={20} color={ink} />
+          {fromOnboarding
+            ? <Text style={{ color: accent, fontSize: 16, fontWeight: '600' }}>Continuar grátis</Text>
+            : <Ionicons name="close" size={20} color={ink} />}
         </Pressable>
       </View>
 
@@ -233,29 +241,9 @@ export function ContextualPlusPaywall({
           <>
             <View style={styles.generalHero}>
               <Image source={heroArt} contentFit="contain" style={styles.generalHeroImage} accessible={false} />
-              <Text style={[styles.eyebrow, { color: accent }]}>{PLUS_GENERAL_PAYWALL.eyebrow}</Text>
-              <Text accessibilityRole="header" style={[styles.title, { color: ink }]}>{PLUS_GENERAL_PAYWALL.title}</Text>
-              <Text style={[styles.description, { color: muted }]}>{PLUS_GENERAL_PAYWALL.description}</Text>
-            </View>
-
-            <View style={styles.laurelRow}>
-              <View style={styles.laurelBadge}>
-                <Ionicons name="leaf-outline" size={22} color={accent} style={styles.laurelLeafLeft} accessible={false} />
-                <View style={styles.laurelCenter}>
-                  <Text style={[styles.laurelValue, { color: ink }]}>{PLUS_GENERAL_PAYWALL.socialProof.reviewsCount}</Text>
-                  <Text style={[styles.laurelLabel, { color: muted }]}>{PLUS_GENERAL_PAYWALL.socialProof.reviewsLabel}</Text>
-                </View>
-                <Ionicons name="leaf-outline" size={22} color={accent} style={styles.laurelLeafRight} accessible={false} />
-              </View>
-
-              <View style={styles.laurelBadge}>
-                <Ionicons name="leaf-outline" size={22} color={accent} style={styles.laurelLeafLeft} accessible={false} />
-                <View style={styles.laurelCenter}>
-                  <Text style={[styles.laurelValue, { color: ink }]}>{PLUS_GENERAL_PAYWALL.statValue}</Text>
-                  <Text style={[styles.laurelLabel, { color: muted }]}>{PLUS_GENERAL_PAYWALL.statLabel}</Text>
-                </View>
-                <Ionicons name="leaf-outline" size={22} color={accent} style={styles.laurelLeafRight} accessible={false} />
-              </View>
+              {!fromOnboarding && <Text style={[styles.eyebrow, { color: accent }]}>{PLUS_GENERAL_PAYWALL.eyebrow}</Text>}
+              <Text accessibilityRole="header" style={[styles.title, { color: ink }]}>{fromOnboarding ? 'Conheça o Nookly+' : PLUS_GENERAL_PAYWALL.title}</Text>
+              <Text style={[styles.description, { color: muted }]}>{fromOnboarding ? 'Sua estante, o diário e os Insights são gratuitos. A assinatura acrescenta dois recursos.' : PLUS_GENERAL_PAYWALL.description}</Text>
             </View>
 
             <View style={styles.outcomesList}>
@@ -275,51 +263,6 @@ export function ContextualPlusPaywall({
           </>
         )}
 
-        <View style={styles.testimonialsSection}>
-          <View style={styles.testimonialsHeader}>
-            <Text accessibilityRole="header" style={[styles.communityHeadline, { color: ink }]}>
-              {PLUS_GENERAL_PAYWALL.socialProof.headline}
-            </Text>
-            <View style={styles.avatarCluster} accessible={false}>
-              {PLUS_GENERAL_PAYWALL.testimonials.map((t, index) => (
-                <View
-                  key={t.id}
-                  style={[
-                    styles.clusterAvatar,
-                    { backgroundColor: t.color, borderColor: pageBg, marginLeft: index === 0 ? 0 : -10 },
-                  ]}
-                >
-                  <Text style={styles.clusterAvatarText}>{t.initial}</Text>
-                </View>
-              ))}
-            </View>
-            <View style={styles.ratingLaurelRow}>
-              <Ionicons name="leaf-outline" size={18} color={terracotta} style={styles.laurelLeafLeft} accessible={false} />
-              <View style={styles.ratingLaurelCenter}>
-                <View style={styles.ratingScoreRow}>
-                  <Text style={[styles.ratingScore, { color: ink }]}>{PLUS_GENERAL_PAYWALL.socialProof.rating}</Text>
-                  <Text style={[styles.ratingStars, { color: terracotta }]}>★★★★★</Text>
-                </View>
-                <Text style={[styles.ratingSubtext, { color: muted }]}>{PLUS_GENERAL_PAYWALL.socialProof.usersLabel}</Text>
-              </View>
-              <Ionicons name="leaf-outline" size={18} color={terracotta} style={styles.laurelLeafRight} accessible={false} />
-            </View>
-          </View>
-
-          <View style={styles.testimonialsList}>
-            {PLUS_GENERAL_PAYWALL.testimonials.map((item) => (
-              <TestimonialCard
-                key={item.id}
-                item={item}
-                surface={surface}
-                border={border}
-                ink={ink}
-                muted={muted}
-                terracotta={terracotta}
-              />
-            ))}
-          </View>
-        </View>
       </ScrollView>
 
       <View style={[styles.footer, { backgroundColor: surface, borderTopColor: border }]}>
@@ -340,6 +283,7 @@ export function ContextualPlusPaywall({
                     onPress={() => {
                       haptic();
                       setPeriod(value);
+                      if (!active) trackEvent('plus_plan_selected', { plan: value, feature: feature ?? 'general' });
                     }}
                     style={({ pressed }) => [
                       styles.plan,
@@ -458,38 +402,6 @@ function OutcomeCard({
   );
 }
 
-function TestimonialCard({
-  item,
-  surface,
-  border,
-  ink,
-  muted,
-  terracotta,
-}: {
-  item: PlusTestimonial;
-  surface: string;
-  border: string;
-  ink: string;
-  muted: string;
-  terracotta: string;
-}) {
-  return (
-    <View style={[styles.testimonialCard, { backgroundColor: surface, borderColor: border }]}>
-      <View style={styles.testimonialHeader}>
-        <View style={[styles.testimonialAvatar, { backgroundColor: item.color }]}>
-          <Text style={styles.testimonialAvatarText}>{item.initial}</Text>
-        </View>
-        <View style={styles.testimonialIdentity}>
-          <Text style={[styles.testimonialName, { color: ink }]}>{item.name}</Text>
-          <Text style={[styles.testimonialRole, { color: muted }]}>{item.role}</Text>
-        </View>
-        <Text style={[styles.testimonialStars, { color: terracotta }]} accessible={false}>★★★★★</Text>
-      </View>
-      <Text style={[styles.testimonialQuote, { color: ink }]}>“{item.quote}”</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 22,
@@ -503,6 +415,7 @@ const styles = StyleSheet.create({
     fontWeight: nooklyWordmark.fontWeight,
     letterSpacing: 22 * nooklyWordmark.tracking,
   },
+  continueFree: { minHeight: 44, flexShrink: 1, justifyContent: 'center' },
   close: {
     width: 38,
     height: 38,
@@ -602,40 +515,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  laurelRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 24,
-    paddingVertical: 4,
-  },
-  laurelBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  laurelLeafLeft: {
-    transform: [{ scaleX: -1 }, { rotate: '-18deg' }],
-    opacity: 0.85,
-  },
-  laurelLeafRight: {
-    transform: [{ rotate: '-18deg' }],
-    opacity: 0.85,
-  },
-  laurelCenter: {
-    alignItems: 'center',
-    gap: 1,
-  },
-  laurelValue: {
-    fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 26,
-    fontVariant: ['tabular-nums'],
-  },
-  laurelLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
   outcomesList: {
     gap: 10,
   },
@@ -668,113 +547,6 @@ const styles = StyleSheet.create({
   outcomeDescription: {
     fontSize: 13,
     lineHeight: 18,
-  },
-  testimonialsSection: {
-    gap: 14,
-    paddingTop: 10,
-  },
-  testimonialsHeader: {
-    alignItems: 'center',
-    gap: 10,
-  },
-  communityHeadline: {
-    fontFamily: typography.editorial,
-    fontSize: 24,
-    lineHeight: 30,
-    textAlign: 'center',
-  },
-  avatarCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clusterAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clusterAvatarText: {
-    color: colors.white,
-    fontFamily: typography.editorial,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  ratingLaurelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  ratingLaurelCenter: {
-    alignItems: 'center',
-    gap: 1,
-  },
-  ratingScoreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  ratingScore: {
-    fontSize: 15,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  ratingStars: {
-    fontSize: 13,
-    letterSpacing: 1,
-  },
-  ratingSubtext: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  testimonialsList: {
-    gap: 10,
-  },
-  testimonialCard: {
-    padding: 15,
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    gap: 8,
-  },
-  testimonialHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  testimonialAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  testimonialAvatarText: {
-    color: colors.white,
-    fontFamily: typography.editorial,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  testimonialIdentity: {
-    flex: 1,
-    gap: 1,
-  },
-  testimonialName: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  testimonialRole: {
-    fontSize: 11,
-  },
-  testimonialStars: {
-    fontSize: 12,
-    letterSpacing: 1,
-  },
-  testimonialQuote: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   footer: {
     width: '100%',

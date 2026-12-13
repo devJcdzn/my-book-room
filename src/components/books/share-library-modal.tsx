@@ -20,6 +20,12 @@ import {
 } from '@/src/components/books/library-share-card';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import {
+  ShareRoomLinkBody,
+  ShareRoomLinkFooter,
+  useSharedRoomLinkController,
+  type ShareRoomLinkPalette,
+} from '@/src/components/room/share-room-link-panel';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
 import { getLibrarySheetContrast } from '@/src/library-palette';
@@ -31,17 +37,20 @@ import {
   computeReadingStats,
   formatReadingStatsSummary,
 } from '@/src/services/share-room';
-import { useLibraryStore } from '@/src/store/library-store';
+import { useLibraryStore, type ShelfBooks, type ShelfEdits } from '@/src/store/library-store';
 import { colors, darkTheme, radii } from '@/src/theme';
 import { resolveSceneAmbience } from '@/src/types/ambience';
 
+type LibraryShareTab = LibraryShareFormat | 'link';
+
 const FORMAT_TABS: readonly {
-  id: LibraryShareFormat;
+  id: LibraryShareTab;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   { id: 'story', label: 'Story', icon: 'phone-portrait-outline' },
   { id: 'feed', label: 'Feed', icon: 'grid-outline' },
+  { id: 'link', label: 'Link 3D', icon: 'link-outline' },
 ];
 
 const FILTER_OPTIONS: readonly {
@@ -57,12 +66,18 @@ const FILTER_OPTIONS: readonly {
 export function ShareLibraryModal({
   visible,
   onClose,
+  layout,
+  placements,
+  collectionName,
 }: {
+  layout: ShelfBooks;
+  placements: ShelfEdits['placements'];
+  collectionName?: string;
   visible: boolean;
   onClose: () => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const books = useLibraryStore((state) => state.books);
+  const { books } = layout;
   const favoriteBookIds = useLibraryStore((state) => state.favoriteBookIds);
   const activeBookId = useLibraryStore((state) => state.activeBookId);
   const readerName = useLibraryStore((state) => state.profile.name);
@@ -73,7 +88,9 @@ export function ShareLibraryModal({
   const globalAmbience = resolveSceneAmbience(ambienceMode);
   const isDark = appearance.isDarkSurface;
 
-  const [format, setFormat] = useState<LibraryShareFormat>('story');
+  const [activeTab, setActiveTab] = useState<LibraryShareTab>('story');
+  const format: LibraryShareFormat = activeTab === 'feed' ? 'feed' : 'story';
+  const isLinkMode = activeTab === 'link';
   const [filter, setFilter] = useState<LibraryShareFilter>('all');
   const [showStats, setShowStats] = useState(true);
   const [shareLightsOverride, setShareLightsOverride] = useState<boolean | null>(null);
@@ -94,10 +111,13 @@ export function ShareLibraryModal({
   }, [visible, readinessKey]);
 
   const handleClose = () => {
+    setActiveTab('story');
     setShareLightsOverride(null);
     setError('');
     onClose();
   };
+
+  const linkController = useSharedRoomLinkController(visible && isLinkMode, handleClose);
 
   // Harmonize sheet seamlessly with the active library theme palette
   const sheetBg = appearance.palette.surface;
@@ -108,6 +128,18 @@ export function ShareLibraryModal({
   const sheetContrast = useMemo(() => getLibrarySheetContrast(appearance.palette), [appearance.palette]);
   const pillIdleBg = appearance.palette.background;
   const pillActiveBg = appearance.palette.mutedSurface;
+  const linkPalette = useMemo<ShareRoomLinkPalette>(() => ({
+    isDark,
+    surface: pillIdleBg,
+    surfaceElevated: pillActiveBg,
+    border: sheetBorder,
+    text: sheetText,
+    muted: sheetMuted,
+    accent: sheetAccent,
+    onAccent: sheetContrast.onAccent,
+    accentSoft: pillActiveBg,
+    danger: isDark ? darkTheme.danger : colors.danger,
+  }), [isDark, pillActiveBg, pillIdleBg, sheetAccent, sheetBorder, sheetContrast.onAccent, sheetMuted, sheetText]);
 
   const sheetHeight = Math.min(Math.round(height * 0.88), 720);
   const cardHeight = SHARE_CARD_HEIGHT[format];
@@ -142,59 +174,65 @@ export function ShareLibraryModal({
       header={(
         <View style={styles.controlsHeader}>
           <SegmentedTabs
-            items={FORMAT_TABS}
-            selected={format}
+            items={collectionName ? FORMAT_TABS.filter(tab => tab.id !== 'link') : FORMAT_TABS}
+            selected={activeTab}
             isNight={isDark}
             accentColor={sheetAccent}
             mutedColor={sheetMuted}
             borderColor={sheetBorder}
             onSelect={(next) => {
-              if (next !== format && !busy) {
+              if (next !== activeTab && !busy) {
                 if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                setFormat(next);
+                setActiveTab(next);
               }
             }}
           />
-          <View accessibilityRole="tablist" accessibilityLabel="Filtro da estante" style={styles.filterRow}>
-            {FILTER_OPTIONS.map((option) => {
-              const selected = option.id === filter;
-              return (
-                <Pressable
-                  key={option.id}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  disabled={busy}
-                  onPress={() => {
-                    if (selected) return;
-                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                    setFilter(option.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.softPill,
-                    {
-                      backgroundColor: selected ? sheetAccent : pillIdleBg,
-                      borderColor: selected ? sheetAccent : sheetBorder,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.softPillText,
-                      { color: selected ? sheetContrast.onAccent : sheetText },
-                      selected && styles.softPillTextActive,
+          {!collectionName && !isLinkMode ? (
+            <View accessibilityRole="tablist" accessibilityLabel="Filtro da estante" style={styles.filterRow}>
+              {FILTER_OPTIONS.map((option) => {
+                const selected = option.id === filter;
+                return (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    disabled={busy}
+                    onPress={() => {
+                      if (selected) return;
+                      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                      setFilter(option.id);
+                    }}
+                    style={({ pressed }) => [
+                      styles.softPill,
+                      {
+                        backgroundColor: selected ? sheetAccent : pillIdleBg,
+                        borderColor: selected ? sheetAccent : sheetBorder,
+                      },
+                      pressed && styles.pressed,
                     ]}
                   >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.softPillText,
+                        { color: selected ? sheetContrast.onAccent : sheetText },
+                        selected && styles.softPillTextActive,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
       )}
-      footer={(
+      footer={isLinkMode ? (
+        <View style={styles.footerWrap}>
+          <ShareRoomLinkFooter controller={linkController} palette={linkPalette} />
+        </View>
+      ) : (
         <View style={styles.footerWrap}>
           {error ? (
             <Text style={[styles.errorText, { color: isDark ? darkTheme.danger : colors.danger }]}>
@@ -213,6 +251,10 @@ export function ShareLibraryModal({
       )}
     >
       <View style={styles.body}>
+        {isLinkMode ? (
+          <ShareRoomLinkBody controller={linkController} palette={linkPalette} />
+        ) : (
+        <>
         {/* Scaled Card Preview */}
         <View style={styles.previewArea}>
           <View
@@ -239,7 +281,9 @@ export function ShareLibraryModal({
                 favoriteBookIds={favoriteBookIds}
                 activeBookId={activeBookId}
                 readerName={readerName}
-                libraryName={libraryName}
+                libraryName={collectionName ?? libraryName}
+                layout={layout}
+                placements={placements}
                 format={format}
                 filter={filter}
                 displayMode="mixed"
@@ -324,6 +368,8 @@ export function ShareLibraryModal({
             </Text>
           </Pressable>
         </View>
+        </>
+        )}
       </View>
     </LibrarySheet>
   );

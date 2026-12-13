@@ -117,6 +117,7 @@ export const searchBookSources = async (
     }
   }
 
+  if (signal?.aborted) throw signal.reason ?? new Error('Busca cancelada');
   if (normalizedQuery.length < 2) return sources.openLibrary.trendingBooks(page, signal);
 
   let catalogPage = emptyPage(page);
@@ -126,11 +127,12 @@ export const searchBookSources = async (
     // O catálogo remoto é uma aceleração opcional; a Open Library continua sendo o fallback.
   }
 
+  if (signal?.aborted) throw signal.reason ?? new Error('Busca cancelada');
   if (catalogPage.results.length >= OPEN_LIBRARY_PAGE_SIZE) return catalogPage;
 
   try {
     const openLibraryPage = await sources.openLibrary.searchBooks(normalizedQuery, page, signal);
-    if (sources.catalog.available) {
+    if (!signal?.aborted && sources.catalog.available) {
       for (const result of openLibraryPage.results) {
         void sources.catalog.upsertBook({ result, locale }).catch(() => undefined);
       }

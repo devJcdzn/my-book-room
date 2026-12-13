@@ -1,0 +1,76 @@
+{
+  "assets": [
+    {
+      "modelId": "succulent-plant",
+      "file": "succulent-plant.glb",
+      "preview": "succulent-plant.png",
+      "footprint": [
+        0.5,
+        0.5
+      ],
+      "height_tiles": 0.65,
+      "triangles": 2096,
+      "bytes": 155932
+    },
+    {
+      "modelId": "cactus-plant",
+      "file": "cactus-plant.glb",
+      "preview": "cactus-plant.png",
+      "footprint": [
+        0.48,
+        0.48
+      ],
+      "height_tiles": 0.95,
+      "triangles": 872,
+      "bytes": 48656
+    },
+    {
+      "modelId": "zz-plant",
+      "file": "zz-plant.glb",
+      "preview": "zz-plant.png",
+      "footprint": [
+        0.7,
+        0.7
+      ],
+      "height_tiles": 1.15,
+      "triangles": 4424,
+      "bytes": 326684
+    },
+    {
+      "modelId": "monstera-plant",
+      "file": "monstera-plant.glb",
+      "preview": "monstera-plant.png",
+      "footprint": [
+        1.05,
+        1.05
+      ],
+      "height_tiles": 1.5,
+      "triangles": 1408,
+      "bytes": 96240
+    },
+    {
+      "modelId": "snake-plant",
+      "file": "snake-plant.glb",
+      "preview": "snake-plant.png",
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 1.35,
+      "triangles": 1200,
+      "bytes": 87712
+    },
+    {
+      "modelId": "ficus-plant",
+      "file": "ficus-plant.glb",
+      "preview": "ficus-plant.png",
+      "footprint": [
+        0.95,
+        0.95
+      ],
+      "height_tiles": 2.0,
+      "triangles": 2568,
+      "bytes": 175776
+    }
+  ]
+}

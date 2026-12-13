@@ -1,0 +1,359 @@
+{
+  "status": "prototype; mobile performance unverified",
+  "camera": {
+    "projection": "orthographic",
+    "elevation_degrees": 30,
+    "azimuth_degrees": 45
+  },
+  "vertical_unit": 0.816496580927726,
+  "cat": "2D only; no cat mesh or GLB",
+  "assets": [
+    {
+      "name": "mesa",
+      "file": "glb/mesa.glb",
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "triangles": 2840,
+      "materials": [
+        "cozy_wood",
+        "cozy_outline"
+      ],
+      "bytes": 138380,
+      "physics": "static",
+      "scene_position": [
+        0.0,
+        -0.25,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "cadeira",
+      "file": "glb/cadeira.glb",
+      "footprint": [
+        0.75,
+        0.8
+      ],
+      "height_tiles": 1.55,
+      "triangles": 4064,
+      "materials": [
+        "cozy_fabric",
+        "cozy_wood",
+        "cozy_outline"
+      ],
+      "bytes": 241036,
+      "physics": "static",
+      "scene_position": [
+        -0.15000000596046448,
+        -1.149999976158142,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        3.1415927410125732
+      ]
+    },
+    {
+      "name": "luminaria",
+      "file": "glb/luminaria.glb",
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "triangles": 1272,
+      "materials": [
+        "cozy_wood",
+        "cozy_fabric",
+        "cozy_outline"
+      ],
+      "bytes": 69660,
+      "physics": "static",
+      "scene_position": [
+        -1.899999976158142,
+        1.899999976158142,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "planta",
+      "file": "glb/planta.glb",
+      "footprint": [
+        0.5,
+        0.5
+      ],
+      "height_tiles": 0.75,
+      "triangles": 2576,
+      "materials": [
+        "cozy_ceramic",
+        "cozy_soil",
+        "cozy_leaf",
+        "cozy_outline"
+      ],
+      "bytes": 99124,
+      "physics": "static",
+      "scene_position": [
+        0.4000000059604645,
+        -0.10000000149011612,
+        0.9797958731651306
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "tapete",
+      "file": "glb/tapete.glb",
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.026,
+      "triangles": 992,
+      "materials": [
+        "cozy_border",
+        "cozy_rug",
+        "cozy_outline"
+      ],
+      "bytes": 55052,
+      "physics": "static",
+      "scene_position": [
+        0.0,
+        -0.5,
+        0.004082482773810625
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "estante",
+      "file": "glb/estante.glb",
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "triangles": 3488,
+      "materials": [
+        "cozy_wood",
+        "cozy_outline"
+      ],
+      "bytes": 214500,
+      "physics": "static",
+      "scene_position": [
+        1.7999999523162842,
+        2.549999952316284,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "quadro",
+      "file": "glb/quadro.glb",
+      "footprint": [
+        0.65,
+        0.06
+      ],
+      "height_tiles": 0.85,
+      "triangles": 1744,
+      "materials": [
+        "cozy_wood",
+        "book_pages",
+        "art_terracotta",
+        "cozy_leaf",
+        "cozy_outline"
+      ],
+      "bytes": 99296,
+      "physics": "static",
+      "scene_position": [
+        -0.4000000059604645,
+        2.940000057220459,
+        1.551343560218811
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "livro",
+      "file": "glb/livro.glb",
+      "footprint": [
+        0.35,
+        0.25
+      ],
+      "height_tiles": 0.06,
+      "triangles": 1744,
+      "materials": [
+        "book_pages",
+        "book_cover",
+        "book_spine",
+        "cozy_outline"
+      ],
+      "bytes": 102396,
+      "physics": "dynamic_book",
+      "scene_position": [
+        -0.30000001192092896,
+        -0.25,
+        0.9797958731651306
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "almofada",
+      "file": "glb/almofada.glb",
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.12,
+      "triangles": 616,
+      "materials": [
+        "cozy_cushion",
+        "cozy_outline"
+      ],
+      "bytes": 30364,
+      "physics": "static",
+      "scene_position": [
+        1.7999999523162842,
+        -2.0999999046325684,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "piso",
+      "file": "glb/piso.glb",
+      "footprint": [
+        6,
+        6
+      ],
+      "height_tiles": 0.08,
+      "triangles": 880,
+      "materials": [
+        "cozy_floor",
+        "cozy_border",
+        "cozy_outline"
+      ],
+      "bytes": 47560,
+      "physics": "static",
+      "scene_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "parede-esquerda",
+      "file": "glb/parede-esquerda.glb",
+      "footprint": [
+        6,
+        0.08
+      ],
+      "height_tiles": 3.2,
+      "triangles": 1368,
+      "materials": [
+        "cozy_wall_left",
+        "cozy_outline",
+        "cozy_outline"
+      ],
+      "bytes": 78620,
+      "physics": "static",
+      "scene_position": [
+        -3.0,
+        0.0,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        1.5707963705062866
+      ]
+    },
+    {
+      "name": "parede-direita",
+      "file": "glb/parede-direita.glb",
+      "footprint": [
+        6,
+        0.08
+      ],
+      "height_tiles": 3.2,
+      "triangles": 1368,
+      "materials": [
+        "cozy_wall_right",
+        "cozy_outline",
+        "cozy_outline"
+      ],
+      "bytes": 78616,
+      "physics": "static",
+      "scene_position": [
+        0.0,
+        3.0,
+        0.0
+      ],
+      "scene_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "livro-aberto",
+      "file": "glb/livro-aberto.glb",
+      "footprint": [
+        0.53,
+        0.31
+      ],
+      "height_tiles": 0.035,
+      "materials": [
+        "book_cover",
+        "book_pages",
+        "cozy_outline"
+      ],
+      "physics": "static",
+      "triangles": 352,
+      "bytes": 26128
+    }
+  ],
+  "totals": {
+    "triangles": 23304,
+    "bytes": 1280732
+  },
+  "revision": "base-outlines-v1"
+}

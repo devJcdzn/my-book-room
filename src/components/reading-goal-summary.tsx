@@ -1,20 +1,113 @@
 import { PrimaryButton } from '@/src/components/primary-button';
 import { useCollectionPurchases } from '@/src/services/collection-access';
+import { hasPlusAccess } from '@/src/config/features';
 import { useOpenPlus } from '@/src/components/plus-cta';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Canvas, Circle, Path, Skia } from '@shopify/react-native-skia';
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
 import { annualProgress, goalUnits, habitProgress, routineProgress } from '@/src/utils/reading-goal';
 
+function buildArcPath(cx: number, cy: number, radius: number, startDeg: number, sweepDeg: number) {
+  const path = Skia.Path.Make();
+  if (sweepDeg <= 0.5) return path;
+  const rect = Skia.XYWHRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  path.addArc(rect, startDeg, sweepDeg);
+  return path;
+}
+
+export function ReadingGoalRing({ night, size = 34 }: { night: boolean; size?: number }) {
+  const annualGoal = useLibraryStore(state => state.profile.annualGoal);
+  const books = useLibraryStore(state => state.books);
+
+  const annual = annualGoal ? annualProgress(books, annualGoal.year) : 0;
+  const ratio = annualGoal ? Math.min(1, annual / Math.max(1, annualGoal.target)) : 0;
+  const reached = Boolean(annualGoal && annual >= annualGoal.target);
+
+  const accent = night ? darkTheme.selectionText : colors.sageDark;
+  const fillColor = reached ? (night ? '#E5B96F' : '#B67725') : accent;
+  const trackColor = night ? 'rgba(246, 239, 229, 0.16)' : 'rgba(83, 97, 73, 0.18)';
+  const centerColor = reached ? fillColor : (night ? darkTheme.textMuted : colors.muted);
+
+  const strokeWidth = 2.7;
+  const center = size / 2;
+  const radius = center - strokeWidth / 2 - 1;
+
+  const progressPath = useMemo(() => {
+    if (ratio <= 0 || ratio >= 1) return null;
+    const sweep = Math.min(352, Math.max(14, ratio * 360));
+    return buildArcPath(center, center, radius, -90, sweep);
+  }, [center, radius, ratio]);
+
+  const description = annualGoal
+    ? `${annual}/${annualGoal.target} ${annualGoal.target === 1 ? 'livro' : 'livros'} em ${annualGoal.year}`
+    : null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={description ? `Meta anual: ${description}` : 'Configurar meta anual'}
+      onPress={() => {
+        if (Platform.OS === 'ios') void Haptics.selectionAsync();
+        router.push('/reading-goals');
+      }}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.ringButton,
+        { width: size, height: size },
+        pressed && controls.buttonPressed,
+      ]}
+    >
+      <Canvas pointerEvents="none" style={{ width: size, height: size }}>
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          style="stroke"
+          strokeWidth={strokeWidth}
+          color={trackColor}
+        />
+        {reached ? (
+          <Circle
+            cx={center}
+            cy={center}
+            r={radius}
+            style="stroke"
+            strokeWidth={strokeWidth}
+            color={fillColor}
+          />
+        ) : progressPath ? (
+          <Path
+            path={progressPath}
+            style="stroke"
+            strokeWidth={strokeWidth}
+            strokeCap="round"
+            color={fillColor}
+          />
+        ) : null}
+      </Canvas>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ringCenterIcon]}>
+        <Ionicons
+          name={reached ? 'trophy' : 'flag'}
+          size={12}
+          color={centerColor}
+          accessible={false}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
 const WEEK_LABELS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] as const;
 
 export function ReadingGoalSummary({ night, compact = false }: { night: boolean; compact?: boolean }) {
   const openPlus = useOpenPlus('routine');
-  const habitGoalsEnabled = useCollectionPurchases(state => state.plus);
+  const habitGoalsEnabled = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const profile = useLibraryStore(state => state.profile);
   const books = useLibraryStore(state => state.books);
   const sessions = useLibraryStore(state => state.readingSessions);
@@ -69,14 +162,14 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
       <Pressable accessibilityRole="button" accessibilityLabel={description ? `Minhas metas, ${description}` : 'Configurar metas'}
         onPress={() => router.push('/reading-goals')}
         style={({ pressed }) => [styles.compact, pressed && controls.buttonPressed]}>
-        <Ionicons name="flag-outline" color={accent} size={18} />
+        <Ionicons name={annualGoal && annual >= annualGoal.target ? 'trophy-outline' : 'flag-outline'} color={accent} size={16} />
         <View style={styles.compactMetrics}>
           {annualGoal && <View style={styles.compactMetric}>
-            <Text style={[styles.compactLabel, { color: ink }]}>{annualLabel}</Text>
+            <Text style={[styles.compactLabel, { color: ink }]}>{annualLabel} em {annualGoal.year}</Text>
             {progress(annual, annualGoal.target, 'Meta anual')}
           </View>}
           {habit && habitGoal && <View style={styles.compactMetric}>
-            <Text style={[styles.compactLabel, { color: ink }]}>{habitLabel}</Text>
+            <Text style={[styles.compactLabel, { color: ink }]}>{habitLabel} na semana</Text>
             {progress(habit.week, habitGoal.days, 'Meta semanal')}
           </View>}
           {!description && <Text style={[styles.compactLabel, { color: ink }]}>Configurar metas</Text>}
@@ -337,10 +430,19 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     borderWidth: 1,
   },
+  ringButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.full,
+  },
+  ringCenterIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   compact: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 5 },
   compactMetrics: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   compactMetric: { flexGrow: 1, flexBasis: 88, gap: 4 },
-  compactLabel: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  compactLabel: { fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
   copy: { flex: 1 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headingCopy: { flex: 1, gap: 2 },

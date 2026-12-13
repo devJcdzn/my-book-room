@@ -1,3 +1,5 @@
+import { fetchChristmasClaim } from './christmas-gift';
+import { withChristmasClaim } from '@/src/utils/christmas-rewards';
 import { cloudBookTextures } from '@/src/utils/book-texture-state';
 import { cloudAvatar } from '@/src/types/profile-avatar';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -59,13 +61,14 @@ export const fetchLibraryBackup = async (
     .maybeSingle();
 
   if (error) throw error;
+  const christmasClaim = await fetchChristmasClaim(client, userId);
   if (!data) return null;
 
   const rawSnapshot = data.snapshot && typeof data.snapshot === 'object'
     ? data.snapshot as { stickerCreditVersion?: unknown; roomLayout?: { version?: number } }
     : {};
   return {
-    snapshot: createCloudLibrarySnapshot(normalizePersistedState(data.snapshot)),
+    snapshot: createCloudLibrarySnapshot(normalizePersistedState(withChristmasClaim(data.snapshot, christmasClaim))),
     revision: Number(data.revision),
     updatedAt: String(data.updated_at),
     requiresStickerCreditSync: typeof rawSnapshot.stickerCreditVersion !== 'number' || rawSnapshot.stickerCreditVersion < 1 || (rawSnapshot.roomLayout?.version ?? 0) < 3,
@@ -78,9 +81,10 @@ export const saveLibraryBackup = async (
   snapshot: PersistedLibraryState,
   expectedRevision: number | null,
 ): Promise<RemoteLibraryBackup> => {
+  const christmasClaim = await fetchChristmasClaim(client, userId);
   const { data, error } = await client.rpc('save_user_library_backup', {
     p_expected_revision: expectedRevision,
-    p_snapshot: createCloudLibrarySnapshot(snapshot),
+    p_snapshot: createCloudLibrarySnapshot(withChristmasClaim(snapshot, christmasClaim)),
   });
 
   if (error) throw error;

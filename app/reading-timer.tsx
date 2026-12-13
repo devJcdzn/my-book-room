@@ -1,8 +1,10 @@
+import { postSession } from '@/src/services/community';
 import { readingSessionNative } from '@/src/services/reading-session-native';
 import { useReadingClock } from '@/src/hooks/use-reading-clock';
 import { skipTourStep, TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { readingTourTask, TOUR } from '@/src/utils/onboarding';
 import { useCollectionPurchases } from '@/src/services/collection-access';
+import { hasPlusAccess } from '@/src/config/features';
 import { SessionPageReview } from '@/src/components/session-page-review';
 import { goalSessionFeedback } from '@/src/utils/reading-goal';
 import { FormScrollView } from '@/src/components/form-scroll-view';
@@ -154,7 +156,8 @@ export default function ReadingTimerScreen() {
       return;
     }
     if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showSaveFeedback(goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, session.readingDate, useCollectionPurchases.getState().plus));
+    showSaveFeedback(goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, session.readingDate, hasPlusAccess(useCollectionPurchases.getState().plus)));
+    postSession(session);
     setSavedSessionId(session.id);
   };
 
@@ -189,10 +192,9 @@ export default function ReadingTimerScreen() {
     });
 
   const guide = guided ? <TourHint night={isNight} title={task.title} text={task.text}
-    tapTargetHint={task.target !== 'diary' && task.target !== 'memory' && task.target !== 'save' ? 'Toque no botão destacado' : undefined}
-    action={task.target === 'diary' ? 'Abrir Diário' : task.target === 'memory' ? 'Escrever memória' : undefined}
-    onAction={task.target === 'diary' ? () => router.push({ pathname: '/book-journal', params: { bookId: timer.bookId } })
-      : task.target === 'memory' ? () => setNoteVisible(true) : undefined}
+    tapTargetHint={task.target === 'finish' ? 'Toque no botão destacado' : undefined}
+    action={task.target === 'memory' ? 'Escrever memória' : undefined}
+    onAction={task.target === 'memory' ? () => setNoteVisible(true) : undefined}
     onSkipStep={skipTourStep} /> : null;
 
   const content = (
@@ -319,7 +321,7 @@ export default function ReadingTimerScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={timer.phase === 'running' ? pauseTimer : resumeTimer}
-                style={({ pressed }) => [styles.primaryButton, styles.timerActionButton, guided && task.target === 'toggle' && tourTargetStyle(isNight), { backgroundColor: palette.action }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.primaryButton, styles.timerActionButton, { backgroundColor: palette.action }, pressed && styles.pressed]}
               >
                 <Ionicons color={palette.actionText} name={timer.phase === 'running' ? 'pause' : 'play'} size={18} />
                 <Text style={[styles.primaryButtonText, styles.timerActionText, { color: palette.actionText }]}>{timer.phase === 'running' ? 'Pausar' : 'Continuar'}</Text>

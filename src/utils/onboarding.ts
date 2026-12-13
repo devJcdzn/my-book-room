@@ -2,6 +2,9 @@ export const ONBOARDING_VERSION = 6;
 export const ONBOARDING_STEPS = 16;
 
 export const TOUR = {
+  shelves: 1,
+  catalogDemo: 2,
+  bookmark: 3,
   librarySetup: 4,
   profileSetup: 5,
   account: 6,
@@ -15,6 +18,29 @@ export const TOUR = {
   finish: 14,
   goal: 15,
 } as const;
+
+const STEP_NAMES: Record<number, string> = {
+  0: 'welcome',
+  [TOUR.shelves]: 'shelves',
+  [TOUR.catalogDemo]: 'catalog_demo',
+  [TOUR.bookmark]: 'bookmark',
+  [TOUR.librarySetup]: 'library_setup',
+  [TOUR.profileSetup]: 'profile_setup',
+  [TOUR.account]: 'account',
+  [TOUR.room]: 'room',
+  [TOUR.library]: 'library',
+  [TOUR.start]: 'start',
+  [TOUR.pause]: 'pause',
+  [TOUR.resume]: 'resume',
+  [TOUR.memory]: 'memory',
+  [TOUR.diary]: 'diary',
+  [TOUR.finish]: 'finish',
+  [TOUR.goal]: 'goal',
+};
+
+export function onboardingStepName(step: number) {
+  return STEP_NAMES[step] ?? `step_${step}`;
+}
 
 export const HABIT_QUESTIONS = [
   {
@@ -50,7 +76,20 @@ export const HABIT_QUESTIONS = [
   },
 ] as const;
 
+export type ReaderPath = 'resume' | 'organize' | 'wishlist' | 'import';
+
+export const libraryTour = [TOUR.shelves] as const;
+
+export function libraryTourIndex(step: number, path?: ReaderPath) {
+  return path === 'organize' ? libraryTour.findIndex(item => item === step) : -1;
+}
+
+export function validBookmark(page: string, total: number) {
+  return /^\d{1,5}$/.test(page) && Number(page) >= 1 && Number(page) <= total && total <= 99999;
+}
+
 export type OnboardingAnswers = {
+  path?: ReaderPath;
   frequency?: 'frequent' | 'sometimes' | 'returning';
   intention?: 'relax' | 'explore' | 'consistency';
   moment?: 'morning' | 'break' | 'evening' | 'flexible';
@@ -58,11 +97,14 @@ export type OnboardingAnswers = {
 
 export function normalizeOnboardingAnswers(value: unknown): OnboardingAnswers {
   if (!value || typeof value !== 'object') return {};
-  return Object.fromEntries(HABIT_QUESTIONS.flatMap((question) => {
+  const answers: OnboardingAnswers = Object.fromEntries(HABIT_QUESTIONS.flatMap((question) => {
     const answer = (value as Record<string, unknown>)[question.key];
     return question.options.some((option) => option.id === answer)
       ? [[question.key, answer]] : [];
   }));
+  const path = (value as OnboardingAnswers).path;
+  if (path === 'resume' || path === 'organize' || path === 'wishlist' || path === 'import') answers.path = path;
+  return answers;
 }
 
 export function normalizeOnboardingStep(step: unknown, version: unknown, status: unknown) {
@@ -126,7 +168,7 @@ export function guidedTourProgress(step: number): { current: number; total: numb
 }
 
 export function skippedTourStep(step: number) {
-  if (step <= TOUR.resume) return TOUR.memory;
+  if (step <= TOUR.memory) return TOUR.finish;
   if (step <= TOUR.diary) return TOUR.finish;
   return TOUR.goal;
 }
@@ -139,50 +181,34 @@ export function readingTourTask(step: number, phase: 'running' | 'paused' | 'rev
       target: 'save',
     } as const;
   }
-  if (step === TOUR.diary) {
-    return {
-      title: 'Veja sua memória no Diário',
-      text: 'Tudo que você anota durante a leitura fica organizado no Diário do livro.',
-      target: 'diary',
-    } as const;
-  }
   if (step === TOUR.finish) {
     return {
-      title: 'Finalize a sessão',
-      text: 'Toque no botão ■ destacado para revisar a página final e encerrar o cronômetro.',
+      title: 'Finalize quando quiser',
+      text: 'Toque no botão ■ destacado para marcar a página final e salvar esta sessão no histórico.',
       target: 'finish',
     } as const;
   }
-  if (step >= TOUR.memory) {
-    return {
-      title: 'Guarde uma memória',
-      text: 'Toque no lápis destacado para salvar uma citação, ideia ou impressão desta leitura.',
-      target: 'memory',
-    } as const;
-  }
-  return phase === 'paused'
-    ? {
-      title: 'Retome quando quiser',
-      text: 'Toque em ▶ para continuar contando — o tempo lido fica sempre salvo.',
-      target: 'toggle',
-    } as const
-    : {
-      title: 'Experimente pausar',
-      text: 'Toque no botão ❚❚ destacado. Você pode pausar ou sair do app sem perder o tempo.',
-      target: 'toggle',
-    } as const;
+  return {
+    title: 'No seu ritmo',
+    text: 'Pause quando precisar. Toque no lápis para guardar uma citação ou ideia, ou finalize quando terminar.',
+    target: 'memory',
+  } as const;
 }
 
 // Reconcile only the guided portion; never turn an old saved session into a new task.
-export function resumedTourStep(step: number, timerPhase?: 'running' | 'paused' | 'review', hasBook = false) {
+export function resumedTourStep(step: number, timerPhase?: 'running' | 'paused' | 'review', hasBook = false, path?: ReaderPath) {
+  if (step === TOUR.catalogDemo) return path === 'organize' ? TOUR.library : TOUR.librarySetup;
+  if (libraryTourIndex(step, path) >= 0) return step;
+  if (step === TOUR.bookmark && path) return hasBook ? TOUR.bookmark : TOUR.library;
+  // Versions with the habit survey saved answers at steps 1–3.
+  if (step > 0 && step < TOUR.librarySetup) return TOUR.librarySetup;
   if (step < TOUR.room || step >= TOUR.goal) return step;
   if (timerPhase) {
     if (timerPhase === 'review') return TOUR.finish;
-    if (step <= TOUR.start) return timerPhase === 'paused' ? TOUR.resume : TOUR.pause;
-    if (step === TOUR.pause && timerPhase === 'paused') return TOUR.resume;
-    if (step === TOUR.resume && timerPhase === 'running') return TOUR.memory;
+    if (step <= TOUR.resume) return TOUR.memory;
+    if (step === TOUR.diary) return TOUR.finish;
     return step;
   }
-  if (step >= TOUR.start) return hasBook ? TOUR.start : TOUR.library;
+  if (step === TOUR.room || step >= TOUR.start) return hasBook ? TOUR.start : TOUR.library;
   return step;
 }

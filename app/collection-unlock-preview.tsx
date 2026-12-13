@@ -1,3 +1,4 @@
+import { BETA_UNLOCK_ALL } from '@/src/config/features';
 import { Redirect, router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -77,22 +78,24 @@ export default function CollectionUnlockPreview() {
           </View>
         </View>
 
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: ink }]}>Nookly+</Text>
-          <View style={styles.grid}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPlusOpen(true)}
-              style={({ pressed }) => [
-                styles.chip,
-                { backgroundColor: surface, borderColor: border },
-                pressed && controls.buttonPressed,
-              ]}
-            >
-              <Text style={[styles.chipText, { color: ink }]}>Assinatura Nookly+</Text>
-            </Pressable>
+        {!BETA_UNLOCK_ALL && (
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: ink }]}>Nookly+</Text>
+            <View style={styles.grid}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPlusOpen(true)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  { backgroundColor: surface, borderColor: border },
+                  pressed && controls.buttonPressed,
+                ]}
+              >
+                <Text style={[styles.chipText, { color: ink }]}>Assinatura Nookly+</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        )}
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: ink }]}>Conjuntos de stickers (10)</Text>
@@ -192,7 +195,6 @@ export default function CollectionUnlockPreview() {
       <CollectionUnlock preview={collection} onPreviewClose={() => setCollection(undefined)} />
       <PlusUnlock
         preview={plusOpen}
-        previewFeature="journalShare"
         onPreviewClose={() => setPlusOpen(false)}
       />
       <StickerPackUnlock

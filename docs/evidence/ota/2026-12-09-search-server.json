@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-09T11:39:51.800Z",
+  "project": "hsvkqzpkmxntfejzoyka",
+  "function": "search-books",
+  "checks": [
+    {
+      "name": "English title",
+      "passed": true,
+      "status": 200,
+      "ms": 2609,
+      "sources": [
+        "catalog",
+        "google_books",
+        "open_library"
+      ],
+      "results": [
+        {
+          "title": "The Hobbit",
+          "author": "Jeff Barton",
+          "isbn": "9780761542797",
+          "hasCover": true
+        },
+        {
+          "title": "The Hobbit",
+          "author": "J.R.R. Tolkien",
+          "isbn": "9780544115552",
+          "hasCover": true
+        },
+        {
+          "title": "The Hobbit",
+          "author": "William Howard Green",
+          "hasCover": true
+        }
+      ]
+    },
+    {
+      "name": "Brazilian title",
+      "passed": true,
+      "status": 200,
+      "ms": 2171,
+      "sources": [
+        "catalog",
+        "google_books",
+        "open_library"
+      ],
+      "results": [
+        {
+          "title": "Dom Casmurro",
+          "author": "Machado de Assis",
+          "isbn": "9788506069783",
+          "hasCover": true
+        },
+        {
+          "title": "Dom Casmurro",
+          "author": "Toni Brandão",
+          "isbn": "9786555392364",
+          "hasCover": true
+        },
+        {
+          "title": "Dom Casmurro",
+          "author": ", infoprodutos PLR",
+          "isbn": "9781526069061",
+          "hasCover": true
+        }
+      ]
+    },
+    {
+      "name": "ISBN catalog",
+      "passed": true,
+      "status": 200,
+      "ms": 2034,
+      "sources": [
+        "catalog",
+        "google_books",
+        "open_library"
+      ],
+      "results": [
+        {
+          "title": "The Hobbit, Or, There and Back Again",
+          "author": "J.R.R. Tolkien",
+          "isbn": "9780547928227",
+          "coverId": 14624642,
+          "hasCover": true
+        }
+      ]
+    },
+    {
+      "name": "ISBN scanner",
+      "passed": true,
+      "status": 200,
+      "ms": 2034,
+      "sources": [
+        "catalog",
+        "google_books",
+        "open_library"
+      ],
+      "results": [
+        {
+          "title": "The Hobbit, Or, There and Back Again",
+          "author": "J.R.R. Tolkien",
+          "isbn": "9780547928227",
+          "coverId": 14624642,
+          "hasCover": true
+        }
+      ]
+    },
+    {
+      "name": "GET rejected",
+      "passed": true,
+      "status": 405
+    },
+    {
+      "name": "CORS preflight",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "Invalid JSON rejected",
+      "passed": true,
+      "status": 400
+    }
+  ],
+  "deployed": true,
+  "functionVersion": 4,
+  "status": "ACTIVE",
+  "localTestsPassed": 30,
+  "defaultProfileSelectorUnchanged": true,
+  "sourceHashes": {
+    "index.ts": "9380eaa42d44fa7fe21952939802e12282d1523e8a68506d9845e2d1254321a6",
+    "merge.ts": "1d76b27f43000db40c83046a9f7f8596824e4fe69dff9d97139771ffcad047e4",
+    "providers.ts": "ac8d779902e2b0711368b5a4f98d58342df195fe2ebe3eef5700c813447ffa32"
+  }
+}

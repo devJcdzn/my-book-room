@@ -49,7 +49,7 @@ function SheetModal({ visible = true, children, onDismiss, reduceMotion, ...prop
   return (
     <Modal {...props} statusBarTranslucent={false} visible={presented} animationType="none" onDismiss={onDismiss}>
       <Animated.View style={[styles.content, style]} pointerEvents={visible ? 'auto' : 'none'}>
-        <KeyboardAvoidingView enabled={Platform.OS === 'ios'} behavior="padding" style={styles.content}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.content}>
           <SafeAreaView edges={['top']} style={styles.content}>
             {visible ? children : retainedContent}
           </SafeAreaView>

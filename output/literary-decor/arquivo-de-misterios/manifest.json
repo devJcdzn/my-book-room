@@ -1,0 +1,186 @@
+{
+  "collection": "Arquivo de mistérios",
+  "status": "art expansion; integration and mobile performance unverified",
+  "reference": "estudo-encantado approved pilot",
+  "vertical_unit": 0.816496580927726,
+  "outline_width": 0.002,
+  "camera": {
+    "projection": "orthographic",
+    "elevation_degrees": 30,
+    "azimuth_degrees": 45
+  },
+  "credit_policy": "1 compatible genre or Universal credit per object; metadata only",
+  "assets": [
+    {
+      "id": "archive-magnifier",
+      "label": "Lupa sobre envelopes",
+      "file": "archive-magnifier.glb",
+      "dimensions_blender": [
+        0.3639322519302368,
+        0.30448558926582336,
+        0.07494097948074341
+      ],
+      "footprint_tiles": [
+        0.3639322519302368,
+        0.30448558926582336
+      ],
+      "height_tiles": 0.0917835802761028,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 5136,
+      "materials": [
+        "archive_paper.014",
+        "study_pages.016",
+        "archive_wood.014",
+        "archive_marker.010",
+        "study_brass.024",
+        "archive_lens.006",
+        "study_outline.052"
+      ],
+      "bytes": 285576,
+      "creditCost": 1,
+      "genres": [
+        "mystery"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "archive-magnifier-view-1.png",
+        "archive-magnifier-view-2.png",
+        "archive-magnifier-view-3.png",
+        "archive-magnifier-view-4.png"
+      ]
+    },
+    {
+      "id": "archive-pocket-watch",
+      "label": "Relógio de bolso em suporte",
+      "file": "archive-pocket-watch.glb",
+      "dimensions_blender": [
+        0.3219491243362427,
+        0.16393226385116577,
+        0.2407081574201584
+      ],
+      "footprint_tiles": [
+        0.3219491243362427,
+        0.16393226385116577
+      ],
+      "height_tiles": 0.2948060813024583,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 8456,
+      "materials": [
+        "study_brass.024",
+        "archive_paper.014",
+        "archive_wood.014",
+        "mare_sand.014",
+        "study_outline.052"
+      ],
+      "bytes": 445312,
+      "creditCost": 1,
+      "genres": [
+        "mystery"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "archive-pocket-watch-view-1.png",
+        "archive-pocket-watch-view-2.png",
+        "archive-pocket-watch-view-3.png",
+        "archive-pocket-watch-view-4.png"
+      ]
+    },
+    {
+      "id": "archive-city-map",
+      "label": "Quadro com mapa abstrato",
+      "file": "archive-city-map.glb",
+      "dimensions_blender": [
+        0.6539322137832642,
+        0.08296611695550382,
+        0.6979543566703796
+      ],
+      "footprint_tiles": [
+        0.6539322137832642,
+        0.08296611695550382
+      ],
+      "height_tiles": 0.8548160187974634,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 5776,
+      "materials": [
+        "archive_wood.014",
+        "archive_paper.014",
+        "mare_stone.014",
+        "archive_marker.010",
+        "study_outline.052"
+      ],
+      "bytes": 292436,
+      "creditCost": 1,
+      "genres": [
+        "mystery"
+      ],
+      "surfaces": [
+        "wall"
+      ],
+      "pivot_type": "rear-center; wall lies in local XZ plane, front faces -Y",
+      "previews": [
+        "archive-city-map-view-1.png",
+        "archive-city-map-view-2.png",
+        "archive-city-map-view-3.png",
+        "archive-city-map-view-4.png"
+      ]
+    }
+  ],
+  "glb_roundtrip": [
+    {
+      "id": "archive-magnifier",
+      "dimensions": [
+        0.3639322519302368,
+        0.30448558926582336,
+        0.07494097948074341
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    },
+    {
+      "id": "archive-pocket-watch",
+      "dimensions": [
+        0.3219491243362427,
+        0.16393226385116577,
+        0.2407081574201584
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    },
+    {
+      "id": "archive-city-map",
+      "dimensions": [
+        0.6539322137832642,
+        0.08296611695550382,
+        0.6979543566703796
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": -0.3489771783351898,
+      "cameras": 0,
+      "lights": 0
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import type { PurchasesOffering } from 'react-native-purchases';
 
 import { useAuth } from '@/src/providers/auth-provider';
 import { useCollectionPurchases, PLUS_OFFERING } from '@/src/services/collection-access';
+import { hasPlusAccess } from '@/src/config/features';
 import { useLibraryStore } from '@/src/store/library-store';
 import { getLibraryPalette } from '@/src/library-palette';
 import { resolveAmbience } from '@/src/types/ambience';
@@ -19,7 +20,7 @@ export default function PlusScreen() {
   const expectedAccount = user?.id ?? null;
   const ready = useCollectionPurchases(state => state.ready);
   const checked = useCollectionPurchases(state => state.checked);
-  const plus = useCollectionPurchases(state => state.plus);
+  const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const [offering, setOffering] = useState<PurchasesOffering>();
   const [error, setError] = useState('');
@@ -45,6 +46,8 @@ export default function PlusScreen() {
     });
     return () => { live = false; };
   }, [ready, checked, plus, close]);
+
+  if (plus) return null;
 
   const message = error || (!ready && checked ? 'Os planos estão indisponíveis nesta versão do app.' : '');
   const sageBg = getLibraryPalette('sage')[night ? 'dark' : 'light'].background;

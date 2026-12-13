@@ -1,110 +1,173 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { requireOptionalNativeModule } from 'expo';
+import { Canvas, LinearGradient, Path, Shadow, vec } from '@shopify/react-native-skia';
+import * as Haptics from 'expo-haptics';
 import { Tabs, usePathname } from 'expo-router';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
+import { useAppearanceEditor, useLibraryAppearance } from '@/src/hooks/use-library-appearance';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useRoomEditor } from '@/src/store/room-editor-store';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme } from '@/src/theme';
 
 const items = {
-  index: { label: 'Ambiente', icon: 'home-outline' },
-  diary: { label: 'Diário', icon: 'reader-outline' },
-  books: { label: 'Biblioteca', icon: 'library-outline' },
-  activity: { label: 'Atividade', icon: 'time-outline' },
-  profile: { label: 'Perfil', icon: 'person-circle-outline' },
+  index: { label: 'Ambiente', icon: 'home-outline', active: 'home' },
+  diary: { label: 'Diário', icon: 'journal-outline', active: 'journal' },
+  books: { label: 'Biblioteca', icon: 'library-outline', active: 'library' },
+  activity: { label: 'Atividade', icon: 'time-outline', active: 'time' },
+  profile: { label: 'Perfil', icon: 'person-circle-outline', active: 'person-circle' },
 } as const;
-
-// An older development client may not contain the new native module yet.
-const glassModule = Platform.OS === 'ios' && requireOptionalNativeModule('ExpoGlassEffect')
-  // Load the native view only when the running binary contains its module.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  ? require('expo-glass-effect') as typeof import('expo-glass-effect')
-  : null;
-const supportsGlass = glassModule?.isLiquidGlassAvailable() ?? false;
-const GlassSurface = glassModule?.GlassView ?? View;
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-function Dock({ state, navigation, night }: TabBarProps & { night: boolean }) {
+function NooklyTabBar({ state, navigation, night, hidden }: TabBarProps & { night: boolean; hidden: boolean }) {
   const insets = useSafeAreaInsets();
-  const [reduceTransparency, setReduceTransparency] = useState(true);
+  const focused = useIsFocused();
+  const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
+  const [trackWidth, setTrackWidth] = useState(0);
+  const position = useSharedValue(state.index);
+  const tabWidth = trackWidth / state.routes.length;
+  const accent = night ? darkTheme.selectionText : colors.sageDark;
+  const ink = night ? darkTheme.textMuted : colors.muted;
+
   useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then(value => { if (active) setReduceTransparency(value); });
-    const subscription = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduceTransparency);
-    return () => { active = false; subscription.remove(); };
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
   }, []);
-  const glass = supportsGlass && !reduceTransparency;
-  const ink = night ? darkTheme.text : colors.ink;
-  const surface = night ? darkTheme.surface : colors.paper;
-  const buttons = state.routes.map((route, index) => {
-    const item = items[route.name as keyof typeof items];
-    if (!item) return null;
-    const focused = state.index === index;
-    const library = route.name === 'books';
-    return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={item.label}
-      accessibilityState={{ selected: focused }}
-      onPress={() => {
-        const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-        if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
-      }}
-      onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-      style={styles.tab}>
-      {({ pressed }) => <View style={[styles.indicator,
-        focused && { backgroundColor: night ? '#FFFFFF14' : '#33291F0D' },
-        pressed && { backgroundColor: night ? '#FFFFFF24' : '#33291F18' },
-      ]}>
-        <View style={[styles.icon, library && styles.library,
-          library && { backgroundColor: night ? darkTheme.primary : colors.sageDark },
-        ]}>
-          <Ionicons name={item.icon} size={library ? 24 : 25}
-            color={library ? (night ? darkTheme.actionText : colors.paper) : ink} accessible={false} />
+
+  useEffect(() => {
+    position.set(withSpring(state.index, {
+      stiffness: 640, damping: 48, overshootClamping: true, reduceMotion: ReduceMotion.System,
+    }));
+  }, [state.index, position]);
+
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateX: position.get() * tabWidth }],
+  }));
+
+  const concealed = hidden || (focused && keyboardOpen);
+  const visibility = useSharedValue(concealed ? 0 : 1);
+  useEffect(() => {
+    visibility.set(withTiming(concealed ? 0 : 1, {
+      duration: concealed ? 130 : 160, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System,
+    }));
+  }, [concealed, visibility]);
+  const reveal = useAnimatedStyle(() => ({
+    opacity: visibility.get(),
+    transform: [{ translateY: (1 - visibility.get()) * (80 + insets.bottom) }],
+  }));
+
+  return (
+    <Animated.View pointerEvents={concealed ? 'none' : 'box-none'} accessibilityElementsHidden={concealed}
+      importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'} style={[styles.dockSpace, reveal, {
+      bottom: Math.max(insets.bottom, 12),
+      paddingHorizontal: Math.max(24, insets.left, insets.right),
+    }]}>
+      <View style={[styles.surface, {
+        backgroundColor: night ? darkTheme.surface : colors.paper,
+        borderColor: night ? darkTheme.border : colors.line,
+      }]}>
+        <View accessibilityRole="tablist" style={styles.track}
+          onLayout={event => setTrackWidth(event.nativeEvent.layout.width)}>
+          {tabWidth > 0 && (
+            <Animated.View pointerEvents="none" style={[styles.marker, { width: tabWidth }, slide]}>
+              <Canvas style={styles.ribbon}>
+                <Path path="M8 12 Q8 6 14 6 H46 Q52 6 52 12 V72 Q52 75 49 74 L30 62 L11 74 Q8 75 8 72 Z">
+                  <LinearGradient start={vec(0, 6)} end={vec(0, 15)}
+                    colors={night
+                      ? ['#283229', '#566654', darkTheme.selection]
+                      : ['#99A28F', '#F2F5EB', colors.sageSoft]}
+                    positions={[0, 0.32, 1]} />
+                  <Shadow dx={0} dy={2} blur={2} color="rgba(22, 29, 18, 0.24)" />
+                </Path>
+              </Canvas>
+            </Animated.View>
+          )}
+          {state.routes.map((route, index) => {
+            const item = items[route.name as keyof typeof items];
+            const selected = state.index === index;
+            const color = selected ? accent : ink;
+            return (
+              <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={item.label}
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                  if (selected || event.defaultPrevented) return;
+                  void Haptics.selectionAsync();
+                  navigation.navigate(route.name);
+                }}
+                onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+                style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
+                <Ionicons name={selected ? item.active : item.icon} size={22} color={color} accessible={false} />
+              </Pressable>
+            );
+          })}
         </View>
-      </View>}
-    </Pressable>;
-  });
-  return <View pointerEvents="box-none" style={[styles.dockSpace, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-    <View style={[styles.shadow, !glass && { shadowColor: '#000', shadowOpacity: night ? 0.22 : 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 5 }, elevation: 6 }]}>
-      {glass ? <GlassSurface style={styles.surface} glassEffectStyle="regular" colorScheme={night ? 'dark' : 'light'}>{buttons}</GlassSurface>
-        : <View style={[styles.surface, { backgroundColor: surface, borderWidth: StyleSheet.hairlineWidth, borderColor: night ? darkTheme.border : colors.line }]}>{buttons}</View>}
-    </View>
-  </View>;
+      </View>
+    </Animated.View>
+  );
+}
+
+function isNestedTabRouteActive(route: TabBarProps['state']['routes'][number] | undefined) {
+  if (!route) return false;
+  const nestedState = route.state;
+  const nestedName = nestedState
+    ? nestedState.routes?.[nestedState.index ?? 0]?.name
+    : (route.params as { screen?: string } | undefined)?.screen;
+  return Boolean(nestedName && nestedName !== 'index');
 }
 
 export default function TabLayout() {
   const ambienceMode = useLibraryStore(state => state.ambienceMode);
   const night = resolveAmbience(ambienceMode) === 'night';
-  const libraryBg = useLibraryAppearance().palette.background;
+  const { palette, isDarkSurface } = useLibraryAppearance();
   const pathname = usePathname();
   const isOrganizing = useRoomEditor(state => Boolean(state.draft));
   const hasReadingSession = useLibraryStore(state => Boolean(state.activeReadingTimer));
-  const hidden = pathname === '/diary/note' || (pathname === '/' && (isOrganizing || hasReadingSession));
-  const hasOwnTopInset = pathname === '/diary/note' || pathname === '/diary/collection' || pathname === '/books/catalog';
+  const editingLibrary = useAppearanceEditor(state => !!state.draft);
+  const hasOwnTopInset = pathname === '/diary/collection' || pathname === '/books/catalog';
   return <Tabs screenOptions={{ headerShown: false, animation: 'none' }}
-    screenLayout={({ children, route }) => Platform.OS === 'ios' && route.name !== 'index'
+    screenLayout={({ children, route }) => route.name !== 'index'
       ? <SafeAreaView
           edges={hasOwnTopInset ? [] : ['top']}
-          style={{ flex: 1, backgroundColor: route.name === 'books' && pathname !== '/books/catalog' ? libraryBg : (night ? darkTheme.bg : colors.cream) }}
+          style={{ flex: 1, backgroundColor: route.name === 'books' && pathname !== '/books/catalog' ? palette.background : (night ? darkTheme.bg : colors.cream) }}
         >
           {children}
         </SafeAreaView>
       : children}
-    tabBar={props => hidden ? null : <Dock {...props} night={night} />}>
+    tabBar={props => {
+      const activeRoute = props.state.routes[props.state.index];
+      const hidden = isNestedTabRouteActive(activeRoute)
+        || editingLibrary
+        || (activeRoute?.name === 'index' && (isOrganizing || hasReadingSession));
+      return (
+        <NooklyTabBar
+          hidden={hidden}
+          {...props}
+          night={activeRoute?.name === 'books' ? isDarkSurface : night}
+        />
+      );
+    }}>
     {Object.entries(items).map(([name, item]) => <Tabs.Screen key={name} name={name} options={{ title: item.label }} />)}
   </Tabs>;
 }
 
 const styles = StyleSheet.create({
-  dockSpace: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 8, alignItems: 'center' },
-  shadow: { width: '100%', maxWidth: 480, borderRadius: 36 },
-  surface: { height: 64, borderRadius: 36, padding: 5, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
-  tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center' },
-  indicator: { width: '100%', maxWidth: 78, height: 54, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  library: { borderRadius: 22 },
+  dockSpace: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  surface: {
+    width: '100%', maxWidth: 400, borderRadius: 28, paddingHorizontal: 6, borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: colors.ink, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3,
+  },
+  track: { flexDirection: 'row', height: 56 },
+  marker: { position: 'absolute', top: 0, left: 0, height: 56, alignItems: 'center', justifyContent: 'center' },
+  ribbon: { position: 'absolute', top: -10, width: 60, height: 84 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.58 },
 });

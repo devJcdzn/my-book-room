@@ -1,6 +1,6 @@
 import { roomSupportSurfaces, validSupportedPiece } from '@/src/types/room-supports';
 import { create } from 'zustand';
-import { IAP_ENABLED } from '@/src/config/features';
+import { COLLECTION_IAP_ENABLED } from '@/src/config/features';
 import { ROOM_COLOR_CATEGORIES } from '@/src/types/room-customization';
 import type { RoomLayout, RoomPiece } from '@/src/types/room-layout';
 import type { PlusFeature } from '@/src/utils/plus-paywall';
@@ -158,14 +158,14 @@ export function ownedCollections(info: { entitlements: { active: Record<string, 
   return (Object.keys(PAID_COLLECTIONS) as PaidCollection[]).filter(id => info.entitlements.active[PAID_COLLECTIONS[id].entitlement]?.isActive === true);
 }
 
-export function lockedCollection(id: string | undefined, owned: readonly string[], enabled = IAP_ENABLED): PaidCollection | null {
+export function lockedCollection(id: string | undefined, owned: readonly string[], enabled = COLLECTION_IAP_ENABLED): PaidCollection | null {
   if (!enabled || !id) return null;
   return (Object.keys(PAID_COLLECTIONS) as PaidCollection[]).find(collection =>
     !owned.includes(collection) && (id === collection || id.startsWith(`${collection}-`) ||
       ROOM_COLOR_CATEGORIES.find(category => category.id === collection)?.colors.some(color => color.toLowerCase() === id.toLowerCase()))) ?? null;
 }
 
-export function accessibleRoomPiece(piece: RoomPiece, owned: readonly string[], enabled = IAP_ENABLED): RoomPiece {
+export function accessibleRoomPiece(piece: RoomPiece, owned: readonly string[], enabled = COLLECTION_IAP_ENABLED): RoomPiece {
   const modelLocked = lockedCollection(piece.modelId, owned, enabled);
   const colorLocked = lockedCollection(piece.color, owned, enabled);
   return modelLocked || colorLocked ? { ...piece,
@@ -175,7 +175,7 @@ export function accessibleRoomPiece(piece: RoomPiece, owned: readonly string[], 
 }
 
 // Resolve for display only: keep saved choices available after purchase or restore.
-export function accessibleRoomLayout(layout: RoomLayout, owned: readonly string[], enabled = IAP_ENABLED): RoomLayout {
+export function accessibleRoomLayout(layout: RoomLayout, owned: readonly string[], enabled = COLLECTION_IAP_ENABLED): RoomLayout {
   if (!enabled) return layout;
   const displayed = layout.pieces.map(piece => accessibleRoomPiece(piece, owned, enabled));
   const pieces = displayed.map(piece => {

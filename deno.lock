@@ -9,6 +9,7 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
+        "npm:@akxks_/react-native-apple-ads-attribution@^1.0.4",
         "npm:@expo/ui@~57.0.22",
         "npm:@expo/vector-icons@^15.0.2",
         "npm:@himetrica/tracker-react-native@0.1.29",
@@ -16,12 +17,15 @@
         "npm:@shopify/react-native-skia@2.6.2",
         "npm:@supabase/supabase-js@^2.116.0",
         "npm:@types/node@^22.15.0",
+        "npm:@types/papaparse@^5.5.2",
         "npm:@types/react@~19.2.2",
         "npm:@types/three@0.162.0",
         "npm:eslint-config-expo@~57.0.2",
         "npm:eslint@9",
         "npm:expo-apple-authentication@~57.0.2",
+        "npm:expo-application@~57.0.3",
         "npm:expo-asset@~57.0.16",
+        "npm:expo-build-properties@~57.0.24",
         "npm:expo-camera@~57.0.6",
         "npm:expo-constants@~57.0.17",
         "npm:expo-crypto@~57.0.4",
@@ -47,6 +51,8 @@
         "npm:expo-updates@~57.0.25",
         "npm:expo-web-browser@~57.0.3",
         "npm:expo@~57.0.27",
+        "npm:htmlparser2@^9.1.0",
+        "npm:papaparse@^5.7.1",
         "npm:react-native-gesture-handler@2.32",
         "npm:react-native-purchases-ui@^10.12.2",
         "npm:react-native-purchases@^10.12.2",

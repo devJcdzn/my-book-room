@@ -1,3 +1,4 @@
+import { ChristmasGiftSheet } from '@/src/components/christmas-gift-sheet';
 import { Ionicons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -15,6 +16,7 @@ import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { DECOR_PREVIEWS } from './room-decor-assets';
 
 export function RoomDecorCatalog({ night, free = false, onPlace }: { night: boolean; free?: boolean; onPlace: (model: DecorModel) => void }) {
+  const [showGift, setShowGift] = useState(false);
   const [filter, setFilter] = useState<'genre' | 'utility'>();
   const [genre, setGenre] = useState<Genre | 'all'>('all');
   const [utility, setUtility] = useState<DecorUtility | 'all'>('all');
@@ -25,7 +27,7 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
   const redemptions = useLibraryStore(s => s.stickerRedemptions);
   const { height, fontScale } = useWindowDimensions();
   const ink = night ? darkTheme.text : colors.ink, muted = night ? darkTheme.textMuted : colors.muted;
-  const catalog = DECOR_MODELS.filter(model => free ? model.cost === 0 : model.cost > 0);
+  const catalog = DECOR_MODELS.filter(model => free ? model.cost === 0 && !model.campaign : model.cost > 0 || Boolean(model.campaign));
   const genres = [...new Set(catalog.flatMap(model => model.genres))];
   const models = catalog.filter(model => (genre === 'all' || model.genres.includes(genre))
     && (utility === 'all' || decorUtility(model) === utility));
@@ -89,13 +91,13 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
       {models.filter(m => m.collection === group).map(model => {
         const available = ownsDecor(model.id, redemptions);
         const payment = getStickerRedemptionPlan(model, rewards, redemptions);
-        return <Pressable key={model.id} accessibilityRole="button" accessibilityLabel={`${model.name}, ${available ? 'disponível para colocar' : '1 crédito'}`} onPress={() => setSelected(model)} style={({ pressed }) => [styles.item, fontScale > 1.4 && styles.fullWidth,
+        return <Pressable key={model.id} accessibilityRole="button" accessibilityLabel={`${model.name}, ${available ? 'disponível para colocar' : model.campaign ? 'presente gratuito de Natal' : '1 crédito'}`} onPress={() => { if (model.campaign && !available) setShowGift(true); else setSelected(model); }} style={({ pressed }) => [styles.item, fontScale > 1.4 && styles.fullWidth,
           { backgroundColor: night ? darkTheme.surfaceElevated : colors.softFill }, pressed && controls.buttonPressed]}>
           <Image source={DECOR_PREVIEWS[model.id]} style={styles.preview} contentFit="contain" />
           <Ionicons name={available ? 'checkmark-circle' : 'lock-closed-outline'} size={18}
             color={night ? darkTheme.selectionText : colors.sageDark} style={styles.statusIcon} accessible={false} />
           <Text style={[styles.itemName, { color: ink }]}>{model.name}</Text>
-          <Text style={[styles.body, { color: muted }]}>{available ? 'Disponível' : payment.complete ? 'Resgatar · 1 crédito' : '1 crédito'}</Text>
+          <Text style={[styles.body, { color: muted }]}>{available ? 'Disponível' : model.campaign ? 'Presente gratuito' : payment.complete ? 'Resgatar · 1 crédito' : '1 crédito'}</Text>
         </Pressable>;
       })}
       </View>
@@ -136,6 +138,7 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
         </> : <Text style={[styles.body, { color: muted }]}>Modelo disponível para reutilizar na sala.</Text>}
       </View> : null}
     </LibrarySheet>
+    <ChristmasGiftSheet visible={showGift} night={night} onClose={() => setShowGift(false)} />
     <DecorUnlock
       model={celebratingModel}
       isNight={night}

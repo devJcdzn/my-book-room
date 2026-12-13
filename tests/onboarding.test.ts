@@ -98,14 +98,21 @@ test('adicionar um livro pelos fluxos normais avança o tour e prepara a leitura
   }
 });
 
-test('o quadro é liberado uma vez e perfis antigos preservam acesso', () => {
+test('o quadro é liberado uma vez, pular não força recompensa nem paywall e perfis antigos preservam acesso', () => {
   const original = useLibraryStore.getState();
   try {
-    useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingFrameUnlocked: false, onboardingRewardPending: false });
+    useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingFrameUnlocked: false, onboardingRewardPending: false, onboardingPaywallPending: false });
+    useLibraryStore.getState().skipOnboarding();
+    assert.equal(useLibraryStore.getState().onboardingFrameUnlocked, true);
+    assert.equal(useLibraryStore.getState().onboardingRewardPending, false);
+    assert.equal(useLibraryStore.getState().onboardingPaywallPending, false);
+
+    useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingFrameUnlocked: false, onboardingRewardPending: false, onboardingPaywallPending: false });
     useLibraryStore.getState().completeOnboarding();
     assert.equal(useLibraryStore.getState().onboardingFrameUnlocked, true);
     assert.equal(useLibraryStore.getState().onboardingRewardPending, true);
-    useLibraryStore.setState({ onboardingRewardPending: false });
+    assert.equal(useLibraryStore.getState().onboardingPaywallPending, true);
+    useLibraryStore.setState({ onboardingRewardPending: false, onboardingPaywallPending: false });
     useLibraryStore.getState().restartOnboarding();
     useLibraryStore.getState().skipOnboarding();
     assert.equal(useLibraryStore.getState().onboardingRewardPending, false);
@@ -144,7 +151,7 @@ test('escolher um livro pelos controles normais prepara o tour sem exigir o card
     assert.equal(useLibraryStore.getState().selectActiveBook(book.id), true);
     assert.equal(useLibraryStore.getState().onboardingStep, TOUR.start);
     assert.equal(useLibraryStore.getState().startReadingTimer(book.id), true);
-    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.pause);
+    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.memory);
     useLibraryStore.getState().skipOnboarding();
     assert.equal(useLibraryStore.getState().activeReadingTimer?.bookId, book.id);
     assert.equal(useLibraryStore.getState().activeReadingTimer?.phase, 'running');

@@ -9,7 +9,7 @@ import {
   mergeUniqueResults,
   normalizeIsbn,
 } from '../src/services/open-library';
-import { createCoverColorExtractor, decodeBlurhashColor } from '../src/services/cover-color';
+import { createCoverColorExtractor, decodeBlurhashColor, decodeCoverPalette } from '../src/services/cover-color';
 import { deriveBookColor, useLibraryStore } from '../src/store/library-store';
 
 const jsonResponse = (value: unknown, status = 200, headers?: HeadersInit) =>
@@ -48,19 +48,24 @@ test('mapeia metadados incompletos sem inventar páginas', () => {
   assert.equal(coverUrlForId(123), 'https://covers.openlibrary.org/b/id/123-M.jpg?default=false');
 });
 
-test('prefere capa da edição exata, depois portuguesa e então a obra', () => {
+test('prefere capa da edição exata, depois inglesa, depois obra e então portuguesa', () => {
   const document = {
     key: '/works/OL1W',
     title: 'Livro',
     cover_i: 30,
     editions: { docs: [
       { key: '/books/EN1M', isbn: ['9780439554930'], cover_i: 10, language: ['eng'] },
-      { key: '/books/PT1M', cover_i: 20, language: ['por'] },
+      { key: '/books/PT1M', isbn: ['9788532511010'], cover_i: 20, language: ['por'] },
     ] },
   };
-  assert.equal(mapOpenLibraryDocument(document)?.coverId, 20);
-  assert.equal(mapOpenLibraryDocument(document, '9780439554930')?.coverId, 10);
+  assert.equal(mapOpenLibraryDocument(document)?.coverId, 10);
+  assert.equal(mapOpenLibraryDocument(document, '9788532511010')?.coverId, 20);
   assert.equal(mapOpenLibraryDocument({ key: '/works/OL1W', title: 'Livro', cover_i: 30 })?.coverId, 30);
+  assert.equal(mapOpenLibraryDocument({
+    key: '/works/OL1W',
+    title: 'Dom Casmurro',
+    editions: { docs: [{ key: '/books/PT1M', cover_i: 20, language: ['por'] }] },
+  })?.coverId, 20);
 });
 
 test('decodifica a cor média e limita somente luminosidade extrema', () => {
@@ -169,7 +174,7 @@ test('ISBN usa edição exata e substitui a mediana quando há páginas', async 
   const client = createOpenLibraryClient({
     fetcher: async (url) => {
       urls.push(url);
-      if (url.endsWith('/books/OL10M.json')) return jsonResponse({ number_of_pages: 312 });
+      if (url.endsWith('/books/OL10M.json')) return jsonResponse({ number_of_pages: 312, physical_dimensions: '21 x 14 x 1.8 cm', publishers: ['Aurora'] });
       return jsonResponse({
         docs: [{
           key: '/works/OL1W',
@@ -185,6 +190,8 @@ test('ISBN usa edição exata e substitui a mediana quando há páginas', async 
   });
   const page = await client.searchBooks('978-0-439-55493-0');
   assert.equal(page.results[0].totalPages, 312);
+  assert.equal(page.results[0].publisher, 'Aurora');
+  assert.equal(page.results[0].thickness, 1.8 / 21);
   assert.equal(page.results[0].totalPagesSource, 'open_library');
   assert.match(urls[0], /q=isbn%3A9780439554930/);
   assert.equal(urls.length, 2);
@@ -417,6 +424,7 @@ test('livros com chave gb: buscam detalhes no Google Books sem requisitar /works
           description: 'Romance brasileiro contemporâneo.',
           categories: ['Ficção'],
           publisher: 'Record',
+          dimensions: { height: '21 cm', width: '14 cm', thickness: '1.3 cm' },
           publishedDate: '2021-03-01',
           pageCount: 210,
           industryIdentifiers: [{ identifier: '9786555871784' }],
@@ -435,6 +443,14 @@ test('livros com chave gb: buscam detalhes no Google Books sem requisitar /works
   assert.equal(details?.description, 'Romance brasileiro contemporâneo.');
   assert.deepEqual(details?.subjects, ['Ficção']);
   assert.deepEqual(details?.publishers, ['Record']);
+  assert.equal(details?.thickness, 1.3 / 21);
   assert.equal(details?.editionPageCount, 210);
   assert.equal(details?.isbn, '9786555871784');
+});
+
+test('paleta da encadernação preserva capa lisa e reconhece uma segunda cor', () => {
+  assert.equal(decodeCoverPalette(blurhashForColor(16, 32, 64))?.base, '#102040');
+  assert.equal(decodeCoverPalette(blurhashForColor(16, 32, 64))?.accent, undefined);
+  const palette = decodeCoverPalette('1~HV6n~q');
+  assert.ok(palette?.accent && palette.accent !== palette.base);
 });

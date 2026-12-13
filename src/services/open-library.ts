@@ -1,3 +1,4 @@
+import { editionThickness } from '../types/book-artwork';
 import { supabase } from '@/src/services/supabase';
 import type { BookSearchResult, CatalogLocale } from '@/src/types/book';
 import {
@@ -20,6 +21,7 @@ const BASE_FIELDS = [
   'key',
   'title',
   'author_name',
+  'author_key',
   'cover_i',
   'number_of_pages_median',
   'first_publish_year',
@@ -40,6 +42,7 @@ type SearchDocument = {
   key?: string;
   title?: string;
   author_name?: string[];
+  author_key?: string[];
   isbn?: string[];
   cover_i?: number;
   number_of_pages_median?: number;
@@ -70,6 +73,7 @@ type EditionDetailsResponse = {
   languages?: { key?: string }[];
   number_of_pages?: number;
   publishers?: string[];
+  physical_dimensions?: string;
   publish_date?: string;
   isbn_10?: string[];
   isbn_13?: string[];
@@ -83,6 +87,7 @@ export type OpenLibraryBookDetails = {
   publishers: string[];
   publishDate?: string;
   editionPageCount?: number;
+  thickness?: number;
   isbn?: string;
   series?: string[];
 };
@@ -295,12 +300,13 @@ export const mapOpenLibraryDocument = (
     : undefined;
   const portugueseEdition = editionDocs.find((edition) => edition.language?.includes('por'));
   const edition = matchingEdition ?? portugueseEdition ?? editionDocs[0];
-  const coverEdition = matchingEdition?.cover_i
-    ? matchingEdition
-    : editionDocs.find((item) => item.language?.includes('por') && item.cover_i)
-      ?? editionDocs.find((item) => item.cover_i);
+  const matchingCoverId = positiveCoverId(matchingEdition?.cover_i);
+  const englishCoverId = positiveCoverId(editionDocs.find((item) => item.language?.includes('eng') && item.cover_i)?.cover_i);
+  const workCoverId = positiveCoverId(document.cover_i);
+  const portugueseCoverId = positiveCoverId(editionDocs.find((item) => item.language?.includes('por') && item.cover_i)?.cover_i);
+  const fallbackCoverId = positiveCoverId(editionDocs.find((item) => item.cover_i)?.cover_i);
   const editionKey = cleanKey(edition?.key ?? document.edition_key?.[0], 'books');
-  const coverId = positiveCoverId(coverEdition?.cover_i) ?? positiveCoverId(document.cover_i);
+  const coverId = matchingCoverId ?? englishCoverId ?? workCoverId ?? portugueseCoverId ?? fallbackCoverId;
   const totalPages = positivePageCount(edition?.number_of_pages)
     ?? positivePageCount(document.number_of_pages_median);
 
@@ -308,6 +314,9 @@ export const mapOpenLibraryDocument = (
     workKey,
     editionKey,
     title: cleanText((matchingEdition ?? portugueseEdition)?.title) ?? title,
+    ...(document.author_name?.length ? {
+      authors: document.author_name.map((name, i) => ({ name: name.trim(), key: document.author_key?.[i] })).filter(a => a.name),
+    } : {}),
     author: document.author_name?.find((author) => author.trim())?.trim() || 'Autor desconhecido',
     totalPages,
     ...(totalPages ? { totalPagesSource: 'open_library' as const } : {}),
@@ -447,13 +456,13 @@ export const createOpenLibraryClient = ({
     return request;
   };
 
-  const editionPages = async (editionKey: string, signal?: AbortSignal) => {
-    const response = await requestJson<{ number_of_pages?: number }>(
+  const editionMetadata = async (editionKey: string, signal?: AbortSignal) => {
+    const response = await requestJson<EditionDetailsResponse>(
       `${API_URL}${editionKey}.json`,
       SEARCH_TTL,
       signal,
     );
-    return positivePageCount(response.number_of_pages);
+    return response;
   };
 
   const getOpenLibraryDetails = async (
@@ -526,6 +535,7 @@ export const createOpenLibraryClient = ({
     const isbn = [edition?.isbn_13?.[0], edition?.isbn_10?.[0], book.isbn]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
 
+    const thickness = editionThickness(edition?.physical_dimensions);
     const editionSeries = cleanTextList(edition?.series, 4);
 
     return {
@@ -536,6 +546,7 @@ export const createOpenLibraryClient = ({
       publishers: cleanTextList(edition?.publishers, 3),
       publishDate: cleanText(edition?.publish_date),
       editionPageCount: positivePageCount(edition?.number_of_pages),
+      ...(thickness ? { thickness } : {}),
       isbn: isbn ? normalizeIsbn(isbn) : undefined,
       ...(editionSeries.length ? { series: editionSeries } : {}),
     };
@@ -565,12 +576,16 @@ export const createOpenLibraryClient = ({
 
     if (isbn && results[0]?.editionKey) {
       try {
-        const exactPages = await editionPages(results[0].editionKey, signal);
-        if (exactPages) results[0] = {
-          ...results[0],
-          totalPages: exactPages,
-          totalPagesSource: 'open_library',
-        };
+        const edition = await editionMetadata(results[0].editionKey, signal);
+        const exactPages = positivePageCount(edition.number_of_pages);
+        const publisher = cleanTextList(edition.publishers, 1)[0];
+        const thickness = editionThickness(edition.physical_dimensions);
+        if (publisher) results[0].publisher = publisher;
+        if (thickness) results[0].thickness = thickness;
+        if (exactPages) {
+          results[0].totalPages = exactPages;
+          results[0].totalPagesSource = 'open_library';
+        }
       } catch (error) {
         if (isAbortError(error)) throw error;
         // A edição é um refinamento opcional; a mediana ou confirmação manual continuam válidas.
@@ -616,6 +631,7 @@ export const createOpenLibraryClient = ({
     publisher?: string;
     publishedDate?: string;
     pageCount?: number;
+    dimensions?: { height?: string; width?: string; thickness?: string };
   };
 
   const fetchGoogleVolumeDetails = async (
@@ -652,7 +668,12 @@ export const createOpenLibraryClient = ({
       ?.map((entry) => entry.identifier)
       .find((value) => value && isValidIsbn(value));
     const publisher = cleanText(match.publisher);
+    const dims = match.dimensions;
+    const values = [dims?.height, dims?.width, dims?.thickness];
+    const thickness = base?.thickness ?? (values.every(v => typeof v === 'string' && /cm$/i.test(v))
+      ? editionThickness(values.map(v => v?.slice(0, -2)).join(' x ')) : undefined);
     return {
+      ...(thickness ? { thickness } : {}),
       publishers: base?.publishers.length ? base.publishers : publisher ? [publisher] : [],
       isbn: base?.isbn ?? fallbackIsbn ?? (matchedIsbn ? normalizeIsbn(matchedIsbn) : undefined),
       publishDate: base?.publishDate ?? cleanText(match.publishedDate),
@@ -707,6 +728,7 @@ export const createOpenLibraryClient = ({
             ? cachedLocale.publishers
             : openLibraryDetails?.publishers ?? [],
           publishDate: cachedLocale?.publishDate ?? openLibraryDetails?.publishDate,
+          ...(openLibraryDetails?.thickness ? { thickness: openLibraryDetails.thickness } : {}),
           editionPageCount: cachedLocale?.editionPageCount ?? openLibraryDetails?.editionPageCount,
           isbn: cachedLocale?.isbn ?? openLibraryDetails?.isbn ?? isbn,
           ...(openLibraryDetails?.series?.length ? { series: openLibraryDetails.series } : {}),

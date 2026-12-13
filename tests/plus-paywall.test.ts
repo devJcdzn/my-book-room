@@ -4,17 +4,18 @@ import { build } from 'esbuild';
 import { PLUS_FEATURES, PLUS_GENERAL_PAYWALL, plusFeature } from '../src/utils/plus-paywall';
 
 test('each supported paywall context resolves its own message and unknown links use the general paywall', () => {
-  for (const feature of ['activity', 'estimate', 'routine', 'favorites', 'share', 'journalShare'] as const) {
+  for (const feature of ['routine', 'favorites'] as const) {
     assert.equal(plusFeature(feature), feature);
     assert.ok(PLUS_FEATURES[feature].title);
     assert.ok(PLUS_FEATURES[feature].action);
     assert.ok(PLUS_FEATURES[feature].outcomes.length >= 3);
     assert.ok(PLUS_FEATURES[feature].statValue);
   }
-  for (const value of [undefined, null, '', 'constructor', '__proto__', ['routine'], 'premium']) assert.equal(plusFeature(value), null);
+  for (const value of [undefined, null, '', 'constructor', '__proto__', ['routine'], 'premium', 'activity', 'estimate', 'share', 'journalShare']) assert.equal(plusFeature(value), null);
   assert.equal(new Set(Object.values(PLUS_FEATURES).map(copy => copy.action)).size, Object.keys(PLUS_FEATURES).length);
-  assert.ok(PLUS_GENERAL_PAYWALL.testimonials.length >= 3);
-  assert.ok(PLUS_GENERAL_PAYWALL.outcomes.length >= 4);
+  assert.equal('testimonials' in PLUS_GENERAL_PAYWALL, false);
+  assert.equal('socialProof' in PLUS_GENERAL_PAYWALL, false);
+  assert.equal(PLUS_GENERAL_PAYWALL.outcomes.length, 2);
 });
 
 // Exercise the real purchase service while replacing only native/provider boundaries.
@@ -43,12 +44,13 @@ async function fixture() {
     '@/src/services/supabase': `export const supabase = { functions: { invoke: async () => ({ error: null }) } };`,
     '@/src/components/app-dialog': 'export const showAlert = (title, message) => { globalThis.__plusSDK.lastAlert = { title, message }; };',
     '@/src/components/room/collection-unlock': 'export const CollectionUnlock = () => null;',
-    '@/src/config/features': 'export const IAP_ENABLED = true;',
+    '@/src/config/features': 'export const IAP_ENABLED = true, COLLECTION_IAP_ENABLED = false;',
     '@/src/providers/auth-provider': 'export const useAuth = () => globalThis.__plusAuth;',
     'react-native-purchases': `
       const state = () => globalThis.__plusSDK;
       export const REFUND_REQUEST_STATUS = { SUCCESS: 0, USER_CANCELLED: 1, ERROR: 2 };
       export default {
+        setEmail: async email => { state().email = email; },
         isConfigured: async () => true,
         isAnonymous: async () => false,
         getAppUserID: async () => state().account,
@@ -84,10 +86,15 @@ async function fixture() {
   return { module, auth, sdk };
 }
 
+const testPackage = (identifier: string) => ({
+  identifier, packageType: identifier === '$rc_annual' ? 'ANNUAL' : 'MONTHLY',
+  product: { identifier: identifier === '$rc_annual' ? 'nookly_pro_yearly' : 'nookly_pro_monthly' },
+});
+
 test('monthly and annual packages grant access only from active entitlements; restore uses the same path', async () => {
   const { module, sdk } = await fixture();
   for (const identifier of ['$rc_monthly', '$rc_annual']) {
-    const selected = { identifier };
+    const selected = testPackage(identifier);
     sdk.info = { entitlements: { active: {} } };
     assert.equal(await module.completePlusPurchase('reader-a', selected), 'inactive');
     assert.equal(module.useCollectionPurchases.getState().plus, false);
@@ -105,7 +112,7 @@ test('cancellation and pending payment keep access locked and release the purcha
   const { module, sdk } = await fixture();
   for (const error of [{ userCancelled: true }, { code: '20' }]) {
     sdk.error = error;
-    await assert.rejects(() => module.completePlusPurchase('reader-a', { identifier: '$rc_annual' }));
+    await assert.rejects(() => module.completePlusPurchase('reader-a', testPackage('$rc_annual')));
     assert.equal(module.useCollectionPurchases.getState().busy, false);
     assert.equal(module.useCollectionPurchases.getState().plus, false);
   }
@@ -114,13 +121,13 @@ test('cancellation and pending payment keep access locked and release the purcha
 test('a charged purchase without entitlement keeps waiting and celebrates once it is released', async () => {
   const { module, sdk } = await fixture();
   sdk.info = { entitlements: { active: {} } };
-  assert.equal(await module.completePlusPurchase('reader-a', { identifier: '$rc_annual' }, 'activity'), 'inactive');
+  assert.equal(await module.completePlusPurchase('reader-a', testPackage('$rc_annual'), 'routine'), 'inactive');
   assert.equal(module.useCollectionPurchases.getState().plusCelebration.active, false);
   assert.equal(await module.confirmPlusPurchase('reader-a', [0, 0]), 'inactive');
   sdk.info = { entitlements: { active: { nookly_plus: { isActive: true } } } };
   assert.equal(await module.confirmPlusPurchase('reader-a', [0, 0]), 'active');
   assert.equal(module.useCollectionPurchases.getState().plus, true);
-  assert.deepEqual(module.useCollectionPurchases.getState().plusCelebration, { active: true, feature: 'activity' });
+  assert.deepEqual(module.useCollectionPurchases.getState().plusCelebration, { active: true, feature: 'routine' });
 });
 
 test('a restore that finds nothing does not celebrate a later unrelated update', async () => {
@@ -135,7 +142,7 @@ test('a purchase from an old account cannot grant access after switching account
   const { module, auth, sdk } = await fixture();
   let finish!: () => void;
   sdk.wait = new Promise<void>(resolve => { finish = resolve; });
-  const pending = module.completePlusPurchase('reader-a', { identifier: '$rc_monthly' });
+  const pending = module.completePlusPurchase('reader-a', testPackage('$rc_monthly'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(await module.completePlusPurchase('reader-a'), 'busy');
   auth.user.id = 'reader-b';

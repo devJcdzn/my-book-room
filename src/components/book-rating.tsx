@@ -1,66 +1,83 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { colors, darkTheme } from '@/src/theme';
 import type { Book } from '@/src/types/book';
-import { bookRatingCategories } from '@/src/utils/book-rating';
+import { bookRatingCategories, ratingAtPosition } from '@/src/utils/book-rating';
 
-export function RatingChoices({ value, label, icon = 'star', onChange, isNight, large = false }: {
+export function BookRatingInput({ value, label = 'Avaliação geral', size = 38, onChange, onDragging, isNight }: {
   value?: number;
-  label: string;
-  icon?: 'star' | typeof bookRatingCategories[number]['icon'];
-  onChange: (value: number) => void;
+  label?: string;
+  size?: number;
+  onDragging?: (active: boolean) => void;
+  onChange: (value: number | undefined) => void;
   isNight: boolean;
-  large?: boolean;
 }) {
-  const choices = (
-    <View style={[styles.row, icon !== 'star' && styles.categoryChoices]}>
-      {[1, 2, 3, 4, 5].map(step => (
-        <RatingChoice key={step} label={`${label}, ${step} de 5`} selected={step === value}
-          filled={step <= (value ?? 0)} icon={icon} isNight={isNight} large={large} onPress={() => onChange(step)} />
-      ))}
-    </View>
-  );
-  if (icon === 'star') return choices;
+  const [width, setWidth] = useState(0);
+  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const update = (x: number) => {
+    const next = ratingAtPosition(x, width);
+    if (next && next !== value) {
+      onChange(next);
+    }
+  };
+  const drag = Gesture.Pan().activeOffsetX([-5, 5]).failOffsetY([-9, 9]).runOnJS(true)
+    .onStart(() => onDragging?.(true))
+    .onFinalize(() => onDragging?.(false))
+    .onUpdate(event => update(event.x))
+    .onEnd(event => { if (width) onChange(ratingAtPosition(event.x, width)); });
+  const tap = Gesture.Tap().maxDistance(10).runOnJS(true)
+    .onEnd((event, success) => { if (success) update(event.x); });
+
   return (
-    <View style={styles.category}>
-      <Text style={[styles.categoryLabel, { color: isNight ? darkTheme.text : colors.ink }]}>{label}</Text>
-      {choices}
+    <GestureDetector gesture={Gesture.Race(drag, tap)}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={label}
+        accessibilityValue={{ min: 0, max: 5, now: value ?? 0,
+          text: value ? `${formatRating(value)} de 5 estrelas` : 'Sem avaliação' }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          const next = (value ?? 0) + (nativeEvent.actionName === 'increment' ? 0.5 : -0.5);
+          const clamped = Math.max(0, Math.min(5, next));
+          const nextValue = clamped || undefined;
+          if (nextValue !== value) onChange(nextValue);
+        }}
+        onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+        style={styles.ratingInput}
+      >
+        {[1, 2, 3, 4, 5].map((star) => {
+          const fill = Math.max(0, Math.min(1, (value ?? 0) - star + 1));
+          return (
+            <View key={star} pointerEvents="none" style={styles.ratingSlot}>
+              <StarGlyph fill={fill >= 1 ? 1 : fill >= 0.5 ? 0.5 : 0} size={size} color={accent} />
+            </View>
+          );
+        })}
+      </View>
+    </GestureDetector>
+  );
+}
+
+export function RatingStars({ rating, color, size = 14 }: { rating: number; color: string; size?: number }) {
+  return (
+    <View accessible accessibilityLabel={`${formatRating(rating)} de 5 estrelas`} style={styles.stars}>
+      {[1, 2, 3, 4, 5].map(value => {
+        const fill = Math.max(0, Math.min(1, rating - value + 1));
+        return <StarGlyph key={value} fill={fill >= 1 ? 1 : fill >= 0.5 ? 0.5 : 0} size={size} color={color} />;
+      })}
     </View>
   );
 }
 
-function RatingChoice({ label, selected, filled, icon, isNight, large, onPress }: {
-  label: string; selected: boolean; filled: boolean;
-  icon: NonNullable<Parameters<typeof RatingChoices>[0]['icon']>;
-  isNight: boolean; large: boolean; onPress: () => void;
-}) {
-  const scale = useSharedValue(1);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
-  const categoryColor = icon === 'star' ? undefined : categoryColors[icon][isNight ? 1 : 0];
-  const color = filled ? (isNight ? darkTheme.selectionText : colors.sageDark) : (isNight ? darkTheme.textMuted : colors.muted);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }}
-      onPressIn={() => { scale.set(withSpring(0.88, spring)); }}
-      onPressOut={() => { scale.set(withSpring(1, spring)); }}
-      onPress={onPress} style={styles.touch}>
-      <Animated.View style={[motion, categoryColor && styles.glyphBadge,
-        categoryColor && { backgroundColor: filled ? categoryColor : 'transparent' }]}>
-        <Ionicons name={filled ? icon : `${icon}-outline`} size={icon === 'star' ? (large ? 34 : 22) : 19} color={categoryColor ? (filled ? (isNight ? darkTheme.actionText : colors.white) : (isNight ? '#C5BCB2' : colors.muted)) : color} accessible={false} />
-      </Animated.View>
-    </Pressable>
-  );
-}
+export const formatRating = (rating: number) => String(rating).replace('.', ',');
 
-export function RatingStars({ rating, color }: { rating: number; color: string }) {
-  return (
-    <View accessible accessibilityLabel={`${rating} de 5 estrelas`} style={styles.stars}>
-      {[1, 2, 3, 4, 5].map(value => (
-        <Ionicons key={value} accessible={false} name={value <= rating ? 'star' : 'star-outline'} size={14} color={color} />
-      ))}
-    </View>
-  );
+function StarGlyph({ fill, size, color }: { fill: 0 | 0.5 | 1; size: number; color: string }) {
+  const name = fill === 1 ? 'star' : fill === 0.5 ? 'star-half' : 'star-outline';
+  return <Ionicons name={name} size={size} color={color} accessible={false} />;
 }
 
 export function BookRatingBreakdown({ book, isNight }: { book: Pick<Book, 'categoryRatings'>; isNight: boolean }) {
@@ -71,29 +88,15 @@ export function BookRatingBreakdown({ book, isNight }: { book: Pick<Book, 'categ
       <View key={id} style={styles.detail}>
         <Ionicons name={icon} size={18} color={color} />
         <Text style={{ color, flex: 1 }}>{label}</Text>
-        <Text style={{ color }}>{value}/5</Text>
+        <Text style={{ color }}>{formatRating(value)}/5</Text>
       </View>
     ) : null;
   });
 }
 
-const categoryColors = {
-  people: ['#596D51', '#BDD3AE'],
-  flash: ['#805B2C', '#F1CA89'],
-  planet: ['#486B79', '#A9D4E3'],
-  heart: ['#8C5167', '#EAB2C6'],
-  flame: ['#97563A', '#F4B496'],
-} as const;
-
-const spring = { damping: 20, stiffness: 450, reduceMotion: ReduceMotion.System };
-
 const styles = StyleSheet.create({
   stars: { flexDirection: 'row', gap: 2 },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  category: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  categoryLabel: { flex: 1, fontSize: 14, fontWeight: '500' },
-  categoryChoices: { width: '60%' },
-  glyphBadge: { width: 27, height: 27, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  touch: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  ratingInput: { width: '100%', minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  ratingSlot: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   detail: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
 });

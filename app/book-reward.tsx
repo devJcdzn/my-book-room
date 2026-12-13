@@ -1,3 +1,4 @@
+import { RatingStars } from '@/src/components/book-rating';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
@@ -184,20 +185,7 @@ export default function BookRewardScreen() {
                 </View>
 
                 {book.rating ? (
-                  <View
-                    accessible
-                    accessibilityLabel={`Sua avaliação: ${book.rating} de 5 estrelas`}
-                    style={styles.rating}
-                  >
-                    {[1, 2, 3, 4, 5].map((value) => (
-                      <Ionicons
-                        key={value}
-                        name={value <= book.rating! ? 'star' : 'star-outline'}
-                        size={17}
-                        color={palette.accent}
-                      />
-                    ))}
-                  </View>
+                  <RatingStars rating={book.rating} color={palette.accent} size={17} />
                 ) : null}
               </View>
 
@@ -360,10 +348,6 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 13.5,
     fontWeight: '600',
-  },
-  rating: {
-    flexDirection: 'row',
-    gap: 4,
   },
   rewardCard: {
     alignSelf: 'stretch',

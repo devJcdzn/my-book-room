@@ -1,0 +1,19 @@
+{
+  "engine": "PostgreSQL / PGlite, isolated temporary database",
+  "checks": [
+    "seed: eight stickers and three models",
+    "authenticated claim succeeds",
+    "retry returns the same timestamp and a single row",
+    "cannot insert claims directly",
+    "cannot modify a claim date",
+    "old client cannot overwrite a gift",
+    "current snapshot can preserve the gift",
+    "later backup removal is rejected",
+    "cannot write another account backup",
+    "claims are isolated by RLS",
+    "another account cannot forge an unlock",
+    "second account gets its own gift",
+    "anonymous claim is rejected",
+    "both grants remain permanent"
+  ]
+}

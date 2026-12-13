@@ -1,0 +1,1781 @@
+{
+  "tile": [
+    64,
+    32
+  ],
+  "vertical_unit": 32,
+  "margin": 8,
+  "status": "exported; geometry and device validation pending",
+  "entries": [
+    {
+      "item": "mesa",
+      "file": "png/mesa-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 106,
+      "height": 89,
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "pivot": [
+        53.0,
+        58.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.18867924528301888,
+      "source_crop": [
+        168,
+        56,
+        645,
+        445
+      ]
+    },
+    {
+      "item": "mesa",
+      "file": "png/mesa-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 106,
+      "height": 90,
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "pivot": [
+        53.0,
+        59.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.1906779661016949,
+      "source_crop": [
+        125,
+        49,
+        597,
+        437
+      ]
+    },
+    {
+      "item": "mesa",
+      "file": "png/mesa-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 106,
+      "height": 90,
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "pivot": [
+        53.0,
+        59.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.18672199170124482,
+      "source_crop": [
+        161,
+        25,
+        643,
+        419
+      ]
+    },
+    {
+      "item": "mesa",
+      "file": "png/mesa-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 106,
+      "height": 89,
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "pivot": [
+        53.0,
+        58.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.18711018711018712,
+      "source_crop": [
+        114,
+        27,
+        595,
+        417
+      ]
+    },
+    {
+      "item": "cadeira",
+      "file": "png/cadeira-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 66,
+      "height": 92,
+      "footprint": [
+        0.75,
+        0.8
+      ],
+      "height_tiles": 1.55,
+      "pivot": [
+        33.0,
+        71.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16447368421052633,
+      "source_crop": [
+        325,
+        25,
+        629,
+        489
+      ]
+    },
+    {
+      "item": "cadeira",
+      "file": "png/cadeira-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 66,
+      "height": 92,
+      "footprint": [
+        0.75,
+        0.8
+      ],
+      "height_tiles": 1.55,
+      "pivot": [
+        33.0,
+        71.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16447368421052633,
+      "source_crop": [
+        140,
+        25,
+        444,
+        488
+      ]
+    },
+    {
+      "item": "cadeira",
+      "file": "png/cadeira-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 66,
+      "height": 84,
+      "footprint": [
+        0.75,
+        0.8
+      ],
+      "height_tiles": 1.55,
+      "pivot": [
+        33.0,
+        63.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16286644951140064,
+      "source_crop": [
+        322,
+        20,
+        629,
+        437
+      ]
+    },
+    {
+      "item": "cadeira",
+      "file": "png/cadeira-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 66,
+      "height": 84,
+      "footprint": [
+        0.75,
+        0.8
+      ],
+      "height_tiles": 1.55,
+      "pivot": [
+        33.0,
+        63.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16286644951140064,
+      "source_crop": [
+        139,
+        20,
+        446,
+        437
+      ]
+    },
+    {
+      "item": "luminaria",
+      "file": "png/luminaria-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 58,
+      "height": 122,
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "pivot": [
+        29.0,
+        103.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.21212121212121213,
+      "source_crop": [
+        302,
+        35,
+        500,
+        537
+      ]
+    },
+    {
+      "item": "luminaria",
+      "file": "png/luminaria-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 58,
+      "height": 123,
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "pivot": [
+        29.0,
+        104.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.21212121212121213,
+      "source_crop": [
+        181,
+        34,
+        379,
+        537
+      ]
+    },
+    {
+      "item": "luminaria",
+      "file": "png/luminaria-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 58,
+      "height": 121,
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "pivot": [
+        29.0,
+        102.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.21212121212121213,
+      "source_crop": [
+        302,
+        34,
+        500,
+        528
+      ]
+    },
+    {
+      "item": "luminaria",
+      "file": "png/luminaria-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 58,
+      "height": 121,
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "pivot": [
+        29.0,
+        102.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.21212121212121213,
+      "source_crop": [
+        181,
+        34,
+        379,
+        528
+      ]
+    },
+    {
+      "item": "planta",
+      "file": "png/planta-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 48,
+      "height": 51,
+      "footprint": [
+        0.5,
+        0.5
+      ],
+      "height_tiles": 0.75,
+      "pivot": [
+        24.0,
+        35.0
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.08121827411167512,
+      "source_crop": [
+        212,
+        83,
+        606,
+        516
+      ]
+    },
+    {
+      "item": "planta",
+      "file": "png/planta-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 48,
+      "height": 51,
+      "footprint": [
+        0.5,
+        0.5
+      ],
+      "height_tiles": 0.75,
+      "pivot": [
+        24.0,
+        35.0
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.0810126582278481,
+      "source_crop": [
+        88,
+        85,
+        483,
+        517
+      ]
+    },
+    {
+      "item": "planta",
+      "file": "png/planta-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 48,
+      "height": 51,
+      "footprint": [
+        0.5,
+        0.5
+      ],
+      "height_tiles": 0.75,
+      "pivot": [
+        24.0,
+        35.0
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.0794044665012407,
+      "source_crop": [
+        204,
+        14,
+        607,
+        452
+      ]
+    },
+    {
+      "item": "planta",
+      "file": "png/planta-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 48,
+      "height": 51,
+      "footprint": [
+        0.5,
+        0.5
+      ],
+      "height_tiles": 0.75,
+      "pivot": [
+        24.0,
+        35.0
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.08163265306122448,
+      "source_crop": [
+        104,
+        17,
+        496,
+        451
+      ]
+    },
+    {
+      "item": "tapete",
+      "file": "png/tapete-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 189,
+      "height": 108,
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.02,
+      "pivot": [
+        94.5,
+        56.8
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.26947040498442365,
+      "source_crop": [
+        68,
+        117,
+        710,
+        459
+      ]
+    },
+    {
+      "item": "tapete",
+      "file": "png/tapete-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 189,
+      "height": 108,
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.02,
+      "pivot": [
+        94.5,
+        56.8
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.2682170542635659,
+      "source_crop": [
+        54,
+        117,
+        699,
+        459
+      ]
+    },
+    {
+      "item": "tapete",
+      "file": "png/tapete-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 189,
+      "height": 108,
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.02,
+      "pivot": [
+        94.5,
+        56.8
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.2686335403726708,
+      "source_crop": [
+        77,
+        44,
+        721,
+        386
+      ]
+    },
+    {
+      "item": "tapete",
+      "file": "png/tapete-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 189,
+      "height": 108,
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.02,
+      "pivot": [
+        94.5,
+        56.8
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.2698907956318253,
+      "source_crop": [
+        45,
+        45,
+        686,
+        385
+      ]
+    },
+    {
+      "item": "estante",
+      "file": "png/estante-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 86,
+      "height": 144,
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "pivot": [
+        43.0,
+        118.4
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.2153846153846154,
+      "source_crop": [
+        198,
+        7,
+        523,
+        601
+      ]
+    },
+    {
+      "item": "estante",
+      "file": "png/estante-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 86,
+      "height": 144,
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "pivot": [
+        43.0,
+        118.4
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.2153846153846154,
+      "source_crop": [
+        111,
+        7,
+        436,
+        601
+      ]
+    },
+    {
+      "item": "estante",
+      "file": "png/estante-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 86,
+      "height": 140,
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "pivot": [
+        43.0,
+        114.4
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.21084337349397592,
+      "source_crop": [
+        198,
+        6,
+        530,
+        596
+      ]
+    },
+    {
+      "item": "estante",
+      "file": "png/estante-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 86,
+      "height": 140,
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "pivot": [
+        43.0,
+        114.4
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.21021021021021022,
+      "source_crop": [
+        104,
+        4,
+        437,
+        596
+      ]
+    },
+    {
+      "item": "quadro",
+      "file": "png/quadro-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 39,
+      "height": 57,
+      "footprint": [
+        0.65,
+        0.06
+      ],
+      "height_tiles": 0.85,
+      "pivot": [
+        19.5,
+        28.5
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.09274193548387097,
+      "source_crop": [
+        236,
+        141,
+        484,
+        583
+      ]
+    },
+    {
+      "item": "quadro",
+      "file": "png/quadro-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 39,
+      "height": 58,
+      "footprint": [
+        0.65,
+        0.06
+      ],
+      "height_tiles": 0.85,
+      "pivot": [
+        19.5,
+        29.0
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.09465020576131687,
+      "source_crop": [
+        127,
+        141,
+        370,
+        583
+      ]
+    },
+    {
+      "item": "quadro",
+      "file": "png/quadro-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 39,
+      "height": 59,
+      "footprint": [
+        0.65,
+        0.06
+      ],
+      "height_tiles": 0.85,
+      "pivot": [
+        19.5,
+        29.5
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.0970464135021097,
+      "source_crop": [
+        237,
+        43,
+        474,
+        483
+      ]
+    },
+    {
+      "item": "quadro",
+      "file": "png/quadro-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 39,
+      "height": 59,
+      "footprint": [
+        0.65,
+        0.06
+      ],
+      "height_tiles": 0.85,
+      "pivot": [
+        19.5,
+        29.5
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.0970464135021097,
+      "source_crop": [
+        136,
+        43,
+        373,
+        483
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-deitado-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 35,
+      "height": 29,
+      "footprint": [
+        0.35,
+        0.25
+      ],
+      "height_tiles": 0.06,
+      "pivot": [
+        17.5,
+        16.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.06418918918918919,
+      "source_crop": [
+        49,
+        206,
+        345,
+        407
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-deitado-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 35,
+      "height": 29,
+      "footprint": [
+        0.35,
+        0.25
+      ],
+      "height_tiles": 0.06,
+      "pivot": [
+        17.5,
+        16.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.06209150326797386,
+      "source_crop": [
+        33,
+        206,
+        339,
+        409
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-deitado-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 35,
+      "height": 29,
+      "footprint": [
+        0.35,
+        0.25
+      ],
+      "height_tiles": 0.06,
+      "pivot": [
+        17.5,
+        16.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.06109324758842444,
+      "source_crop": [
+        41,
+        202,
+        352,
+        410
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-deitado-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 35,
+      "height": 29,
+      "footprint": [
+        0.35,
+        0.25
+      ],
+      "height_tiles": 0.06,
+      "pivot": [
+        17.5,
+        16.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.06418918918918919,
+      "source_crop": [
+        40,
+        206,
+        336,
+        406
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-em-pe-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 26,
+      "height": 32,
+      "footprint": [
+        0.25,
+        0.06
+      ],
+      "height_tiles": 0.35,
+      "pivot": [
+        13.0,
+        21.52
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.05102040816326531,
+      "source_crop": [
+        107,
+        1,
+        303,
+        318
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-em-pe-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 26,
+      "height": 32,
+      "footprint": [
+        0.25,
+        0.06
+      ],
+      "height_tiles": 0.35,
+      "pivot": [
+        13.0,
+        21.52
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.05,
+      "source_crop": [
+        70,
+        2,
+        270,
+        319
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-em-pe-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 26,
+      "height": 32,
+      "footprint": [
+        0.25,
+        0.06
+      ],
+      "height_tiles": 0.35,
+      "pivot": [
+        13.0,
+        21.52
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.04950495049504951,
+      "source_crop": [
+        106,
+        0,
+        308,
+        320
+      ]
+    },
+    {
+      "item": "livro",
+      "file": "png/livro-em-pe-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 26,
+      "height": 32,
+      "footprint": [
+        0.25,
+        0.06
+      ],
+      "height_tiles": 0.35,
+      "pivot": [
+        13.0,
+        21.52
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.05,
+      "source_crop": [
+        72,
+        0,
+        272,
+        319
+      ]
+    },
+    {
+      "item": "almofada",
+      "file": "png/almofada-frente-direita.png",
+      "view": "frente-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 74,
+      "height": 52,
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.12,
+      "pivot": [
+        37.0,
+        29.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.11909650924024641,
+      "source_crop": [
+        158,
+        142,
+        645,
+        442
+      ]
+    },
+    {
+      "item": "almofada",
+      "file": "png/almofada-frente-esquerda.png",
+      "view": "frente-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 74,
+      "height": 52,
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.12,
+      "pivot": [
+        37.0,
+        29.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.11983471074380166,
+      "source_crop": [
+        127,
+        142,
+        611,
+        442
+      ]
+    },
+    {
+      "item": "almofada",
+      "file": "png/almofada-costas-esquerda.png",
+      "view": "costas-esquerda",
+      "frame": null,
+      "duration_ms": null,
+      "width": 74,
+      "height": 52,
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.12,
+      "pivot": [
+        37.0,
+        29.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.11934156378600823,
+      "source_crop": [
+        164,
+        82,
+        650,
+        381
+      ]
+    },
+    {
+      "item": "almofada",
+      "file": "png/almofada-costas-direita.png",
+      "view": "costas-direita",
+      "frame": null,
+      "duration_ms": null,
+      "width": 74,
+      "height": 52,
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.12,
+      "pivot": [
+        37.0,
+        29.6
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.11934156378600823,
+      "source_crop": [
+        119,
+        81,
+        605,
+        381
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-direita-sleep-0.png",
+      "view": "frente-direita",
+      "frame": 0,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 44,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        25.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.15867158671586715,
+      "source_crop": [
+        60,
+        80,
+        331,
+        258
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-direita-sleep-1.png",
+      "view": "frente-direita",
+      "frame": 1,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 46,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        27.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.1575091575091575,
+      "source_crop": [
+        49,
+        70,
+        322,
+        258
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-direita-sleep-2.png",
+      "view": "frente-direita",
+      "frame": 2,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 45,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        26.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.15808823529411764,
+      "source_crop": [
+        40,
+        77,
+        312,
+        258
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-direita-sleep-3.png",
+      "view": "frente-direita",
+      "frame": 3,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 45,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        26.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.15808823529411764,
+      "source_crop": [
+        30,
+        77,
+        302,
+        258
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-esquerda-sleep-0.png",
+      "view": "frente-esquerda",
+      "frame": 0,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 44,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        25.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.15867158671586715,
+      "source_crop": [
+        60,
+        55,
+        331,
+        232
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-esquerda-sleep-1.png",
+      "view": "frente-esquerda",
+      "frame": 1,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 45,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        26.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.1575091575091575,
+      "source_crop": [
+        49,
+        50,
+        322,
+        234
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-esquerda-sleep-2.png",
+      "view": "frente-esquerda",
+      "frame": 2,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 45,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        26.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.1575091575091575,
+      "source_crop": [
+        40,
+        50,
+        313,
+        234
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-frente-esquerda-sleep-3.png",
+      "view": "frente-esquerda",
+      "frame": 3,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 45,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        26.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.15867158671586715,
+      "source_crop": [
+        31,
+        54,
+        302,
+        234
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-esquerda-sleep-0.png",
+      "view": "costas-esquerda",
+      "frame": 0,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 59,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        40.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.17063492063492064,
+      "source_crop": [
+        70,
+        18,
+        322,
+        271
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-esquerda-sleep-1.png",
+      "view": "costas-esquerda",
+      "frame": 1,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 59,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        40.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16862745098039217,
+      "source_crop": [
+        58,
+        16,
+        313,
+        271
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-esquerda-sleep-2.png",
+      "view": "costas-esquerda",
+      "frame": 2,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 59,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        40.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16862745098039217,
+      "source_crop": [
+        49,
+        18,
+        304,
+        271
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-esquerda-sleep-3.png",
+      "view": "costas-esquerda",
+      "frame": 3,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 59,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        40.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16929133858267717,
+      "source_crop": [
+        40,
+        19,
+        294,
+        271
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-direita-sleep-0.png",
+      "view": "costas-direita",
+      "frame": 0,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 49,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        30.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16538461538461538,
+      "source_crop": [
+        60,
+        0,
+        320,
+        202
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-direita-sleep-1.png",
+      "view": "costas-direita",
+      "frame": 1,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 49,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        30.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.1634980988593156,
+      "source_crop": [
+        49,
+        0,
+        312,
+        201
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-direita-sleep-2.png",
+      "view": "costas-direita",
+      "frame": 2,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 49,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        30.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16412213740458015,
+      "source_crop": [
+        40,
+        0,
+        302,
+        202
+      ]
+    },
+    {
+      "item": "gato",
+      "file": "png/gato-costas-direita-sleep-3.png",
+      "view": "costas-direita",
+      "frame": 3,
+      "duration_ms": 400,
+      "width": 59,
+      "height": 49,
+      "footprint": [
+        0.75,
+        0.6
+      ],
+      "height_tiles": 0.3,
+      "pivot": [
+        29.5,
+        30.2
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.16412213740458015,
+      "source_crop": [
+        31,
+        0,
+        293,
+        202
+      ]
+    },
+    {
+      "item": "piso",
+      "file": "png/piso-cena.png",
+      "view": "cena",
+      "frame": null,
+      "duration_ms": null,
+      "width": 400,
+      "height": 212,
+      "footprint": [
+        6,
+        6
+      ],
+      "height_tiles": 0.08,
+      "pivot": [
+        200.0,
+        8
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.24427480916030533,
+      "source_crop": [
+        101,
+        75,
+        1673,
+        876
+      ]
+    },
+    {
+      "item": "parede-esquerda",
+      "file": "png/parede-esquerda-cena.png",
+      "view": "cena",
+      "frame": null,
+      "duration_ms": null,
+      "width": 208,
+      "height": 212,
+      "footprint": [
+        6,
+        0.08
+      ],
+      "height_tiles": 3.2,
+      "pivot": [
+        200,
+        108
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.18972332015810275,
+      "source_crop": [
+        121,
+        137,
+        1133,
+        1169
+      ]
+    },
+    {
+      "item": "parede-direita",
+      "file": "png/parede-direita-cena.png",
+      "view": "cena",
+      "frame": null,
+      "duration_ms": null,
+      "width": 208,
+      "height": 203,
+      "footprint": [
+        6,
+        0.08
+      ],
+      "height_tiles": 3.2,
+      "pivot": [
+        8,
+        99
+      ],
+      "pivot_status": "geometric estimate; needs integration check",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "uniform_scale": 0.18147448015122875,
+      "source_crop": [
+        97,
+        154,
+        1155,
+        1187
+      ]
+    }
+  ]
+}

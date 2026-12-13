@@ -1,15 +1,29 @@
 import type { HimetricaClient } from '@himetrica/tracker-react-native';
+import type { AcquisitionAttribution } from './acquisition';
 
 type AnalyticsClient = Pick<HimetricaClient, 'track' | 'trackScreen' | 'identify' | 'reset' | 'flush'>;
 type Identity = { userId: string; name?: string; email?: string; metadata: { provider?: string; created_at?: string } };
 const eventProperties = {
   room_item_unlocked: ['item', 'source', 'outcome'],
-  onboarding_step_changed: ['step', 'next_step'], onboarding_step_skipped: ['step'],
-  onboarding_started: ['version'], onboarding_completed: ['final_step'], onboarding_skipped: ['final_step'],
+  onboarding_step_changed: ['step', 'next_step', 'step_name', 'next_step_name', 'path'],
+  onboarding_step_skipped: ['step', 'step_name', 'path'],
+  onboarding_path_selected: ['path'],
+  onboarding_library_customized: ['theme_preset', 'ambience', 'lights_on'],
+  onboarding_goal_saved: ['target', 'skipped'],
+  onboarding_account_prompted: ['surface'],
+  onboarding_account_action: ['action', 'surface'],
+  onboarding_started: ['version'],
+  onboarding_completed: ['final_step', 'final_step_name', 'path', 'authenticated'],
+  onboarding_skipped: ['final_step', 'final_step_name', 'path', 'authenticated'],
   login_started: ['provider'], login_succeeded: ['provider'], login_cancelled: ['provider'], login_failed: ['provider', 'failure_category'],
   book_added: ['source', 'status'], book_completed: [], reading_session_saved: ['duration_seconds', 'pages_read', 'source', 'reading_date', 'reading_week', 'first_reading'], reading_marker_corrected: [], reading_session_started: [], reading_session_resumed: [],
   reading_note_created: [], room_customization_saved: ['piece_count'], profile_updated: ['photo_changed'],
   app_opened: [], reading_action_used: ['action', 'surface'], amazon_affiliate_link_opened: ['surface'],
+  acquisition_attributed: ['acquisition_source', 'acquisition_medium', 'campaign', 'campaign_id', 'ad_group_id', 'keyword_id', 'ad_id', 'placement'],
+  plus_paywall_opened: ['source', 'feature'], plus_plan_selected: ['plan', 'feature'],
+  plus_purchase_started: ['plan', 'product_id', 'feature'], plus_purchase_completed: ['plan', 'product_id', 'feature'],
+  plus_purchase_cancelled: ['plan', 'product_id', 'feature'], plus_purchase_failed: ['plan', 'product_id', 'feature', 'failure_category'],
+  plus_restore_started: ['feature'], plus_restore_completed: ['feature', 'outcome'], plus_restore_failed: ['feature'],
   account_signed_out: [], account_deleted: [],
 } as const;
 
@@ -18,7 +32,7 @@ let sequence = Promise.resolve();
 let generation = 0;
 let accountId: string | null = null;
 let identity: Identity | null = null;
-let context: { platform: string; app_version: string };
+let context: { platform: string; app_version: string } & Partial<AcquisitionAttribution>;
 let lastScreen: { name: string; path: string } | undefined;
 let saveAccount: (id: string | null) => Promise<void>;
 
@@ -69,6 +83,10 @@ export function identifyAnalytics(next: Identity | null) {
 
 export function retryAnalyticsIdentity() {
   return identifyAnalytics(identity);
+}
+
+export function setAnalyticsAttribution(attribution: AcquisitionAttribution) {
+  context = { ...context, ...attribution };
 }
 
 export function trackEvent(event: keyof typeof eventProperties, properties: Record<string, string | number | boolean> = {}) {

@@ -1,8 +1,10 @@
+import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import { StickerRewardsLink } from '@/src/components/sticker-picker';
-import { MonthlyWrappedBanner, WrappedHistoryLink } from '@/src/components/wrapped/monthly-wrapped-banner';
+import { PROFILE_METRIC_TONES, ProfileShareSheet } from '@/src/components/profile-share-sheet';
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { useOpenPlus } from '@/src/components/plus-cta';
 import { useCollectionPurchases } from '@/src/services/collection-access';
+import { hasPlusAccess } from '@/src/config/features';
 import * as ImagePicker from 'expo-image-picker';
 import { showAlert } from '@/src/components/app-dialog';
 import { prepareAvatar } from '@/src/services/profile-avatar';
@@ -12,13 +14,12 @@ import { BookshelfPlank } from '@/src/components/bookshelf-plank';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { useAuth } from '@/src/providers/auth-provider';
-import { ProfileAvatar, useProfilePhoto } from '@/src/components/profile-avatar';
+import { profileBadges, ProfileCard, ProfileAvatar, useProfilePhoto } from '@/src/components/profile-avatar';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
@@ -31,10 +32,8 @@ import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
 type PhotoField = 'avatar' | 'banner';
 
 export default function ProfileScreen() {
-  const plus = useCollectionPurchases(state => state.plus);
+  const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const openPlus = useOpenPlus('favorites');
-  const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
   const books = useLibraryStore((state) => state.books);
   const favoriteBookIds = useLibraryStore((state) => state.favoriteBookIds);
   const toggleFavoriteBook = useLibraryStore((state) => state.toggleFavoriteBook);
@@ -47,6 +46,7 @@ export default function ProfileScreen() {
   const [photoSheet, setPhotoSheet] = useState<PhotoField>();
   const [photoViewer, setPhotoViewer] = useState<PhotoField>();
   const [photoBusy, setPhotoBusy] = useState<PhotoField>();
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const pendingPhotoAction = useRef<{ type: 'pick' | 'view' | 'remove'; field: PhotoField } | undefined>(undefined);
 
   const openPhoto = (field: PhotoField) => {
@@ -118,14 +118,16 @@ export default function ProfileScreen() {
   const softSurface = isNight ? darkTheme.surfaceElevated : colors.softFill;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const border = isNight ? darkTheme.border : colors.lineSubtle;
   const line = isNight ? darkTheme.border : colors.line;
-  const pageBackground = isNight ? darkTheme.bg : colors.cream;
   const wrappedAvailability = useMonthlyWrappedAvailability();
+  const hasNewWrapped = Boolean(
+    wrappedAvailability.hasPreviousMonthWrapped &&
+      wrappedAvailability.seenMonth !== wrappedAvailability.previousMonthKey,
+  );
 
   const handleOpenShare = () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.navigate({ pathname: '/(tabs)', params: { openShare: String(Date.now()) } });
+    setShareSheetOpen(true);
   };
 
   const activePhotoField = photoSheet ?? 'avatar';
@@ -133,16 +135,19 @@ export default function ProfileScreen() {
   const activePhotoUri = activePhotoField === 'avatar' ? avatarPhoto.uri : banner.uri;
   const canRemoveActivePhoto = Boolean(activePhoto && activePhoto.source !== 'none');
 
+  const { avatar, badge } = profileBadges(
+    <ProfileAvatar avatar={profile.avatar} name={profile.name} fallbackColor={selection} fallbackTextColor={accent} />,
+    plus,
+    isNight,
+  );
+
   return (
     <>
-      <StatusBar style={isNight ? 'light' : 'dark'} />
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 96 }}
-        showsVerticalScrollIndicator={false}
-        style={[styles.screen, { backgroundColor: pageBackground }]}
-      >
-        <View style={[styles.hero, { backgroundColor: isNight ? darkTheme.inputBg : colors.softFill, paddingTop: process.env.EXPO_OS === 'ios' ? 18 : insets.top + 18 }]}>
+      <ProfilePage isNight={isNight} pages={totalPagesRead} completed={completedBooks} count={books.length}
+        secondaryCount={noteCount} favorites={favoriteBooks} onRemove={toggleFavoriteBook} onAction={handleOpenShare}
+        onBook={book => book ? router.navigate({ pathname: '/book-progress', params: { bookId: book.id } })
+          : plus ? setFavoritePickerOpen(true) : openPlus()}
+        hero={<>
           <Pressable accessibilityRole="button" accessibilityLabel="Opções do banner" onPress={() => openPhoto('banner')} style={StyleSheet.absoluteFill}>
             {banner.uri && <Image source={{ uri: banner.uri }} onError={banner.onError} contentFit="cover" style={StyleSheet.absoluteFill} />}
           </Pressable>
@@ -166,38 +171,49 @@ export default function ProfileScreen() {
                 </>
               ) : (
                 <>
-                  <Ionicons name="camera-outline" size={15} color={accent} accessible={false} />
+                  <Ionicons name="camera-outline" size={16} color={accent} accessible={false} />
                   {!banner.uri && <Text style={[styles.bannerBadgeLabel, { color: muted }]}>Capa</Text>}
                 </>
               )}
             </Pressable>
-            <Pressable accessibilityLabel="Configurações" accessibilityRole="button" onPress={() => router.navigate('/settings')} style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, pressed && styles.pressed]}>
-              <Ionicons name="settings-outline" size={25} color={accent} />
-            </Pressable>
+
+            <View style={styles.heroRightActions}>
+              <Pressable
+                accessibilityLabel={hasNewWrapped ? 'Notificações e novo Wrapped' : 'Notificações e Wrappeds'}
+                accessibilityRole="button"
+                onPress={() => {
+                  if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                  router.push({ pathname: '/community', params: { view: 'notifications' } });
+                }}
+                style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, pressed && styles.pressed]}
+              >
+                <Ionicons name="notifications-outline" size={22} color={accent} accessible={false} />
+                {hasNewWrapped ? (
+                  <View
+                    style={[
+                      styles.noticeDot,
+                      {
+                        backgroundColor: isNight ? darkTheme.accent : colors.terracotta,
+                        borderColor: surface,
+                      },
+                    ]}
+                  />
+                ) : null}
+              </Pressable>
+              <Pressable
+                accessibilityLabel="Configurações"
+                accessibilityRole="button"
+                onPress={() => router.navigate('/settings')}
+                style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, pressed && styles.pressed]}
+              >
+                <Ionicons name="settings-outline" size={23} color={accent} accessible={false} />
+              </Pressable>
+            </View>
           </View>
-        </View>
-        <View style={styles.body}>
-          {wrappedAvailability.showBanner ? (
-            <MonthlyWrappedBanner
-              monthKey={wrappedAvailability.previousMonthKey}
-              isNight={isNight}
-              isNew
-              onDismiss={wrappedAvailability.dismissBanner}
-            />
-          ) : null}
-          <StickerRewardsLink isNight={isNight}/>
-          <WrappedHistoryLink
-            isNight={isNight}
-            availableCount={wrappedAvailability.availableMonths.length}
-            hasNewPreviousMonth={
-              wrappedAvailability.hasPreviousMonthWrapped &&
-              !wrappedAvailability.showBanner &&
-              wrappedAvailability.seenMonth !== wrappedAvailability.previousMonthKey
-            }
-            previousMonthName={wrappedAvailability.previousMonthLabel.monthName}
-          />
-          <View style={[styles.profileCard, isNight && styles.nightCard]}>
-            <View style={styles.profileRow}>
+        </>}
+        identity={(
+          <ProfileCard isNight={isNight} name={profile.name} username={username} bio={profile.bio}
+            bioAttribution={profile.bioAttribution} nameBadge={badge} avatar={(
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Opções da foto de perfil"
@@ -206,7 +222,7 @@ export default function ProfileScreen() {
                 onPress={() => openPhoto('avatar')}
                 style={styles.avatarTrigger}
               >
-                <ProfileAvatar avatar={profile.avatar} name={profile.name} fallbackColor={selection} fallbackTextColor={accent} />
+                {avatar}
                 {photoBusy === 'avatar' ? (
                   <View pointerEvents="none" style={[styles.avatarLoadingOverlay, { backgroundColor: isNight ? 'rgba(36, 33, 31, 0.56)' : 'rgba(250, 245, 238, 0.64)' }]}>
                     <ActivityIndicator size="small" color={accent} />
@@ -220,65 +236,17 @@ export default function ProfileScreen() {
                   )}
                 </View>
               </Pressable>
-              <View style={styles.profileInfo}>
-                <Text numberOfLines={2} selectable style={[styles.name, isNight && styles.darkTitle]}>{profile.name}</Text>
-                {username && <Text selectable style={[styles.heroSubtitle, isNight && styles.darkMutedText]}>@{username}</Text>}
-              </View>
+            )} action={(
               <Pressable accessibilityLabel="Editar perfil" accessibilityRole="button" onPress={() => router.navigate('/edit-profile')} style={({ pressed }) => [styles.editButton, isNight && styles.editButtonNight, pressed && styles.pressed]}>
                 <Ionicons name="pencil-outline" size={20} color={accent} />
               </Pressable>
-            </View>
-
-            {profile.bio ? (
-              <View style={[styles.quoteWrap, isNight && styles.darkDividerTop]}>
-                <Text selectable style={[styles.quoteText, isNight && styles.darkTitle]}>“{profile.bio}”</Text>
-                {profile.bioAttribution ? (
-                  <Text selectable style={[styles.quoteAuthor, isNight && styles.darkMutedText]}>— {profile.bioAttribution}</Text>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-
-          {!user && <AuthActions isNight={isNight} accentColor={accent} />}
-
-          <View style={[styles.journeySection, isNight && styles.journeySectionNight]}>
-            <View style={styles.journeyHeading}>
-              <View style={styles.journeyHeadingCopy}>
-                <Text style={[styles.sectionTitle, styles.journeyTitle, isNight && styles.journeyTitleNight]}>Minha jornada</Text>
-                <Text style={[styles.sectionDescription, styles.journeyDescription, isNight && styles.journeyDescriptionNight]}>Seu progresso de leitura até agora.</Text>
-              </View>
-            </View>
-            <View style={styles.journeyCard}>
-              <View style={[styles.pagesCard, { backgroundColor: selection }]}>
-                <View style={[styles.pagesIcon, { backgroundColor: surface }]}>
-                  <Ionicons color={accent} name="book-outline" size={20} />
-                </View>
-                <View style={styles.pagesCopy}>
-                  <Text style={[styles.pagesLabel, isNight && styles.journeyMutedNight]}>Páginas lidas</Text>
-                  <Text selectable style={[styles.pagesValue, isNight && styles.journeyValueNight]}>{totalPagesRead.toLocaleString('pt-BR')}</Text>
-                </View>
-              </View>
-
-              <View style={[styles.metricsRow, fontScale > 1.3 && styles.metricsStack]}>
-                <Metric icon="checkmark-done-outline" isNight={isNight} label="livros concluídos" value={completedBooks} />
-                <Metric icon="library-outline" isNight={isNight} label="no acervo" value={books.length} />
-                <Metric icon="reader-outline" isNight={isNight} label="memórias" value={noteCount} />
-              </View>
-            </View>
-          </View>
-
-          <View style={[styles.favoritesCard, { backgroundColor: surface, borderColor: border }]}>
-            <View style={styles.favoritesHeader}>
-              <View style={styles.journeyHeadingCopy}>
-                <Text style={[styles.sectionTitle, isNight && styles.darkTitle]}>Livros favoritos</Text>
-                <Text style={[styles.sectionDescription, isNight && styles.darkMutedText]}>
-                  Sua estante de destaque no perfil.
-                </Text>
-              </View>
+            )} />
+        )}
+        badge={<>
               {!plus ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Desbloquear favoritos com Nookly+"
+                  accessibilityLabel="Desbloquear destaques com Nookly+"
                   onPress={openPlus}
                   style={({ pressed }) => [styles.plusPill, { backgroundColor: selection }, pressed && styles.pressed]}
                 >
@@ -290,63 +258,25 @@ export default function ProfileScreen() {
                   <Text style={[styles.countPillText, { color: muted }]}>{favoriteBooks.length}/3</Text>
                 </View>
               )}
-            </View>
+        </>}
+      >
+        <DiscoveryTip area="profile" night={isNight}>{'Edite seu perfil e escolha quem pode visitar sua sala. ' + (plus ? 'Destaque até três livros no perfil.' : 'Com o Nookly+, destaque até três livros no perfil.')}</DiscoveryTip>
+          {!user && <AuthActions isNight={isNight} accentColor={accent} />}
+          <StickerRewardsLink isNight={isNight}/>
+      </ProfilePage>
 
-            <View style={styles.favoriteShelfStage}>
-              <View style={styles.favoriteSlots}>
-                {Array.from({ length: 3 }, (_, index) => {
-                  const book = favoriteBooks[index];
-                  return (
-                    <FavoriteShelfSlot
-                      key={book?.id ?? `slot-${index}`}
-                      book={book}
-                      index={index}
-                      isNight={isNight}
-                      accent={accent}
-                      surface={surface}
-                      softSurface={softSurface}
-                      line={line}
-                      ink={ink}
-                      onPress={() =>
-                        book
-                          ? router.navigate({ pathname: '/book-progress', params: { bookId: book.id } })
-                          : plus
-                            ? setFavoritePickerOpen(true)
-                            : openPlus()
-                      }
-                      onRemove={book ? () => toggleFavoriteBook(book.id) : undefined}
-                    />
-                  );
-                })}
-              </View>
-              <View style={styles.favoriteShelf}>
-                <BookshelfPlank isNight={isNight} size="compact" />
-              </View>
-            </View>
-          </View>
-
-          <Pressable
-            accessibilityHint="Gera uma imagem da sala e do progresso de leitura para compartilhar"
-            accessibilityLabel="Compartilhar Refúgio"
-            accessibilityRole="button"
-            onPress={handleOpenShare}
-            style={({ pressed }) => [styles.shareCard, isNight && styles.shareCardNight, pressed && styles.pressed]}
-          >
-            <View pointerEvents="none" style={styles.shareArtwork}>
-              <Image source={require('@/assets/images/profile-share-art.png')} contentFit="contain" style={styles.shareImage} />
-            </View>
-            <View style={styles.shareTextWrap}>
-              <Text style={styles.shareTitle}>Compartilhar Refúgio</Text>
-              <Text style={styles.shareSubtitle}>Sua sala, seus livros e seu progresso.</Text>
-            </View>
-            <View style={styles.shareArrow}>
-              <Ionicons color={colors.paper} name="chevron-forward" size={22} />
-            </View>
-          </Pressable>
-
-          <Text style={[styles.footer, isNight && styles.darkMutedText]}>Nookly · Sua biblioteca, no seu ritmo</Text>
-        </View>
-      </ScrollView>
+      <ProfileShareSheet
+        visible={shareSheetOpen}
+        isNight={isNight}
+        profile={profile}
+        username={username}
+        totalPages={totalPagesRead}
+        completedBooks={completedBooks}
+        totalBooks={books.length}
+        noteCount={noteCount}
+        favoriteBooks={favoriteBooks}
+        onClose={() => setShareSheetOpen(false)}
+      />
 
       <LibrarySheet
         title={activePhotoField === 'avatar' ? 'Foto de perfil' : 'Capa do perfil'}
@@ -423,7 +353,7 @@ export default function ProfileScreen() {
       </LibrarySheet>
 
       <LibrarySheet
-        title="Adicionar favorito"
+        title="Vitrine literária"
         description="Escolha até três livros do seu acervo."
         height={520}
         visible={plus && favoritePickerOpen}
@@ -455,6 +385,160 @@ export default function ProfileScreen() {
   );
 }
 
+type DisplayBook = Pick<Book, 'id' | 'title' | 'totalPages' | 'coverUrl' | 'coverColor' | 'dominantCoverColor' | 'artwork'>;
+
+export function ProfilePage({ isNight, hero, identity, interactions, children, pages, completed, count, secondaryCount, favorites, badge, onBook, onRemove, onAction, visiting = false }: {
+  isNight: boolean;
+  hero: React.ReactNode;
+  identity: React.ReactNode;
+  interactions?: React.ReactNode;
+  children?: React.ReactNode;
+  pages?: number | null;
+  completed?: number | null;
+  count?: number;
+  secondaryCount: number;
+  favorites: DisplayBook[];
+  badge?: React.ReactNode;
+  onBook: (book?: DisplayBook) => void;
+  onRemove?: (id: string) => void;
+  onAction: () => void;
+  visiting?: boolean;
+}) {
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const cta = visiting ? 'Visitar cantinho' : 'Compartilhar perfil';
+  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const selection = isNight ? darkTheme.selection : colors.sageSoft;
+  const surface = isNight ? darkTheme.surface : colors.paper;
+  const softSurface = isNight ? darkTheme.surfaceElevated : colors.softFill;
+  const ink = isNight ? darkTheme.text : colors.ink;
+  const border = isNight ? darkTheme.border : colors.lineSubtle;
+  const line = isNight ? darkTheme.border : colors.line;
+  const pageBackground = isNight ? darkTheme.bg : colors.cream;
+  return (
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + (visiting ? 24 : 96) }}
+        showsVerticalScrollIndicator={false}
+        style={[styles.screen, { backgroundColor: pageBackground }]}
+      >
+        <View style={[styles.hero, { backgroundColor: isNight ? darkTheme.inputBg : colors.softFill, paddingTop: visiting ? insets.top + 8 : 18 }]}>
+          {hero}
+        </View>
+        <View style={styles.body}>
+          {identity}
+          {interactions}
+          <View style={styles.journeySection}>
+            <View style={styles.journeyCard}>
+              <View style={[styles.pagesCard, { backgroundColor: selection }]}>
+                <View style={[styles.pagesIcon, { backgroundColor: surface }]}>
+                  <Ionicons color={accent} name="book-outline" size={20} />
+                </View>
+                <View style={styles.pagesCopy}>
+                  <Text style={[styles.pagesLabel, isNight && styles.journeyMutedNight]}>Páginas lidas</Text>
+                  <Text selectable style={[styles.pagesValue, isNight && styles.journeyValueNight]}>{pages?.toLocaleString('pt-BR') ?? '—'}</Text>
+                </View>
+              </View>
+
+              <View style={[styles.metricsRow, fontScale > 1.3 && styles.metricsStack]}>
+                {completed != null && (
+                  <Metric
+                    icon="checkmark-done-outline"
+                    isNight={isNight}
+                    label="livros concluídos"
+                    tone="completed"
+                    value={completed}
+                  />
+                )}
+                {count != null && (
+                  <Metric
+                    icon="library-outline"
+                    isNight={isNight}
+                    label="no acervo"
+                    tone="collection"
+                    value={count}
+                  />
+                )}
+                <Metric
+                  icon={visiting ? 'people-outline' : 'reader-outline'}
+                  isNight={isNight}
+                  label={visiting ? 'seguidores' : 'memórias'}
+                  tone="memories"
+                  value={secondaryCount}
+                />
+              </View>
+            </View>
+          </View>
+
+          {(!visiting || favorites.length > 0) && <View style={[styles.favoritesCard, { backgroundColor: surface, borderColor: border }]}>
+            <View style={styles.favoritesHeader}>
+              <View style={styles.journeyHeadingCopy}>
+                <Text style={[styles.sectionTitle, isNight && styles.darkTitle]}>Vitrine literária</Text>
+                <Text style={[styles.sectionDescription, isNight && styles.darkMutedText]}>
+                  {visiting ? 'Seleção especial desta biblioteca.' : 'Escolha até três livros para sua vitrine.'}
+                </Text>
+              </View>
+              {badge}
+            </View>
+
+            <View style={styles.favoriteShelfStage}>
+              <View style={styles.favoriteSlots}>
+                {Array.from({ length: 3 }, (_, index) => {
+                  const book = favorites[index];
+                  if (visiting && !book) return <View key={index} style={styles.favoriteSlotWrap} />;
+                  return (
+                    <FavoriteShelfSlot
+                      key={book?.id ?? `slot-${index}`}
+                      book={book}
+                      index={index}
+                      isNight={isNight}
+                      accent={accent}
+                      surface={surface}
+                      softSurface={softSurface}
+                      line={line}
+                      ink={ink}
+                      onPress={() => onBook(book)}
+                      onRemove={book && onRemove ? () => onRemove(book.id) : undefined}
+                    />
+                  );
+                })}
+              </View>
+              <View style={styles.favoriteShelf}>
+                <BookshelfPlank isNight={isNight} size="compact" />
+              </View>
+            </View>
+          </View>}
+          {children}
+
+          <Pressable
+            accessibilityHint={visiting ? "Abre a sala 3D" : "Compartilhe a imagem do perfil ou publique no feed"}
+            accessibilityLabel={cta}
+            accessibilityRole="button"
+            onPress={onAction}
+            style={({ pressed }) => [styles.shareCard, isNight && styles.shareCardNight, pressed && styles.pressed]}
+          >
+            <View pointerEvents="none" style={styles.shareArtwork}>
+              <Image source={require('@/assets/images/profile-share-art.webp')} contentFit="contain" style={styles.shareImage} />
+            </View>
+            <View style={styles.shareTextWrap}>
+              <Text style={styles.shareTitle}>{cta}</Text>
+              <Text style={styles.shareSubtitle}>
+                {visiting
+                  ? (count == null ? 'Conheça a sala em 3D.' : 'Conheça a sala e a biblioteca.')
+                  : 'Imagem do perfil ou publicação no feed.'}
+              </Text>
+            </View>
+            <View style={styles.shareArrow}>
+              <Ionicons color={colors.paper} name="chevron-forward" size={22} />
+            </View>
+          </Pressable>
+
+          <Text style={[styles.footer, isNight && styles.darkMutedText]}>Nookly · Sua biblioteca, no seu ritmo</Text>
+        </View>
+      </ScrollView>
+  );
+}
+
 const FAVORITE_COVER_HEIGHT = 132;
 const FAVORITE_COVER_WIDTH = 88;
 const FAVORITE_SPINE_HEIGHT = 138;
@@ -471,7 +555,7 @@ function FavoriteShelfSlot({
   onPress,
   onRemove,
 }: {
-  book?: Book;
+  book?: DisplayBook;
   index: number;
   isNight: boolean;
   accent: string;
@@ -492,7 +576,7 @@ function FavoriteShelfSlot({
       <View style={styles.favoriteSlotWrap}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Adicionar livro favorito ${index + 1}`}
+          accessibilityLabel={`Adicionar livro ${index + 1} à vitrine literária`}
           onPress={onPress}
           style={({ pressed }) => [
             styles.favoriteEmptySlot,
@@ -598,7 +682,7 @@ function FavoriteShelfSlot({
         {onRemove ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Remover ${book.title} dos favoritos`}
+            accessibilityLabel={`Remover ${book.title} dos destaques`}
             hitSlop={6}
             onPress={onRemove}
             style={[
@@ -632,7 +716,7 @@ function FavoriteOptionRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Favoritar ${book.title}`}
+      accessibilityLabel={`Exibir ${book.title} no perfil`}
       onPress={onSelect}
       style={({ pressed }) => [styles.favoriteOption, pressed && styles.pressed]}
     >
@@ -692,20 +776,50 @@ function PhotoSheetAction({
   );
 }
 
-function Metric({ icon, isNight, label, value }: { icon: keyof typeof Ionicons.glyphMap; isNight: boolean; label: string; value: number }) {
+function Metric({
+  icon,
+  isNight,
+  label,
+  tone,
+  value,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  isNight: boolean;
+  label: string;
+  tone: keyof typeof PROFILE_METRIC_TONES;
+  value: number;
+}) {
+  const colorsForTone = PROFILE_METRIC_TONES[tone][isNight ? 'dark' : 'light'];
   return (
-    <View style={[styles.metric, { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill }]}>
+    <View
+      style={[
+        styles.metric,
+        {
+          backgroundColor: colorsForTone.bg,
+          borderColor: colorsForTone.border,
+        },
+      ]}
+    >
       <View style={styles.metricHeading}>
-        <Ionicons color={isNight ? darkTheme.selectionText : colors.sageDark} name={icon} size={18} />
-        <Text selectable adjustsFontSizeToFit numberOfLines={1} style={[styles.metricValue, isNight && styles.journeyValueNight]}>{value.toLocaleString('pt-BR')}</Text>
+        <View style={[styles.metricIconChip, { backgroundColor: colorsForTone.iconBg }]}>
+          <Ionicons color={colorsForTone.accent} name={icon} size={15} accessible={false} />
+        </View>
+        <Text
+          selectable
+          adjustsFontSizeToFit
+          numberOfLines={1}
+          style={[styles.metricValue, { color: colorsForTone.accent }]}
+        >
+          {value.toLocaleString('pt-BR')}
+        </Text>
       </View>
-      <Text style={[styles.metricLabel, isNight && styles.journeyMutedNight]}>{label}</Text>
+      <Text numberOfLines={2} style={[styles.metricLabel, isNight && styles.journeyMutedNight]}>
+        {label}
+      </Text>
     </View>
   );
 }
 
-const PROFILE_SURFACE = colors.paper;
-const PROFILE_NIGHT_SURFACE = darkTheme.surface;
 
 const styles = StyleSheet.create({
   favoritesCard: {
@@ -965,10 +1079,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   screen: { flex: 1 },
-  hero: { minHeight: 174, paddingBottom: 60, paddingHorizontal: 20 },
-  heroHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  hero: { minHeight: 142, paddingBottom: 60, paddingHorizontal: 20 },
+  heroHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  heroRightActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bannerBadge: {
-    minHeight: 34,
+    minHeight: 38,
+    minWidth: 38,
     paddingHorizontal: 11,
     borderRadius: radii.full,
     borderWidth: StyleSheet.hairlineWidth,
@@ -976,14 +1092,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    opacity: 0.92,
+    opacity: 0.94,
   },
   bannerBadgeLabel: {
     fontSize: 12,
     fontWeight: '600',
   },
-  heroSubtitle: { fontFamily: typography.ui, fontSize: 15, color: colors.inkSoft },
-  gearButton: { ...controls.iconButton, backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  gearButton: {
+    ...controls.iconButton,
+    backgroundColor: colors.paper,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    position: 'relative',
+  },
+  noticeDot: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+  },
   body: { width: '100%', maxWidth: 600, alignSelf: 'center', gap: 16, paddingHorizontal: 18, marginTop: -36 },
   avatarTrigger: { position: 'relative' },
   avatarLoadingOverlay: {
@@ -1008,21 +1138,11 @@ const styles = StyleSheet.create({
   shareArtwork: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 108, justifyContent: 'center' },
   shareImage: { width: 108, height: 108 },
   shareArrow: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
-  profileCard: { gap: 16, padding: 20, borderRadius: 26, borderCurve: 'continuous', backgroundColor: PROFILE_SURFACE, borderWidth: 1, borderColor: colors.lineSubtle },
-  nightCard: { backgroundColor: PROFILE_NIGHT_SURFACE, borderColor: darkTheme.border },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  profileInfo: { flex: 1, gap: 3 },
-  name: { color: colors.ink, fontFamily: typography.editorial, fontSize: 26, lineHeight: 34 },
-  quoteWrap: { gap: 8, paddingTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  darkDividerTop: { borderTopColor: darkTheme.borderSubtle },
-  quoteText: { color: colors.ink, fontFamily: typography.editorial, fontSize: 18, lineHeight: 27 },
-  quoteAuthor: { color: colors.muted, fontFamily: typography.ui, fontSize: 13 },
-  journeySection: { gap: 16, padding: 18, borderRadius: 26, borderCurve: 'continuous', backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSubtle },
-  journeySectionNight: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
-  journeyHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  nightCard: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
+  journeySection: { gap: 12 },
   journeyHeadingCopy: { flex: 1, gap: 3 },
   journeyCard: { gap: 10 },
-  pagesCard: { minHeight: 100, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: radii.medium, borderCurve: 'continuous' },
+  pagesCard: { minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: radii.medium, borderCurve: 'continuous' },
   pagesIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   pagesCopy: { flex: 1, gap: 1 },
   pagesLabel: { color: colors.inkSoft, fontFamily: typography.ui, fontSize: 13, fontWeight: '600' },
@@ -1031,15 +1151,27 @@ const styles = StyleSheet.create({
   journeyValueNight: { color: darkTheme.text },
   metricsRow: { flexDirection: 'row', gap: 8 },
   metricsStack: { flexDirection: 'column' },
-  metric: { flexGrow: 1, flexBasis: 0, minWidth: 0, padding: 12, borderRadius: radii.medium, borderCurve: 'continuous', gap: 8 },
-  metricHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  metricValue: { color: colors.ink, fontFamily: typography.editorial, fontSize: 28, lineHeight: 36, fontVariant: ['tabular-nums'] },
-  metricLabel: { color: colors.inkSoft, fontFamily: typography.ui, fontSize: 12, lineHeight: 17 },
+  metric: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    padding: 12,
+    borderRadius: radii.medium,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  metricHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metricIconChip: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metricValue: { color: colors.ink, fontFamily: typography.editorial, fontSize: 26, lineHeight: 32, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  metricLabel: { color: colors.inkSoft, fontFamily: typography.ui, fontSize: 12, lineHeight: 16, fontWeight: '500' },
   darkDivider: { backgroundColor: darkTheme.border },
-  journeyTitle: { color: colors.ink },
-  journeyTitleNight: { color: darkTheme.text },
-  journeyDescription: { color: colors.inkSoft },
-  journeyDescriptionNight: { color: darkTheme.textMuted },
   shareCard: { minHeight: 116, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, paddingLeft: 112, overflow: 'hidden', borderRadius: 26, borderCurve: 'continuous', backgroundColor: colors.sageDark },
   shareCardNight: { backgroundColor: darkTheme.surfaceElevated },
   shareTextWrap: { flex: 1, gap: 3 },

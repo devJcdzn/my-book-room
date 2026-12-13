@@ -1,3 +1,4 @@
+import { formatRating } from '@/src/components/book-rating';
 import { showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -23,7 +24,7 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
   const removeBook = useLibraryStore((state) => state.removeBook);
   const completingBookId = useLibraryStore((state) => state.completingBookId);
 
-  const progress = Math.min(1, Math.max(0, book.currentPage / book.totalPages));
+  const progress = Math.min(1, Math.max(0, book.currentPage / Math.max(1, book.totalPages)));
   const percent = Math.round(progress * 100);
   const isReading = book.status === 'reading';
   const isCompleted = book.status === 'completed';
@@ -127,7 +128,7 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
                 {book.rating ? (
                   <View style={styles.ratingInline}>
                     <Ionicons color={isNight ? darkTheme.accent : colors.terracotta} name="star" size={12} />
-                    <Text style={[styles.ratingText, isNight && styles.darkTitle]}>{book.rating}</Text>
+                    <Text style={[styles.ratingText, isNight && styles.darkTitle]}>{formatRating(book.rating)}</Text>
                   </View>
                 ) : null}
               </View>
@@ -179,7 +180,7 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
                 </Pressable>
               </View>
 
-              {percent >= 100 || book.currentPage >= book.totalPages ? (
+              {percent >= 100 || book.totalPages > 0 && book.currentPage >= book.totalPages ? (
                 <Pressable
                   disabled={Boolean(completingBookId)}
                   onPress={handleComplete}

@@ -1,0 +1,57 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nookly · protótipo 3D</title>
+<style>body{margin:0;font:15px system-ui;background:#eee5d6;color:#352b24}header{padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:20px;margin:0}button,input{font:inherit}button{padding:8px 12px;border:1px solid #baa890;background:#fff8ed;border-radius:8px}#stage{position:relative;height:min(75vh,800px);min-height:400px}canvas{display:block;width:100%;height:100%;touch-action:none}#cat{position:absolute;pointer-events:none;width:60px}#status{padding:0 16px 16px;line-height:1.5}</style>
+<header><h1>Quarto 3D · ensaio</h1><label>Capa do livro <input id="color" type="color" value="#698d68"></label><label>Capa de referência <input id="reference" type="file" accept="image/*"></label><button id="drop">Soltar livro sobre a mesa</button><button id="rotate">Girar item selecionado</button></header><div id="stage"><img id="cat" src="../sprites-v2/png/gato-frente-direita-sleep-0.png" alt="Gatinho 2D"></div><p id="status">Carregando GLBs…</p>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from '/node_modules/three/examples/jsm/loaders/GLTFLoader.js';
+const stage=document.querySelector('#stage'),status=document.querySelector('#status');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor(0xeee5d6,0);stage.prepend(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-4.8,4.8,4.8,-4.8,.1,100);
+camera.position.set(9,8.05,9);camera.lookAt(0,.7,0);scene.add(new THREE.HemisphereLight(0xffffff,0xc4ad8c,2));
+const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(-3,8,4);scene.add(light);
+const H=Math.sqrt(2/3),objects=new Map(),loader=new GLTFLoader(),ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+const positions={'mesa':[0,0,.25],'cadeira':[-.45,0,1.3],'luminaria':[-1.9,0,-1.9],'planta':[.4,1.2*H,.1],'tapete':[0,.005*H,.5],'estante':[1.8,0,-2.55],'quadro':[-.4,1.9*H,-2.94],'livro':[-.3,1.2*H,.25],'almofada':[1.8,0,2.1],'piso':[0,0,0],'parede-esquerda':[-3,0,0],'parede-direita':[0,0,-3]};
+let selected=null,drag=null,awake=false,velocity=0,scheduled=false,last=0;
+const manifest=await fetch('manifest.json').then(r=>r.json());
+await Promise.all(manifest.assets.map(async asset=>{
+ const gltf=await loader.loadAsync(asset.file+'?revision='+encodeURIComponent(manifest.revision||'initial')),obj=gltf.scene;const p=asset.scene_position;obj.position.set(...(p?[p[0],p[2],-p[1]]:positions[asset.name]));obj.userData.item=asset.name;
+ if(asset.scene_rotation)obj.rotation.y=asset.scene_rotation[2];else if(asset.name==='parede-esquerda')obj.rotation.y=Math.PI/2;
+ obj.traverse(child=>{if(child.isMesh){child.userData.owner=obj;const mats=Array.isArray(child.material)?child.material:[child.material];child.material=mats.map(m=>m.clone());if(child.material.length===1)child.material=child.material[0]}});
+ scene.add(obj);objects.set(asset.name,obj);
+}));
+const book=objects.get('livro');selected=book;
+function support(){scene.updateMatrixWorld(true);const table=objects.get('mesa'),p=table.worldToLocal(book.position.clone());return Math.abs(p.x)<.9-.175&&Math.abs(p.z)<.5-.125?table.position.y+1.2*H:0}
+function draw(time=0){
+ scheduled=false;const dt=Math.min((time-last)/1000||0,1/30);last=time;
+ if(awake&&!drag){velocity-=4*dt;book.position.y+=velocity*dt;const base=support();if(book.position.y<=base){book.position.y=base;velocity=-velocity*.08;if(Math.abs(velocity)<.08){velocity=0;awake=false}}}
+ renderer.render(scene,camera);
+ stage.dataset.bookY=book.position.y.toFixed(4);stage.dataset.supportY=support().toFixed(4);stage.dataset.awake=String(awake);
+ const p=new THREE.Vector3(1.8,.12*H,2.1).project(camera),cat=document.querySelector('#cat');cat.style.left=((p.x+1)*stage.clientWidth/2-30)+'px';cat.style.top=((1-p.y)*stage.clientHeight/2-26)+'px';
+ status.textContent='Arraste mesa, cadeira, luminária, estante ou livro. '+renderer.info.render.triangles.toLocaleString('pt-BR')+' triângulos enviados · '+renderer.info.render.calls+' draw calls · '+(awake?'livro em movimento':'render em repouso')+'. Gatinho: imagem 2D sobreposta.';
+ if(awake)invalidate();
+}
+function invalidate(){if(!scheduled){scheduled=true;requestAnimationFrame(draw)}}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.left=-4.8*w/h;camera.right=4.8*w/h;camera.updateProjectionMatrix();invalidate()}
+window.addEventListener('resize',resize);resize();
+function setRay(e){const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera)}
+const draggable=new Set(['mesa','cadeira','luminaria','estante','livro']);
+renderer.domElement.addEventListener('pointerdown',e=>{setRay(e);const hit=ray.intersectObjects([...objects.values()],true).find(h=>draggable.has(h.object.userData.owner?.userData.item));if(!hit)return;selected=hit.object.userData.owner;const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-selected.position.y),point=new THREE.Vector3();if(!ray.ray.intersectPlane(plane,point))return;drag={obj:selected,plane,offset:selected.position.clone().sub(point)};renderer.domElement.setPointerCapture(e.pointerId);awake=false;velocity=0});
+renderer.domElement.addEventListener('pointermove',e=>{if(!drag)return;setRay(e);const p=new THREE.Vector3();if(ray.ray.intersectPlane(drag.plane,p)){p.add(drag.offset);drag.obj.position.x=THREE.MathUtils.clamp(p.x,-2.5,2.5);drag.obj.position.z=THREE.MathUtils.clamp(p.z,-2.5,2.5);invalidate()}});
+function release(){if(!drag)return;if(drag.obj===book){book.position.y=Math.max(book.position.y,support());awake=true;last=performance.now()}drag=null;invalidate()}
+renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointercancel',release);
+document.querySelector('#color').addEventListener('input',e=>{book.traverse(child=>{if(!child.isMesh)return;for(const mat of Array.isArray(child.material)?child.material:[child.material]){if(mat.name==='book_cover')mat.color.set(e.target.value);if(mat.name==='book_spine')mat.color.set(e.target.value).multiplyScalar(.82)}});stage.dataset.coverColor=e.target.value;invalidate()});
+document.querySelector('#reference').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;
+ const url=URL.createObjectURL(file),image=new Image();image.src=url;
+ try{await image.decode();const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,32,32);
+ const pixels=ctx.getImageData(0,0,32,32).data,bins=new Map();
+ for(let i=0;i<pixels.length;i+=4){const [r,g,b,a]=pixels.slice(i,i+4);if(a<128||Math.max(r,g,b)>245&&Math.min(r,g,b)>220||Math.max(r,g,b)<25)continue;const key=[r>>4,g>>4,b>>4].join(',');const bin=bins.get(key)||{count:0,sum:[0,0,0]};bin.count++;bin.sum[0]+=r;bin.sum[1]+=g;bin.sum[2]+=b;bins.set(key,bin)}
+ const dominant=[...bins.values()].sort((a,b)=>b.count-a.count)[0];if(!dominant)return;
+ const color='#'+dominant.sum.map(v=>Math.round(v/dominant.count).toString(16).padStart(2,'0')).join('');const input=document.querySelector('#color');input.value=color;input.dispatchEvent(new Event('input'));stage.dataset.reference=file.name;
+ }catch(error){status.textContent='Não foi possível ler essa imagem.'}finally{URL.revokeObjectURL(url)}
+});
+document.querySelector('#drop').onclick=()=>{book.position.set(0,2.2*H,.25);velocity=0;awake=true;last=performance.now();invalidate()};
+document.querySelector('#rotate').onclick=()=>{if(selected){selected.rotation.y+=Math.PI/2;invalidate()}};
+invalidate();
+</script></html>

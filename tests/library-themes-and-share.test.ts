@@ -1,3 +1,4 @@
+import { christmasRedemption } from '../src/utils/christmas-rewards';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -11,12 +12,13 @@ import {
   MAX_SHELF_PROPS,
   SHELF_PROPS,
   SHELF_PROP_DIMENSIONS,
-  SHELF_PROP_SLOT_WIDTH,
+  shelfPropSlotWidth,
   resolveActiveLibraryPalette,
   resolveLibraryAmbience,
 } from '../src/library-palette';
 import { createCloudLibrarySnapshot, normalizeCloudLibrarySnapshot } from '../src/services/library-sync';
 import {
+  computeRowOccupiedWidth,
   buildAllShelfRows,
   buildShelfRowItems,
   estimateShelfBookWidth,
@@ -32,6 +34,9 @@ import {
   selectLibraryShareBooks,
 } from '../src/services/share-library';
 import {
+  arrangeShelves,
+  collectionShelves,
+  saveCollection,
   DEFAULT_LIBRARY_NAME,
   getCurrentLibrarySnapshot,
   isDefaultLibrarySnapshot,
@@ -252,11 +257,12 @@ test('reordenação de livros e mimos funciona dentro da prateleira, entre prate
 });
 
 
-test('os nove mimos mantêm identidade e posição no backup e nos cards compartilháveis', () => {
-  assert.equal(SHELF_PROPS.length, 9);
-  assert.equal(new Set(SHELF_PROPS.map(prop => prop.id)).size, 9);
+test('os doze mimos mantêm identidade e posição no backup e nos cards compartilháveis', () => {
+  assert.equal(SHELF_PROPS.length, 12);
+  assert.equal(new Set(SHELF_PROPS.map(prop => prop.id)).size, 12);
   const before = getCurrentLibrarySnapshot();
   try {
+    useLibraryStore.setState({ stickerRedemptions: [christmasRedemption('2026-12-02T12:00:00Z')] });
     for (let offset = 0; offset < SHELF_PROPS.length; offset += 3) {
       const ids = SHELF_PROPS.slice(offset, offset + 3).map(prop => prop.id);
       const placements = Object.fromEntries(ids.map((id, index) => [id, { shelfIndex: index, position: 0 }]));
@@ -299,8 +305,8 @@ test('lombadas finas têm largura mínima legível, capas e mimos são compactos
   // Decorative props are compact and fit inside standardized slot width
   for (const prop of SHELF_PROPS) {
     const dim = SHELF_PROP_DIMENSIONS[prop.id];
-    assert.ok(dim.width <= SHELF_PROP_SLOT_WIDTH);
-    assert.ok(dim.height <= 84);
+    assert.ok(dim.width <= shelfPropSlotWidth(prop.id));
+    assert.ok(dim.height <= (prop.id.startsWith('christmas-') ? 108 : 84));
   }
 
   // Row with 3 covers (3 * 104 + 2 * 6 = 324px) has 0 remaining prop capacity at 324px max width,
@@ -370,4 +376,105 @@ test('contraste adaptativo das sheets garante texto legível sobre o accent em t
   // Midnight dark pastel blue (#BDD5F0) must receive dark text, while Paper sage (#536149) must receive light text
   assert.equal(isHexDark(getReadableForeground('#BDD5F0')), true);
   assert.equal(isHexDark(getReadableForeground('#536149')), false);
+});
+
+
+test('larger hanging ornaments reserve their actual width and relocate without overflowing', () => {
+  const rows = buildAllShelfRows({
+    shelvesByRow: [[sampleBook({ id: 'one', title: 'Um' }), sampleBook({ id: 'two', title: 'Dois' })], []],
+    shelfProps: ['christmas-santa-hat', 'christmas-stocking', 'christmas-candy-cane'],
+    propPlacements: {}, maxRowWidth: 324,
+  });
+  assert.equal(rows.flat().filter(item => item.kind === 'prop').length, 3);
+  for (const row of rows) assert.ok(computeRowOccupiedWidth(row) <= 324);
+  assert.equal(shelfPropSlotWidth('christmas-santa-hat'), 78);
+  assert.equal(shelfPropSlotWidth('plant'), 54);
+});
+
+test('salvar aparência aplica o conjunto de uma vez e preserva apenas mimos liberados', () => {
+  const before = useLibraryStore.getState();
+  const theme = getLibraryThemePreset('starry-night');
+  assert.ok(theme);
+  let writes = 0;
+  const unsubscribe = useLibraryStore.subscribe(() => { writes++; });
+  try {
+    before.saveLibraryAppearance({
+      ...theme, themePresetId: null, shelfProps: ['lamp', 'christmas-santa-hat', 'plant'],
+    });
+    const saved = useLibraryStore.getState();
+    assert.equal(writes, 1);
+    assert.equal(saved.libraryBackgroundId, theme.backgroundId);
+    assert.equal(saved.libraryWallpaperId, theme.wallpaperId);
+    assert.equal(saved.libraryLightingMode, theme.lightingMode);
+    assert.equal(saved.libraryShelfStyleId, theme.shelfStyleId);
+    assert.equal(saved.libraryThemePresetId, null);
+    assert.deepEqual(saved.libraryShelfProps, ['lamp', 'plant']);
+  } finally {
+    unsubscribe();
+    useLibraryStore.setState(before);
+  }
+});
+
+test('prévia de organização não grava até confirmar livros e mimos juntos', () => {
+  const before = useLibraryStore.getState();
+  const theme = getLibraryThemePreset('autumn-cabin')!;
+  const edits = {
+    moves: [{ bookId: 'a', row: 1, index: 0 }, { bookId: 'b', row: 1, index: 0 }],
+    placements: { plant: { shelfIndex: 1, position: 1 } },
+  };
+  try {
+    useLibraryStore.setState({
+      books: [sampleBook({ id: 'a', title: 'A' }), sampleBook({ id: 'b', title: 'B' })],
+      readingShelves: ['reading-default'],
+    });
+    const original = useLibraryStore.getState();
+    const preview = arrangeShelves(original, edits.moves);
+    assert.equal(original.readingShelves.length, 1);
+    assert.deepEqual(original.books.map(book => book.shelfId), ['reading-default', 'reading-default']);
+    assert.deepEqual(preview.books.map(book => book.id), ['b', 'a']);
+    assert.equal(preview.books[0].shelfId, preview.readingShelves[1]);
+    useLibraryStore.setState({ books: original.books.map(book => ({ ...book, currentPage: 77 })) });
+    original.saveLibraryAppearance({ ...theme, themePresetId: theme.id }, edits);
+    const saved = useLibraryStore.getState();
+    assert.deepEqual(saved.books.map(book => book.id), ['b', 'a']);
+    assert.equal(saved.books[0].currentPage, 77);
+    assert.equal(saved.books[1].shelfId, saved.readingShelves[1]);
+    assert.deepEqual(saved.libraryPropPlacements.plant, edits.placements.plant);
+  } finally {
+    useLibraryStore.setState(before);
+  }
+});
+
+test('bibliotecas guardam posições e aparência sem duplicar livros ou alterar a principal', () => {
+  const original = useLibraryStore.getState();
+  const books = [
+    sampleBook({ id: 'a', title: 'A', isFavorite: true, status: 'completed' }),
+    sampleBook({ id: 'b', title: 'B', isFavorite: true }),
+    sampleBook({ id: 'c', title: 'C', status: 'want-to-read' }),
+  ];
+  try {
+    useLibraryStore.setState({ books, collections: {} });
+    saveCollection('favorites');
+    saveCollection('want-to-read');
+    const initial = useLibraryStore.getState().collections!.favorites!.appearance;
+    saveCollection('favorites', { ...initial, lightsOn: !initial.lightsOn, shelfProps: ['candle'] }, {
+      moves: [{ bookId: 'a', row: 1, index: 0 }],
+      placements: { candle: { shelfIndex: 1, position: 1 } },
+    });
+    assert.equal(useLibraryStore.getState().books, books);
+    assert.equal(useLibraryStore.getState().libraryLightsOn, initial.lightsOn);
+    const restored = normalizePersistedState(createCloudLibrarySnapshot(getCurrentLibrarySnapshot())).collections!;
+    assert.deepEqual(restored.favorites?.rows, [['b'], ['a']]);
+    assert.equal(restored.favorites?.placements.candle.shelfIndex, 1);
+    assert.equal(restored.favorites?.appearance.lightsOn, !initial.lightsOn);
+    assert.equal(restored['want-to-read']?.appearance.lightsOn, initial.lightsOn);
+    assert.deepEqual(restored['want-to-read']?.rows, [['c']]);
+    const changed = [{ ...books[0], title: 'Atualizado' }, { ...books[1], isFavorite: false }];
+    const favorites = collectionShelves('favorites', changed, restored.favorites?.rows);
+    assert.deepEqual(favorites.books.map(book => book.title), ['Atualizado']);
+    assert.equal(favorites.books[0].shelfId, favorites.completedShelves[1]);
+    assert.deepEqual(collectionShelves('want-to-read', changed, [['c']]).books, []);
+  } finally {
+    useLibraryStore.setState(original);
+  }
 });

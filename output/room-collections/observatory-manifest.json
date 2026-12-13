@@ -1,0 +1,133 @@
+{
+  "collection": "observatory",
+  "assets": [
+    {
+      "modelId": "observatory-desk",
+      "file": "observatory-desk.glb",
+      "preview": "observatory-desk.png",
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "triangles": 3744,
+      "bytes": 201180
+    },
+    {
+      "modelId": "observatory-seat",
+      "file": "observatory-seat.glb",
+      "preview": "observatory-seat.png",
+      "footprint": [
+        0.85,
+        0.85
+      ],
+      "height_tiles": 1.45,
+      "triangles": 3608,
+      "bytes": 219920
+    },
+    {
+      "modelId": "observatory-bookcase",
+      "file": "observatory-bookcase.glb",
+      "preview": "observatory-bookcase.png",
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "triangles": 2040,
+      "bytes": 124420
+    },
+    {
+      "modelId": "observatory-lamp",
+      "file": "observatory-lamp.glb",
+      "preview": "observatory-lamp.png",
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "triangles": 1864,
+      "bytes": 82484
+    },
+    {
+      "modelId": "observatory-pillow",
+      "file": "observatory-pillow.glb",
+      "preview": "observatory-pillow.png",
+      "footprint": [
+        1,
+        1
+      ],
+      "height_tiles": 0.12,
+      "triangles": 408,
+      "bytes": 23028
+    },
+    {
+      "modelId": "observatory-window",
+      "file": "observatory-window.glb",
+      "preview": "observatory-window.png",
+      "footprint": [
+        1.2,
+        0.15
+      ],
+      "height_tiles": 1.5,
+      "triangles": 1144,
+      "bytes": 63076
+    },
+    {
+      "modelId": "observatory-frame",
+      "file": "observatory-frame.glb",
+      "preview": "observatory-frame.png",
+      "footprint": [
+        0.65,
+        0.12
+      ],
+      "height_tiles": 0.85,
+      "triangles": 888,
+      "bytes": 54200
+    },
+    {
+      "modelId": "observatory-rug",
+      "file": "observatory-rug.glb",
+      "preview": "observatory-rug.png",
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    },
+    {
+      "modelId": "observatory-round-rug",
+      "file": "observatory-round-rug.glb",
+      "preview": "observatory-round-rug.png",
+      "footprint": [
+        2.4,
+        2.4
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    },
+    {
+      "modelId": "observatory-oval-rug",
+      "file": "observatory-oval-rug.glb",
+      "preview": "observatory-oval-rug.png",
+      "footprint": [
+        3,
+        2.2
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    },
+    {
+      "modelId": "observatory-runner-rug",
+      "file": "observatory-runner-rug.glb",
+      "preview": "observatory-runner-rug.png",
+      "footprint": [
+        3.2,
+        1.2
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    }
+  ]
+}

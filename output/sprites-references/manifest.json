@@ -1,0 +1,101 @@
+{
+  "stage": "runtime-asset-source",
+  "tile_proposal": [
+    192,
+    96
+  ],
+  "vertical_unit_proposal": 128,
+  "reference_authority": "Sprites-fonte aprovados pelo usuário; contrato do projeto em docs/isometric-room.md",
+  "entries": [
+    {
+      "item": "mesa",
+      "width_px": 1536,
+      "height_px": 1024,
+      "file": "mesa-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Mesa de leitura madeira mel, footprint 1.8x1 tile, altura 1.2. Um tampo espessura .1, quatro pernas quadradas .12 recuadas nos cantos, sem outros objetos."
+    },
+    {
+      "item": "cadeira",
+      "width_px": 1536,
+      "height_px": 1024,
+      "file": "cadeira-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Cadeira madeira mel com assento e encosto creme, footprint .75x.8, altura 1.55, assento altura .65. Quatro pernas, dois suportes traseiros, um encosto arredondado, sem braços."
+    },
+    {
+      "item": "luminaria",
+      "width_px": 1362,
+      "height_px": 1155,
+      "file": "luminaria-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Luminária de chão, footprint .65x.65, altura 2.5. Base quadrada arredondada madeira clara, haste central fina vertical, suporte interno, cúpula cônica tecido creme com pequeno detalhe terracota. Apagada."
+    },
+    {
+      "item": "planta",
+      "width_px": 1402,
+      "height_px": 1122,
+      "file": "planta-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Planta compacta em vaso cerâmica creme, footprint .5x.5, altura .75. Um vaso arredondado com boca elíptica, terra marrom e seis folhas largas pontudas verde sálvia, sem nervuras.Seis folhas EXATAS em arranjo assimétrico tridimensional estável. Quatro vistas realmente rotacionadas 90 graus com folhas ocultas coerentes, não repetir frontal. Folhas lisas sem chanfros e sem manchas poligonais, somente 2 verdes chapados."
+    },
+    {
+      "item": "tapete",
+      "width_px": 1536,
+      "height_px": 1024,
+      "file": "tapete-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Tapete retangular cantos discretamente arredondados, footprint 3x2.4 altura .02. Tecido malva acinzentado e única borda areia largura .08. Plano sem franjas."
+    },
+    {
+      "item": "estante",
+      "width_px": 1312,
+      "height_px": 1199,
+      "file": "estante-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Estante aberta madeira mel clara, footprint 1.5x.55 altura 3. Duas laterais, topo, base, três prateleiras internas formando exatamente quatro nichos iguais, painel traseiro fechado, espessura .08. Vazia.Exatamente QUATRO compartimentos vazios abertos na frente empilhados verticalmente separados por exatamente TRÊS prateleiras internas. Conte 4 aberturas: 1 superior, 2, 3, 4 inferior. Não gerar três nichos. Cor completamente chapada sem gradientes."
+    },
+    {
+      "item": "quadro",
+      "width_px": 1214,
+      "height_px": 1295,
+      "file": "quadro-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Quadro vertical de parede largura .65 espessura .06 altura .85 tile. Moldura fina madeira mel, imagem creme com duas formas abstratas terracota e verde sálvia. Traseira painel simples fechado.Mesma impressão em ambas vistas frontais: semicírculo terracota no canto alto esquerdo e arco verde sálvia no canto baixo direito no plano do quadro. NÃO mudar forma entre vistas. Espessura muito fina .06 tile, moldura fina."
+    },
+    {
+      "item": "livro",
+      "width_px": 1536,
+      "height_px": 1024,
+      "file": "livro-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Livro fechado capa verde sálvia, páginas creme, duas capas e lombada. Medidas .35x.25x.06 tile. Folha com duas linhas de quatro vistas: primeira linha livro deitado, segunda linha mesmo livro em pé. Sem texto."
+    },
+    {
+      "item": "almofada",
+      "width_px": 1536,
+      "height_px": 1024,
+      "file": "almofada-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Almofada azul acinzentado fosco footprint 1x.8 altura .12. Corpo macio baixo abaulado cantos arredondados, uma costura periférica discreta, sem botões.Apenas UMA almofada retangular plana baixa tipo pillow, sem laterais elevadas, sem buraco central, sem paredes, não é cama de pet. Espessura .12 tile uniforme, superfície única levemente convexa e costura única periférica."
+    },
+    {
+      "item": "gato",
+      "width_px": 1448,
+      "height_px": 1086,
+      "file": "gato-reference-v1.png",
+      "status": "source-input",
+      "pivot": null,
+      "prompt": "Use case: stylized-concept. Folha de referência de sprites 2D para Nookly cozy isometric minimalist. A imagem de loft anexada é a ÚNICA referência de acabamento, adaptada para paleta clara acolhedora. Não copiar cenário ou UI. Contorno marrom muito escuro fechado contínuo de espessura uniforme fina; curvas contínuas, linhas internas apenas junções reais, cores chapadas luz/base/sombra/recesso, sem textura, gradiente, brilho plástico. Luz fixa alto-esquerda da tela. Câmera ortográfica isométrica 2:1, eixos de chão com declive 1/2, verticais verticais. Tile final 64x32 e unidade vertical32; desenho fonte 2x. Quatro vistas do MESMO objeto em grade 2x2: frente-direita, frente-esquerda, costas-esquerda, costas-direita. Reconstruir rotações de 90°, nunca espelhar. Mesmas peças, anatomia e proporções. Objetos separados sem sobreposição e sem chão/cenário/sombra externa, fundo branco puro uniforme #FFFFFF para recorte. Sem texto nem etiquetas. Margens amplas uniformes. Render de ilustração 2D limpo, não 3D realista.  CRITICAL: strictly flat solid color fills, NO wood grain NO gradients NO glow NO halo NO ambient background NO cast shadows. Pure solid white background #FFFFFF. Crisp simplified cartoon cutouts.Gato creme com poucos acentos caramelo dormindo enrolado, footprint .75x.6 altura .3. Cabeça junto às patas dianteiras, duas orelhas, quatro patas parcialmente ocultas, cauda envolvendo corpo, olhos fechados. Folha de animação 4 linhas correspondendo quatro orientações e 4 colunas quadros respiração muito sutil; 400ms cada, pivô fixo, sem almofada."
+    }
+  ]
+}

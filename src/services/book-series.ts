@@ -290,6 +290,10 @@ export function matchLibraryBookToCollectionItem(
     if (item.workKey && book.openLibraryWorkKey && item.workKey === book.openLibraryWorkKey) return true;
     const bookIsbn = (book.catalogIsbn ?? book.isbn);
     if (itemIsbn && bookIsbn && isValidIsbn(bookIsbn) && normalizeIsbn(bookIsbn) === itemIsbn) return true;
+    if (item.position && book.series?.position && item.position !== book.series.position) return false;
+    const author = normalizeSeriesText(item.author ?? '').replace(/ /g, '');
+    const names = [book.author, ...(book.authors ?? []).map(a => a.name)];
+    if (author && author !== 'autordesconhecido' && book.author && !names.some(name => normalizeSeriesText(name).replace(/ /g, '') === author)) return false;
     const bookNormTitle = normalizeSeriesText(cleanBookDisplayTitle(book.title, seriesTitle));
     return Boolean(itemNormTitle && bookNormTitle && itemNormTitle === bookNormTitle);
   });

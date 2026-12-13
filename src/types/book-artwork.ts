@@ -29,10 +29,20 @@ export function normalizeAsin(value: unknown) {
   return /^[A-Z0-9]{10}$/.test(code) ? code : undefined;
 }
 
-// KDP paperback stock is 0.0572–0.0635 mm per printed page.
+// Spine width as a fraction of book height. Default to a 210 mm paperback.
+export function editionThickness(dimensions?: string) {
+  const match = typeof dimensions === 'string' && dimensions.trim().match(
+    /^(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(?:mm|cm|inches|in|")?$/i,
+  );
+  if (!match) return;
+  const [depth, width, height] = match.slice(1, 4).map(n => Number(n.replace(',', '.'))).sort((a, b) => a - b);
+  if (depth <= 0 || depth >= width || width < height * 0.35 || depth > height * 0.45) return;
+  return depth / height;
+}
+
 export const bookThickness = (pages?: number) => {
   const count = typeof pages === 'number' && Number.isFinite(pages) && pages > 0 ? pages : 240;
-  return (count * 0.060 + 0.8) / 210;
+  return Math.min(0.45, (count * 0.05 + 1) / 210);
 };
 
 export const bookCoverPalette = [

@@ -1,0 +1,94 @@
+{
+  "runtimeVersion": "1.2-widgets-v1",
+  "generatedAt": "2026-12-02T20:19:15.848Z",
+  "platforms": [
+    "ios",
+    "android"
+  ],
+  "seasonalAssets": [
+    {
+      "file": "book.png",
+      "hash": "b4208e6d7f75ad6439f9154940401615"
+    },
+    {
+      "file": "star.png",
+      "hash": "1efc7b7cdd51d3ae1570c9023f42ce11"
+    },
+    {
+      "file": "bell.png",
+      "hash": "9398e738e908a9c86228dd8c221e0e7c"
+    },
+    {
+      "file": "holly.png",
+      "hash": "cfbb6de49c08e5e4ceff3379307fc0ce"
+    },
+    {
+      "file": "cocoa.png",
+      "hash": "de2e4c9246905c5c988f407b8cdeffdd"
+    },
+    {
+      "file": "candy-cane.png",
+      "hash": "c9cafd34c3dbc898a275ee79eed6c554"
+    },
+    {
+      "file": "santa-hat.png",
+      "hash": "9b6d1b800ec2ceb637891be25e03b192"
+    },
+    {
+      "file": "stocking.png",
+      "hash": "6e1cb83653b6949f46304122dbdc43ad"
+    },
+    {
+      "file": "christmas-reading-tree.glb",
+      "hash": "92f9e1e5a1f6a86065364531f3c30765"
+    },
+    {
+      "file": "christmas-wrapped-gift.glb",
+      "hash": "fe9da079d03e8a8075987b9276d3ae63"
+    },
+    {
+      "file": "christmas-snow-globe.glb",
+      "hash": "2e11e434d6f2b8ca51f89ec4bd433bc3"
+    },
+    {
+      "file": "christmas-reading-tree-view-1.png",
+      "hash": "a5d027dd823d4941dfc6b951f798d891"
+    },
+    {
+      "file": "christmas-wrapped-gift-view-1.png",
+      "hash": "5b30c33b4cc4e843003770164bff35ea"
+    },
+    {
+      "file": "christmas-snow-globe-view-1.png",
+      "hash": "94292f916f896ba96864389bddbed3d1"
+    },
+    {
+      "file": "candy-cane.webp",
+      "hash": "573532cc92491cc50e53a96af8b41366"
+    },
+    {
+      "file": "santa-hat.webp",
+      "hash": "996802d30582c30b51d48894503bc256"
+    },
+    {
+      "file": "stocking.webp",
+      "hash": "38a57d6f979da158797cc75c1b4bf7ff"
+    }
+  ],
+  "metadataSha256": "e1a4896435e812b83f581aade76d4d45f1005b868123c3a4db3c49d8b7114211",
+  "sourceSha256": {
+    "src/components/christmas-gift-sheet.tsx": "185972f2cbee53801daa4c281c9e8e19141b89a91f3f731cb796750cef1435d6",
+    "src/utils/christmas-rewards.ts": "6d4e4aa2dd43cd8d922d141f52821176e6156fe3e2856af28372689635c87b15",
+    "src/services/christmas-gift.ts": "be5e05e070d8ea49029a40b827950cc04962801927603346f1f167e5eac45aec",
+    "src/services/library-sync.ts": "ea41275deeab27731e39c6aed345656d3b3afdf2ebcf214c8b6f151b335d1c30",
+    "src/utils/sticker-rewards.ts": "bb2723f5bd22659aa4d109d26de88a80d61e35d13904130dd051e3ab8d74c756",
+    "src/store/library-store.ts": "3d1e2a7767c85d19dbe2c461a59cb8e227d334d6f00f1b57e52623fd9d3cddf2",
+    "src/types/room-decor.ts": "95fd5fbade1ba5af1944e68e36c463d924938c3766d7f356f6d5eddbf80ac761",
+    "app/sticker-rewards.tsx": "0f3978419925672fc04420c60479a94cd3185a0a9374d1bf4170e312803f1332",
+    "supabase/migrations/20261202000100_christmas_gift.sql": "3609a07f8d6b506741a43e4389ae1ac813cf90061584f4e7c07e7c81ad6cdf9c"
+  },
+  "published": false,
+  "remoteDatabaseChanged": false,
+  "connectedProductionClaimValidated": false,
+  "nativePreview": "isolated simulator fixtures, light/dark; no real grant"
+}

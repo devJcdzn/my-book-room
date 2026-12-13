@@ -1,8 +1,6 @@
 import { StickerRow } from '@/src/components/sticker-picker';
 import { ShareBookJournalModal } from '@/src/components/books/share-book-journal-modal';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
-import { useOpenPlus } from '@/src/components/plus-cta';
-import { useCollectionPurchases } from '@/src/services/collection-access';
 import { TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -13,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RatingStars } from '@/src/components/book-rating';
 import { BookCover } from '@/src/components/book-cover';
+import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
@@ -57,8 +56,6 @@ export default function BookJournal() {
       useLibraryStore.getState().setOnboardingStep(TOUR.finish);
     }
   }, [tourStep, book]);
-  const plus = useCollectionPurchases(state => state.plus);
-  const openPlus = useOpenPlus('journalShare');
   const [shareVisible, setShareVisible] = useState(false);
 
   return (
@@ -70,11 +67,10 @@ export default function BookJournal() {
         right={book ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={plus ? 'Compartilhar diário de leitura' : 'Desbloquear compartilhamento do diário com Nookly+'}
+            accessibilityLabel="Compartilhar diário de leitura"
             onPress={() => {
               if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-              if (plus) setShareVisible(true);
-              else openPlus();
+              setShareVisible(true);
             }}
             style={({ pressed }) => [
               styles.shareButton,
@@ -82,7 +78,7 @@ export default function BookJournal() {
               pressed && controls.buttonPressed,
             ]}
           >
-            <Ionicons name="share-outline" size={20} color={plus ? text : accent} accessible={false} />
+            <Ionicons name="share-outline" size={20} color={text} accessible={false} />
           </Pressable>
         ) : undefined}
       />
@@ -110,10 +106,19 @@ export default function BookJournal() {
           </View>
         </>}
         {!entries.length && (
-          <View style={[styles.empty, { backgroundColor: surface }]}>
-            <Ionicons name="reader-outline" size={25} color={accent} />
-            <Text style={{ color: muted }}>{!book ? 'Livro indisponível.' : 'Seu diário ainda está vazio.'}</Text>
-          </View>
+          <ReadingEmptyState
+            isNight={night}
+            emblemIcon="book-outline"
+            title={!book ? 'Livro indisponível' : 'Seu diário ainda está vazio'}
+            description={
+              !book
+                ? 'Este livro não foi encontrado na sua biblioteca.'
+                : 'Registre uma sessão de leitura ou guarde uma memória para acompanhar sua jornada com este livro.'
+            }
+            label={book ? 'Voltar ao livro' : undefined}
+            icon={book ? 'arrow-back' : undefined}
+            onPress={book ? () => router.back() : undefined}
+          />
         )}
         {entries.map((entry, index) => {
           const day = new Date(`${entry.day}T12:00:00`);
@@ -168,7 +173,7 @@ export default function BookJournal() {
                   ) : (
                     <Pressable accessibilityRole="button" style={({ pressed }) => [
                       styles.entry, pressed && controls.buttonPressed,
-                    ]} onPress={() => router.push({ pathname: '/(tabs)/diary/note', params: { bookId: bookId!, entryId: entry.note.id, color: entry.color } })}>
+                    ]} onPress={() => router.push({ pathname: '/diary/note', params: { bookId: bookId!, entryId: entry.note.id, color: entry.color } })}>
                       <View style={styles.line}>
                         <View style={[styles.noteIcon, { backgroundColor: tint?.surface ?? surface }]}><Ionicons name="bookmark-outline" size={14} color={tint?.text ?? accent} /></View>
                         <Text style={[styles.copy, styles.entryTitle, { color: tint?.text ?? text }]}>{entry.note.title || 'Memória'}</Text>
@@ -195,7 +200,7 @@ export default function BookJournal() {
           );
         })}
       </ScrollView>
-      {book && plus ? (
+      {book ? (
         <ShareBookJournalModal
           visible={shareVisible}
           book={book}
@@ -215,7 +220,6 @@ const styles = StyleSheet.create({
   cover: { width: 48, height: 70, borderRadius: 5 },
   copy: { flex: 1, gap: 4 },
   bookTitle: { fontFamily: typography.editorial, fontSize: 22 },
-  empty: { alignItems: 'center', padding: 22, gap: 10, borderRadius: radii.large },
   month: { marginLeft: 62, marginTop: 8, marginBottom: 12, fontWeight: '600', textTransform: 'capitalize' },
   row: { flexDirection: 'row' },
   day: { width: 48, alignItems: 'flex-start', paddingTop: 8, paddingRight: 6, gap: 2 },

@@ -1,3 +1,4 @@
+import { hasChristmasGift, withChristmasClaim } from '@/src/utils/christmas-rewards';
 import { commitBookTextures, hasPendingBookTextures } from '@/src/utils/book-texture-state';
 import { BOOK_TEXTURES_BUCKET, preserveGuestBookTextures, uploadBookTextures } from '@/src/services/book-textures';
 import { identifyAnalytics, trackEvent } from '../services/analytics';
@@ -38,6 +39,9 @@ WebBrowser.maybeCompleteAuthSession();
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'conflict' | 'error';
 export type ConflictChoice = 'cloud' | 'device';
+export type UsernameAvailability = 'available' | 'taken' | 'invalid' | 'unavailable';
+
+export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
 type PendingConflict = {
   local: PersistedLibraryState;
@@ -48,6 +52,7 @@ type AuthContextValue = {
   user: User | null;
   username?: string;
   saveUsername: (value: string) => Promise<void>;
+  checkUsernameAvailability: (value: string) => Promise<UsernameAvailability>;
   provider: 'apple' | 'google' | null;
   isLoading: boolean;
   isAuthenticating: boolean;
@@ -57,7 +62,7 @@ type AuthContextValue = {
   hasConflict: boolean;
   signInWithApple: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
-  completeOAuth: (code: string) => Promise<void>;
+  completeOAuth: (code: string, flowId?: string) => Promise<void>;
   resolveConflict: (choice: ConflictChoice) => Promise<void>;
   retrySync: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -209,6 +214,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         stage = 'salvar biblioteca';
         const backup = await saveLibraryBackup(client, userId, snapshot, metadataRef.current?.revision ?? null);
         if (!isCurrent()) return;
+        const serverGift = backup.snapshot.stickerRedemptions?.find(record => record.targetType === 'seasonal');
+        if (serverGift && !hasChristmasGift(useLibraryStore.getState().stickerRedemptions)) {
+          useLibraryStore.setState(state => ({ stickerRedemptions: withChristmasClaim(state, serverGift.date).stickerRedemptions }));
+        }
         synchronizedHash = hashSnapshot(snapshot);
         confirmed = true;
         stickerCreditSyncRequiredRef.current = false;
@@ -496,11 +505,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(retry);
   }, [activateSession, pushCurrentSnapshot, syncStatus]);
 
-  const completeOAuth = useCallback((code: string): Promise<void> => {
+  const completeOAuth = useCallback((code: string, flowId?: string): Promise<void> => {
     if (!ACCOUNT_SYNC_ENABLED || !supabase) return Promise.reject(new Error('A sincronização ainda não está ativada.'));
     if (oauthExchangeRef.current?.code === code) return oauthExchangeRef.current.promise;
     const client = supabase;
-    const promise = client.auth.exchangeCodeForSession(code).then(({ error }) => {
+    const promise = client.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined).then(({ error }) => {
       if (error) { setErrorMessage('Não foi possível concluir o login. Tente novamente.'); throw error; }
     });
     oauthExchangeRef.current = { code, promise };
@@ -517,9 +526,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, REDIRECT_URL);
     if (result.type !== 'success') throw new Error('cancelled');
-    const code = new URL(result.url).searchParams.get('code');
+    const params = new URL(result.url).searchParams;
+    const code = params.get('code');
     if (!code) throw new Error('O provedor não retornou um código de acesso.');
-    await completeOAuth(code);
+    await completeOAuth(code, params.get('sb_flow_id') ?? undefined);
     const { data: restored } = await supabase.auth.getSession();
     const signedInUser = restored.session?.user;
     if (signedInUser) void identifyAnalytics({ userId: signedInUser.id,
@@ -707,6 +717,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; listener.remove(); };
   }, [userId]);
 
+  const checkUsernameAvailability = useCallback(async (value: string): Promise<UsernameAvailability> => {
+    const normalized = value.trim().toLowerCase().replace(/^@+/, '');
+    if (!USERNAME_PATTERN.test(normalized)) return 'invalid';
+    if (identity && identity.userId === userId && identity.username === normalized) return 'available';
+    if (!userId || !supabase) return 'unavailable';
+
+    try {
+      const { data, error } = await supabase.rpc('check_profile_username', { requested: normalized });
+      if (!error && typeof data === 'boolean') {
+        return data ? 'available' : 'taken';
+      }
+      // Fallback when RPC migration has not yet been applied remotely
+      if (error?.code === 'PGRST202') {
+        const [reservation, room] = await Promise.all([
+          supabase.functions.invoke<{ available?: boolean }>('reserve-username', {
+            body: { action: 'check', username: normalized },
+          }),
+          supabase.from('shared_rooms').select('handle').eq('handle', normalized).maybeSingle(),
+        ]);
+        if (reservation.error && room.error) return 'unavailable';
+        if (reservation.data?.available === false || room.data?.handle === normalized) return 'taken';
+        return 'available';
+      }
+      return 'unavailable';
+    } catch {
+      return 'unavailable';
+    }
+  }, [identity, userId]);
+
   const saveUsername = useCallback(async (value: string) => {
     if (!userId || !supabase) throw new Error('Conecte sua conta para definir seu nome de usuário.');
     const { data, error } = await supabase.rpc('claim_profile_username', { requested: value });
@@ -719,6 +758,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user: session?.user ?? null,
     username: identity?.userId === userId ? identity?.username : undefined,
     saveUsername,
+    checkUsernameAvailability,
     provider: getProvider(session?.user ?? null),
     isLoading: ACCOUNT_SYNC_ENABLED && isLoading,
     isAuthenticating,
@@ -736,7 +776,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }), [
     completeOAuth, deleteAccount, errorMessage, isAuthenticating, isLoading, lastSyncedAt, pendingConflict,
     resolveConflict, retrySync, session, signInWithApple, signInWithGoogle,
-    signOut, syncStatus, identity, userId, saveUsername,
+    signOut, syncStatus, identity, userId, saveUsername, checkUsernameAvailability,
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

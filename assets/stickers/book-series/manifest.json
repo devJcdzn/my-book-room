@@ -1,0 +1,414 @@
+{
+  "asOf": "2026-11-20",
+  "countRule": {
+    "1-2": 3,
+    "3-4": 4,
+    "5+": 5
+  },
+  "packs": [
+    {
+      "id": "estudo-encantado",
+      "name": "Estudo encantado",
+      "internalReference": "Harry Potter",
+      "publishedVolumes": 7,
+      "stickerCount": 5,
+      "countBasis": "7 livros principais",
+      "sources": [
+        {
+          "name": "Scholastic",
+          "url": "https://www.scholastic.com/newsroom/all-news/press-release/scholastic-marks-25-year-anniversary-of-the-publication-of-j-k--.html"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "book-with-clasp",
+          "label": "Livro com fecho",
+          "file": "estudo-encantado/book-with-clasp.png"
+        },
+        {
+          "id": "quill",
+          "label": "Pena",
+          "file": "estudo-encantado/quill.png"
+        },
+        {
+          "id": "ink-bottle",
+          "label": "Frasco de tinta",
+          "file": "estudo-encantado/ink-bottle.png"
+        },
+        {
+          "id": "candle",
+          "label": "Vela",
+          "file": "estudo-encantado/candle.png"
+        },
+        {
+          "id": "star-chart",
+          "label": "Mapa celeste",
+          "file": "estudo-encantado/star-chart.png"
+        }
+      ]
+    },
+    {
+      "id": "mare-mitologica",
+      "name": "Maré mitológica",
+      "internalReference": "Percy Jackson e os Olimpianos",
+      "publishedVolumes": 7,
+      "stickerCount": 5,
+      "countBasis": "7 livros listados no site do autor",
+      "sources": [
+        {
+          "name": "Rick Riordan",
+          "url": "https://rickriordan.com/series/percy-jackson-and-the-olympians/"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "wave-spiral",
+          "label": "Espiral de onda",
+          "file": "mare-mitologica/wave-spiral.png"
+        },
+        {
+          "id": "amphora",
+          "label": "Ânfora",
+          "file": "mare-mitologica/amphora.png"
+        },
+        {
+          "id": "laurel-sprig",
+          "label": "Ramo de louro",
+          "file": "mare-mitologica/laurel-sprig.png"
+        },
+        {
+          "id": "broken-column",
+          "label": "Coluna antiga",
+          "file": "mare-mitologica/broken-column.png"
+        },
+        {
+          "id": "bronze-coin",
+          "label": "Moeda de bronze",
+          "file": "mare-mitologica/bronze-coin.png"
+        }
+      ]
+    },
+    {
+      "id": "jardim-lunar",
+      "name": "Jardim lunar",
+      "internalReference": "ACOTAR",
+      "publishedVolumes": 6,
+      "stickerCount": 5,
+      "countBasis": "6 livros publicados até 20/11/2026; o sétimo está previsto para janeiro de 2027",
+      "sources": [
+        {
+          "name": "Bloomsbury",
+          "url": "https://www.bloomsbury.com/us/discover/sarah-j-maas/a-court-of-thorns-and-roses/"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "pressed-flower",
+          "label": "Flor prensada",
+          "file": "jardim-lunar/pressed-flower.png"
+        },
+        {
+          "id": "crescent-moon",
+          "label": "Lua crescente",
+          "file": "jardim-lunar/crescent-moon.png"
+        },
+        {
+          "id": "crystal",
+          "label": "Cristal",
+          "file": "jardim-lunar/crystal.png"
+        },
+        {
+          "id": "leafy-arch",
+          "label": "Arco com folhagem",
+          "file": "jardim-lunar/leafy-arch.png"
+        },
+        {
+          "id": "ribbon-letter",
+          "label": "Carta com fita",
+          "file": "jardim-lunar/ribbon-letter.png"
+        }
+      ]
+    },
+    {
+      "id": "ceu-de-tempestade",
+      "name": "Céu de tempestade",
+      "internalReference": "A Empyriana",
+      "publishedVolumes": 3,
+      "stickerCount": 4,
+      "countBasis": "3 livros publicados",
+      "sources": [
+        {
+          "name": "Rebecca Yarros",
+          "url": "https://rebeccayarros.com/empyrean"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "feather",
+          "label": "Pena",
+          "file": "ceu-de-tempestade/feather.png"
+        },
+        {
+          "id": "abstract-scales",
+          "label": "Padrão abstrato de escamas",
+          "file": "ceu-de-tempestade/abstract-scales.png"
+        },
+        {
+          "id": "storm-cloud",
+          "label": "Nuvem de tempestade",
+          "file": "ceu-de-tempestade/storm-cloud.png"
+        },
+        {
+          "id": "flight-path",
+          "label": "Caminho de voo",
+          "file": "ceu-de-tempestade/flight-path.png"
+        }
+      ]
+    },
+    {
+      "id": "sinais-de-resistencia",
+      "name": "Sinais de resistência",
+      "internalReference": "Jogos Vorazes",
+      "publishedVolumes": 5,
+      "stickerCount": 5,
+      "countBasis": "5 livros publicados",
+      "sources": [
+        {
+          "name": "Scholastic",
+          "url": "https://www.scholastic.com/newsroom/online-press-kits/hunger-games-series.html?pubDate=20261113"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "sprout-through-asphalt",
+          "label": "Broto no asfalto",
+          "file": "sinais-de-resistencia/sprout-through-asphalt.png"
+        },
+        {
+          "id": "folded-map",
+          "label": "Mapa dobrado",
+          "file": "sinais-de-resistencia/folded-map.png"
+        },
+        {
+          "id": "compass",
+          "label": "Bússola",
+          "file": "sinais-de-resistencia/compass.png"
+        },
+        {
+          "id": "ember",
+          "label": "Brasa",
+          "file": "sinais-de-resistencia/ember.png"
+        },
+        {
+          "id": "worn-hourglass",
+          "label": "Ampulheta gasta",
+          "file": "sinais-de-resistencia/worn-hourglass.png"
+        }
+      ]
+    },
+    {
+      "id": "caminhos-antigos",
+      "name": "Caminhos antigos",
+      "internalReference": "O Senhor dos Anéis",
+      "publishedVolumes": 3,
+      "stickerCount": 4,
+      "countBasis": "Publicado em 3 volumes",
+      "sources": [
+        {
+          "name": "Tolkien Estate",
+          "url": "https://www.tolkienestate.com/writing/the-lord-of-the-rings/"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "mountain-pass",
+          "label": "Passagem de montanha",
+          "file": "caminhos-antigos/mountain-pass.png"
+        },
+        {
+          "id": "trail-map",
+          "label": "Mapa de trilha",
+          "file": "caminhos-antigos/trail-map.png"
+        },
+        {
+          "id": "brass-compass",
+          "label": "Bússola de latão",
+          "file": "caminhos-antigos/brass-compass.png"
+        },
+        {
+          "id": "oak-leaf",
+          "label": "Folha de carvalho",
+          "file": "caminhos-antigos/oak-leaf.png"
+        }
+      ]
+    },
+    {
+      "id": "bosque-de-inverno",
+      "name": "Bosque de inverno",
+      "internalReference": "As Crônicas de Nárnia",
+      "publishedVolumes": 7,
+      "stickerCount": 5,
+      "countBasis": "7 livros principais",
+      "sources": [
+        {
+          "name": "C. S. Lewis",
+          "url": "https://www.cslewis.com/us/about-cs-lewis/"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "snowflake",
+          "label": "Floco de neve",
+          "file": "bosque-de-inverno/snowflake.png"
+        },
+        {
+          "id": "pine-bough",
+          "label": "Ramo de pinheiro",
+          "file": "bosque-de-inverno/pine-bough.png"
+        },
+        {
+          "id": "silver-bell",
+          "label": "Sino prateado",
+          "file": "bosque-de-inverno/silver-bell.png"
+        },
+        {
+          "id": "footprints-in-snow",
+          "label": "Pegadas na neve",
+          "file": "bosque-de-inverno/footprints-in-snow.png"
+        },
+        {
+          "id": "ivy-stone-arch",
+          "label": "Arco de pedra com hera",
+          "file": "bosque-de-inverno/ivy-stone-arch.png"
+        }
+      ]
+    },
+    {
+      "id": "arquivo-de-misterios",
+      "name": "Arquivo de mistérios",
+      "internalReference": "Sherlock Holmes",
+      "publishedVolumes": 9,
+      "stickerCount": 5,
+      "countBasis": "4 romances e 5 coletâneas originais de contos",
+      "sources": [
+        {
+          "name": "Penguin",
+          "url": "https://www.penguin.co.uk/discover/articles/where-to-start-with-sherlock-holmes"
+        },
+        {
+          "name": "Cânone",
+          "url": "https://sherlockholmes.com/blogs/wiki/the-canon"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "magnifying-glass",
+          "label": "Lupa",
+          "file": "arquivo-de-misterios/magnifying-glass.png"
+        },
+        {
+          "id": "fingerprint",
+          "label": "Impressão digital",
+          "file": "arquivo-de-misterios/fingerprint.png"
+        },
+        {
+          "id": "coded-note",
+          "label": "Bilhete cifrado",
+          "file": "arquivo-de-misterios/coded-note.png"
+        },
+        {
+          "id": "pocket-watch",
+          "label": "Relógio de bolso",
+          "file": "arquivo-de-misterios/pocket-watch.png"
+        },
+        {
+          "id": "city-map",
+          "label": "Mapa da cidade",
+          "file": "arquivo-de-misterios/city-map.png"
+        }
+      ]
+    },
+    {
+      "id": "misterio-a-mesa",
+      "name": "Mistério à mesa",
+      "internalReference": "Hercule Poirot",
+      "publishedVolumes": 33,
+      "stickerCount": 5,
+      "countBasis": "33 romances de Agatha Christie",
+      "sources": [
+        {
+          "name": "Agatha Christie",
+          "url": "https://www.agathachristie.com/en/characters/hercule-poirot/facts-about-hercule-poirot"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "train-ticket",
+          "label": "Bilhete de trem",
+          "file": "misterio-a-mesa/train-ticket.png"
+        },
+        {
+          "id": "teacup",
+          "label": "Xícara de chá",
+          "file": "misterio-a-mesa/teacup.png"
+        },
+        {
+          "id": "luggage-tag",
+          "label": "Etiqueta de mala",
+          "file": "misterio-a-mesa/luggage-tag.png"
+        },
+        {
+          "id": "desk-clock",
+          "label": "Relógio de mesa",
+          "file": "misterio-a-mesa/desk-clock.png"
+        },
+        {
+          "id": "brass-key",
+          "label": "Chave antiga",
+          "file": "misterio-a-mesa/brass-key.png"
+        }
+      ]
+    },
+    {
+      "id": "terror-de-papel",
+      "name": "Terror de papel",
+      "internalReference": "Goosebumps original",
+      "publishedVolumes": 62,
+      "stickerCount": 5,
+      "countBasis": "62 livros da série original; spin-offs fora da contagem",
+      "sources": [
+        {
+          "name": "Scholastic",
+          "url": "https://kids.scholastic.com/kid/books/goosebumps/series/"
+        }
+      ],
+      "stickers": [
+        {
+          "id": "moon-behind-cloud",
+          "label": "Lua encoberta",
+          "file": "terror-de-papel/moon-behind-cloud.png"
+        },
+        {
+          "id": "crooked-tree",
+          "label": "Árvore torta",
+          "file": "terror-de-papel/crooked-tree.png"
+        },
+        {
+          "id": "sheet-ghost",
+          "label": "Fantasma de lençol",
+          "file": "terror-de-papel/sheet-ghost.png"
+        },
+        {
+          "id": "spiderweb",
+          "label": "Teia de aranha",
+          "file": "terror-de-papel/spiderweb.png"
+        },
+        {
+          "id": "blank-book",
+          "label": "Livro fechado sem título",
+          "file": "terror-de-papel/blank-book.png"
+        }
+      ]
+    }
+  ]
+}

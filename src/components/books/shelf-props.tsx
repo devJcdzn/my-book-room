@@ -30,6 +30,9 @@ const THUMBNAIL_MAX_W = 44;
 const THUMBNAIL_MAX_H = 48;
 
 const sprites = {
+  'christmas-candy-cane': require('@/assets/library-mimos/christmas-2026/candy-cane-hanging.webp'),
+  'christmas-santa-hat': require('@/assets/library-mimos/christmas-2026/santa-hat-hanging.webp'),
+  'christmas-stocking': require('@/assets/library-mimos/christmas-2026/stocking-hanging.webp'),
   candle: require('@/assets/library-mimos/frontal/candle.webp'),
   plant: require('@/assets/library-mimos/frontal/plant.webp'),
   lamp: require('@/assets/library-mimos/frontal/lamp.webp'),

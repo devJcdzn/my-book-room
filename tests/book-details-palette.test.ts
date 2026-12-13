@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getBookDetailsPalette } from '../src/utils/book-details-palette';
+import { getBookDetailsPalette, getPreviewLighting } from '../src/utils/book-details-palette';
 
 const luminance = (hex: string) => hex.slice(1).match(/../g)!.reduce((sum, channel, index) => {
   const value = parseInt(channel, 16) / 255;
@@ -35,4 +35,13 @@ test('light and dark covers select matching text and status bar appearance', () 
 test('missing or invalid cover colors use the default page color', () => {
   assert.deepEqual(getBookDetailsPalette(undefined, false), getBookDetailsPalette('#F6EFE5', false));
   assert.deepEqual(getBookDetailsPalette('invalid', true), getBookDetailsPalette('#F6EFE5', true));
+});
+
+test('preview stays dark and uses a secondary color for neutral covers', () => {
+  for (const cover of ['#FFFFFF', '#000000', '#777777', '#FFFF00', '#00FF00', '#0000FF', 'invalid']) {
+    const { background, center } = getPreviewLighting(cover);
+    assert.ok(contrast(background, '#C6B7A9') >= 4.5);
+    assert.ok(contrast(center, '#FAF5EE') >= 4.5);
+  }
+  assert.notDeepEqual(getPreviewLighting('#000000', '#FF5533'), getPreviewLighting('#000000'));
 });

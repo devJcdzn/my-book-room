@@ -1,12 +1,13 @@
+import { CHRISTMAS_LIBRARY_PROPS, hasChristmasGift } from '@/src/utils/christmas-rewards';
 import { beginHomeWidgetScope, finishHomeWidgetScope } from '@/src/services/home-widgets';
 import { decorModel, ownsDecor } from '@/src/types/room-decor';
 import { allowedStickers, genresOf, reconcileRewards, normalizeStickerCreditState, getStickerRedemptionPlan, STICKER_CREDIT_VERSION, STICKER_PACKS, type Genre, type RewardRecord, type StickerRedemption, type StickerCreditMigrationSummary } from '@/src/utils/sticker-rewards';
 import { commitNativeTimer, readNativeTimer, type TimerAction } from '@/src/services/reading-session-native';
 import { normalizeReadingGoal, type ReadingGoal, type AnnualGoal, type HabitGoal, type HabitCycle } from '@/src/utils/reading-goal';
-import { normalizeAsin, normalizeBookArtwork, type BookArtwork } from '@/src/types/book-artwork';
-import { normalizeBookCategoryRatings, type BookCategoryRatings } from '@/src/utils/book-rating';
+import { bookThickness, normalizeAsin, normalizeBookArtwork, type BookArtwork } from '@/src/types/book-artwork';
+import { isBookRating, normalizeBookCategoryRatings, normalizeBookRating, type BookCategoryRatings } from '@/src/utils/book-rating';
 import { trackEvent } from '../services/analytics';
-import { ONBOARDING_STEPS, ONBOARDING_VERSION, TOUR, normalizeOnboardingAnswers, normalizeOnboardingStep, type OnboardingAnswers } from '@/src/utils/onboarding';
+import { ONBOARDING_STEPS, ONBOARDING_VERSION, TOUR, normalizeOnboardingAnswers, normalizeOnboardingStep, onboardingStepName, type OnboardingAnswers } from '@/src/utils/onboarding';
 import { normalizeAvatar, type ProfileAvatar } from '@/src/types/profile-avatar';
 import { createDefaultRoomLayout, isRoomPlacementValid, normalizeRoomLayout, type RoomLayout } from '@/src/types/room-layout';
 import { create } from 'zustand';
@@ -27,6 +28,7 @@ import {
   MAX_SHELF_PROPS,
   SHELF_PROPS,
   SHELF_STYLES,
+  type LibraryAppearance,
   type LibraryLightingMode,
   type LibraryPaletteAdaptMode,
   type LibraryWallpaperEffect,
@@ -113,6 +115,7 @@ type LibraryState = {
   completedShelves: string[];
   shelfNames: Record<string, string>;
   libraryName: string;
+  collections?: Partial<Record<CollectionId, LibraryCollection>>;
   libraryBackgroundId: string;
   libraryShelfStyleId: string;
   libraryWallpaperId: LibraryWallpaperEffect['id'];
@@ -124,6 +127,7 @@ type LibraryState = {
   libraryPropPlacements: Record<string, ShelfPropPlacement>;
   libraryThemePresetId: string | null;
   deskBookIds: string[];
+  // Legacy storage key for the three profile display slots. Personal favorites live on Book.
   favoriteBookIds: string[];
   toggleFavoriteBook: (bookId: string) => void;
   activeBookId?: string;
@@ -178,6 +182,7 @@ type LibraryState = {
   toggleLibraryShelfProp: (propId: ShelfPropId) => void;
   moveLibraryShelfProp: (propId: ShelfPropId, shelfIndex: number, position: number) => void;
   reorderLibraryBook: (bookId: string, targetRowIndex: number, targetBookIndex: number) => void;
+  saveLibraryAppearance: (appearance: LibraryAppearance, layout?: ShelfEdits) => void;
   applyLibraryThemePreset: (presetId: string) => void;
   addLibraryShelf: (status: 'want-to-read' | 'reading' | 'completed') => string;
   renameLibraryShelf: (shelfId: string, name: string) => void;
@@ -185,12 +190,12 @@ type LibraryState = {
   moveBookToShelf: (bookId: string, shelfId: string) => void;
   updateProfile: (profile: ProfileInput) => void;
   setOnboardingStep: (step: number) => void;
-  completeOnboarding: () => void;
-  skipOnboarding: () => void;
+  completeOnboarding: (authenticated?: boolean) => void;
+  skipOnboarding: (authenticated?: boolean) => void;
   restartOnboarding: () => void;
-  addOpenLibraryBook: (book: BookSearchResult & { totalPages: number }, options?: { status?: 'want-to-read' | 'reading' | 'completed'; shelfId?: string; rating?: number; notes?: string; categoryRatings?: BookCategoryRatings; date?: string; genres?: Genre[] }) => void;
-  addCustomBook: (book: Pick<Book, 'title' | 'author' | 'coverColor' | 'totalPages' | 'isbn' | 'asin' | 'artwork' | 'coverUrl' | 'openLibraryEditionKey' | 'openLibraryWorkKey' | 'catalogIsbn'>, shelfId?: string, status?: 'want-to-read' | 'reading') => void;
-  updateBookArtwork: (bookId: string, input: { artwork?: BookArtwork | null; asin?: string; coverUrl?: string | null; details?: Pick<Book, 'title' | 'author' | 'coverColor' | 'isbn' | 'asin'>; catalog?: Pick<Book, 'catalogIsbn' | 'openLibraryEditionKey' | 'openLibraryWorkKey'> }) => void;
+  addOpenLibraryBook: (book: BookSearchResult & { totalPages: number }, options?: { status?: 'want-to-read' | 'reading' | 'completed'; shelfId?: string; isFavorite?: boolean; rating?: number; notes?: string; categoryRatings?: BookCategoryRatings; date?: string; genres?: Genre[] }) => void;
+  addCustomBook: (book: Pick<Book, 'publisher' | 'title' | 'author' | 'coverColor' | 'totalPages' | 'isbn' | 'asin' | 'artwork' | 'coverUrl' | 'openLibraryEditionKey' | 'openLibraryWorkKey' | 'catalogIsbn'>, shelfId?: string, status?: 'want-to-read' | 'reading') => void;
+  updateBookArtwork: (bookId: string, input: { artwork?: BookArtwork | null; asin?: string; coverUrl?: string | null; details?: Pick<Book, 'publisher' | 'title' | 'author' | 'coverColor' | 'isbn' | 'asin'>; catalog?: Pick<Book, 'catalogIsbn' | 'openLibraryEditionKey' | 'openLibraryWorkKey'> }) => void;
   updateBookSeries: (bookId: string, series: BookSeriesMembership | undefined) => void;
   setDominantCoverColor: (bookId: string, coverUrl: string, color: string) => void;
   updateBookCoverColor: (bookId: string, color: string) => void;
@@ -204,15 +209,15 @@ type LibraryState = {
   discardReadingTimer: () => void;
   saveReadingSession: (input: { name: string; description?: string; endingPage: number }) => (ReadingSession & { source: 'timer'; endedAt: string; startedAt: string; durationSeconds: number }) | undefined;
   addManualReading: (bookId: string, input: ManualReadingInput) => ReadingSession | undefined;
-  updateBookCompletion: (bookId: string, completionId: string, input: Pick<BookCompletion, 'date' | 'rating' | 'notes' | 'categoryRatings'>) => void;
+  updateBookCompletion: (bookId: string, completionId: string, input: Pick<BookCompletion, 'date' | 'rating' | 'notes' | 'categoryRatings'> & Pick<Book, 'isFavorite'>) => void;
   updateCompletedOn: (bookId: string, date: string) => void;
   reopenBook: (bookId: string) => void;
   updateReadingSession: (sessionId: string, input: { name: string; description?: string; endingPage: number; startingPage?: number; readingDate?: string; durationSeconds?: number }) => void;
   removeReadingSession: (sessionId: string) => void;
   updateProgress: (bookId: string, currentPage: number) => void;
   updateTotalPages: (bookId: string, totalPages: number) => void;
-  updateOpinion: (bookId: string, input: { rating?: number | null; notes?: string; categoryRatings?: BookCategoryRatings }) => void;
-  completeBook: (bookId: string, input?: { rating?: number | null; notes?: string; categoryRatings?: BookCategoryRatings; date?: string; genres?: Genre[] }) => void;
+  updateOpinion: (bookId: string, input: { isFavorite?: boolean; rating?: number | null; notes?: string; categoryRatings?: BookCategoryRatings }) => void;
+  completeBook: (bookId: string, input?: { isFavorite?: boolean; rating?: number | null; notes?: string; categoryRatings?: BookCategoryRatings; date?: string; genres?: Genre[] }) => void;
   addReadingEntry: (bookId: string, input: { title?: string; text: string; page?: number; isFavorite?: boolean; color?: string; folderId?: string; tags?: string[]; stickerIds?: string[] }) => void;
   updateReadingEntry: (bookId: string, entryId: string, input: { title?: string; text: string; page?: number; isFavorite?: boolean; color?: string; folderId?: string; tags?: string[]; stickerIds?: string[] }) => void;
   removeReadingEntry: (bookId: string, entryId: string) => void;
@@ -220,7 +225,7 @@ type LibraryState = {
   addReadingFolder: (input: Omit<ReadingFolder, 'id'>) => string | undefined;
   updateReadingFolder: (id: string, input: Omit<ReadingFolder, 'id'>) => void;
   removeReadingFolder: (id: string) => void;
-  requestCompletion: (bookId: string, date?: string) => void;
+  requestCompletion: (bookId: string, date?: string, isFavorite?: boolean) => void;
   finalizeCompletion: (bookId: string) => void;
 };
 
@@ -287,6 +292,7 @@ type PersistedLibraryFields = Pick<
   | 'completedShelves'
   | 'shelfNames'
   | 'libraryName'
+  | 'collections'
   | 'libraryBackgroundId'
   | 'libraryShelfStyleId'
   | 'libraryWallpaperId'
@@ -328,6 +334,7 @@ export type PersistedLibraryState = Omit<
 const memoryStorage = new Map<string, string>();
 let latestNativeWrite = 0;
 let nativeWrites: Promise<void> = Promise.resolve();
+let latestWriteResult = nativeWrites;
 
 const isNativeRuntime = () => process.env.EXPO_OS === 'ios' || process.env.EXPO_OS === 'android';
 
@@ -348,6 +355,7 @@ const storage = {
       const { default: sqliteStorage } = await import('expo-sqlite/kv-store');
       await sqliteStorage.setItem(key, value);
     });
+    latestWriteResult = pending;
     nativeWrites = pending.catch(() => undefined);
     try {
       await pending;
@@ -430,7 +438,7 @@ const estimateAllocatedBookWidth = (book?: Pick<Book, 'artwork' | 'shelfFace' | 
   if (!book) return ALLOCATED_COVER_WIDTH;
   const showingSpine = Boolean(book.artwork?.faces.spine) && book.shelfFace !== 'cover';
   if (!showingSpine) return ALLOCATED_COVER_WIDTH;
-  const thickness = book.artwork?.thickness ?? ((Math.max(1, book.totalPages || 240) * 0.060 + 0.8) / 210);
+  const thickness = book.artwork?.thickness ?? bookThickness(book.totalPages);
   const naturalWidth = Math.round(ALLOCATED_SPINE_HEIGHT * thickness);
   return Math.max(ALLOCATED_MIN_SPINE_WIDTH, Math.min(ALLOCATED_MAX_SPINE_WIDTH, naturalWidth));
 };
@@ -449,6 +457,153 @@ const shelfBooksFit = (
   const nextWidth = rowBooks.length === 0 ? incomingWidth : usedWidth + ALLOCATED_BOOK_GAP + incomingWidth;
   return nextWidth <= MAX_SHELF_ROW_WIDTH;
 };
+
+export type CollectionId = 'favorites' | 'want-to-read';
+type LibraryCollection = {
+  appearance: LibraryAppearance;
+  placements: Record<string, ShelfPropPlacement>;
+  rows: string[][];
+};
+
+function normalizeCollections(value: LibraryState['collections'], rewards: unknown) {
+  const result: NonNullable<LibraryState['collections']> = {};
+  for (const id of ['favorites', 'want-to-read'] as const) {
+    const entry = value?.[id];
+    if (!entry?.appearance || !Array.isArray(entry.rows)) continue;
+    const shelfProps = normalizeShelfProps(entry.appearance.shelfProps, rewards);
+    result[id] = {
+      appearance: { ...entry.appearance, shelfProps },
+      placements: normalizePropPlacements(entry.placements, shelfProps),
+      rows: entry.rows.map(row => Array.isArray(row) ? row.filter(key => typeof key === 'string') : []),
+    };
+  }
+  return result;
+}
+
+// Only persist positions. Membership and book metadata always come from the main library.
+export function collectionShelves(id: CollectionId, books: Book[], saved: string[][] = []): ShelfBooks {
+  const pending = new Map(books.filter(book => id === 'favorites' ? book.isFavorite : book.status === id)
+    .map(book => [book.id, book]));
+  const rows: Book[][] = saved.map(keys => {
+    const row: Book[] = [];
+    for (const key of keys) {
+      const book = pending.get(key);
+      if (book && shelfBooksFit(row, book)) {
+        row.push(book);
+        pending.delete(key);
+      }
+    }
+    return row;
+  });
+  let index = 0;
+  for (const book of pending.values()) {
+    while (rows[index] && !shelfBooksFit(rows[index], book)) index++;
+    (rows[index] ??= []).push(book);
+  }
+  const readingShelves = rows.map((_, i) => 'reading-' + i);
+  const completedShelves = rows.map((_, i) => 'completed-' + i);
+  const wantToReadShelves = rows.map((_, i) => 'want-' + i);
+  return {
+    readingShelves, completedShelves, wantToReadShelves,
+    books: rows.flatMap((row, i) => row.map(book => ({
+      ...book, shelfId: shelvesForStatus(book.status, { readingShelves, completedShelves, wantToReadShelves })[i],
+    }))),
+  };
+}
+
+export function saveCollection(id: CollectionId, settings?: LibraryAppearance, edits?: ShelfEdits) {
+  useLibraryStore.setState(state => {
+    const previous = state.collections?.[id];
+    const { backgroundId, shelfStyleId, wallpaperId, lightingMode, adaptMode, lightsOn, fairyLights, themePresetId } = settings ?? {
+      backgroundId: state.libraryBackgroundId, shelfStyleId: state.libraryShelfStyleId,
+      wallpaperId: state.libraryWallpaperId, lightingMode: state.libraryLightingMode,
+      adaptMode: state.libraryPaletteAdaptMode, lightsOn: state.libraryLightsOn,
+      fairyLights: state.libraryFairyLights, themePresetId: state.libraryThemePresetId,
+    };
+    const shelfProps = normalizeShelfProps(settings?.shelfProps ?? state.libraryShelfProps, state.stickerRedemptions);
+    let rows = previous?.rows ?? [];
+    if (!previous || edits?.moves.length) {
+      const layout = arrangeShelves(collectionShelves(id, state.books, rows), edits?.moves ?? []);
+      const indices = new Map<string, number>();
+      for (const shelves of [layout.readingShelves, layout.completedShelves, layout.wantToReadShelves]) {
+        shelves.forEach((key, i) => indices.set(key, i));
+      }
+      rows = Array.from({ length: Math.max(layout.readingShelves.length, layout.completedShelves.length, layout.wantToReadShelves.length) }, () => []);
+      for (const book of layout.books) rows[indices.get(book.shelfId!)!].push(book.id);
+    }
+    const placements = normalizePropPlacements(edits?.placements ?? previous?.placements ?? state.libraryPropPlacements, shelfProps);
+    const appearance = { backgroundId, shelfStyleId, wallpaperId, lightingMode, adaptMode, lightsOn, fairyLights, themePresetId, shelfProps };
+    return { collections: { ...state.collections, [id]: { appearance, placements, rows } } };
+  });
+}
+
+export type ShelfBooks = Pick<LibraryState, 'books' | 'readingShelves' | 'completedShelves' | 'wantToReadShelves'>;
+type ShelfMove = { bookId: string; row: number; index: number };
+export type ShelfEdits = { moves: ShelfMove[]; placements: Record<string, ShelfPropPlacement> };
+
+export function arrangeShelves({ books, readingShelves, completedShelves, wantToReadShelves }: ShelfBooks, moves: ShelfMove[]) {
+  return moves.reduce(reorderShelfBooks, { books, readingShelves, completedShelves, wantToReadShelves });
+}
+
+function reorderShelfBooks(state: ShelfBooks, { bookId, row: targetRowIndex, index: targetBookIndex }: ShelfMove): ShelfBooks {
+  const book = state.books.find((item) => item.id === bookId);
+  if (!book) return state;
+  const rowIdx = Math.max(0, Math.floor(targetRowIndex));
+  const statusKey: 'reading' | 'completed' | 'want-to-read' =
+    book.status === 'completing' ? 'reading' : book.status;
+
+  const readingShelves = [...state.readingShelves];
+  const completedShelves = [...state.completedShelves];
+  const wantToReadShelves = [...state.wantToReadShelves];
+  const targetArray = statusKey === 'reading'
+    ? readingShelves
+    : statusKey === 'completed'
+      ? completedShelves
+      : wantToReadShelves;
+
+  while (targetArray.length <= rowIdx) {
+    targetArray.push(createShelfId(statusKey));
+  }
+
+  const targetShelfId = targetArray[rowIdx];
+  const rowShelfIds = new Set(
+    [readingShelves[rowIdx], completedShelves[rowIdx], wantToReadShelves[rowIdx]].filter(Boolean),
+  );
+
+  const remaining = state.books.filter((item) => item.id !== bookId);
+  const targetRowBooks = remaining.filter((item) => Boolean(item.shelfId) && rowShelfIds.has(item.shelfId!));
+  const isMovingToAnotherRow = !rowShelfIds.has(book.shelfId ?? '');
+  if (isMovingToAnotherRow && !shelfBooksFit(targetRowBooks, book)) {
+    return state;
+  }
+  const clampedIndex = Math.max(0, Math.min(Math.floor(targetBookIndex), targetRowBooks.length));
+  const updatedBook: Book = book.shelfId === targetShelfId ? book : { ...book, shelfId: targetShelfId };
+
+  let nextBooks: Book[];
+  if (targetRowBooks.length === 0) {
+    nextBooks = [...remaining, updatedBook];
+  } else if (clampedIndex < targetRowBooks.length) {
+    const anchorId = targetRowBooks[clampedIndex].id;
+    const insertAt = remaining.findIndex((item) => item.id === anchorId);
+    nextBooks = [...remaining.slice(0, insertAt), updatedBook, ...remaining.slice(insertAt)];
+  } else {
+    const lastId = targetRowBooks[targetRowBooks.length - 1].id;
+    const insertAt = remaining.findIndex((item) => item.id === lastId) + 1;
+    nextBooks = [...remaining.slice(0, insertAt), updatedBook, ...remaining.slice(insertAt)];
+  }
+
+  const sameOrder = nextBooks.length === state.books.length
+    && nextBooks.every((item, idx) => item.id === state.books[idx]?.id && item.shelfId === state.books[idx]?.shelfId);
+  if (sameOrder) return state;
+
+  return {
+    books: nextBooks,
+    readingShelves,
+    completedShelves,
+    wantToReadShelves,
+  };
+}
+
 
 const allocateBookShelf = (
   state: Pick<LibraryState, 'books' | 'wantToReadShelves' | 'readingShelves' | 'completedShelves'>,
@@ -549,7 +704,14 @@ const normalizeReadingFolders = (value: unknown): ReadingFolder[] => {
     if (!id || !name || seen.has(id) || typeof candidate.colorId !== 'string' || (!colorIds.has(candidate.colorId as typeof READING_FOLDER_COLORS[number]['id']) && !/^#[0-9a-f]{6}$/i.test(candidate.colorId))) return [];
     seen.add(id);
     const coverImage = normalizeFolderCover(candidate.coverImage);
-    return [{ id, name, ...(typeof candidate.stickerId === 'string' ? {stickerId:candidate.stickerId} : {}), colorId: candidate.colorId, ...(coverImage ? { coverImage } : {}) }];
+    const { stickerId, stickerPosition } = candidate;
+    return [{
+      id, name, colorId: candidate.colorId,
+      ...(coverImage ? { coverImage } : {}),
+      ...(typeof stickerId === 'string' ? { stickerId } : {}),
+      ...(stickerId && (stickerPosition === 'left' || stickerPosition === 'center' || stickerPosition === 'right')
+        ? { stickerPosition } : {}),
+    }];
   });
 };
 
@@ -581,7 +743,7 @@ function normalizeCompletions(value: unknown, today: string): BookCompletion[] |
     return [{
       id: item.id, date: item.date,
       createdAt: isValidDate(item.createdAt) ? item.createdAt : undefined,
-      rating: typeof item.rating === 'number' && Number.isInteger(item.rating) && item.rating >= 1 && item.rating <= 5 ? item.rating : undefined,
+      rating: normalizeBookRating(item.rating),
       notes: typeof item.notes === 'string' ? item.notes : undefined,
       categoryRatings: normalizeBookCategoryRatings(item.categoryRatings),
     }];
@@ -599,7 +761,7 @@ const normalizeBook = (value: unknown): Book | undefined => {
     || typeof candidate.author !== 'string'
     || typeof candidate.coverColor !== 'string'
     || !/^#[0-9A-F]{6}$/i.test(candidate.coverColor)
-    || typeof totalPages !== 'number' || !Number.isInteger(totalPages) || totalPages < 1
+    || typeof totalPages !== 'number' || !Number.isInteger(totalPages) || totalPages < 0
   ) return undefined;
 
   const status = candidate.status === 'completing' ? 'completed' : isBookStatus(candidate.status) ? candidate.status : 'reading';
@@ -614,6 +776,9 @@ const normalizeBook = (value: unknown): Book | undefined => {
     genresConfirmed: candidate.genresConfirmed === true,
     id: candidate.id,
     source: candidate.source,
+    authors: Array.isArray(candidate.authors) ? candidate.authors.filter(a => typeof a?.name === 'string' && a.name.trim()) : undefined,
+    pendingCatalog: candidate.pendingCatalog === true || undefined,
+    publisher: typeof candidate.publisher === 'string' ? candidate.publisher.trim() || undefined : undefined,
     title: candidate.title.trim(),
     author: candidate.author.trim() || 'Autor desconhecido',
     coverColor: candidate.coverColor,
@@ -628,14 +793,15 @@ const normalizeBook = (value: unknown): Book | undefined => {
     completedOn: status === 'completed' && isReadingDate(candidate.completedOn) && candidate.completedOn <= today ? candidate.completedOn : undefined,
     completions: normalizeCompletions(candidate.completions, today),
     categoryRatings: normalizeBookCategoryRatings(candidate.categoryRatings),
-    rating: typeof candidate.rating === 'number' ? Math.min(5, Math.max(1, Math.round(candidate.rating))) : undefined,
+    rating: normalizeBookRating(candidate.rating),
     notes: typeof candidate.notes === 'string' ? candidate.notes : undefined,
     readingEntries: Array.isArray(candidate.readingEntries)
       ? candidate.readingEntries.map((entry) => normalizeReadingEntry(entry, totalPages))
         .filter((entry): entry is ReadingEntry => Boolean(entry))
       : [],
   };
-  return { ...book, completions: completionHistory(book) };
+  const completions = completionHistory(book);
+  return { ...book, completions, isFavorite: candidate.isFavorite === true && (status === 'completed' || completions.length > 0) };
 };
 
 const isValidDate = (value: unknown): value is string =>
@@ -721,12 +887,13 @@ export const getReadingTimerElapsedMs = (timer: ReadingTimer, now = Date.now()) 
   return timer.elapsedMs + (timer.phase === 'running' ? Math.max(0, now - segmentStartedAt) : 0);
 };
 
-const normalizeShelfProps = (value: unknown): ShelfPropId[] => {
+const normalizeShelfProps = (value: unknown, redemptions: unknown = []): ShelfPropId[] => {
   if (!Array.isArray(value)) return [];
   const validIds = new Set(SHELF_PROPS.map((p) => p.id));
   const result: ShelfPropId[] = [];
   for (const item of value) {
     if (typeof item === 'string' && validIds.has(item as ShelfPropId) && !result.includes(item as ShelfPropId)) {
+      if (CHRISTMAS_LIBRARY_PROPS.includes(item as typeof CHRISTMAS_LIBRARY_PROPS[number]) && !hasChristmasGift(Array.isArray(redemptions) ? redemptions : [])) continue;
       result.push(item as ShelfPropId);
       if (result.length >= MAX_SHELF_PROPS) break;
     }
@@ -875,6 +1042,7 @@ export const normalizePersistedState = (value: unknown): PersistedLibraryState =
     readingShelves,
     completedShelves,
     shelfNames,
+    collections: normalizeCollections(candidate.collections, candidate.stickerRedemptions),
     libraryName: normalizeLibraryName(candidate.libraryName),
     libraryBackgroundId: LIBRARY_PALETTES.some((palette) => palette.id === candidate.libraryBackgroundId)
       ? candidate.libraryBackgroundId!
@@ -891,10 +1059,10 @@ export const normalizePersistedState = (value: unknown): PersistedLibraryState =
     libraryFairyLights: typeof candidate.libraryFairyLights === 'boolean'
       ? candidate.libraryFairyLights
       : candidate.libraryWallpaperId === 'fairylights',
-    libraryShelfProps: normalizeShelfProps(candidate.libraryShelfProps),
+    libraryShelfProps: normalizeShelfProps(candidate.libraryShelfProps, candidate.stickerRedemptions),
     libraryPropPlacements: normalizePropPlacements(
       candidate.libraryPropPlacements,
-      normalizeShelfProps(candidate.libraryShelfProps),
+      normalizeShelfProps(candidate.libraryShelfProps, candidate.stickerRedemptions),
     ),
     libraryThemePresetId: typeof candidate.libraryThemePresetId === 'string'
       && LIBRARY_THEME_PRESETS.some((preset) => preset.id === candidate.libraryThemePresetId)
@@ -1030,6 +1198,7 @@ export const createPersistedState = (state: Omit<PersistedLibraryState, 'reading
     readingShelves,
     completedShelves,
     shelfNames: normalizeShelfNames(state.shelfNames, shelfIds),
+    collections: state.collections ?? {},
     libraryName: normalizeLibraryName(state.libraryName),
     libraryBackgroundId: state.libraryBackgroundId ?? DEFAULT_LIBRARY_PALETTE_ID,
     libraryShelfStyleId: state.libraryShelfStyleId ?? DEFAULT_SHELF_STYLE_ID,
@@ -1038,10 +1207,10 @@ export const createPersistedState = (state: Omit<PersistedLibraryState, 'reading
     libraryPaletteAdaptMode: state.libraryPaletteAdaptMode ?? DEFAULT_LIBRARY_ADAPT_MODE,
     libraryLightsOn: state.libraryLightsOn ?? true,
     libraryFairyLights: state.libraryFairyLights ?? false,
-    libraryShelfProps: normalizeShelfProps(state.libraryShelfProps),
+    libraryShelfProps: normalizeShelfProps(state.libraryShelfProps, state.stickerRedemptions),
     libraryPropPlacements: normalizePropPlacements(
       state.libraryPropPlacements,
-      normalizeShelfProps(state.libraryShelfProps),
+      normalizeShelfProps(state.libraryShelfProps, state.stickerRedemptions),
     ),
     libraryThemePresetId: state.libraryThemePresetId ?? null,
     deskBookIds,
@@ -1104,10 +1273,11 @@ type LibraryDataState = Pick<
     | 'catId' | 'leftWallItem' | 'leftWallPosterBookId' | 'leftWallWindowStyle' | 'leftWallFrameColor'
     | 'pictureFrameSize' | 'pictureFrameStyleId' | 'pictureFramePhotoUri' | 'profile'
     | 'onboardingVersion' | 'onboardingStatus' | 'onboardingStep' | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending' | 'readingDays' | 'legacyReadingDays' | 'readingHistoryVersion'
-    | 'wantToReadShelves' | 'readingShelves' | 'completedShelves' | 'shelfNames' | 'libraryName' | 'libraryBackgroundId' | 'libraryShelfStyleId' | 'libraryWallpaperId' | 'libraryLightingMode' | 'libraryPaletteAdaptMode' | 'libraryLightsOn' | 'libraryFairyLights' | 'libraryShelfProps' | 'libraryPropPlacements' | 'libraryThemePresetId' | 'readingFolders'
+    | 'wantToReadShelves' | 'readingShelves' | 'completedShelves' | 'shelfNames' | 'libraryName' | 'libraryBackgroundId' | 'libraryShelfStyleId' | 'libraryWallpaperId' | 'libraryLightingMode' | 'libraryPaletteAdaptMode' | 'libraryLightsOn' | 'libraryFairyLights' | 'libraryShelfProps' | 'libraryPropPlacements' | 'libraryThemePresetId' | 'readingFolders' | 'collections'
 >;
 
 const initialState: LibraryDataState = {
+  collections: {},
   _hasHydrated: false,
   roomLayout: createDefaultRoomLayout(),
   roomCustomizationVersion: ROOM_CUSTOMIZATION_VERSION,
@@ -1190,6 +1360,7 @@ export const isDefaultLibrarySnapshot = (snapshot: PersistedLibraryState) => (
   && (snapshot.wantToReadShelves?.length ?? 1) === 1
   && (snapshot.completedShelves?.length ?? 1) === 1
   && Object.keys(snapshot.shelfNames ?? {}).length === 0
+  && !Object.keys(snapshot.collections ?? {}).length
   && normalizeLibraryName(snapshot.libraryName) === ''
   && (snapshot.libraryBackgroundId ?? DEFAULT_LIBRARY_PALETTE_ID) === DEFAULT_LIBRARY_PALETTE_ID
   && (snapshot.libraryShelfStyleId ?? DEFAULT_SHELF_STYLE_ID) === DEFAULT_SHELF_STYLE_ID
@@ -1243,7 +1414,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
   redeemStickerPack: (packId) => {
     const state = get();
     const pack = STICKER_PACKS.find(item => item.id === packId);
-    if (!pack || pack.id === 'estudo-encantado' || state.stickerRedemptions.some(item => item.packId === packId)) return false;
+    if (!pack || pack.campaign || pack.id === 'estudo-encantado' || state.stickerRedemptions.some(item => item.packId === packId)) return false;
     const plan = getStickerRedemptionPlan(pack, state.stickerRewards, state.stickerRedemptions);
     if (!plan.complete || plan.cost === 0) return false;
     const redemption: StickerRedemption = {
@@ -1258,7 +1429,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
   redeemRoomDecor: (modelId) => {
     const state = get();
     const model = decorModel(modelId);
-    if (!model || model.cost === 0 || ownsDecor(modelId, state.stickerRedemptions)) return false;
+    if (!model || model.campaign || model.cost === 0 || ownsDecor(modelId, state.stickerRedemptions)) return false;
     const plan = getStickerRedemptionPlan(model, state.stickerRewards, state.stickerRedemptions);
     if (!plan.complete) return false;
     set({ stickerRedemptions: [...state.stickerRedemptions, {
@@ -1326,7 +1497,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     libraryThemePresetId: null,
   }),
   toggleLibraryShelfProp: (propId) => set((state) => {
-    if (!SHELF_PROPS.some((prop) => prop.id === propId)) return state;
+    if (!SHELF_PROPS.some((prop) => prop.id === propId) || (CHRISTMAS_LIBRARY_PROPS.includes(propId as typeof CHRISTMAS_LIBRARY_PROPS[number]) && !hasChristmasGift(state.stickerRedemptions))) return state;
     const exists = state.libraryShelfProps.includes(propId);
     const next = exists
       ? state.libraryShelfProps.filter((id) => id !== propId)
@@ -1350,80 +1521,28 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       },
     };
   }),
-  reorderLibraryBook: (bookId, targetRowIndex, targetBookIndex) => set((state) => {
-    const book = state.books.find((item) => item.id === bookId);
-    if (!book) return state;
-    const rowIdx = Math.max(0, Math.floor(targetRowIndex));
-    const statusKey: 'reading' | 'completed' | 'want-to-read' =
-      book.status === 'completing' ? 'reading' : book.status;
-
-    const readingShelves = [...state.readingShelves];
-    const completedShelves = [...state.completedShelves];
-    const wantToReadShelves = [...state.wantToReadShelves];
-    const targetArray = statusKey === 'reading'
-      ? readingShelves
-      : statusKey === 'completed'
-        ? completedShelves
-        : wantToReadShelves;
-
-    while (targetArray.length <= rowIdx) {
-      targetArray.push(createShelfId(statusKey));
-    }
-
-    const targetShelfId = targetArray[rowIdx];
-    const rowShelfIds = new Set(
-      [readingShelves[rowIdx], completedShelves[rowIdx], wantToReadShelves[rowIdx]].filter(Boolean),
-    );
-
-    const remaining = state.books.filter((item) => item.id !== bookId);
-    const targetRowBooks = remaining.filter((item) => Boolean(item.shelfId) && rowShelfIds.has(item.shelfId!));
-    const isMovingToAnotherRow = !rowShelfIds.has(book.shelfId ?? '');
-    if (isMovingToAnotherRow && !shelfBooksFit(targetRowBooks, book)) {
-      return state;
-    }
-    const clampedIndex = Math.max(0, Math.min(Math.floor(targetBookIndex), targetRowBooks.length));
-    const updatedBook: Book = book.shelfId === targetShelfId ? book : { ...book, shelfId: targetShelfId };
-
-    let nextBooks: Book[];
-    if (targetRowBooks.length === 0) {
-      nextBooks = [...remaining, updatedBook];
-    } else if (clampedIndex < targetRowBooks.length) {
-      const anchorId = targetRowBooks[clampedIndex].id;
-      const insertAt = remaining.findIndex((item) => item.id === anchorId);
-      nextBooks = [...remaining.slice(0, insertAt), updatedBook, ...remaining.slice(insertAt)];
-    } else {
-      const lastId = targetRowBooks[targetRowBooks.length - 1].id;
-      const insertAt = remaining.findIndex((item) => item.id === lastId) + 1;
-      nextBooks = [...remaining.slice(0, insertAt), updatedBook, ...remaining.slice(insertAt)];
-    }
-
-    const sameOrder = nextBooks.length === state.books.length
-      && nextBooks.every((item, idx) => item.id === state.books[idx]?.id && item.shelfId === state.books[idx]?.shelfId);
-    if (sameOrder) return state;
-
-    return {
-      books: nextBooks,
-      readingShelves,
-      completedShelves,
-      wantToReadShelves,
-    };
-  }),
+  reorderLibraryBook: (bookId, row, index) => set(state =>
+    reorderShelfBooks(state, { bookId, row, index })),
   applyLibraryThemePreset: (presetId) => {
     const preset = getLibraryThemePreset(presetId);
-    if (!preset) return;
-    set((state) => ({
-      libraryBackgroundId: preset.backgroundId,
-      libraryWallpaperId: preset.wallpaperId,
-      libraryShelfStyleId: preset.shelfStyleId,
-      libraryLightingMode: preset.lightingMode,
-      libraryPaletteAdaptMode: preset.adaptMode,
-      libraryFairyLights: preset.fairyLights,
-      libraryLightsOn: preset.lightsOn,
-      libraryShelfProps: [...preset.shelfProps],
-      libraryPropPlacements: normalizePropPlacements(state.libraryPropPlacements, preset.shelfProps),
-      libraryThemePresetId: preset.id,
-    }));
+    if (preset) get().saveLibraryAppearance({ ...preset, themePresetId: preset.id });
   },
+  saveLibraryAppearance: (draft, layout) => set(state => {
+    const props = normalizeShelfProps(draft.shelfProps, state.stickerRedemptions);
+    return {
+      ...(layout?.moves.length ? arrangeShelves(state, layout.moves) : {}),
+      libraryBackgroundId: draft.backgroundId,
+      libraryWallpaperId: draft.wallpaperId,
+      libraryShelfStyleId: draft.shelfStyleId,
+      libraryLightingMode: draft.lightingMode,
+      libraryPaletteAdaptMode: draft.adaptMode,
+      libraryFairyLights: draft.fairyLights,
+      libraryLightsOn: draft.lightsOn,
+      libraryShelfProps: props,
+      libraryPropPlacements: normalizePropPlacements(layout?.placements ?? state.libraryPropPlacements, props),
+      libraryThemePresetId: draft.themePresetId,
+    };
+  }),
   addLibraryShelf: (status) => {
     const id = createShelfId(status);
     set((state) => status === 'reading'
@@ -1484,9 +1603,15 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       onboardingStep: normalizeOnboardingStep(step, ONBOARDING_VERSION, 'in_progress'),
     };
   }),
-  completeOnboarding: () => set((state) => {
+  completeOnboarding: (authenticated) => set((state) => {
     if (state.onboardingStatus === 'completed') return state;
-    trackEvent('onboarding_completed', { final_step: state.onboardingStep });
+    const path = state.onboardingAnswers.path;
+    trackEvent('onboarding_completed', {
+      final_step: state.onboardingStep,
+      final_step_name: onboardingStepName(state.onboardingStep),
+      ...(path ? { path } : {}),
+      ...(authenticated !== undefined ? { authenticated } : {}),
+    });
     if (!state.onboardingFrameUnlocked) trackEvent('room_item_unlocked', { item: 'frame', source: 'onboarding', outcome: 'completed' });
     return {
       onboardingVersion: ONBOARDING_VERSION,
@@ -1497,16 +1622,22 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       onboardingStep: ONBOARDING_STEPS - 1,
     };
   }),
-  skipOnboarding: () => set((state) => {
+  skipOnboarding: (authenticated) => set((state) => {
     if (state.onboardingStatus === 'skipped') return state;
-    trackEvent('onboarding_skipped', { final_step: state.onboardingStep });
+    const path = state.onboardingAnswers.path;
+    trackEvent('onboarding_skipped', {
+      final_step: state.onboardingStep,
+      final_step_name: onboardingStepName(state.onboardingStep),
+      ...(path ? { path } : {}),
+      ...(authenticated !== undefined ? { authenticated } : {}),
+    });
     if (!state.onboardingFrameUnlocked) trackEvent('room_item_unlocked', { item: 'frame', source: 'onboarding', outcome: 'skipped' });
     return {
       onboardingVersion: ONBOARDING_VERSION,
       onboardingStatus: 'skipped',
       onboardingFrameUnlocked: true,
-      onboardingRewardPending: state.onboardingRewardPending || !state.onboardingFrameUnlocked,
-      onboardingPaywallPending: state.onboardingPaywallPending || !state.onboardingFrameUnlocked,
+      onboardingRewardPending: false,
+      onboardingPaywallPending: false,
     };
   }),
   restartOnboarding: () => {
@@ -1530,18 +1661,22 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       openLibraryWorkKey: result.workKey,
       openLibraryEditionKey: result.editionKey,
       catalogIsbn: result.isbn,
+      publisher: result.publisher,
+      artwork: result.thickness ? { faces: {}, thickness: result.thickness } : undefined,
       coverId: result.coverId,
       coverUrl: result.coverUrl,
       isbn: result.isbn,
       firstPublishYear: result.firstPublishYear,
       title: result.title.trim(),
+      authors: result.authors,
       author: result.author.trim() || 'Autor desconhecido',
       coverColor: deriveBookColor(result.workKey),
       totalPages: result.totalPages,
       currentPage: status === 'completed' ? result.totalPages : 0,
       status,
       shelfId: allocation.shelfId,
-      rating: options.rating,
+      isFavorite: status === 'completed' && options.isFavorite === true,
+      rating: normalizeBookRating(options.rating),
       categoryRatings: normalizeBookCategoryRatings(options.categoryRatings),
       notes: options.notes?.trim() || undefined,
       ...(result.series ? { series: result.series } : {}),
@@ -1552,7 +1687,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
   }),
   addCustomBook: (bookData, requestedShelfId, status = 'reading') => set((state) => {
     if (!bookData.title.trim() || !Number.isInteger(bookData.totalPages)
-      || bookData.totalPages < 1 || bookData.totalPages > 99_999) return state;
+      || bookData.totalPages < 0 || bookData.totalPages > 99_999) return state;
     const id = `custom-${Date.now()}`;
     const normalizedArtwork = normalizeBookArtwork(bookData.artwork);
     const allocation = allocateBookShelf(state, status, requestedShelfId, undefined, {
@@ -1569,6 +1704,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       openLibraryEditionKey: bookData.openLibraryEditionKey,
       catalogIsbn: bookData.catalogIsbn,
       openLibraryWorkKey: bookData.openLibraryWorkKey,
+      publisher: bookData.publisher,
       title: bookData.title.trim(),
       author: bookData.author.trim() || 'Autor desconhecido',
       coverColor: bookData.coverColor || '#B95F3B',
@@ -1677,7 +1813,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     let startedId = '';
     set((state) => {
       const book = state.books.find((item) => item.id === bookId);
-      if (state.activeReadingTimer || !book || book.status !== 'reading' || !state.deskBookIds.includes(bookId)) return state;
+      if (state.activeReadingTimer || !book || !book.totalPages || book.status !== 'reading' || !state.deskBookIds.includes(bookId)) return state;
       const now = new Date().toISOString();
       started = true;
       startedId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1697,7 +1833,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       }, 'start');
       if (!activeReadingTimer) return state;
       return {
-        ...(activeReadingTimer.id === startedId && state.onboardingStatus === 'in_progress' && state.onboardingStep === TOUR.start && state.activeBookId === bookId ? { onboardingStep: TOUR.pause } : {}),
+        ...(activeReadingTimer.id === startedId && state.onboardingStatus === 'in_progress' && state.onboardingStep === TOUR.start && state.activeBookId === bookId ? { onboardingStep: TOUR.memory } : {}),
         activeReadingTimer,
       };
     });
@@ -1823,7 +1959,8 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
         pagesRead: input.endingPage - input.startingPage });
       if (!saved || (saved.durationSeconds !== undefined && saved.durationSeconds <= 0) || saved.readingDate > localDateKey(new Date()) || (saved.pagesRead === 0 && !(saved.durationSeconds && saved.durationSeconds > 0))) { saved = undefined; return state; }
       const readingSessions = [saved, ...state.readingSessions];
-      return { readingSessions, readingDays: readingHistoryDays(state.legacyReadingDays ?? [], readingSessions),
+      const guided = state.onboardingStatus === 'in_progress' && state.onboardingStep === TOUR.start && state.activeBookId === bookId;
+      return { ...(guided ? { onboardingStep: TOUR.goal } : {}), readingSessions, readingDays: readingHistoryDays(state.legacyReadingDays ?? [], readingSessions),
         books: state.books.map((item) => item.id === bookId && item.status === 'reading'
           ? { ...item, currentPage: Math.max(item.currentPage, input.endingPage) } : item) };
     });
@@ -1866,7 +2003,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
   }),
   updateBookCompletion: (bookId, completionId, input) => set(state => {
     if (!isReadingDate(input.date) || input.date > localDateKey(new Date())
-      || (input.rating !== undefined && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5))) return state;
+      || (input.rating !== undefined && !isBookRating(input.rating))) return state;
     return { books: state.books.map(book => {
       const history = book.completions;
       if (book.id !== bookId || !history?.some(item => item.id === completionId)) return book;
@@ -1877,6 +2014,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       };
       return {
         ...book,
+        isFavorite: input.isFavorite ?? book.isFavorite,
         ...(book.status === 'completed' && history.at(-1)?.id === completionId ? { ...review, completedOn: input.date } : {}),
         completions: history.map(item => item.id === completionId ? { ...item, ...review, date: input.date } : item),
       };
@@ -1899,7 +2037,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     return { books: state.books.map((book) => book.id === bookId ? {
       ...book,
       totalPages,
-      currentPage: clampPage(book.currentPage, totalPages),
+      currentPage: book.status === 'completed' ? totalPages : clampPage(book.currentPage, totalPages),
       readingEntries: (book.readingEntries ?? []).map((entry) => entry.page && entry.page > totalPages
         ? { ...entry, page: undefined }
         : entry),
@@ -1908,9 +2046,10 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
   updateOpinion: (bookId, input) => set((state) => ({
     books: state.books.map((book) => book.id === bookId ? {
       ...book,
+      isFavorite: book.status === 'completed' || book.completions?.length ? input.isFavorite ?? book.isFavorite : undefined,
       rating: input.rating === undefined ? book.rating
         : input.rating === null ? undefined
-          : Math.min(5, Math.max(1, Math.round(input.rating))),
+          : normalizeBookRating(input.rating),
       categoryRatings: input.categoryRatings === undefined ? book.categoryRatings : normalizeBookCategoryRatings(input.categoryRatings),
       notes: input.notes === undefined ? book.notes : input.notes,
   } : book),
@@ -1931,8 +2070,9 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
         status: 'completed',
         currentPage: item.totalPages,
         shelfId: allocation.shelfId,
+        isFavorite: input.isFavorite ?? item.isFavorite,
         rating: input.rating === undefined ? item.rating
-          : input.rating === null ? undefined : Math.min(5, Math.max(1, Math.round(input.rating))),
+          : input.rating === null ? undefined : normalizeBookRating(input.rating),
         categoryRatings: input.categoryRatings === undefined ? item.categoryRatings : normalizeBookCategoryRatings(input.categoryRatings),
         notes: input.notes === undefined ? item.notes : input.notes.trim() || undefined,
         ...(input.genres !== undefined ? { genres: genresOf(input.genres), genresConfirmed: true } : {}),
@@ -1961,7 +2101,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     return {
       ...(state.onboardingStatus === 'in_progress' && state.onboardingStep >= TOUR.start
         && state.onboardingStep <= TOUR.memory && state.activeReadingTimer?.bookId === bookId
-        && state.activeBookId === bookId ? { onboardingStep: TOUR.diary } : {}),
+        && state.activeBookId === bookId ? { onboardingStep: TOUR.finish } : {}),
       books: state.books.map((item) => item.id === bookId
       ? { ...item, readingEntries: [entry, ...(item.readingEntries ?? [])] }
       : item) };
@@ -2026,7 +2166,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
         ? { ...entry, folderId: undefined } : entry) }
       : book),
   })),
-  requestCompletion: (bookId, date) => set((state) => {
+  requestCompletion: (bookId, date, isFavorite) => set((state) => {
     if (state.completingBookId) return state;
     const book = state.books.find((item) => item.id === bookId);
     if (!book || book.status !== 'reading') return state;
@@ -2034,7 +2174,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       activeBookId: bookId,
       completingBookId: bookId,
       books: state.books.map((item) => item.id === bookId
-        ? recordCompletion({ ...item, currentPage: item.totalPages, status: 'completing' }, date)
+        ? recordCompletion({ ...item, isFavorite: isFavorite ?? item.isFavorite, currentPage: item.totalPages, status: 'completing' }, date)
         : item),
     };
   }),
@@ -2145,3 +2285,39 @@ export const switchLibraryStorageScope = async (
     replaceLibrarySnapshot(snapshot ?? fallback ?? initialState);
   } finally { finishHomeWidgetScope(); }
 };
+
+// Apply a confirmed preview once, without replaying interactive book rewards.
+export function commitImportedBooks(original: Book[], changes: Book[]) {
+  const state = useLibraryStore.getState();
+  if (state.books !== original) throw Error('Sua biblioteca mudou. Revise a prévia atualizada.');
+  const updates = new Map(changes.map(book => [book.id, book]));
+  if ([state.activeReadingTimer?.bookId, state.completingBookId].some(id => id && updates.has(id))) {
+    throw Error('Finalize a leitura em andamento antes de atualizar este livro.');
+  }
+  const shelves = {
+    wantToReadShelves: state.wantToReadShelves,
+    readingShelves: state.readingShelves,
+    completedShelves: state.completedShelves,
+  };
+  const books: Book[] = [];
+  for (const old of original) {
+    const next = updates.get(old.id);
+    if (!next) books.push(old);
+    else if (next.status === old.status) {
+      books.push(next);
+      updates.delete(old.id);
+    }
+  }
+  for (const book of updates.values()) {
+    if (book.status === 'completing') continue;
+    const group = book.status === 'want-to-read' ? shelves.wantToReadShelves
+      : book.status === 'completed' ? shelves.completedShelves : shelves.readingShelves;
+    const { shelfId, ...layout } = allocateBookShelf({ books, ...shelves }, book.status, group.at(-1), undefined, book);
+    Object.assign(shelves, layout);
+    books.push({ ...book, shelfId });
+  }
+  const deskBookIds = state.deskBookIds.filter(id => books.some(b => b.id === id && b.status === 'reading'));
+  useLibraryStore.setState({ books, ...shelves, deskBookIds,
+    activeBookId: state.activeBookId && deskBookIds.includes(state.activeBookId) ? state.activeBookId : deskBookIds[0] });
+  return latestWriteResult;
+}

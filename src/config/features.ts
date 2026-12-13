@@ -8,3 +8,11 @@ export const GOOGLE_SIGN_IN_VISIBLE = true;
 
 // Absent or false keeps every collection available and skips RevenueCat entirely.
 export const IAP_ENABLED = process.env.EXPO_PUBLIC_ENABLE_IAP === 'true';
+
+// Temporarily free while the room collection purchase flow is revised.
+export const COLLECTION_IAP_ENABLED = false;
+
+// All iOS and Android builds, including production. Disable before public release.
+export const BETA_UNLOCK_ALL = true;
+
+export const hasPlusAccess = (hasPaidEntitlement: boolean) => hasPaidEntitlement || BETA_UNLOCK_ALL;

@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { ReadingSession } from '../src/types/book';
-import { getReadingInsights } from '../src/utils/reading-insights';
+import type { Book, ReadingSession } from '../src/types/book';
+import {
+  estimateRemainingReadingSeconds,
+  getCompletedBooksSummary,
+  getGenreBreakdown,
+  getReadingInsights,
+  getReadingStreaks,
+  getReliablePagesPerHour,
+  getWeekdayDistribution,
+} from '../src/utils/reading-insights';
 import { annualProgress, habitProgress, normalizeReadingGoal, routineProgress } from "../src/utils/reading-goal";
 
 function session(date: string, bookId = 'book'): ReadingSession {
@@ -65,4 +73,76 @@ test('alterar o hábito preserva os dias atingidos sob o alvo anterior e recalcu
   assert.equal(progress.week, 2);
   assert.equal(routineProgress(goal, [old], sessions.slice(0, 2), '2026-03-11').week, 1);
   assert.equal(routineProgress(goal, [old], sessions, '2026-03-16').week, 0);
+});
+
+test('atalho pula períodos vazios e encontra a leitura anterior na mesma escala', () => {
+  const now = new Date(2027, 0, 11, 12);
+  const sessions = [session('2026-12-27'), session('2026-10-01'), session('2027-01-12')];
+  for (const period of ['week', 'month', 'year'] as const) {
+    const { lastOffset, lastReading } = getReadingInsights(sessions, period, now);
+    assert.equal(lastReading, '2026-12-27');
+    assert.equal(lastOffset, period === 'week' ? -3 : -1);
+    assert.ok(getReadingInsights(sessions, period, now, lastOffset).byDay.has(lastReading));
+    assert.equal(getReadingInsights([], period, now).lastOffset, undefined);
+  }
+});
+
+test('velocidade confiável ignora sessões curtíssimas e evita previsões irreais', () => {
+  assert.equal(getReliablePagesPerHour(2, 26), null);
+  assert.equal(getReliablePagesPerHour(100, 120), null); // 3000 pág/h fora da faixa realista
+  assert.equal(getReliablePagesPerHour(20, 1800), 40);
+
+  const book: Pick<Book, 'id' | 'currentPage' | 'totalPages'> = { id: 'b1', currentPage: 5, totalPages: 400 };
+  const tinySession: ReadingSession = { ...session('2026-11-27', 'b1'), endingPage: 2, pagesRead: 2, durationSeconds: 26 };
+  assert.equal(estimateRemainingReadingSeconds(book, [tinySession]), null);
+
+  const realSession: ReadingSession = { ...session('2026-11-27', 'b1'), endingPage: 20, pagesRead: 20, durationSeconds: 1800 };
+  const estimate = estimateRemainingReadingSeconds(book, [realSession]);
+  assert.ok(estimate !== null && Math.round(estimate) === Math.round((395 / 40) * 3600));
+});
+
+test('gêneros, sequências, distribuição semanal e conclusões calculam insights consistentes', () => {
+  const books: Book[] = [
+    {
+      id: 'b1', source: 'manual', title: 'Fantasia 1', author: 'A', coverColor: '#536149',
+      totalPages: 300, currentPage: 300, status: 'completed', genres: ['fantasy', 'adventure'],
+      completions: [{ id: 'c1', date: '2026-11-15', rating: 5 }],
+    },
+    {
+      id: 'b2', source: 'manual', title: 'Fantasia 2', author: 'B', coverColor: '#536149',
+      totalPages: 250, currentPage: 120, status: 'reading', genres: ['fantasy'],
+    },
+    {
+      id: 'b3', source: 'manual', title: 'Quero ler', author: 'C', coverColor: '#536149',
+      totalPages: 200, currentPage: 0, status: 'want-to-read', genres: ['romance'],
+    },
+  ];
+  const sessions = [
+    session('2026-11-10', 'b2'),
+    session('2026-11-11', 'b2'),
+    session('2026-11-12', 'b2'),
+    session('2026-11-26', 'b2'),
+    session('2026-11-27', 'b2'),
+  ];
+
+  const allGenres = getGenreBreakdown(books, sessions, 'all');
+  assert.equal(allGenres.categorizedBooks, 2);
+  assert.equal(allGenres.items[0]?.id, 'fantasy');
+  assert.equal(allGenres.items[0]?.count, 2);
+  assert.equal(allGenres.items[1]?.id, 'adventure');
+
+  const periodGenres = getGenreBreakdown(books, sessions, 'period', '2026-11-01', '2026-12-01');
+  assert.equal(periodGenres.categorizedBooks, 2);
+
+  const streaks = getReadingStreaks(sessions, '2026-11-27');
+  assert.equal(streaks.currentStreak, 2);
+  assert.equal(streaks.bestStreak, 3);
+
+  const weekday = getWeekdayDistribution(sessions);
+  assert.equal(weekday.counts.reduce((sum, n) => sum + n, 0), 5);
+  assert.ok(weekday.peakIndex >= 0);
+
+  const completed = getCompletedBooksSummary(books, '2026-11-01', '2026-12-01');
+  assert.equal(completed.completedCount, 1);
+  assert.equal(completed.averageRating, 5);
 });

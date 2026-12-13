@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { IAP_ENABLED } from '../src/config/features';
 import {
   EMPTY_PLUS_DETAILS,
   PLUS_ENTITLEMENT,
@@ -49,31 +48,24 @@ test('saved paid choices are hidden without access, restored with access, and ne
   assert.deepEqual(accessibleRoomLayout(layout, [], true), locked);
 });
 
-test('editor rejects locked changes and accepts only the owned collection', { skip: !IAP_ENABLED }, () => {
+test('room collections are free without changing purchase ownership', () => {
   const editor = useRoomEditor.getState();
   const layout = createDefaultRoomLayout();
   const desk = layout.pieces.find(piece => piece.category === 'desk')!;
-  useCollectionPurchases.setState({ owned: [], ready: true });
+  useCollectionPurchases.setState({ owned: [], ready: true, plus: false });
   editor.begin(layout, { wallPaletteId: 'mist-blue', floorPaletteId: 'ash-wood', rugPaletteId: 'soft-slate', catId: 'catnap-orange' });
-  assert.equal(editor.update({ ...desk, modelId: 'observatory-desk' }), false);
-  assert.equal(editor.update({ ...desk, color: '#8C9275' }), false);
-  assert.equal(editor.add({ ...desk, id: 'paid-copy', modelId: 'teahouse-desk' }), false);
-  editor.setAppearance({ wallPaletteId: 'teahouse-sand' });
-  assert.equal(useRoomEditor.getState().appearance?.wallPaletteId, 'teahouse-sand');
-  editor.setAppearance({ floorPaletteId: 'teahouse-wood' });
-  assert.equal(useRoomEditor.getState().appearance?.floorPaletteId, 'teahouse-wood');
-  editor.setWallFinish('teahouse');
-  assert.equal(useRoomEditor.getState().draft?.wallFinish, undefined);
-  useCollectionPurchases.setState({ owned: ['observatory'] });
-  assert.equal(editor.update({ ...desk, modelId: 'observatory-desk' }), true);
-  assert.equal(editor.update({ ...desk, modelId: 'teahouse-desk' }), false);
-  editor.setAppearance({ wallPaletteId: 'observatory-blue' });
-  assert.equal(useRoomEditor.getState().appearance?.wallPaletteId, 'observatory-blue');
-  useCollectionPurchases.setState({ owned: [] });
-  assert.equal(editor.update({ ...desk, modelId: 'observatory-desk' }), false);
-  editor.close();
+  try {
+    for (const id of ['observatory', 'teahouse'] as const) {
+      assert.equal(lockedCollection(id, []), null);
+      assert.equal(editor.update({ ...desk, modelId: `${id}-desk` }), true);
+      editor.setWallFinish(id);
+      assert.equal(useRoomEditor.getState().draft?.wallFinish, id);
+    }
+    assert.deepEqual(useCollectionPurchases.getState().owned, []);
+  } finally {
+    editor.close();
+  }
 });
-
 
 test('access comes only from each active collection entitlement, never Plus or another product', () => {
   assert.deepEqual(ownedCollections({ entitlements: { active: {} } }), []);

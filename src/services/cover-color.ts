@@ -50,7 +50,7 @@ export const decodeBlurhashColor = (blurhash: string) => {
 };
 
 // Sample the low-frequency image and select the most represented color family.
-export function decodeDominantCoverColor(hash: string) {
+export function decodeCoverPalette(hash: string) {
   if (hash.length < 6) return;
   const size = decode83(hash.slice(0, 1));
   const scale = decode83(hash.slice(1, 2));
@@ -98,8 +98,12 @@ export function decodeDominantCoverColor(hash: string) {
     }
   }
 
-  const dominant = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0];
-  return '#' + dominant.rgb.map(channel => channelHex(channel / dominant.weight)).join('');
+  const families = [...buckets.values()].sort((a, b) => b.weight - a.weight)
+    .map(({ rgb, weight }) => rgb.map(channel => channel / weight));
+  const base = families[0];
+  const secondary = families.find(rgb => Math.hypot(...rgb.map((v, i) => v - base[i])) > 95);
+  const hex = (rgb: number[]) => '#' + rgb.map(channelHex).join('');
+  return { base: hex(base), accent: secondary && hex(secondary) };
 }
 
 export const createCoverColorExtractor = (
@@ -156,4 +160,10 @@ export const createCoverColorExtractor = (
 
 export const extractCoverColor = createCoverColorExtractor();
 
-export const extractDominantCoverColor = createCoverColorExtractor(generateCoverSample, 10_000, decodeDominantCoverColor);
+const coverSample = createCoverColorExtractor(generateCoverSample, 10_000, hash => hash);
+export const decodeDominantCoverColor = (hash: string) => decodeCoverPalette(hash)?.base;
+export async function extractCoverPalette(url?: string) {
+  const hash = await coverSample(url);
+  return hash ? decodeCoverPalette(hash) : undefined;
+}
+export const extractDominantCoverColor = async (url?: string) => (await extractCoverPalette(url))?.base;

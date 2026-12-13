@@ -1,0 +1,181 @@
+{
+  "collection": "Terror de papel",
+  "status": "art expansion; integration and mobile performance unverified",
+  "reference": "estudo-encantado approved pilot",
+  "vertical_unit": 0.816496580927726,
+  "outline_width": 0.002,
+  "camera": {
+    "projection": "orthographic",
+    "elevation_degrees": 30,
+    "azimuth_degrees": 45
+  },
+  "credit_policy": "1 compatible genre or Universal credit per object; metadata only",
+  "assets": [
+    {
+      "id": "horror-web-book",
+      "label": "Livro com teia em relevo",
+      "file": "horror-web-book.glb",
+      "dimensions_blender": [
+        0.303932249546051,
+        0.40393224358558655,
+        0.09749999642372131
+      ],
+      "footprint_tiles": [
+        0.303932249546051,
+        0.40393224358558655
+      ],
+      "height_tiles": 0.11941262058065095,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 2048,
+      "materials": [
+        "horror_cover.006",
+        "study_pages.016",
+        "study_feather.012",
+        "study_outline.052"
+      ],
+      "bytes": 122504,
+      "creditCost": 1,
+      "genres": [
+        "horror"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "horror-web-book-view-1.png",
+        "horror-web-book-view-2.png",
+        "horror-web-book-view-3.png",
+        "horror-web-book-view-4.png"
+      ]
+    },
+    {
+      "id": "horror-ceramic-pumpkin",
+      "label": "Abóbora cerâmica",
+      "file": "horror-ceramic-pumpkin.glb",
+      "dimensions_blender": [
+        0.227649986743927,
+        0.2277960628271103,
+        0.20926597714424133
+      ],
+      "footprint_tiles": [
+        0.227649986743927,
+        0.2277960628271103
+      ],
+      "height_tiles": 0.2562974322641591,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 5776,
+      "materials": [
+        "horror_ceramic.006",
+        "horror_bark.010",
+        "study_outline.052",
+        "study_outline.052"
+      ],
+      "bytes": 251492,
+      "creditCost": 1,
+      "genres": [
+        "horror"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "horror-ceramic-pumpkin-view-1.png",
+        "horror-ceramic-pumpkin-view-2.png",
+        "horror-ceramic-pumpkin-view-3.png",
+        "horror-ceramic-pumpkin-view-4.png"
+      ]
+    },
+    {
+      "id": "horror-dry-tree",
+      "label": "Árvore seca em vaso",
+      "file": "horror-dry-tree.glb",
+      "dimensions_blender": [
+        0.5744248032569885,
+        0.34365472197532654,
+        0.9633549451828003
+      ],
+      "footprint_tiles": [
+        0.5744248032569885,
+        0.34365472197532654
+      ],
+      "height_tiles": 1.17986402844236,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 7520,
+      "materials": [
+        "horror_pot.006",
+        "horror_soil.006",
+        "horror_bark.010",
+        "study_outline.052"
+      ],
+      "bytes": 429108,
+      "creditCost": 1,
+      "genres": [
+        "horror"
+      ],
+      "surfaces": [
+        "floor"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "horror-dry-tree-view-1.png",
+        "horror-dry-tree-view-2.png",
+        "horror-dry-tree-view-3.png",
+        "horror-dry-tree-view-4.png"
+      ]
+    }
+  ],
+  "glb_roundtrip": [
+    {
+      "id": "horror-web-book",
+      "dimensions": [
+        0.303932249546051,
+        0.40393224358558655,
+        0.09749999642372131
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    },
+    {
+      "id": "horror-ceramic-pumpkin",
+      "dimensions": [
+        0.227649986743927,
+        0.2277960628271103,
+        0.20926597714424133
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    },
+    {
+      "id": "horror-dry-tree",
+      "dimensions": [
+        0.5744248032569885,
+        0.34365472197532654,
+        0.9633549451828003
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    }
+  ]
+}

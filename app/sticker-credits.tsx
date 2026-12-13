@@ -279,7 +279,7 @@ export default function StickerCreditsScreen() {
                             {pack?.name ?? 'Conjunto liberado'}
                           </Text>
                           <Text style={[styles.eventDetail, { color: muted }]}>
-                            {usedCount > 0
+                            {redemption.targetType === 'seasonal' ? 'Presente gratuito de Natal' : usedCount > 0
                               ? `Liberado com ${usedCount} ${creditWord(usedCount)}`
                               : 'Conjunto preservado na atualização'}
                           </Text>

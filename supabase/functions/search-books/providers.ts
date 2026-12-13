@@ -30,6 +30,7 @@ const OPEN_LIBRARY_FIELDS = [
   'key',
   'title',
   'author_name',
+  'author_key',
   'isbn',
   'cover_i',
   'number_of_pages_median',
@@ -57,6 +58,7 @@ type OpenLibrarySearchDoc = {
   key?: string;
   title?: string;
   author_name?: string[];
+  author_key?: string[];
   isbn?: string[];
   cover_i?: number;
   number_of_pages_median?: number;
@@ -120,13 +122,26 @@ const mapOpenLibraryDoc = (
     : undefined;
   const localeEdition = editions.find((ed) => ed.language?.includes(targetOlLang));
   const selectedEdition = matchingIsbnEdition ?? localeEdition ?? editions[0];
-  const coverEdition = matchingIsbnEdition?.cover_i
-    ? matchingIsbnEdition
-    : editions.find((ed) => ed.language?.includes(targetOlLang) && positiveInt(ed.cover_i, Number.MAX_SAFE_INTEGER))
-      ?? editions.find((ed) => positiveInt(ed.cover_i, Number.MAX_SAFE_INTEGER));
+  const englishCoverEdition = editions.find((ed) => ed.language?.includes('eng') && positiveInt(ed.cover_i, Number.MAX_SAFE_INTEGER));
+  const localeCoverEdition = editions.find((ed) => ed.language?.includes(targetOlLang) && positiveInt(ed.cover_i, Number.MAX_SAFE_INTEGER));
+  const anyCoverEdition = editions.find((ed) => positiveInt(ed.cover_i, Number.MAX_SAFE_INTEGER));
+  const docCoverId = positiveInt(doc.cover_i, Number.MAX_SAFE_INTEGER);
 
-  const coverId = positiveInt(coverEdition?.cover_i, Number.MAX_SAFE_INTEGER)
-    ?? positiveInt(doc.cover_i, Number.MAX_SAFE_INTEGER);
+  const matchingIsbnCoverId = positiveInt(matchingIsbnEdition?.cover_i, Number.MAX_SAFE_INTEGER);
+  const englishCoverId = positiveInt(englishCoverEdition?.cover_i, Number.MAX_SAFE_INTEGER);
+  const localeCoverId = positiveInt(localeCoverEdition?.cover_i, Number.MAX_SAFE_INTEGER);
+  const anyCoverId = positiveInt(anyCoverEdition?.cover_i, Number.MAX_SAFE_INTEGER);
+
+  const coverId = matchingIsbnCoverId ?? englishCoverId ?? docCoverId ?? localeCoverId ?? anyCoverId;
+  const coverLanguage = matchingIsbnCoverId
+    ? detectLocaleCode(matchingIsbnEdition?.language?.[0])
+    : englishCoverId
+      ? 'en'
+      : docCoverId
+        ? undefined
+        : localeCoverId
+          ? targetLocale
+          : detectLocaleCode(anyCoverEdition?.language?.[0]);
   const editionKey = cleanKey(selectedEdition?.key ?? doc.edition_key?.[0], 'books');
   const totalPages = positiveInt(selectedEdition?.number_of_pages) ?? positiveInt(doc.number_of_pages_median);
   const title = (matchingIsbnEdition ?? localeEdition)?.title?.trim() || rootTitle;
@@ -151,6 +166,7 @@ const mapOpenLibraryDoc = (
     editionKey,
     language: detectedLang,
     title,
+    authors: doc.author_name?.map((name, i) => ({ name: name.trim(), key: doc.author_key?.[i] })).filter(a => a.name),
     author,
     isbn: searchedIsbn ?? isbns[0],
     isbns,
@@ -160,6 +176,7 @@ const mapOpenLibraryDoc = (
     coverId,
     coverUrl: openLibraryCoverUrl(coverId),
     coverSource: coverId ? 'open_library' : undefined,
+    ...(coverId ? { coverLanguage } : {}),
   };
 };
 
@@ -192,6 +209,7 @@ const mapGoogleVolume = (volume: GoogleBooksVolume): NormalizedBookCandidate | u
     title,
     subtitle: info?.subtitle?.trim() || undefined,
     author,
+    authors: info?.authors?.filter(name => name.trim()).map(name => ({ name: name.trim() })),
     isbn: isbns.find((code) => code.length === 13) ?? isbns[0],
     isbns,
     firstPublishYear: extractYear(info?.publishedDate),
@@ -199,6 +217,7 @@ const mapGoogleVolume = (volume: GoogleBooksVolume): NormalizedBookCandidate | u
     ...(totalPages ? { totalPagesSource: 'google_books' as const } : {}),
     coverUrl,
     coverSource: coverUrl ? 'google_books' : undefined,
+    ...(coverUrl ? { coverLanguage: language } : {}),
     publisher: info?.publisher?.trim() || undefined,
     publishDate: info?.publishedDate?.trim() || undefined,
     description: info?.description?.trim().slice(0, 8000) || undefined,

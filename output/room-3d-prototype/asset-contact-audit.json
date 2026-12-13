@@ -1,0 +1,67 @@
+[
+  {
+    "asset": "mesa",
+    "triangles": 2840,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "cadeira",
+    "triangles": 4064,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "luminaria",
+    "triangles": 1272,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "planta",
+    "triangles": 2576,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "tapete",
+    "triangles": 992,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "estante",
+    "triangles": 3488,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "quadro",
+    "triangles": 1744,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "livro",
+    "triangles": 1744,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "almofada",
+    "triangles": 616,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "piso",
+    "triangles": 880,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "parede-esquerda",
+    "triangles": 1368,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "parede-direita",
+    "triangles": 1368,
+    "invalid_vertices": 0
+  },
+  {
+    "asset": "livro-aberto",
+    "triangles": 352,
+    "invalid_vertices": 0
+  }
+]

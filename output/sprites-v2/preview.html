@@ -1,0 +1,15 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nookly · sprites v2</title>
+<style>body{margin:0;background:#eee5d6;color:#352b24;font:16px system-ui}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:24px}button{padding:10px 16px;background:#fff7eb;color:#352b24;border:1px solid #a79580;border-radius:8px}.stage{height:470px;overflow:auto}.room{position:relative;width:440px;height:440px;margin:auto}.room img{position:absolute}.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}.card{background:#e0d2bd;padding:16px;border-radius:10px}.card img{max-width:100%;display:block;margin:auto}body.dark{background:#202633;color:#f2e9db}.dark .card{background:#343e51}p{line-height:1.5}</style>
+<main><h1>Sprites v2 · proporções e transparência</h1><p>Tile 64 × 32 px. Paredes 3,2 tiles; estante 2,6 tiles. Prévia dos arquivos exportados, com pivôs geométricos provisórios.</p><button onclick="document.body.classList.toggle('dark')">Alternar fundo claro/escuro</button><div class="stage"><div class="room" id="room"></div></div><div class="gallery" id="gallery"></div></main>
+<script>
+fetch('manifest.json').then(r=>r.json()).then(m=>{
+ const entries=m.entries;
+ const pick=(name,view='frente-direita')=>entries.find(e=>e.item===name&&(e.view===view||e.view==='cena')&&(e.frame===null||e.frame===0));
+ const add=(name,x,y,z=0,view='frente-direita')=>{const e=pick(name,view),img=new Image();img.src=e.file;img.alt=name;img.width=e.width;img.height=e.height;img.style.left=(220+(x-y)*32-e.pivot[0])+'px';img.style.top=(210+(x+y)*16-z*32-e.pivot[1])+'px';document.getElementById('room').append(img)};
+ add('piso',0,0);add('parede-esquerda',0,0);add('parede-direita',0,0);
+ add('quadro',3.2,0,1.9);add('tapete',3,3.2);add('almofada',4.8,5);
+ const table=pick('mesa');const tableTop=(table.height-16-(table.footprint[0]+table.footprint[1])*16)/32;
+ add('luminaria',.8,1);add('estante',4.8,.45);add('mesa',3,3);add('planta',3.4,2.8,tableTop);add('livro',2.8,2.8,tableTop);add('cadeira',2.7,4,0,'costas-esquerda');add('gato',4.8,5,.12);
+ for(const name of [...new Set(entries.map(e=>e.item))]){const e=pick(name),card=document.createElement('div');card.className='card';const title=document.createElement('p');title.textContent=name+' · '+e.footprint.join(' × ')+' · H '+e.height_tiles;const img=new Image();img.src=e.file;img.alt=name;img.width=e.width;img.height=e.height;card.append(title,img);document.getElementById('gallery').append(card)}
+});
+</script></html>

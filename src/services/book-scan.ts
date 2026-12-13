@@ -16,6 +16,7 @@ export type ScanDraft = {
   asin?: string;
   title?: string;
   author?: string;
+  publisher?: string;
   catalog?: BookSearchResult;
 };
 
@@ -64,7 +65,11 @@ export async function persistBookScan(draft: ScanDraft, useCatalogCover: boolean
   }
   if (useCatalogCover) delete faces.cover;
   const cover = useCatalogCover ? undefined : draft.faces.cover;
-  return Object.keys(faces).length || previous?.thickness !== undefined
-    ? { ...previous, faces, aspect: cover ? Math.max(0.35, Math.min(1.4, cover.width / cover.height)) : previous?.aspect }
+  const spine = draft.faces.spine;
+  const thickness = spine
+    ? Math.max(0.04, Math.min(0.45, spine.width / spine.height))
+    : previous?.thickness ?? draft.catalog?.thickness;
+  return Object.keys(faces).length || thickness !== undefined
+    ? { ...previous, faces, thickness, aspect: cover ? Math.max(0.35, Math.min(1.4, cover.width / cover.height)) : previous?.aspect }
     : undefined;
 }

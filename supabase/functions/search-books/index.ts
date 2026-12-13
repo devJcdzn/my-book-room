@@ -65,7 +65,7 @@ type CatalogSearchRpcRow = {
   series_position: number | string | null;
 };
 
-const mapCatalogRpcRow = (row: CatalogSearchRpcRow): NormalizedBookCandidate => {
+const mapCatalogRpcRow = (row: CatalogSearchRpcRow, matchedIsbn?: string): NormalizedBookCandidate => {
   const coverId = typeof row.cover_id === 'number' && row.cover_id > 0 ? row.cover_id : undefined;
   const coverUrl = sanitizeCoverUrl(row.cover_url ?? undefined) ?? openLibraryCoverUrl(coverId);
   const isbn = row.isbn && isValidIsbn(row.isbn) ? normalizeIsbn(row.isbn) : undefined;
@@ -89,7 +89,7 @@ const mapCatalogRpcRow = (row: CatalogSearchRpcRow): NormalizedBookCandidate => 
     title: row.title,
     author: row.author || 'Autor desconhecido',
     isbn,
-    isbns: isbn ? [isbn] : [],
+    isbns: [...new Set([isbn, matchedIsbn].filter((value): value is string => Boolean(value)))],
     firstPublishYear: typeof row.first_publish_year === 'number' ? row.first_publish_year : undefined,
     totalPages: typeof row.total_pages === 'number' && row.total_pages > 0 ? row.total_pages : undefined,
     totalPagesSource: pagesSource,
@@ -124,6 +124,7 @@ const toClientResult = (book: MergedBookResult) => ({
   locale: book.locale,
   title: book.title,
   author: book.author,
+  authors: book.authors,
   ...(book.totalPages ? { totalPages: book.totalPages, totalPagesSource: book.totalPagesSource ?? 'open_library' } : {}),
   ...(book.coverId ? { coverId: book.coverId } : {}),
   ...(book.coverUrl ? { coverUrl: book.coverUrl } : {}),
@@ -151,7 +152,9 @@ async function querySupabaseCatalog(
       p_limit: limit,
     });
     if (error || !Array.isArray(data)) return [];
-    return (data as CatalogSearchRpcRow[]).map(mapCatalogRpcRow);
+    // The ISBN branch of the RPC matches catalog identifiers, even when its locale row returns another edition.
+    const matchedIsbn = isValidIsbn(query) ? normalizeIsbn(query) : undefined;
+    return (data as CatalogSearchRpcRow[]).map(row => mapCatalogRpcRow(row, matchedIsbn));
   } catch {
     return [];
   }

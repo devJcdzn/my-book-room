@@ -1,7 +1,11 @@
+import { hasChristmasGift } from '../utils/christmas-rewards';
 import type { Genre } from '@/src/utils/sticker-rewards';
 
-export type DecorModel = { id: string; name: string; collection: string; genres: Genre[]; cost: number; placement: 'floor' | 'wall' | 'support'; bounds: { min: [number, number, number]; max: [number, number, number] } };
+export type DecorModel = { id: string; name: string; collection: string; genres: Genre[]; cost: number; campaign?: string; placement: 'floor' | 'wall' | 'support'; bounds: { min: [number, number, number]; max: [number, number, number] } };
 export const DECOR_MODELS: DecorModel[] = [
+  {"id": "christmas-reading-tree", "name": "Pinheiro de leitura", "collection": "Natal no seu cantinho", "genres": [], "cost": 0, "campaign": "natal-2026", "placement": "support", "bounds": {"min": [-0.14674080908298492, 0.0, -0.14674080908298492], "max": [0.14674080908298492, 0.5450000166893005, 0.14674080908298492]}},
+  {"id": "christmas-wrapped-gift", "name": "Presente com laço", "collection": "Natal no seu cantinho", "genres": [], "cost": 0, "campaign": "natal-2026", "placement": "support", "bounds": {"min": [-0.1513645052909851, 0.0, -0.13686448335647583], "max": [0.1513645052909851, 0.2664218544960022, 0.13686448335647583]}},
+  {"id": "christmas-snow-globe", "name": "Globo de neve", "collection": "Natal no seu cantinho", "genres": [], "cost": 0, "campaign": "natal-2026", "placement": "support", "bounds": {"min": [-0.1479320377111435, 0.0, -0.1479320228099823], "max": [0.1479320377111435, 0.32999998331069946, 0.1479320228099823]}},
   {
     "id": "study-clasp-book",
     "name": "Livro com fecho",
@@ -308,7 +312,7 @@ export const DECOR_MODELS: DecorModel[] = [
   }
 ];
 export const decorModel = (id: string) => DECOR_MODELS.find(model => model.id === id);
-export const ownsDecor = (id: string, redemptions: { packId: string; targetType?: string }[]) => Boolean(decorModel(id)?.cost === 0 || redemptions.some(record => record.targetType === 'decoration' && record.packId === id));
+export const ownsDecor = (id: string, redemptions: { packId: string; targetType?: string }[]) => Boolean(decorModel(id)?.campaign ? hasChristmasGift(redemptions) : decorModel(id)?.cost === 0 || redemptions.some(record => record.targetType === 'decoration' && record.packId === id));
 
 export const DECOR_UTILITIES = {
   tabletop: 'Mesa e prateleira',
@@ -318,6 +322,6 @@ export const DECOR_UTILITIES = {
 } as const;
 export type DecorUtility = keyof typeof DECOR_UTILITIES;
 export function decorUtility(model: DecorModel): DecorUtility {
-  if (model.cost === 0 || model.id === 'mare-stone-pedestal') return 'support';
+  if ((model.cost === 0 && !model.campaign) || model.id === 'mare-stone-pedestal') return 'support';
   return model.placement === 'support' ? 'tabletop' : model.placement;
 }

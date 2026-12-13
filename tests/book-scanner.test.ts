@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { normalizeBookArtwork, normalizeAsin, bookFaces, spineMeetsResolution } from '../src/types/book-artwork';
+import { bookThickness, editionThickness, normalizeBookArtwork, normalizeAsin, bookFaces, spineMeetsResolution } from '../src/types/book-artwork';
 import { scanIdentifiers } from '../src/utils/book-scan-identifiers';
 import { cloudBookTextures, commitBookTextures, hasPendingBookTextures } from '../src/utils/book-texture-state';
 import type { Book } from '../src/types/book';
@@ -35,4 +35,13 @@ test('a lombada exige resolução suficiente nos dois eixos', () => {
   assert.equal(spineMeetsResolution(150, 1600), true);
   assert.equal(spineMeetsResolution(149, 2000), false);
   assert.equal(spineMeetsResolution(200, 1599), false);
+});
+
+test('espessura usa a proporção da edição ou a estimativa por páginas', () => {
+  assert.equal(bookThickness(300), 16 / 210);
+  assert.equal(bookThickness(0), bookThickness(240));
+  assert.equal(editionThickness('14 × 1,6 × 21 cm'), 1.6 / 21);
+  assert.equal(editionThickness('8 x 5 x 0.5 inches'), 0.5 / 8);
+  assert.equal(editionThickness('21 x 14'), undefined);
+  assert.equal(editionThickness('0 x 2 x 5'), undefined);
 });

@@ -1,27 +1,39 @@
+import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import { insightsMonthOffset } from '@/src/utils/notifications';
-import { PlusPreview, useOpenPlus } from '@/src/components/plus-cta';
-import { useCollectionPurchases } from '@/src/services/collection-access';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BookCover } from '@/src/components/book-cover';
+import { GenreSpinesCard } from '@/src/components/insights/genre-spines-card';
+import { ReadingRhythmCard } from '@/src/components/insights/reading-rhythm-card';
+import { StackedBooksChart, type InsightsMetricKey } from '@/src/components/insights/stacked-books-chart';
 import { InsightsShareSheet } from '@/src/components/insights-share-sheet';
+import { LibrarySheet } from '@/src/components/library-sheet';
+import { ReadingCoverCalendar } from '@/src/components/reading-cover-calendar';
+import { ScreenHeader } from '@/src/components/screen-header';
+import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { MonthlyWrappedBanner, WrappedHistoryLink } from '@/src/components/wrapped/monthly-wrapped-banner';
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
-import { LibrarySheet } from '@/src/components/library-sheet';
-import { BookCover } from '@/src/components/book-cover';
-import { ReadingCoverCalendar } from '@/src/components/reading-cover-calendar';
-import { SegmentedTabs } from '@/src/components/segmented-tabs';
-import { ScreenHeader } from '@/src/components/screen-header';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
-import { estimateRemainingReadingSeconds, getReadingInsights, type InsightsPeriod } from '@/src/utils/reading-insights';
+import {
+  estimateRemainingReadingSeconds,
+  getCompletedBooksSummary,
+  getGenreBreakdown,
+  getReadingInsights,
+  getReadingStreaks,
+  getReliablePagesPerHour,
+  getWeekdayDistribution,
+  type InsightsPeriod,
+} from '@/src/utils/reading-insights';
 import { formatReadingDuration } from '@/src/utils/reading-session';
 
 const periods = [
@@ -29,8 +41,8 @@ const periods = [
   { id: 'month', label: 'Mês' },
   { id: 'year', label: 'Ano' },
 ] as const;
+
 const tabTransition = FadeIn.duration(90).reduceMotion(ReduceMotion.System);
-const number = (value: number | null) => value === null ? '—' : value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const capitalizeFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const formatShortWeekRange = (first: Date, last: Date) => {
   const shortMonth = (date: Date) =>
@@ -40,10 +52,9 @@ const formatShortWeekRange = (first: Date, last: Date) => {
   return `${first.getDate()} de ${shortMonth(first)}. – ${last.getDate()} de ${shortMonth(last)}.`;
 };
 
+
 export default function ReadingInsightsScreen() {
   const { month } = useLocalSearchParams<{ month?: string }>();
-  const plus = useCollectionPurchases(state => state.plus);
-  const openPlus = useOpenPlus('share');
   const wrappedAvailability = useMonthlyWrappedAvailability();
   const [sharing, setSharing] = useState(false);
   const [period, setPeriod] = useState<InsightsPeriod>('month');
@@ -56,13 +67,15 @@ export default function ReadingInsightsScreen() {
     const selected = insightsMonthOffset(month);
     if (selected !== undefined) { setPeriod('month'); setOffset(selected); }
   }
-  const [activityView, setActivityView] = useState<'map' | 'covers'>('covers');
+  const [metric, setMetric] = useState<InsightsMetricKey>('totalPages');
+  const [minutes, setMinutes] = useState(30);
   const [annualMonth, setAnnualMonth] = useState<number>();
   const sessions = useLibraryStore(state => state.readingSessions);
   const books = useLibraryStore(state => state.books);
   const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const insets = useSafeAreaInsets();
   const [todayKey, setTodayKey] = useState(() => localDateKey(new Date()));
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {
@@ -76,21 +89,39 @@ export default function ReadingInsightsScreen() {
     const listener = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { clearTimeout(timer); listener.remove(); };
   }, []);
-  const { current, previous, start, today, days, buckets, byDay } = useMemo(
+
+  const {
+    current,
+    previous,
+    start,
+    end,
+    today,
+    days,
+    buckets,
+    byDay,
+    lastOffset,
+    lastReading,
+    currentSessions,
+  } = useMemo(
     () => getReadingInsights(sessions, period, new Date(`${todayKey}T12:00:00`), offset),
     [sessions, period, offset, todayKey],
   );
+
   const surface = night ? darkTheme.surface : colors.paper;
   const ink = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   const tint = night ? darkTheme.selection : colors.sageSoft;
+  const border = night ? darkTheme.border : colors.line;
+  const subtleBorder = night ? darkTheme.borderSubtle : colors.line;
   const panel = [styles.panel, { backgroundColor: surface }];
+
   const firstDate = new Date(`${start}T12:00:00`);
   const lastDate = new Date(`${days.at(-1)}T12:00:00`);
   const periodLabel = period === 'week'
     ? formatShortWeekRange(firstDate, lastDate)
     : capitalizeFirst(firstDate.toLocaleDateString('pt-BR', period === 'year' ? { year: 'numeric' } : { month: 'long', year: 'numeric' }));
+
   const completionsByDay = useMemo(() => {
     const result = new Map<string, { book: Book; completion: BookCompletion }[]>();
     for (const book of books) {
@@ -102,13 +133,31 @@ export default function ReadingInsightsScreen() {
     }
     return result;
   }, [books]);
+
+  const periodGenreBreakdown = useMemo(
+    () => getGenreBreakdown(books, sessions, 'period', start, end),
+    [books, sessions, start, end],
+  );
+  const allTimeGenreBreakdown = useMemo(
+    () => getGenreBreakdown(books, sessions, 'all'),
+    [books, sessions],
+  );
+  const streaks = useMemo(() => getReadingStreaks(sessions, todayKey), [sessions, todayKey]);
+  const weekdays = useMemo(() => getWeekdayDistribution(currentSessions), [currentSessions]);
+  const completedSummary = useMemo(
+    () => getCompletedBooksSummary(books, start, end),
+    [books, start, end],
+  );
+
   const annualMonths = days.filter(day => day.endsWith('-01'));
   const currentMonth = Number(today.slice(5, 7)) - 1;
   const lastAvailableMonth = offset === 0 ? currentMonth : 11;
   const monthIndex = Math.min(annualMonth ?? (offset === 0 ? currentMonth : 0), lastAvailableMonth);
   const monthLabel = capitalizeFirst(new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(2020, monthIndex, 1)));
   const visibleDays = period === 'year'
-    ? days.filter(day => day.slice(0, 7) === annualMonths[monthIndex]?.slice(0, 7)) : days;
+    ? days.filter(day => day.slice(0, 7) === annualMonths[monthIndex]?.slice(0, 7))
+    : days;
+
   const dayCompletions = selectedDay ? completionsByDay.get(selectedDay) ?? [] : [];
   const dailyBooks = new Map<string, { book: ReadingSession; pages: number; seconds: number; sessions: ReadingSession[] }>();
   let dailyPages = 0;
@@ -133,31 +182,432 @@ export default function ReadingInsightsScreen() {
   const dayLabel = selectedDay
     ? new Date(`${selectedDay}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })
     : '';
-  const estimates = useMemo(() => books.filter(book => book.status === 'reading').flatMap(book => {
-    const seconds = estimateRemainingReadingSeconds(book, sessions);
-    const remaining = book.totalPages - book.currentPage;
-    return seconds === null ? [] : [{ book, seconds, remaining }];
-  }), [books, sessions]);
+
+  const estimates = useMemo(() => books
+    .filter(book => book.status === 'reading' && book.totalPages > book.currentPage)
+    .map(book => ({ book, seconds: estimateRemainingReadingSeconds(book, sessions) })), [books, sessions]);
+
+  const values = buckets.map(bucket => bucket[metric]);
+  const lastLabel = lastReading && new Date(lastReading + 'T12:00:00').toLocaleDateString('pt-BR',
+    period === 'year' ? { year: 'numeric' } : { month: 'long', year: 'numeric', day: period === 'week' ? 'numeric' : undefined });
+  const hasForecast = estimates.some(item => item.seconds !== null);
+  const previousLabel = { week: 'semana anterior', month: 'mês anterior', year: 'ano anterior' }[period];
+  const shortPeriodScope = period === 'year' ? start.slice(0, 4) : period === 'month' ? 'Mês' : 'Semana';
+
+  const unit = (value: number) => metric === 'totalSeconds' ? duration(value)
+    : metric === 'totalPages' ? `${value.toLocaleString('pt-BR')} ${value === 1 ? 'página' : 'páginas'}`
+    : `${value} ${value === 1 ? 'sessão' : 'sessões'}`;
+
+  const previousMetricValue = previous[metric];
+  const deltaPercent = previousMetricValue > 0
+    ? Math.round(((current[metric] - previousMetricValue) / previousMetricValue) * 100)
+    : null;
+
+  const reliablePace = getReliablePagesPerHour(current.pacePages, current.paceSeconds);
+  const avgSessionSeconds = current.sessionCount > 0 ? Math.round(current.totalSeconds / current.sessionCount) : 0;
+  const peakHourCount = Math.max(...current.hours);
+  const peakHour = peakHourCount > 1 ? current.hours.indexOf(peakHourCount) : null;
+
+  const metricTabs: { id: InsightsMetricKey; value: string; label: string }[] = [
+    {
+      id: 'totalPages',
+      value: current.totalPages.toLocaleString('pt-BR'),
+      label: current.totalPages === 1 ? 'Página' : 'Páginas',
+    },
+    {
+      id: 'totalSeconds',
+      value: duration(current.totalSeconds),
+      label: 'Tempo',
+    },
+    {
+      id: 'sessionCount',
+      value: current.sessionCount.toLocaleString('pt-BR'),
+      label: current.sessionCount === 1 ? 'Sessão' : 'Sessões',
+    },
+  ];
+
+  const calendarSubtitleParts = [
+    current.activity.size > 0
+      ? `${current.activity.size} ${current.activity.size === 1 ? 'dia de leitura' : 'dias de leitura'}${period === 'year' ? ' no ano' : ''}`
+      : null,
+    completedSummary.completedCount > 0
+      ? `${completedSummary.completedCount} ${completedSummary.completedCount === 1 ? 'concluído' : 'concluídos'}`
+      : null,
+  ].filter(Boolean);
 
   return (
     <View style={{ flex: 1, backgroundColor: night ? darkTheme.bg : colors.cream }}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScreenHeader title="Insights" isNight={night} onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
-        rightWidth={controls.iconButton.width * 2 + 4}
+      <ScreenHeader
+        title="Insights"
+        isNight={night}
+        onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+        rightWidth={controls.iconButton.width * 2 + 6}
         right={(
-          <View style={{ flexDirection: 'row', gap: 4 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Metas de leitura" onPress={() => router.push('/reading-goals')}
-            style={({ pressed }) => [controls.iconButton, { backgroundColor: surface }, pressed && controls.buttonPressed]}>
-            <Ionicons name="flag-outline" size={21} color={accent} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Compartilhar retrospectiva"
-            onPress={() => plus ? setSharing(true) : openPlus()}
-            style={({ pressed }) => [controls.iconButton, { backgroundColor: surface }, pressed && controls.buttonPressed]}>
-            <Ionicons name="share-outline" size={21} color={accent} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Metas de leitura"
+              onPress={() => router.push('/reading-goals')}
+              style={({ pressed }) => [
+                controls.iconButton,
+                styles.headerActionBtn,
+                { backgroundColor: surface, borderColor: border },
+                pressed && controls.buttonPressed,
+              ]}
+            >
+              <Ionicons name="flag-outline" size={20} color={accent} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Compartilhar retrospectiva"
+              onPress={() => setSharing(true)}
+              style={({ pressed }) => [
+                controls.iconButton,
+                styles.headerActionBtn,
+                { backgroundColor: surface, borderColor: border },
+                pressed && controls.buttonPressed,
+              ]}
+            >
+              <Ionicons name="share-outline" size={20} color={accent} />
+            </Pressable>
           </View>
-        )} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+        )}
+      />
+
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]} showsVerticalScrollIndicator={false}>
+        {sessions.length > 0 && <DiscoveryTip area="insights" night={night}>Explore as capas no calendário, compare seu tempo de leitura e compartilhe os destaques da sua retrospectiva.</DiscoveryTip>}
+        <View style={styles.filters}>
+          <SegmentedTabs
+            items={periods}
+            selected={period}
+            onSelect={value => {
+              if (value !== period) {
+                setOffset(0);
+                setPeriod(value);
+                setAnnualMonth(undefined);
+              }
+            }}
+            isNight={night}
+          />
+          <View style={styles.periodNavigation}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Período anterior"
+              onPress={() => setOffset(value => value - 1)}
+              style={({ pressed }) => [
+                controls.iconButton,
+                styles.headerActionBtn,
+                { backgroundColor: surface, borderColor: subtleBorder },
+                pressed && controls.buttonPressed,
+              ]}
+            >
+              <Ionicons name="chevron-back" color={ink} size={20} />
+            </Pressable>
+            <Text
+              accessibilityRole="header"
+              accessibilityLiveRegion="polite"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              style={[styles.periodLabel, { color: ink }]}
+            >
+              {periodLabel}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Próximo período"
+              disabled={offset === 0}
+              onPress={() => setOffset(value => Math.min(0, value + 1))}
+              style={({ pressed }) => [
+                controls.iconButton,
+                styles.headerActionBtn,
+                { backgroundColor: surface, borderColor: subtleBorder },
+                offset === 0 && controls.buttonDisabled,
+                pressed && controls.buttonPressed,
+              ]}
+            >
+              <Ionicons name="chevron-forward" color={ink} size={20} />
+            </Pressable>
+          </View>
+        </View>
+
+        <Animated.View key={`${period}:${offset}`} entering={tabTransition} style={styles.sections}>
+          {/* 1. Páginas / Tempo / Sessões — Clean editorial underline metric tabs + Book-Pile Chart */}
+          {current.sessionCount > 0 ? (
+            <View style={panel}>
+              <View accessibilityRole="tablist" style={[styles.metricTabsRow, { borderBottomColor: subtleBorder }]}>
+                {metricTabs.map((item) => {
+                  const selected = metric === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        if (item.id !== metric && process.env.EXPO_OS === 'ios') {
+                          void Haptics.selectionAsync();
+                        }
+                        setMetric(item.id);
+                      }}
+                      style={[
+                        styles.metricTab,
+                        selected && { borderBottomColor: accent },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                        style={[
+                          styles.metricTabValue,
+                          { color: selected ? ink : muted },
+                        ]}
+                      >
+                        {item.value}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.metricTabLabel,
+                          { color: selected ? accent : muted },
+                          selected && styles.metricTabLabelActive,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Animated.View key={metric} entering={tabTransition}>
+                <StackedBooksChart
+                  values={values}
+                  dates={period === 'year' ? annualMonths : days}
+                  period={period}
+                  metric={metric}
+                  night={night}
+                  formatValue={unit}
+                />
+              </Animated.View>
+
+              {deltaPercent !== null ? (
+                <Text style={[styles.deltaCaption, { color: muted }]}>
+                  {deltaPercent > 0 ? `+${deltaPercent}%` : `${deltaPercent}%`} em relação à {previousLabel}
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <View style={[...panel, styles.emptyPeriodCard]}>
+              <Text style={[styles.emptyTitle, { color: ink }]}>Sem sessões neste período</Text>
+              <Text style={[styles.body, { color: muted, textAlign: 'center' }]}>
+                Suas pilhas de páginas e tempo aparecem aqui assim que você registrar uma leitura.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (lastOffset !== undefined) {
+                    setAnnualMonth(Number(lastReading.slice(5, 7)) - 1);
+                    setOffset(lastOffset);
+                  } else if (offset < 0) {
+                    setOffset(0);
+                  } else {
+                    router.navigate('/');
+                  }
+                }}
+                style={({ pressed }) => [styles.shortcut, { backgroundColor: tint }, pressed && controls.buttonPressed]}
+              >
+                <Text numberOfLines={1} style={[styles.shortcutLabel, { color: accent }]}>
+                  {lastOffset !== undefined
+                    ? (period === 'week' ? 'Ver semana de ' : 'Ver leituras de ') + lastLabel
+                    : offset < 0 ? 'Voltar ao período atual' : 'Ir para minha sala'}
+                </Text>
+                <Ionicons name="arrow-forward" size={15} color={accent} accessible={false} />
+              </Pressable>
+            </View>
+          )}
+
+          {/* 2. Ritmo e Constância */}
+          {(current.sessionCount > 0 || completedSummary.completedCount > 0 || streaks.bestStreak > 0) ? (
+            <ReadingRhythmCard
+              pagesPerSession={current.pagesPerSession}
+              avgSessionSeconds={avgSessionSeconds}
+              reliablePagesPerHour={reliablePace}
+              currentStreak={streaks.currentStreak}
+              bestStreak={streaks.bestStreak}
+              completedCount={completedSummary.completedCount}
+              averageRating={completedSummary.averageRating}
+              weekdayCounts={weekdays.counts}
+              peakWeekdayIndex={weekdays.peakIndex}
+              peakHour={peakHour}
+              night={night}
+            />
+          ) : null}
+
+          {/* 3. Seus Gêneros */}
+          <GenreSpinesCard
+            periodBreakdown={periodGenreBreakdown}
+            allTimeBreakdown={allTimeGenreBreakdown}
+            periodLabel={shortPeriodScope}
+            night={night}
+          />
+
+          {/* 4. Calendário de leitura */}
+          <View style={[...panel, { borderColor: subtleBorder }, styles.activityPanel]}>
+            <View style={styles.cardHeaderStack}>
+              <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>Calendário de leitura</Text>
+              {calendarSubtitleParts.length > 0 ? (
+                <Text style={[styles.cardSubtitle, { color: muted }]}>{calendarSubtitleParts.join(' · ')}</Text>
+              ) : null}
+            </View>
+            {period === 'year' ? (
+              <View style={styles.periodNavigation}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Mês anterior"
+                  disabled={monthIndex === 0}
+                  onPress={() => setAnnualMonth(monthIndex - 1)}
+                  style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, monthIndex === 0 && controls.buttonDisabled, pressed && controls.buttonPressed]}
+                >
+                  <Ionicons name="chevron-back" size={20} color={accent} />
+                </Pressable>
+                <Text accessibilityLiveRegion="polite" style={[styles.periodLabel, styles.monthLabel, { color: ink }]}>{monthLabel}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Próximo mês"
+                  disabled={monthIndex === lastAvailableMonth}
+                  onPress={() => setAnnualMonth(monthIndex + 1)}
+                  style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, monthIndex === lastAvailableMonth && controls.buttonDisabled, pressed && controls.buttonPressed]}
+                >
+                  <Ionicons name="chevron-forward" size={20} color={accent} />
+                </Pressable>
+              </View>
+            ) : null}
+            <ReadingCoverCalendar
+              days={visibleDays}
+              books={books}
+              byDay={byDay}
+              completedByDay={completionsByDay}
+              today={today}
+              night={night}
+              onSelect={setSelectedDay}
+            />
+          </View>
+
+          {/* 5. Tempo para terminar */}
+          {estimates.length > 0 ? (
+            <View style={panel}>
+              <View style={styles.cardHeaderStack}>
+                <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>Tempo para terminar</Text>
+                {hasForecast ? (
+                  <Text style={[styles.cardSubtitle, { color: muted }]}>Quanto tempo você quer ler por dia?</Text>
+                ) : null}
+              </View>
+              {hasForecast ? (
+                <View style={styles.minuteChipRow}>
+                  {[15, 30, 45, 60].map(value => {
+                    const selected = minutes === value;
+                    return (
+                      <Pressable
+                        key={value}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${value} minutos por dia`}
+                        accessibilityState={{ selected }}
+                        onPress={() => {
+                          if (value !== minutes && process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                          setMinutes(value);
+                        }}
+                        style={({ pressed }) => [
+                          styles.minuteChip,
+                          {
+                            backgroundColor: selected ? tint : 'transparent',
+                            borderColor: selected ? accent : subtleBorder,
+                          },
+                          pressed && controls.buttonPressed,
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.85}
+                          style={[
+                            styles.minuteChipLabel,
+                            { color: selected ? accent : muted },
+                            selected && styles.minuteChipLabelActive,
+                          ]}
+                        >
+                          {value} min
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {estimates.map(({ book, seconds }, index) => {
+                const remaining = book.totalPages - book.currentPage;
+                const pct = book.totalPages ? Math.min(100, Math.floor((book.currentPage / book.totalPages) * 100)) : 0;
+                const count = seconds === null ? 0 : Math.ceil(seconds / (minutes * 60));
+                const finish = new Date(today + 'T12:00:00');
+                finish.setDate(finish.getDate() + count - 1);
+                const finishLabel = count === 1 ? 'Hoje' : count === 2 ? 'Amanhã' : finish.toLocaleDateString('pt-BR', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: finish.getFullYear() === Number(today.slice(0, 4)) ? undefined : 'numeric',
+                });
+                return (
+                  <Pressable
+                    key={book.id}
+                    accessibilityRole="button"
+                    accessibilityHint="Abre o progresso do livro"
+                    onPress={() => router.navigate({ pathname: '/book-progress', params: { bookId: book.id } })}
+                    style={({ pressed }) => [
+                      styles.estimate,
+                      index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: subtleBorder },
+                      pressed && controls.buttonPressed,
+                    ]}
+                  >
+                    <View style={styles.boundBook}>
+                      <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.estimateCover}>
+                        <Text numberOfLines={4} style={styles.coverTitle}>{book.title}</Text>
+                      </BookCover>
+                      <View style={styles.ribbon}>
+                        <Text allowFontScaling={false} numberOfLines={1} style={styles.percent}>
+                          {book.totalPages ? `${pct}%` : '—'}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.sessionCopy}>
+                      <Text numberOfLines={2} style={[styles.estimateTitle, { color: ink }]}>{book.title}</Text>
+                      <Text style={[styles.estimateMeta, { color: muted }]}>
+                        {remaining} {remaining === 1 ? 'página restante' : 'páginas restantes'}
+                      </Text>
+                      {seconds ? (
+                        <Animated.View key={minutes} entering={tabTransition} accessibilityLiveRegion="polite">
+                          <Text style={[styles.estimateTime, { color: accent }]}>{finishLabel}</Text>
+                          <Text style={[styles.body, { color: ink }]}>
+                            {count === 1 ? '1 dia' : `${count} dias`} · ≈ {duration(seconds)} no total
+                          </Text>
+                        </Animated.View>
+                      ) : (
+                        <Text style={[styles.estimateHint, { color: muted }]}>
+                          Cronometre 2+ min com páginas neste livro para calibrar a previsão.
+                        </Text>
+                      )}
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={muted} />
+                  </Pressable>
+                );
+              })}
+              {hasForecast ? (
+                <Text style={[styles.footnote, { color: muted }]}>
+                  Estimativa baseada no seu ritmo real em cada livro, lendo todos os dias a partir de hoje.
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </Animated.View>
+
         {(() => {
           const viewedMonth = period === 'month' && offset < 0 ? start.slice(0, 7) : null;
           const viewedMonthHasWrapped =
@@ -195,149 +645,29 @@ export default function ReadingInsightsScreen() {
             </View>
           );
         })()}
-        <View style={[styles.filters, { backgroundColor: surface }]}>
-          <SegmentedTabs items={periods} selected={period} onSelect={value => { if (value !== period) { setOffset(0); setPeriod(value); setAnnualMonth(undefined); } }} isNight={night} />
-          <View style={styles.periodNavigation}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Período anterior" onPress={() => setOffset(value => value - 1)}
-              style={({ pressed }) => [controls.iconButton, { backgroundColor: surface }, pressed && controls.buttonPressed]}>
-              <Ionicons name="chevron-back" color={ink} size={20} />
-            </Pressable>
-            <Text
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
-              style={[styles.periodLabel, { color: ink }]}
-            >
-              {periodLabel}
-            </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Próximo período" disabled={offset === 0}
-              onPress={() => setOffset(value => Math.min(0, value + 1))}
-              style={({ pressed }) => [controls.iconButton, { backgroundColor: surface }, offset === 0 && controls.buttonDisabled, pressed && controls.buttonPressed]}>
-              <Ionicons name="chevron-forward" color={ink} size={20} />
-            </Pressable>
-          </View>
-        </View>
-        <Animated.View key={`${period}:${offset}`} entering={tabTransition} style={styles.sections}>
-          <View style={[...panel, styles.primaryPanel]}>
-            <Text style={[styles.heading, { color: ink }]}>Tempo de leitura</Text>
-            <Text style={[styles.display, { color: ink }]}>{current.totalSeconds ? formatReadingDuration(current.totalSeconds) : '—'}</Text>
-            <Text style={{ color: muted }}>{current.totalSeconds
-              ? `${formatReadingDuration(current.timedSeconds)} cronometrados · ${formatReadingDuration(current.manualSeconds)} informados`
-              : 'Nenhum tempo registrado neste período.'}</Text>
-            <Trend values={buckets.map(bucket => bucket.totalSeconds)} accent={accent} tint={tint}
-              label="Distribuição do tempo de leitura" period={period} muted={muted} />
-            {(current.totalSeconds > 0 || previous.totalSeconds > 0) && <Comparison
-              values={[current.totalSeconds, previous.totalSeconds]} format={formatReadingDuration}
-              accent={accent} tint={tint} muted={muted}
-            />}
-            {current.hours.some(count => count > 0) && (
-              <Text style={{ color: muted }}>Início mais frequente no cronômetro · {current.hours.indexOf(Math.max(...current.hours))}h</Text>
-            )}
-          </View>
-          <PlusPreview locked={!plus} night={night} title="Atividade" calendar label="Desbloquear calendário de atividade com Nookly+"
-            style={[...panel, { borderColor: tint }, styles.activityPanel]}>
-            <View style={styles.activityHeading}>
-              <View style={styles.sessionCopy}>
-                <Text style={[styles.heading, { color: ink }]}>Atividade</Text>
-                <Text style={{ color: muted }}>{current.activity.size} {current.activity.size === 1 ? 'dia de leitura' : 'dias de leitura'}</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={activityView === 'covers' ? 'Mostrar mapa de atividade' : 'Mostrar capas'}
-                onPress={() => setActivityView(value => value === 'covers' ? 'map' : 'covers')}
-                style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, pressed && controls.buttonPressed]}>
-                <Ionicons name={activityView === 'covers' ? 'grid-outline' : 'book-outline'} size={19} color={accent} />
-              </Pressable>
-            </View>
-            {period === 'year' && (
-              <View style={styles.periodNavigation}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Mês anterior" disabled={monthIndex === 0}
-                  onPress={() => setAnnualMonth(monthIndex - 1)}
-                  style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, monthIndex === 0 && controls.buttonDisabled, pressed && controls.buttonPressed]}>
-                  <Ionicons name="chevron-back" size={20} color={accent} />
-                </Pressable>
-                <Text accessibilityLiveRegion="polite" style={[styles.periodLabel, styles.monthLabel, { color: ink }]}>{monthLabel}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Próximo mês" disabled={monthIndex === lastAvailableMonth}
-                  onPress={() => setAnnualMonth(monthIndex + 1)}
-                  style={({ pressed }) => [controls.iconButton, { backgroundColor: tint }, monthIndex === lastAvailableMonth && controls.buttonDisabled, pressed && controls.buttonPressed]}>
-                  <Ionicons name="chevron-forward" size={20} color={accent} />
-                </Pressable>
-              </View>
-            )}
-            {activityView === 'covers' ? (
-              <ReadingCoverCalendar days={visibleDays} books={books} byDay={byDay} completedByDay={completionsByDay} today={today} night={night} onSelect={setSelectedDay} />
-            ) : (
-              <>
-                <View style={styles.heatmap}>
-                  {visibleDays.map(day => {
-                    const count = current.activity.get(day) ?? 0;
-                    const future = day > today;
-                    const conclusions = completionsByDay.get(day)?.length ?? 0;
-                    return <Pressable key={day} accessibilityRole="button" disabled={future}
-                      accessibilityLabel={`${displayReadingDate(day)}, ${count} ${count === 1 ? 'sessão' : 'sessões'}${conclusions ? `, ${conclusions} ${conclusions === 1 ? 'conclusão' : 'conclusões'}` : ''}`}
-                      onPress={() => setSelectedDay(day)}
-                      style={({ pressed }) => [styles.heatmapTarget, pressed && controls.buttonPressed]}>
-                      <View style={[styles.cell, {
-                        backgroundColor: future ? 'transparent' : count ? accent : tint,
-                        borderColor: day === today || conclusions ? accent : future ? muted : 'transparent',
-                        opacity: future ? 0.35 : count ? Math.min(1, 0.52 + count * 0.16) : 1,
-                      }]}>
-                        {conclusions > 0 && <View style={[styles.completionDot, { backgroundColor: count ? surface : accent }]} />}
-                      </View>
-                    </Pressable>;
-                  })}
-                </View>
-                <View style={styles.legend}>
-                  <Text style={[styles.legendText, { color: muted }]}>Menos</Text>
-                  <View style={[styles.cell, { backgroundColor: tint }]} />
-                  <View style={[styles.cell, { backgroundColor: accent, opacity: 0.68 }]} />
-                  <View style={[styles.cell, { backgroundColor: accent }]} />
-                  <Text style={[styles.legendText, { color: muted }]}>Mais</Text>
-                  <View style={[styles.cell, { borderColor: accent }]}>
-                    <View style={[styles.completionDot, { backgroundColor: accent }]} />
-                  </View>
-                  <Text style={[styles.legendText, { color: muted }]}>Conclusão</Text>
-                </View>
-              </>
-            )}
-          </PlusPreview>
-          <View style={panel}>
-            <Text style={[styles.heading, { color: ink }]}>Ritmo de leitura</Text>
-            <Text style={[styles.display, { color: ink }]}>{number(current.pagesPerHour)}{current.pagesPerHour !== null ? ' pág/h' : ''}</Text>
-            <Text style={{ color: muted }}>{number(current.pagesPerSession)} páginas por sessão</Text>
-            <Trend values={buckets.map(bucket => bucket.pagesPerHour)} accent={accent} tint={tint}
-              label="Variação do ritmo de leitura" period={period} muted={muted} />
-            {current.pagesPerHour !== null || previous.pagesPerHour !== null ? <Comparison
-              values={[current.pagesPerHour, previous.pagesPerHour]} format={value => `${number(value)} pág/h`}
-              accent={accent} tint={tint} muted={muted}
-            /> : <Text style={{ color: muted }}>O ritmo usa sessões com tempo e avanço em páginas.</Text>}
-          </View>
-          {(estimates.length > 0 || !plus) && <PlusPreview locked={!plus} night={night}
-            title="Tempo para terminar" label="Desbloquear tempo para terminar com Nookly+" style={[...panel, !plus && { minHeight: 144 }]}>
-            <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>Tempo para terminar</Text>
-            {estimates.map(({ book, seconds, remaining }, index) => (
-              <Pressable key={book.id} accessibilityRole="button" accessibilityHint="Abre o progresso do livro"
-                onPress={() => router.navigate({ pathname: '/book-progress', params: { bookId: book.id } })}
-                style={({ pressed }) => [styles.estimate, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: tint }, pressed && controls.buttonPressed]}>
-                <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.estimateCover} />
-                <View style={styles.sessionCopy}>
-                  <Text style={[styles.estimateTitle, { color: ink }]}>{book.title}</Text>
-                  <Text style={[styles.estimateTime, { color: accent }]}>≈ {formatReadingDuration(Math.max(1, Math.round(seconds)))}</Text>
-                  <Text style={{ color: muted }}>{remaining} {remaining === 1 ? 'página restante' : 'páginas restantes'}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={muted} />
-              </Pressable>
-            ))}
-            <Text style={[styles.legendText, { color: muted }]}>Estimativa com base no seu ritmo de leitura.</Text>
-          </PlusPreview>}
-        </Animated.View>
       </ScrollView>
-      {plus && sharing && <InsightsShareSheet initialPeriod={period} initialOffset={offset} sessions={sessions} books={books}
-        night={night} onClose={() => setSharing(false)} />}
-      {selectedDay && (
-        <LibrarySheet visible height={510}
-          title={selectedBook ? selectedBook.book.bookTitle : dayLabel} onClose={closeDay}
-          backgroundColor={surface} textColor={ink} mutedColor={muted}
+
+      {sharing ? (
+        <InsightsShareSheet
+          initialPeriod={period}
+          initialOffset={offset}
+          sessions={sessions}
+          books={books}
+          night={night}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
+
+      {selectedDay ? (
+        <LibrarySheet
+          visible
+          height={510}
+          title={selectedBook ? selectedBook.book.bookTitle : dayLabel}
+          onClose={closeDay}
+          backgroundColor={surface}
+          borderColor={subtleBorder}
+          textColor={ink}
+          mutedColor={muted}
           header={selectedBook ? (
             <Pressable accessibilityRole="button" onPress={() => setSelectedBookId(undefined)} style={styles.dayBack}>
               <Ionicons name="chevron-back" size={18} color={accent} />
@@ -347,7 +677,8 @@ export default function ReadingInsightsScreen() {
             <View style={[styles.dayTotal, { backgroundColor: tint }]}>
               <Text style={{ color: ink, fontWeight: '600' }}>{readingTotal(dailyPages, dailySeconds)}</Text>
             </View>
-          )}>
+          )}
+        >
           <View style={styles.dayDetails}>
             {selectedBook ? selectedBook.sessions.map(session => (
               <View key={session.id} style={[styles.session, { backgroundColor: tint }]}>
@@ -358,12 +689,17 @@ export default function ReadingInsightsScreen() {
               </View>
             )) : (
               <>
-                {dailyBooks.size === 0 && dayCompletions.length === 0 &&
-                  <Text style={{ color: muted }}>Nenhuma atividade registrada neste dia.</Text>}
+                {dailyBooks.size === 0 && dayCompletions.length === 0 ? (
+                  <Text style={{ color: muted }}>Nenhuma atividade registrada neste dia.</Text>
+                ) : null}
                 {[...dailyBooks].map(([id, { book, pages, seconds }]) => (
-                  <Pressable key={id} accessibilityRole="button" accessibilityHint="Mostra as sessões deste livro"
+                  <Pressable
+                    key={id}
+                    accessibilityRole="button"
+                    accessibilityHint="Mostra as sessões deste livro"
                     onPress={() => setSelectedBookId(id)}
-                    style={({ pressed }) => [styles.session, { backgroundColor: tint }, pressed && controls.buttonPressed]}>
+                    style={({ pressed }) => [styles.session, { backgroundColor: tint }, pressed && controls.buttonPressed]}
+                  >
                     <BookCover bookId={id} color={book.coverColor} coverUrl={book.coverUrl} style={styles.sessionCover} />
                     <View style={styles.sessionCopy}>
                       <Text style={{ color: ink }}>{book.bookTitle}</Text>
@@ -373,12 +709,16 @@ export default function ReadingInsightsScreen() {
                   </Pressable>
                 ))}
                 {dayCompletions.map(({ book, completion }) => (
-                  <Pressable key={`${book.id}:${completion.id}`} accessibilityRole="button" accessibilityHint="Abre os detalhes da conclusão"
+                  <Pressable
+                    key={`${book.id}:${completion.id}`}
+                    accessibilityRole="button"
+                    accessibilityHint="Abre os detalhes da conclusão"
                     onPress={() => {
                       closeDay();
                       router.push({ pathname: '/book-completion-activity', params: { bookId: book.id, completionId: completion.id } });
                     }}
-                    style={({ pressed }) => [styles.session, { backgroundColor: tint }, pressed && controls.buttonPressed]}>
+                    style={({ pressed }) => [styles.session, { backgroundColor: tint }, pressed && controls.buttonPressed]}
+                  >
                     <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.sessionCover} />
                     <View style={styles.sessionCopy}>
                       <Text style={{ color: ink }}>Conclusão de livro</Text>
@@ -391,105 +731,126 @@ export default function ReadingInsightsScreen() {
             )}
           </View>
         </LibrarySheet>
-      )}
+      ) : null}
     </View>
   );
 }
 
-function Trend({ values, accent, tint, label, period, muted }: {
-  values: (number | null)[]; accent: string; tint: string; label: string; period: InsightsPeriod; muted: string;
-}) {
-  const max = Math.max(0, ...values.map(value => value ?? 0));
-  if (!max) return null;
-  const markers = period === 'year' ? { 0: 'Jan', 3: 'Abr', 6: 'Jul', 9: 'Out', 11: 'Dez' }
-    : period === 'week' ? { 0: 'Seg', 2: 'Qua', 4: 'Sex', 6: 'Dom' }
-    : { 0: '1', 9: '10', 19: '20', [values.length - 1]: String(values.length) };
-  return (
-    <View accessible accessibilityLabel={label} style={styles.trend}>
-      <View style={[styles.bars, { borderBottomColor: tint }]}>
-        {values.map((value, index) => <View key={index} style={styles.barSlot}>
-          {value ? <View style={[styles.bar, { height: `${Math.max(3, value / max * 100)}%`, backgroundColor: accent }]} /> : null}
-        </View>)}
-      </View>
-      <View style={styles.axis}>
-        {Object.entries(markers).map(([index, marker]) => {
-          const position = Number(index) / Math.max(1, values.length - 1);
-          return (
-            <View key={index} style={[styles.axisMarker, { left: `${position * 100}%`, marginLeft: -32 * position }]}>
-              <Text style={[styles.legendText, { color: muted, textAlign: position === 0 ? 'left' : position === 1 ? 'right' : 'center' }]}>{marker}</Text>
-            </View>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-function Comparison({ values, format, accent, tint, muted }: {
-  values: readonly (number | null)[];
-  format: (value: number) => string;
-  accent: string;
-  tint: string;
-  muted: string;
-}) {
-  const max = Math.max(1, ...values.map(value => value ?? 0));
-  return (
-    <View style={styles.comparison}>
-      {['Período exibido', 'Período anterior'].map((label, index) => {
-        const value = values[index];
-        return (
-          <View key={label} style={styles.barRow}>
-            <View style={styles.barCaption}>
-              <Text style={{ color: muted }}>{label}</Text>
-              <Text style={{ color: muted }}>{value == null ? '—' : format(value)}</Text>
-            </View>
-            <View style={[styles.track, { backgroundColor: tint }]}>
-              <View style={[styles.track, { backgroundColor: accent, opacity: index === 0 ? 1 : 0.55, width: `${(value ?? 0) / max * 100}%` }]} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
+function duration(seconds: number) {
+  if (!seconds) return '—';
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  const minutes = Math.round(seconds / 60);
+  return [minutes >= 60 && `${Math.floor(minutes / 60)}h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', gap: 6 },
+  headerActionBtn: { borderWidth: StyleSheet.hairlineWidth },
   content: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   periodNavigation: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   periodLabel: { flex: 1, textAlign: 'center', fontFamily: typography.editorial, fontSize: 19, lineHeight: 26 },
-  filters: { paddingHorizontal: 10, paddingBottom: 6, gap: 4, borderRadius: radii.large, borderCurve: 'continuous' },
-  primaryPanel: { gap: 10 },
+  filters: { gap: 10 },
+  sections: { gap: 14 },
+  panel: { padding: 18, gap: 14, borderRadius: radii.large, borderCurve: 'continuous' },
+  activityPanel: { borderWidth: StyleSheet.hairlineWidth, gap: 10 },
+  cardHeaderStack: { gap: 3 },
+  cardSubtitle: { fontSize: 13, lineHeight: 18 },
+  heading: { fontFamily: typography.editorial, fontSize: 22 },
+  metricTabsRow: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  metricTab: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 10,
+    paddingHorizontal: 4,
+    gap: 2,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    marginBottom: -StyleSheet.hairlineWidth,
+  },
+  metricTabValue: {
+    fontFamily: typography.editorial,
+    fontSize: 24,
+    lineHeight: 30,
+    fontVariant: ['tabular-nums'],
+  },
+  metricTabLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  metricTabLabelActive: {
+    fontWeight: '700',
+  },
+  deltaCaption: {
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  minuteChipRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  minuteChip: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 36,
+    borderRadius: radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  minuteChipLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  minuteChipLabelActive: {
+    fontWeight: '700',
+  },
+  emptyPeriodCard: {
+    alignItems: 'center',
+    paddingVertical: 22,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 20,
+  },
+  shortcut: {
+    marginTop: 6,
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    minHeight: 40,
+    maxWidth: '100%',
+    borderRadius: radii.full,
+  },
+  shortcutLabel: {
+    fontWeight: '600',
+    fontSize: 14,
+    flexShrink: 1,
+  },
   session: { flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: radii.medium, padding: 8 },
   sessionCover: { width: 32, height: 46, borderRadius: 4 },
   sessionCopy: { flex: 1, gap: 3 },
-  trend: { gap: 6, marginTop: 8 },
-  bars: { height: 100, flexDirection: 'row', gap: 2, borderBottomWidth: 1 },
-  axis: { flexDirection: 'row', minHeight: 16 },
-  axisMarker: { width: 32, position: 'relative', marginRight: -32 },
-  barSlot: { flex: 1, justifyContent: 'flex-end' },
-  bar: { borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  sections: { gap: 14 },
-  activityPanel: { borderWidth: StyleSheet.hairlineWidth, gap: 8 },
-  comparison: { gap: 10, marginTop: 7 },
-  barRow: { gap: 5 },
-  barCaption: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 5 },
-  track: { height: 6, borderRadius: radii.full },
-  panel: { padding: 18, gap: 8, borderRadius: radii.large, borderCurve: 'continuous' },
-  heading: { fontFamily: typography.editorial, fontSize: 22 },
-  display: { fontFamily: typography.editorial, fontSize: 36, fontVariant: ['tabular-nums'] },
+  body: { fontSize: 14, lineHeight: 20 },
+  footnote: { fontSize: 12, lineHeight: 17 },
   dayTotal: { padding: 12, marginBottom: 8, borderRadius: radii.medium },
   dayBack: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  completionDot: { width: 4, height: 4, borderRadius: 2 },
   dayDetails: { gap: 8, paddingTop: 6 },
-  heatmap: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 4 },
-  heatmapTarget: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
-  cell: { alignItems: 'center', justifyContent: 'center', width: 10, height: 10, borderRadius: 2, borderWidth: 1, borderColor: 'transparent' },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendText: { fontSize: 11 },
-  activityHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   monthLabel: { fontSize: 18 },
-  estimate: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
-  estimateCover: { width: 48, height: 70, borderRadius: 6 },
-  estimateTime: { fontFamily: typography.editorial, fontSize: 24, fontVariant: ['tabular-nums'] },
-  estimateTitle: { fontSize: 15, fontWeight: '600' },
+  estimate: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
+  boundBook: { transform: [{ rotate: '-3deg' }], marginHorizontal: 3, shadowColor: '#23180F', shadowOpacity: 0.22, shadowRadius: 5, shadowOffset: { width: 1, height: 5 } },
+  estimateCover: { width: 76, height: 112, borderRadius: 5, justifyContent: 'center', padding: 7, borderRightWidth: 3, borderRightColor: '#DDD2BB' },
+  coverTitle: { fontFamily: typography.editorial, fontSize: 11, textAlign: 'center', padding: 3, color: colors.ink, backgroundColor: colors.paper },
+  ribbon: { position: 'absolute', bottom: 7, left: -3, backgroundColor: colors.sageDark, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 3, overflow: 'hidden' },
+  percent: { fontWeight: '600', fontSize: 11, color: colors.paper, fontVariant: ['tabular-nums'] },
+  estimateTime: { fontFamily: typography.editorial, fontSize: 24, marginTop: 4 },
+  estimateTitle: { fontSize: 15.5, fontWeight: '600', lineHeight: 20 },
+  estimateMeta: { fontSize: 13 },
+  estimateHint: { fontSize: 13, lineHeight: 18, marginTop: 4 },
 });

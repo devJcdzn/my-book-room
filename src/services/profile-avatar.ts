@@ -13,10 +13,12 @@ const directory = (scope: string, bucket = AVATAR_BUCKET) => {
 const version = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const localAvatarFile = (avatar: ProfileAvatar, scope: string, bucket: string) => {
+  const name = `${avatar.version}.jpg`;
+  const current = new File(Paths.document, bucket, scope, name);
+  if (current.exists) return current;
   const candidates = [
-    new File(directory(scope, bucket), `${avatar.version}.jpg`),
     ...(avatar.localUri ? [new File(avatar.localUri)] : []),
-    new File(directory('guest', bucket), `${avatar.version}.jpg`),
+    ...(scope !== 'guest' ? [new File(Paths.document, bucket, 'guest', name)] : []),
   ];
   // iOS can change the app container path after updating the installed binary.
   const relativePath = avatar.localUri?.split('/Documents/')[1];
@@ -28,11 +30,12 @@ const localAvatarFile = (avatar: ProfileAvatar, scope: string, bucket: string) =
 
 export const prepareAvatar = async (uri: string, scope: string, previous?: ProfileAvatar, bucket = AVATAR_BUCKET, maxDimension = 512, quality = 0.8): Promise<ProfileAvatar> => {
   const id = version();
-  const context = ImageManipulator.manipulate(uri);
-  const original = await context.renderAsync();
-  const image = await ImageManipulator.manipulate(uri)
-    .resize(original.width >= original.height ? { width: Math.min(maxDimension, original.width) } : { height: Math.min(maxDimension, original.height) })
-    .renderAsync();
+  const original = await ImageManipulator.manipulate(uri).renderAsync();
+  const image = Math.max(original.width, original.height) <= maxDimension
+    ? original
+    : await ImageManipulator.manipulate(original)
+      .resize(original.width >= original.height ? { width: maxDimension } : { height: maxDimension })
+      .renderAsync();
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: quality });
   const file = new File(saved.uri);
   if (file.size > MAX_BYTES && quality > 0.8) {

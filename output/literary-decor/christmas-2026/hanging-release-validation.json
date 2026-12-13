@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-02T22:22:13.388Z",
+  "baseCommit": "df4fa33",
+  "runtime": "1.2-widgets-v1",
+  "platform": "ios",
+  "tests": {
+    "passed": 302,
+    "failed": 0,
+    "skipped": 1
+  },
+  "typecheck": true,
+  "isolatedSourceFiles": [
+    "app/(tabs)/books/appearance.tsx",
+    "app/(tabs)/books/index.tsx",
+    "app/_layout.tsx",
+    "app/sticker-credits.tsx",
+    "app/sticker-rewards.tsx",
+    "src/components/books/library-share-card.tsx",
+    "src/components/books/shelf-props.tsx",
+    "src/components/room/room-decor-assets.ts",
+    "src/components/room/room-decor-catalog.tsx",
+    "src/components/sticker-assets.ts",
+    "src/library-palette.ts",
+    "src/providers/auth-provider.tsx",
+    "src/services/library-sync.ts",
+    "src/store/library-store.ts",
+    "src/types/room-decor.ts",
+    "src/utils/sticker-rewards.ts",
+    "tests/celebrations.test.ts",
+    "tests/library-sync.test.ts",
+    "tests/library-themes-and-share.test.ts",
+    "tests/room-decor.test.ts",
+    "src/utils/christmas-rewards.ts",
+    "src/services/christmas-gift.ts",
+    "src/components/christmas-gift-sheet.tsx",
+    "tests/christmas-gift.test.ts"
+  ],
+  "metadataSha256": "f119bffa49021fcf6d7c112346c7896428f36784af52b28eac1ed3d7cf6544e3",
+  "previousGroup": "b1c630b3-0d76-43ee-a3e6-c83a2a6a6a59",
+  "published": true,
+  "group": "85ccd4a8-9d11-4131-b171-ac9e76fb30d1",
+  "updateId": "01a238da-1c43-724b-9565-2935253fa1f4"
+}

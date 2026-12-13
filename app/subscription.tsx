@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { router, Stack } from 'expo-router';
+import { Redirect, router, Stack } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
@@ -19,7 +19,7 @@ import { showAlert } from '@/src/components/app-dialog';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenHeader } from '@/src/components/screen-header';
-import { ACCOUNT_SYNC_ENABLED, IAP_ENABLED } from '@/src/config/features';
+import { ACCOUNT_SYNC_ENABLED, BETA_UNLOCK_ALL, COLLECTION_IAP_ENABLED, IAP_ENABLED } from '@/src/config/features';
 import { useAuth } from '@/src/providers/auth-provider';
 import {
   PAID_COLLECTIONS,
@@ -83,6 +83,12 @@ function storeDisplayName(store: string | null): string {
 }
 
 export default function SubscriptionScreen() {
+  const subscribed = useCollectionPurchases(state => state.plus);
+  if (BETA_UNLOCK_ALL && !subscribed) return <Redirect href="/settings" />;
+  return <SubscriptionDetails />;
+}
+
+function SubscriptionDetails() {
   const insets = useSafeAreaInsets();
   const { user, isLoading: authLoading } = useAuth();
   const ambienceMode = useLibraryStore(state => state.ambienceMode);
@@ -213,7 +219,7 @@ export default function SubscriptionScreen() {
         ? `Sua assinatura encerrou em ${expirationLabel}. Sua sala, seus livros e todas as suas memórias continuam salvos com você.`
         : 'Sua assinatura foi encerrada. Sua sala, seus livros e todas as suas memórias continuam salvos com você.';
     }
-    return 'Sua sala, acervo, cronômetro e diário funcionam gratuitamente. Assine o Nookly+ quando quiser liberar rotinas flexíveis, calendário de capas, estimativas e retrospectivas.';
+    return 'Sua sala, acervo, cronômetro e diário funcionam gratuitamente. Assine o Nookly+ quando quiser liberar a rotina de leitura e até três destaques no perfil.';
   })();
 
   return (
@@ -433,7 +439,7 @@ export default function SubscriptionScreen() {
           </Text>
           <View style={[styles.group, { backgroundColor: surface, borderColor: border }]}>
             {(Object.keys(PAID_COLLECTIONS) as PaidCollection[]).map((id, index) => {
-              const unlocked = !IAP_ENABLED || owned.includes(id);
+              const unlocked = !COLLECTION_IAP_ENABLED || !IAP_ENABLED || owned.includes(id);
               return (
                 <View key={id}>
                   {index > 0 ? <View style={[styles.rowDivider, { backgroundColor: line }]} /> : null}
@@ -455,7 +461,7 @@ export default function SubscriptionScreen() {
                     <View style={styles.rowCopy}>
                       <Text style={[styles.rowTitle, { color: ink }]}>{PAID_COLLECTIONS[id].name}</Text>
                       <Text style={[styles.rowSubtitle, { color: unlocked ? accent : muted }]}>
-                        {unlocked ? 'Desbloqueada · Acesso vitalício' : 'Compra única · Toque para conhecer'}
+                        {owned.includes(id) ? 'Desbloqueada · Acesso vitalício' : unlocked ? 'Gratuita' : 'Compra única · Toque para conhecer'}
                       </Text>
                     </View>
                     {!unlocked ? <Ionicons name="chevron-forward" size={18} color={muted} accessible={false} /> : null}
@@ -465,7 +471,7 @@ export default function SubscriptionScreen() {
             })}
           </View>
           <Text style={[styles.footnote, { color: muted }]}>
-            Coleções da sala são compras únicas e continuam disponíveis mesmo se você cancelar o Nookly+.
+            {COLLECTION_IAP_ENABLED ? 'As coleções compradas continuam disponíveis mesmo se você cancelar o Nookly+.' : 'Todas as coleções estão gratuitas por tempo limitado.'}
           </Text>
         </View>
 

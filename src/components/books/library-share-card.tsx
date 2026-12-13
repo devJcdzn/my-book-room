@@ -13,6 +13,7 @@ import {
   type LibraryLightingMode,
   type LibraryPaletteAdaptMode,
   type LibraryWallpaperEffect,
+  shelfPropHang,
   type ShelfPropId,
 } from '@/src/library-palette';
 import { resolveBookTexture } from '@/src/services/book-textures';
@@ -27,7 +28,7 @@ import {
 } from '@/src/services/share-library';
 import { computeReadingStats } from '@/src/services/share-room';
 import { supabase } from '@/src/services/supabase';
-import { useLibraryStore } from '@/src/store/library-store';
+import { useLibraryStore, type ShelfBooks, type ShelfEdits } from '@/src/store/library-store';
 import { radii, typography } from '@/src/theme';
 import type { SceneAmbience } from '@/src/types/ambience';
 import type { Book } from '@/src/types/book';
@@ -54,6 +55,8 @@ type Props = {
   activeBookId?: string;
   readerName: string;
   libraryName?: string;
+  layout?: ShelfBooks;
+  placements?: ShelfEdits['placements'];
   format: LibraryShareFormat;
   filter: LibraryShareFilter;
   displayMode: LibraryShareDisplayMode;
@@ -77,7 +80,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
     favoriteBookIds,
     activeBookId,
     readerName,
-    libraryName,
+    libraryName, layout, placements,
     format,
     filter,
     displayMode,
@@ -104,10 +107,10 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
     { adaptMode, lightingMode },
   );
 
-  const readingShelves = useLibraryStore((state) => state.readingShelves);
-  const completedShelves = useLibraryStore((state) => state.completedShelves);
-  const wantToReadShelves = useLibraryStore((state) => state.wantToReadShelves);
-  const propPlacements = useLibraryStore((state) => state.libraryPropPlacements);
+  const readingShelves = useLibraryStore((state) => layout?.readingShelves ?? state.readingShelves);
+  const completedShelves = useLibraryStore((state) => layout?.completedShelves ?? state.completedShelves);
+  const wantToReadShelves = useLibraryStore((state) => layout?.wantToReadShelves ?? state.wantToReadShelves);
+  const propPlacements = useLibraryStore((state) => placements ?? state.libraryPropPlacements);
 
   const selectedBooks = useMemo(
     () => selectLibraryShareBooks(books, filter, favoriteBookIds, activeBookId, format === 'story' ? 30 : 22),
@@ -223,8 +226,9 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
   const shelfCount = rows.length;
   const widestRow = Math.max(1, ...rows.map(row => (row.ordered ?? row.items.map(slot => ({ kind: 'book' as const, slot })))
     .reduce((width, entry) => width + (entry.kind === 'book' ? entry.slot.width : SHELF_PROP_DIMENSIONS[entry.propId].width * 0.65) + 5, 0)));
+  const maxHangingHeight = Math.max(0, ...rows.flatMap(row => row.props.map(id => shelfPropHang(id, 0.65))));
   const widgetScale = widget ? Math.max(0.6, Math.min(2, (widget.width - 44) / widestRow,
-    ((widget.height - 48 - Math.max(0, shelfCount - 1) * 4) / Math.max(1, shelfCount) - 10) / 72)) : 1;
+    ((widget.height - 48 - Math.max(0, shelfCount - 1) * 4) / Math.max(1, shelfCount) - 10) / (72 + maxHangingHeight))) : 1;
   const itemScale = widget ? widgetScale : shelfCount <= 1
     ? (format === 'story' ? 1.32 : 1.24)
     : shelfCount === 2
@@ -233,6 +237,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
         ? (format === 'story' ? 1.04 : 0.96)
         : 0.9;
   const propSize = widget ? 'share' : shelfCount <= 2 ? 'preview' : 'share';
+  const propScale = (propSize === 'preview' ? 0.72 : 0.65) * (widget ? widgetScale : 1);
   const shelfGap = widget ? 4 : shelfCount <= 2
     ? (format === 'story' ? 16 : 12)
     : shelfCount === 3
@@ -282,12 +287,14 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
 
         {/* Multi-shelf Bookcase Stage */}
         <View style={[styles.shelvesStage, { gap: shelfGap }]}>
-          {rows.map((row) => (
-            <View key={`share-row-${row.index}`} style={styles.shelfRow}>
+          {rows.map((row) => {
+            const hangingHeight = Math.max(0, ...row.props.map(id => shelfPropHang(id, propScale)));
+            return (
+            <View key={`share-row-${row.index}`} style={[styles.shelfRow, { marginBottom: hangingHeight }]}>
               <View
                 style={[
                   styles.booksCluster,
-                  { minHeight: Math.round(72 * itemScale) },
+                  { minHeight: Math.round(72 * itemScale), paddingBottom: hangingHeight },
                   displayMode === 'covers' && styles.booksClusterCovers,
                 ]}
               >
@@ -295,7 +302,7 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
                   row.ordered.map((entry) => {
                     if (entry.kind === 'prop') {
                       return (
-                        <View key={`row-${row.index}-${entry.key}`} style={styles.propWrapper}>
+                        <View key={`row-${row.index}-${entry.key}`} style={[styles.propWrapper, { top: shelfPropHang(entry.propId, propScale) }]}>
                           <ShelfProp propId={entry.propId} displayScale={widget ? widgetScale : 1} size={propSize} lightsOn={lightsOn} animated={false} />
                         </View>
                       );
@@ -331,14 +338,14 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
                       );
                     })}
                     {row.props.map((propId, idx) => (
-                      <View key={`row-${row.index}-prop-${propId}-${idx}`} style={styles.propWrapper}>
+                      <View key={`row-${row.index}-prop-${propId}-${idx}`} style={[styles.propWrapper, { top: shelfPropHang(propId, propScale) }]}>
                         <ShelfProp propId={propId} displayScale={widget ? widgetScale : 1} size={propSize} lightsOn={lightsOn} animated={false} />
                       </View>
                     ))}
                   </>
                 )}
               </View>
-              <View style={styles.plankOverlap}>
+              <View style={[styles.plankOverlap, { marginTop: -4 - hangingHeight }]}>
                 <BookshelfPlank
                   ambience={sceneAmbience}
                   backgroundId={backgroundId}
@@ -352,7 +359,8 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
                 />
               </View>
             </View>
-          ))}
+            );
+          })}
         </View>
 
         {/* Bottom Stats Strip (Slow Read + Nookly Editorial Style) */}

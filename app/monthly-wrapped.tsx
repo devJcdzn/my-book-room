@@ -25,6 +25,7 @@ import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import {
   WRAPPED_CAPTURE_HEIGHT,
   WRAPPED_CAPTURE_WIDTH,
@@ -552,28 +553,15 @@ export default function MonthlyWrappedScreen() {
             </Pressable>
 
             <View style={styles.emptyBody}>
-              <View style={[styles.emptyIconWell, { backgroundColor: palette.surface }]}>
-                <Ionicons name="sparkles-outline" size={30} color={palette.accent} accessible={false} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: palette.text }]}>
-                Sem leituras em {wrapped.fullLabel}
-              </Text>
-              <Text style={[styles.emptyCopy, { color: palette.muted }]}>
-                Registre sessões ou conclua livros ao longo do mês para desbloquear seu próximo Wrapped todo dia 1.
-              </Text>
-              {availableMonths.length > 0 ? (
-                <PrimaryButton
-                  label="Ver Wrappeds anteriores"
-                  isNight={palette.isDark}
-                  onPress={() => router.replace('/wrapped-history')}
-                />
-              ) : (
-                <PrimaryButton
-                  label="Voltar"
-                  isNight={palette.isDark}
-                  onPress={handleClose}
-                />
-              )}
+              <ReadingEmptyState
+                isNight={palette.isDark}
+                emblemIcon="sparkles-outline"
+                title={`Sem leituras em ${wrapped.fullLabel}`}
+                description="Registre sessões ou conclua livros ao longo do mês para desbloquear sua próxima retrospectiva todo dia 1º."
+                label={availableMonths.length > 0 ? 'Ver retrospectivas anteriores' : 'Voltar'}
+                icon={availableMonths.length > 0 ? 'calendar-outline' : 'arrow-back'}
+                onPress={availableMonths.length > 0 ? () => router.replace('/wrapped-history') : handleClose}
+              />
             </View>
           </View>
         )}

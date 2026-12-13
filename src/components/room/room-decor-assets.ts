@@ -1,5 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 export const DECOR_ASSETS: Record<string, number> = {
+  'christmas-reading-tree': require('@/output/literary-decor/christmas-2026/christmas-reading-tree.glb'),
+  'christmas-wrapped-gift': require('@/output/literary-decor/christmas-2026/christmas-wrapped-gift.glb'),
+  'christmas-snow-globe': require('@/output/literary-decor/christmas-2026/christmas-snow-globe.glb'),
+
   'study-clasp-book': require('@/output/literary-decor/estudo-encantado/study-clasp-book.glb'),
   'study-ink-quill': require('@/output/literary-decor/estudo-encantado/study-ink-quill.glb'),
   'study-reading-candle': require('@/output/literary-decor/estudo-encantado/study-reading-candle.glb'),
@@ -16,6 +20,10 @@ export const DECOR_ASSETS: Record<string, number> = {
   'low-shelf-support': require('@/output/literary-decor/free-supports/low-shelf-support.glb'),
 };
 export const DECOR_PREVIEWS: Record<string, number> = {
+  'christmas-reading-tree': require('@/output/literary-decor/christmas-2026/christmas-reading-tree-view-1.png'),
+  'christmas-wrapped-gift': require('@/output/literary-decor/christmas-2026/christmas-wrapped-gift-view-1.png'),
+  'christmas-snow-globe': require('@/output/literary-decor/christmas-2026/christmas-snow-globe-view-1.png'),
+
   'study-clasp-book': require('@/output/literary-decor/estudo-encantado/study-clasp-book-view-1.png'),
   'study-ink-quill': require('@/output/literary-decor/estudo-encantado/study-ink-quill-view-1.png'),
   'study-reading-candle': require('@/output/literary-decor/estudo-encantado/study-reading-candle-view-1.png'),

@@ -22,14 +22,12 @@ export function BookCover({ bookId, children, color, coverUrl, artwork, style, o
   const resolvedArtwork = artwork ?? storeBook?.artwork;
   const resolvedCoverUrl = coverUrl ?? storeBook?.coverUrl;
   const primaryUri = useBookCoverUri({ coverUrl: resolvedCoverUrl, artwork: resolvedArtwork });
-  const [failedUri, setFailedUri] = useState<string>();
-
+  const [failed, setFailed] = useState<string[]>([]);
   const hasScannedCover = Boolean(resolvedArtwork?.faces.cover);
-  const uri = primaryUri && primaryUri !== failedUri
-    ? primaryUri
-    : resolvedCoverUrl && resolvedCoverUrl !== failedUri
-      ? resolvedCoverUrl
-      : undefined;
+  // Wait for the scan before requesting the catalog cover. Each URI gets one attempt.
+  const uri = primaryUri && failed.includes(primaryUri)
+    ? resolvedCoverUrl && !failed.includes(resolvedCoverUrl) ? resolvedCoverUrl : undefined
+    : primaryUri;
   const showingScanned = Boolean(hasScannedCover && uri && uri !== resolvedCoverUrl);
 
   return (
@@ -38,10 +36,10 @@ export function BookCover({ bookId, children, color, coverUrl, artwork, style, o
         <Image
           cachePolicy="memory-disk"
           contentFit={showingScanned || onImageAspect ? 'contain' : 'cover'}
-          onLoad={({ source }) => {
-            if (source.width > 0 && source.height > 0) onImageAspect?.(source.width / source.height);
-          }}
-          onError={() => setFailedUri(uri)}
+          onLoad={onImageAspect ? ({ source }) => {
+            if (source.width > 0 && source.height > 0) onImageAspect(source.width / source.height);
+          } : undefined}
+          onError={() => setFailed(previous => [...previous.slice(-1), uri])}
           recyclingKey={uri}
           source={uri}
           style={StyleSheet.absoluteFill}

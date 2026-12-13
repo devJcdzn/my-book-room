@@ -1,3 +1,6 @@
+import type { PublicSharedRoomSnapshot } from '@/src/services/shared-room-hub';
+import type { Book } from '@/src/types/book';
+import { ScreenBackButton } from '../screen-header';
 import { freeShelfSpans, localSupportPosition, roomSupportSurfaces, validSupportedPiece, worldRoomPiece } from '@/src/types/room-supports';
 import { extractDominantCoverColor } from '@/src/services/cover-color';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -27,6 +30,7 @@ import { projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/sr
 import { roomPieceMoveStep, pieceBounds, roomFurnitureScale, roomFloorLift, roomWallHeight, transformRoomPoint, type RoomPiece } from '@/src/types/room-layout';
 
 type SceneProps = {
+  visit?: { room: PublicSharedRoomSnapshot; books: Book[]; onBack: () => void };
   onOpenBook: (bookId: string) => void;
   onOpenLibrary: () => void;
   onShare?: () => void;
@@ -446,7 +450,7 @@ export function IsometricSkiaScene(props: SceneProps) {
   const hasHydrated = useLibraryStore(state => state._hasHydrated);
   const checked = useCollectionPurchases(state => state.checked);
   const { isLoading } = useAuth();
-  if (!hasHydrated || (IAP_ENABLED && (isLoading || !checked))) return <View style={styles.container} />;
+  if (!props.visit && (!hasHydrated || (IAP_ENABLED && (isLoading || !checked)))) return <View style={styles.container} />;
   return <LoadedIsometricSkiaScene {...props} />;
 }
 
@@ -458,13 +462,17 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const [measuredSize, setMeasuredSize] = useState({ width: 0, height: 0 });
   const width = measuredSize.width || windowSize.width;
   const height = measuredSize.height || windowSize.height;
+  const {visit} = props;
+  const guest = visit?.room.roomAppearance;
+  const [light, setLight] = useState<boolean>();
+  const [lighting, setLighting] = useState<PublicSharedRoomSnapshot['roomAppearance']['ambienceMode']>();
   const editor = useRoomEditor();
   const frameUnlocked = useLibraryStore(state => state.onboardingFrameUnlocked);
-  const savedLayout = useLibraryStore(state => state.roomLayout);
-  const books = useLibraryStore(state => state.books);
-  const deskBookIds = useLibraryStore(state => state.deskBookIds);
-  const activeBookId = useLibraryStore(state => state.activeBookId);
-  const timer = useLibraryStore(state => state.activeReadingTimer);
+  const savedLayout = useLibraryStore(state => visit?.room.layout ?? state.roomLayout);
+  const books = useLibraryStore(state => visit?.books ?? state.books);
+  const deskBookIds = useLibraryStore(state => visit?.room.deskBookIds ?? state.deskBookIds);
+  const activeBookId = useLibraryStore(state => visit ? undefined : state.activeBookId);
+  const timer = useLibraryStore(state => visit ? undefined : state.activeReadingTimer);
   const timerBookId = timer?.bookId;
   const [catAtlasFailed, setCatAtlasFailed] = useState(false);
   const catAtlas = useImage(require('@/output/sprites-v2/source/gato.png'), () => setCatAtlasFailed(true));
@@ -479,20 +487,20 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const roomBooks = useMemo(() => books.map(book => ({
     id: book.id, status: book.status, currentPage: book.currentPage, coverColor: book.dominantCoverColor ?? book.coverColor, coverUrl: book.coverUrl, artwork: book.artwork, totalPages: book.totalPages, title: book.title, author: book.author,
   })), [books]);
-  const ambienceMode = useLibraryStore(state => state.ambienceMode);
+  const ambienceMode = useLibraryStore(state => lighting ?? guest?.ambienceMode ?? state.ambienceMode);
   const owned = useCollectionPurchases(state => state.owned);
   const savedWallPaletteId = useLibraryStore(state => state.wallPaletteId);
-  const wallPaletteId = editor.appearance?.wallPaletteId ?? savedWallPaletteId;
+  const wallPaletteId = guest?.wallPaletteId ?? editor.appearance?.wallPaletteId ?? savedWallPaletteId;
   const savedFloorPaletteId = useLibraryStore(state => state.floorPaletteId);
-  const floorPaletteId = editor.appearance?.floorPaletteId ?? savedFloorPaletteId;
+  const floorPaletteId = guest?.floorPaletteId ?? editor.appearance?.floorPaletteId ?? savedFloorPaletteId;
   const savedRugPaletteId = useLibraryStore(state => state.rugPaletteId);
   const rugSelection = editor.appearance?.rugPaletteId ?? savedRugPaletteId;
-  const rugPaletteId = lockedCollection(rugSelection, owned) ? 'soft-slate' : rugSelection;
-  const bookcasePaletteId = useLibraryStore(state => state.bookcasePaletteId);
-  const windowStyleId = useLibraryStore(state => state.leftWallWindowStyle);
+  const rugPaletteId = guest?.rugPaletteId ?? (lockedCollection(rugSelection, owned) ? 'soft-slate' : rugSelection);
+  const bookcasePaletteId = useLibraryStore(state => guest?.bookcasePaletteId ?? state.bookcasePaletteId);
+  const windowStyleId = useLibraryStore(state => guest?.windowStyleId ?? state.leftWallWindowStyle);
   const savedCatId = useLibraryStore(state => state.catId);
-  const catId = editor.appearance?.catId ?? savedCatId;
-  const savedLampOn = useLibraryStore(state => state.isLampOn);
+  const catId = guest?.catId ?? editor.appearance?.catId ?? savedCatId;
+  const savedLampOn = useLibraryStore(state => light ?? guest?.isLampOn ?? state.isLampOn);
   const isLampOn = savedLampOn || Boolean(timer);
   const [glSnapshotImage, setGlSnapshotImage] = useState<SkImage | null>(null);
   const snapshotCanvas = useCanvasRef();
@@ -535,13 +543,13 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     return () => clearTimeout(timer);
   }, [ambienceMode, isActive]);
 
-  const shelfLayout = editor.draft ?? savedLayout;
+  const shelfLayout = visit ? savedLayout : editor.draft ?? savedLayout;
   const shelfCapacity = shelfLayout.pieces.reduce((total, support) => total + roomSupportSurfaces(support)
     .filter(area => area.books)
     .reduce((count, area) => count + freeShelfSpans(area, support.id, shelfLayout.pieces)
       .reduce((sum, [a,b]) => sum + Math.floor((b-a) / .04), 0), 0), 0);
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || visit) return;
     let active = true;
     const visibleBooks = [
       ...books.filter(book => !deskBookIds.includes(book.id)).slice(0, shelfCapacity),
@@ -557,13 +565,14 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     };
     void fillCoverColors();
     return () => { active = false; };
-  }, [books, deskBookIds, isActive, shelfCapacity]);
+  }, [books, deskBookIds, isActive, shelfCapacity, visit]);
 
   const [reduceMotion, setReduceMotion] = useState(false);
   const storedLayout = useMemo(() => {
+    if (visit) return savedLayout;
     const accessible = accessibleRoomLayout(editor.draft ?? savedLayout, owned);
     return frameUnlocked ? accessible : { ...accessible, pieces: accessible.pieces.filter(piece => piece.category !== 'frame') };
-  }, [editor.draft, savedLayout, owned, frameUnlocked]);
+  }, [editor.draft, savedLayout, owned, frameUnlocked, visit]);
   const layout = useMemo(() => {
   const cat = storedLayout.pieces.find(piece => piece.category === 'cat');
   const cushion = storedLayout.pieces.find(piece => piece.category === 'pillow');
@@ -573,7 +582,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   ] } : storedLayout;
   }, [storedLayout]);
   const editorPanelProgress = useSharedValue(0);
-  const panelOpen = Boolean(editor.draft);
+  const panelOpen = !visit && Boolean(editor.draft);
   const cat = layout.pieces.find(piece => piece.category === 'cat');
   const nikoRoute = useMemo(() => cat ? findNikoRoute(layout, cat) : [], [cat, layout]);
   const nikoClock = useSharedValue(-1);
@@ -705,14 +714,14 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       }
       if (next !== 'active' || !interrupted) return;
       interrupted = false;
-      clearRoomSnapshotCache();
+      if (!visit) clearRoomSnapshotCache();
       sceneReady.current = false;
       onSurfaceRecovery?.();
       // Keep the editor and camera mounted while replacing the native drawing surfaces.
       setSurfaceVersion(version => version + 1);
     });
     return () => subscription.remove();
-  }, [onSurfaceRecovery]);
+  }, [onSurfaceRecovery, visit]);
   const gesture = useRef({ startX: 0, startY: 0, startZoom: 1, startCamera: { x: 0, y: 0 }, selected: null as RoomPiece | null });
   const state: SceneState = {
     pieces, draft: panelOpen,
@@ -844,9 +853,9 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     }
   }, []);
   const endTouch = useCallback(() => {
-    useRoomEditor.getState().endMove();
+    if (!visit) useRoomEditor.getState().endMove();
     gesture.current.selected = null;
-  }, []);
+  }, [visit]);
   const tapTouch = useCallback((x: number, y: number, translateX: number, translateY: number, zoom: number) => {
     const current = latest.current;
     if (!current || AppState.currentState !== 'active') return;
@@ -860,7 +869,8 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     if (hit?.bookId) { current.onOpenBook(hit.bookId); return; }
     const item = (hit && current.pieces.find((piece) => piece.id === hit.pieceId)) ?? hitPiece(local.x, local.y, current);
     if (item?.category === 'lamp') {
-      useLibraryStore.getState().toggleLamp();
+      if (visit) setLight(!current.isLampOn);
+      else useLibraryStore.getState().toggleLamp();
       void Haptics.selectionAsync();
     } else if (item?.category === 'poster' && item.bookId) {
       current.onOpenBook(item.bookId);
@@ -870,7 +880,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     } else if (item?.category === 'bookcase') {
       current.onOpenLibrary();
     }
-  }, []);
+  }, [visit]);
   // Gesture callbacks run after commit on the UI/JS event loop and read the latest refs.
   /* eslint-disable react-hooks/refs -- Gesture worklets share mutable UI values and need stable gesture instances. */
   const sceneGesture = useMemo(() => {
@@ -980,6 +990,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   }, [snapshotMode, ambienceOverride, glSnapshotImage, exportFrame]);
 
   useEffect(() => {
+    if (visit) return;
     const unregister = registerRoomSnapshotHandler(async options => {
       const waitForSnapshotCommit = (update: () => void) => new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -1055,13 +1066,14 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       }
     });
     return unregister;
-  }, [snapshotCanvas, captureNikoClock, nikoClock, width, renderHeight]);
-  useEffect(() => { clearRoomSnapshotCache(); }, [layout, books, wallPaletteId, floorPaletteId, catId, ambienceMode, isLampOn, rugPaletteId, bookcasePaletteId, windowStyleId, deskBookIds, referenceBookId, timerBookId, width, height]);
+  }, [snapshotCanvas, captureNikoClock, nikoClock, width, renderHeight, visit]);
+  useEffect(() => { if (!visit) clearRoomSnapshotCache(); }, [visit, layout, books, wallPaletteId, floorPaletteId, catId, ambienceMode, isLampOn, rugPaletteId, bookcasePaletteId, windowStyleId, deskBookIds, referenceBookId, timerBookId, width, height]);
 
   const cycleAmbience = () => {
     const next = { auto: 'day', day: 'sunset', sunset: 'night', night: 'auto' } as const;
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-    useLibraryStore.getState().setAmbienceMode(next[ambienceMode]);
+    if (visit) setLighting(next[ambienceMode]);
+    else useLibraryStore.getState().setAmbienceMode(next[ambienceMode]);
   };
   const selectedPiece = pieces.find((piece) => piece.id === editor.selectedId);
   const selectedFootprint = panelOpen && selectedPiece ? footprintPath(selectedPiece, state) : null;
@@ -1109,6 +1121,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
           {(!cat || catReady) && <CozyRoom3DScene
             key={`room-gl-${surfaceVersion}-${props.retryVersion ?? 0}`}
             ref={roomSceneRef}
+            visiting={Boolean(visit)}
             modelCache={roomModelCache}
             layout={layout}
             books={state.books}
@@ -1185,14 +1198,15 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       )}
       {!panelOpen && !timer ? (
         <View style={[styles.header, { top: insets.top + 8, left: insets.left + 18, right: insets.right + 18 }]}>
-          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.title, isNight && styles.titleNight]}>nookly</Text>
+          {visit && <ScreenBackButton isNight={isNight} onPress={visit.onBack} />}
+          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.title, isNight && styles.titleNight, visit && {marginLeft:10}]}>{visit ? '@'+visit.room.publicProfile.handle : 'nookly'}</Text>
           <View style={[styles.controlGroup, roomControlSurface]}>
             {roomControl('Alternar iluminação', AMBIENCE_ICONS[ambienceMode], cycleAmbience,
               AMBIENCE_LABELS[ambienceMode])}
             {roomControl('Reenquadrar quarto', 'scan-outline', () => resetCamera(true))}
-            <View style={[styles.controlDivider, { backgroundColor: roomControlSurface.borderColor }]} />
+            {!visit && <View style={[styles.controlDivider, { backgroundColor: roomControlSurface.borderColor }]} />}
             {props.onOpenInsights && roomControl('Insights de leitura', 'stats-chart-outline', props.onOpenInsights)}
-            {roomControl('Personalizar quarto', 'color-palette-outline', beginEdit)}
+            {!visit && roomControl('Personalizar quarto', 'color-palette-outline', beginEdit)}
             {props.onShare && roomControl('Compartilhar quarto', 'share-outline', props.onShare)}
           </View>
         </View>

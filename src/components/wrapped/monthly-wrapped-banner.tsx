@@ -91,7 +91,7 @@ export function WrappedHistoryLink({
   const surface = isNight ? darkTheme.surface : colors.paper;
   const border = isNight ? darkTheme.border : colors.line;
 
-  const title = variant === 'insights' ? 'Wrappeds anteriores' : 'Wrappeds mensais';
+  const title = variant === 'insights' ? 'Wrappeds anteriores' : 'Retrospectivas';
   const showHighlight = hasNewPreviousMonth && Boolean(previousMonthName);
   const subtitle = showHighlight
     ? `Wrapped de ${previousMonthName} disponível`

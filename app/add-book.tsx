@@ -1,3 +1,4 @@
+import { postStart } from '@/src/services/community';
 import { selectTourBook } from '@/src/components/onboarding-tour';
 import { persistBookScan, useBookScan } from '@/src/services/book-scan';
 import { bookCoverPalette as PALETTE, normalizeAsin } from '@/src/types/book-artwork';
@@ -163,6 +164,7 @@ export default function AddBookScreen() {
       if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const addedBook = useLibraryStore.getState().books.find(item => !bookIdsBefore.has(item.id));
       if (addedBook && selectTourBook(addedBook.id)) return;
+      if (addedBook?.status === 'reading') void postStart(addedBook);
       if (from === 'onboarding') {
         if (!selectTourBook(existing?.id ?? initialCatalogResult?.workKey)) router.dismissTo('/(tabs)/books');
       } else if (scanDraft) {

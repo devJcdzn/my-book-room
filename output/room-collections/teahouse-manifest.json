@@ -1,0 +1,133 @@
+{
+  "collection": "teahouse",
+  "assets": [
+    {
+      "modelId": "teahouse-desk",
+      "file": "teahouse-desk.glb",
+      "preview": "teahouse-desk.png",
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 0.65,
+      "triangles": 2320,
+      "bytes": 141692
+    },
+    {
+      "modelId": "teahouse-seat",
+      "file": "teahouse-seat.glb",
+      "preview": "teahouse-seat.png",
+      "footprint": [
+        0.84,
+        0.84
+      ],
+      "height_tiles": 0.87,
+      "triangles": 1720,
+      "bytes": 104256
+    },
+    {
+      "modelId": "teahouse-bookcase",
+      "file": "teahouse-bookcase.glb",
+      "preview": "teahouse-bookcase.png",
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 1.48,
+      "triangles": 3336,
+      "bytes": 213672
+    },
+    {
+      "modelId": "teahouse-lamp",
+      "file": "teahouse-lamp.glb",
+      "preview": "teahouse-lamp.png",
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.34,
+      "triangles": 2352,
+      "bytes": 115932
+    },
+    {
+      "modelId": "teahouse-pillow",
+      "file": "teahouse-pillow.glb",
+      "preview": "teahouse-pillow.png",
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.15,
+      "triangles": 856,
+      "bytes": 54452
+    },
+    {
+      "modelId": "teahouse-window",
+      "file": "teahouse-window.glb",
+      "preview": "teahouse-window.png",
+      "footprint": [
+        1.5,
+        0.2
+      ],
+      "height_tiles": 1.2,
+      "triangles": 1752,
+      "bytes": 106384
+    },
+    {
+      "modelId": "teahouse-frame",
+      "file": "teahouse-frame.glb",
+      "preview": "teahouse-frame.png",
+      "footprint": [
+        0.65,
+        0.12
+      ],
+      "height_tiles": 0.85,
+      "triangles": 888,
+      "bytes": 54184
+    },
+    {
+      "modelId": "teahouse-rug",
+      "file": "teahouse-rug.glb",
+      "preview": "teahouse-rug.png",
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    },
+    {
+      "modelId": "teahouse-round-rug",
+      "file": "teahouse-round-rug.glb",
+      "preview": "teahouse-round-rug.png",
+      "footprint": [
+        2.4,
+        2.4
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    },
+    {
+      "modelId": "teahouse-oval-rug",
+      "file": "teahouse-oval-rug.glb",
+      "preview": "teahouse-oval-rug.png",
+      "footprint": [
+        3,
+        2.2
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    },
+    {
+      "modelId": "teahouse-runner-rug",
+      "file": "teahouse-runner-rug.glb",
+      "preview": "teahouse-runner-rug.png",
+      "footprint": [
+        3.2,
+        1.2
+      ],
+      "height_tiles": 0.04,
+      "shared_geometry": true
+    }
+  ]
+}

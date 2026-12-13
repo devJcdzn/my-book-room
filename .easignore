@@ -51,6 +51,10 @@ yarn-error.*
 /coverage/
 /*.md
 
+# Original artwork; the app bundles the WebP versions
+/assets/stickers/**/*.png
+/assets/images/profile-share-art.png
+
 # Source models and backups; runtime GLB assets remain included
 *.blend
 *.blend[0-9]*

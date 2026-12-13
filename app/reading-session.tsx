@@ -14,6 +14,7 @@ import { captureRef } from 'react-native-view-shot';
 import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
+import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import type { ReadingSession } from '@/src/types/book';
@@ -139,11 +140,15 @@ export default function ReadingSessionSummaryScreen() {
         </ScrollView>
       ) : (
         <View style={styles.emptyState}>
-          <Text style={[styles.emptyTitle, { color: palette.text }]}>Esta sessão não está disponível.</Text>
-          <Pressable onPress={() => router.replace('/')} style={[styles.homeButton, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Ionicons color={palette.accent} name="home-outline" size={19} />
-            <Text style={[styles.homeButtonText, { color: palette.text }]}>Voltar para o quarto</Text>
-          </Pressable>
+          <ReadingEmptyState
+            isNight={isNight}
+            emblemIcon="time-outline"
+            title="Sessão indisponível"
+            description="Este registro pode ter sido excluído ou não está mais na sua biblioteca."
+            label="Voltar para o quarto"
+            icon="home-outline"
+            onPress={() => router.replace('/')}
+          />
         </View>
       )}
 

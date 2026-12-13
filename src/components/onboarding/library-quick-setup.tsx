@@ -1,352 +1,484 @@
+import Animated, { Easing, FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AppTextInput } from '@/src/components/app-text-input';
 import { BookshelfPlank } from '@/src/components/bookshelf-plank';
 import { ShelfProp } from '@/src/components/books/shelf-props';
 import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
 import {
   getReadableForeground,
-  LIBRARY_PALETTES,
   LIBRARY_THEME_PRESETS,
+  resolveActiveLibraryPalette,
   SHELF_STYLES,
+  type ShelfPropId,
 } from '@/src/library-palette';
-import {
-  DEFAULT_LIBRARY_NAME,
-  LIBRARY_NAME_MAX_LENGTH,
-  useLibraryStore,
-} from '@/src/store/library-store';
-import { controls, radii, typography } from '@/src/theme';
+import { DEFAULT_LIBRARY_NAME, useLibraryStore } from '@/src/store/library-store';
+import { colors, controls, radii, typography } from '@/src/theme';
+import { resolveSceneAmbience } from '@/src/types/ambience';
+import { CHRISTMAS_LIBRARY_PROPS } from '@/src/utils/christmas-rewards';
 
-const SAMPLE_BOOKS = [
-  { color: '#B55B3B', height: 66, width: 16, lean: 0 },
-  { color: '#4B6F7B', height: 74, width: 19, lean: 0 },
-  { color: '#647255', height: 62, width: 40, isCover: true },
-  { color: '#C28A3F', height: 70, width: 15, lean: -4 },
-] as const;
+type StageBook = {
+  id: string;
+  color: string;
+  height: number;
+  width: number;
+  lean?: number;
+  isCover?: boolean;
+  label?: string;
+  badge?: 'heart' | 'bookmark';
+};
 
+const STAGE_SHELVES: Record<string, readonly StageBook[]> = {
+  Biblioteca: [
+    { id: 'lib-1', color: '#B25839', height: 94, width: 22 },
+    { id: 'lib-2', color: '#4A6E7A', height: 106, width: 25 },
+    { id: 'lib-3', color: '#5D6E52', height: 92, width: 58, isCover: true },
+    { id: 'lib-4', color: '#C28A3F', height: 98, width: 21, lean: -4 },
+  ],
+  'Quero ler': [
+    { id: 'wish-1', color: '#576C64', height: 100, width: 24 },
+    { id: 'wish-2', color: '#B9734E', height: 92, width: 58, isCover: true, badge: 'bookmark' },
+    { id: 'wish-3', color: '#87674F', height: 94, width: 22, lean: -3 },
+  ],
+  Favoritos: [
+    { id: 'fav-1', color: '#994737', height: 104, width: 24 },
+    { id: 'fav-2', color: '#4B5E46', height: 94, width: 60, isCover: true, badge: 'heart' },
+    { id: 'fav-3', color: '#B88743', height: 96, width: 22 },
+  ],
+};
+
+const HANGING_PROPS = new Set<string>(CHRISTMAS_LIBRARY_PROPS);
 const QUICK_SHELF_STYLES = SHELF_STYLES.filter((style) => style.id !== 'theme');
+const shelfTransition = LinearTransition.duration(220).easing(Easing.out(Easing.cubic)).reduceMotion(ReduceMotion.System);
 
-export function LibraryQuickSetup({
-  night,
-  surfaceColor,
-  borderColor,
-  textColor,
-  mutedColor,
-  accentColor,
+function getGroundedProps(props: ShelfPropId[]): ShelfPropId[] {
+  const grounded = props.filter((id) => !HANGING_PROPS.has(id));
+  if (grounded.length > 0) return grounded.slice(0, 2);
+  return ['lamp'];
+}
+
+export function OnboardingLibraryStage({
+  shelfTitle,
+  showShelfChevron = false,
+  onPressShelfTitle,
+  addedDemoBook = false,
 }: {
-  night: boolean;
-  surfaceColor: string;
-  borderColor: string;
-  textColor: string;
-  mutedColor: string;
-  accentColor: string;
+  shelfTitle?: string;
+  showShelfChevron?: boolean;
+  onPressShelfTitle?: () => void;
+  addedDemoBook?: boolean;
 }) {
   const libraryName = useLibraryStore((state) => state.libraryName);
-  const setLibraryName = useLibraryStore((state) => state.setLibraryName);
-  const applyThemePreset = useLibraryStore((state) => state.applyLibraryThemePreset);
-  const setShelfStyleId = useLibraryStore((state) => state.setLibraryShelfStyleId);
-  const setFairyLights = useLibraryStore((state) => state.setLibraryFairyLights);
-
   const {
     backgroundId,
     shelfStyleId,
-    wallpaperId,
     lightingMode,
     adaptMode,
     lightsOn,
     fairyLightsActive,
     shelfProps,
-    themePresetId,
     sceneAmbience,
-    isDarkSurface: previewDark,
-    palette: previewPalette,
+    isDarkSurface,
+    palette,
   } = useLibraryAppearance();
 
-  const previewTitle = libraryName.trim() || DEFAULT_LIBRARY_NAME;
-  const checkFg = getReadableForeground(accentColor);
-  const tapHaptic = () => {
-    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-  };
+  const resolvedTitle = shelfTitle ?? (libraryName.trim() || DEFAULT_LIBRARY_NAME);
+  const sampleBooks = STAGE_SHELVES[shelfTitle ?? 'Biblioteca'] ?? STAGE_SHELVES.Biblioteca;
+  const groundedProps = getGroundedProps(shelfProps);
 
   return (
-    <View style={styles.root}>
-      {/* Clean miniature library niche — no badges, just the live bookshelf */}
-      <View
-        style={[
-          styles.previewFrame,
-          {
-            backgroundColor: previewPalette.background,
-            borderColor: previewPalette.border,
-          },
-        ]}
-      >
-        <LibraryWallpaper
-          effectId={wallpaperId}
-          isDarkSurface={previewDark}
-          ambience={sceneAmbience}
-          lightsOn={lightsOn}
-          fairyLights={fairyLightsActive}
-          compact
-        />
-        <Text
-          numberOfLines={1}
-          style={[styles.previewTitle, { color: previewPalette.text }]}
-        >
-          {previewTitle}
-        </Text>
-        <View style={styles.previewShelfRow}>
-          {SAMPLE_BOOKS.map((book, index) => (
-            <View
-              key={index}
-              style={[
-                styles.sampleBook,
-                {
-                  width: book.width,
-                  height: book.height,
-                  backgroundColor: book.color,
-                  borderRadius: 'isCover' in book && book.isCover ? 4 : 2,
-                  transform: 'lean' in book && book.lean ? [{ rotate: `${book.lean}deg` }] : undefined,
-                  marginLeft: 'lean' in book && book.lean ? 3 : 0,
-                },
-              ]}
+    <View style={styles.stageContent}>
+      <View style={styles.stageHeader}>
+        {onPressShelfTitle ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Estante ${resolvedTitle}. Toque para trocar coleção`}
+            onPress={onPressShelfTitle}
+            style={({ pressed }) => [styles.stageTitleBtn, pressed && controls.buttonPressed]}
+          >
+            <Text numberOfLines={1} style={[styles.stageTitle, { color: palette.text }]}>
+              {resolvedTitle}
+            </Text>
+            {showShelfChevron ? (
+              <Ionicons name="chevron-down" size={18} color={palette.mutedText} accessible={false} />
+            ) : null}
+          </Pressable>
+        ) : (
+          <Text numberOfLines={1} style={[styles.stageTitle, { color: palette.text }]}>
+            {resolvedTitle}
+          </Text>
+        )}
+      </View>
+
+      <View style={styles.shelfArea}>
+        <Animated.View layout={shelfTransition} style={styles.booksRow}>
+          {sampleBooks.map((book, index) => (
+            <Animated.View
+              key={book.id}
+              entering={FadeInDown.delay(40 + index * 55).duration(240).reduceMotion(ReduceMotion.System)}
             >
-              <View style={styles.sampleBookHighlight} />
-              {'isCover' in book && book.isCover ? (
-                <View style={styles.sampleCoverBand} />
-              ) : (
-                <View style={styles.sampleSpineStripe} />
-              )}
-            </View>
+              <View
+                style={[
+                  styles.stageBook,
+                  {
+                    width: book.width,
+                    height: book.height,
+                    backgroundColor: book.color,
+                    borderRadius: book.isCover ? 5 : 3,
+                    transform: book.lean ? [{ rotate: `${book.lean}deg` }] : undefined,
+                    marginLeft: book.lean ? 4 : 0,
+                  },
+                ]}
+              >
+                <View style={styles.bookHighlight} />
+                {book.isCover ? (
+                  <>
+                    <View style={styles.coverGroove} />
+                    <View style={styles.coverBand} />
+                    {book.badge ? (
+                      <Ionicons
+                        name={book.badge}
+                        size={11}
+                        color="rgba(250, 245, 236, 0.9)"
+                        style={styles.coverBadge}
+                        accessible={false}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.spineBandTop} />
+                    <View style={styles.spineStripe} />
+                    <View style={styles.spineBandBottom} />
+                  </>
+                )}
+              </View>
+            </Animated.View>
           ))}
-          {shelfProps.slice(0, 2).map((propId) => (
-            <View key={`ob-prop-${propId}`} style={styles.previewProp}>
+
+          {addedDemoBook ? (
+            <Animated.View
+              key="dom-casmurro-live"
+              entering={FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: -22 }] })
+                .duration(320)
+                .easing(Easing.out(Easing.cubic))
+                .reduceMotion(ReduceMotion.System)}
+            >
+              <View style={[styles.stageBook, styles.demoShelfBook]}>
+                <View style={styles.bookHighlight} />
+                <View style={styles.coverGroove} />
+                <View style={styles.demoShelfPlate}>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                    style={styles.demoShelfPlateTitle}
+                  >
+                    Dom
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.62}
+                    style={styles.demoShelfPlateTitle}
+                  >
+                    Casmurro
+                  </Text>
+                </View>
+              </View>
+            </Animated.View>
+          ) : null}
+
+          {groundedProps.slice(0, addedDemoBook ? 1 : 2).map((propId) => (
+            <View key={`stage-prop-${propId}`} style={styles.propSlot}>
               <ShelfProp
                 propId={propId}
-                size="share"
+                size="preview"
                 lightsOn={lightsOn}
                 animated={false}
                 disableInternalPress
               />
             </View>
           ))}
-        </View>
-        <View style={styles.previewPlankWrap}>
+        </Animated.View>
+
+        <View style={styles.plankWrap}>
           <BookshelfPlank
             ambience={sceneAmbience}
-            isNight={previewDark}
+            isNight={isDarkSurface}
             backgroundId={backgroundId}
             shelfStyleId={shelfStyleId}
             lightingMode={lightingMode}
             adaptMode={adaptMode}
             showFairyLights={fairyLightsActive}
             lightsOn={lightsOn}
-            size="compact"
+            size="regular"
           />
-        </View>
-      </View>
-
-      {/* Swatch-only theme rail */}
-      <View style={styles.block}>
-        <Text style={[styles.microLabel, { color: mutedColor }]}>ESTILO</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.presetRow}
-        >
-          {LIBRARY_THEME_PRESETS.map((preset) => {
-            const active = themePresetId === preset.id;
-            const pal = LIBRARY_PALETTES.find((entry) => entry.id === preset.backgroundId) ?? LIBRARY_PALETTES[0];
-            const shelf = SHELF_STYLES.find((entry) => entry.id === preset.shelfStyleId) ?? SHELF_STYLES[1];
-            return (
-              <Pressable
-                key={preset.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={preset.label}
-                onPress={() => {
-                  tapHaptic();
-                  applyThemePreset(preset.id);
-                }}
-                style={({ pressed }) => [styles.presetItem, pressed && controls.buttonPressed]}
-              >
-                <View
-                  style={[
-                    styles.presetSwatchFrame,
-                    {
-                      borderColor: active ? accentColor : 'transparent',
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.presetSwatch,
-                      {
-                        backgroundColor: pal.swatch,
-                        borderColor: pal.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(50,37,31,0.12)',
-                      },
-                    ]}
-                  >
-                    <View style={[styles.presetSwatchPlank, { backgroundColor: shelf.swatch }]} />
-                    {active ? (
-                      <View style={[styles.presetCheck, { backgroundColor: accentColor }]}>
-                        <Ionicons name="checkmark" size={11} color={checkFg} accessible={false} />
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.presetName,
-                    { color: active ? textColor : mutedColor },
-                    active && styles.presetNameActive,
-                  ]}
-                >
-                  {preset.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Single minimal row: wood circles + fairy lights toggle */}
-      <View style={styles.block}>
-        <Text style={[styles.microLabel, { color: mutedColor }]}>MADEIRA E LUZ</Text>
-        <View style={styles.tactileBar}>
-          <View style={styles.woodDots}>
-            {QUICK_SHELF_STYLES.map((styleItem) => {
-              const active = shelfStyleId === styleItem.id;
-              return (
-                <Pressable
-                  key={styleItem.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={`Prateleira ${styleItem.label}`}
-                  onPress={() => {
-                    tapHaptic();
-                    setShelfStyleId(styleItem.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.woodRing,
-                    { borderColor: active ? accentColor : 'transparent' },
-                    pressed && controls.buttonPressed,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.woodDot,
-                      {
-                        backgroundColor: styleItem.swatch,
-                        borderColor: night ? 'rgba(255,255,255,0.18)' : 'rgba(50,37,31,0.15)',
-                      },
-                    ]}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: fairyLightsActive }}
-            accessibilityLabel="Luzinhas na estante"
-            onPress={() => {
-              tapHaptic();
-              setFairyLights(!fairyLightsActive);
-            }}
-            style={({ pressed }) => [
-              styles.lightsToggle,
-              {
-                backgroundColor: fairyLightsActive
-                  ? (night ? 'rgba(255, 214, 133, 0.16)' : '#FAF0D7')
-                  : surfaceColor,
-                borderColor: fairyLightsActive
-                  ? (night ? 'rgba(255, 214, 133, 0.42)' : '#D6BA82')
-                  : borderColor,
-              },
-              pressed && controls.buttonPressed,
-            ]}
-          >
-            <Ionicons
-              name={fairyLightsActive ? 'bulb' : 'bulb-outline'}
-              size={15}
-              color={fairyLightsActive ? (night ? '#FFD685' : '#8C5B12') : mutedColor}
-              accessible={false}
-            />
-            <Text
-              style={[
-                styles.lightsToggleText,
-                { color: fairyLightsActive ? (night ? '#FFE2A8' : '#744A0E') : mutedColor },
-              ]}
-            >
-              Luzes
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Bookplate-style inline library nameplate */}
-      <View style={styles.block}>
-        <Text style={[styles.microLabel, { color: mutedColor }]}>NOME DA ESTANTE</Text>
-        <View style={[styles.nameplateRow, { borderBottomColor: borderColor }]}>
-          <AppTextInput
-            accessibilityLabel="Nome da estante"
-            clearButtonMode="while-editing"
-            keyboardAppearance={night ? 'dark' : 'light'}
-            maxLength={LIBRARY_NAME_MAX_LENGTH}
-            onChangeText={setLibraryName}
-            placeholder={DEFAULT_LIBRARY_NAME}
-            placeholderTextColor={mutedColor}
-            returnKeyType="done"
-            selectionColor={accentColor}
-            style={[styles.nameplateInput, { color: textColor }]}
-            value={libraryName}
-          />
-          <Ionicons name="pencil-outline" size={16} color={mutedColor} accessible={false} />
         </View>
       </View>
     </View>
   );
 }
 
+export function OnboardingThemeControls({
+  night,
+  borderColor,
+  textColor,
+  mutedColor,
+  accentColor,
+}: {
+  night: boolean;
+  borderColor: string;
+  textColor: string;
+  mutedColor: string;
+  accentColor: string;
+}) {
+  const ambience = resolveSceneAmbience(useLibraryStore((state) => state.ambienceMode));
+  const applyThemePreset = useLibraryStore((state) => state.applyLibraryThemePreset);
+  const setShelfStyleId = useLibraryStore((state) => state.setLibraryShelfStyleId);
+  const setFairyLights = useLibraryStore((state) => state.setLibraryFairyLights);
+  const { shelfStyleId, fairyLightsActive, themePresetId } = useLibraryAppearance();
+  const checkFg = getReadableForeground(accentColor);
+
+  const tapHaptic = () => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+  };
+
+  return (
+    <View style={styles.controlsRoot}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.presetRow}
+      >
+        {LIBRARY_THEME_PRESETS.map((theme) => {
+          const active = themePresetId === theme.id;
+          const preview = resolveActiveLibraryPalette(theme.backgroundId, ambience, theme);
+          const previewProp = theme.shelfProps.find((id) => !HANGING_PROPS.has(id)) ?? 'plant';
+
+          return (
+            <Pressable
+              key={theme.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={theme.label}
+              onPress={() => {
+                tapHaptic();
+                applyThemePreset(theme.id);
+              }}
+              style={({ pressed }) => [styles.presetTile, pressed && controls.buttonPressed]}
+            >
+              <View
+                style={[
+                  styles.presetArtFrame,
+                  {
+                    borderColor: active ? accentColor : borderColor,
+                    borderWidth: active ? 2 : StyleSheet.hairlineWidth,
+                  },
+                ]}
+              >
+                <View style={[styles.scenePreview, { backgroundColor: preview.tokens.background }]}>
+                  <LibraryWallpaper
+                    compact
+                    animated={false}
+                    ambience={preview.sceneAmbience}
+                    effectId={theme.wallpaperId}
+                    lightsOn={theme.lightsOn}
+                    fairyLights={theme.fairyLights}
+                    isDarkSurface={preview.isDarkSurface}
+                  />
+                  <View style={styles.sceneObjects}>
+                    {['#AD6442', '#587780', '#D79B4C'].map((bookColor, index) => (
+                      <View
+                        key={bookColor}
+                        style={{
+                          backgroundColor: bookColor,
+                          height: [24, 31, 27][index],
+                          borderRadius: 2,
+                          width: 8,
+                        }}
+                      />
+                    ))}
+                    <ShelfProp
+                      propId={previewProp}
+                      size="thumbnail"
+                      animated={false}
+                      lightsOn={theme.lightsOn}
+                      disableInternalPress
+                    />
+                  </View>
+                  <BookshelfPlank
+                    {...theme}
+                    size="mini"
+                    ambience={preview.sceneAmbience}
+                    animated={false}
+                    showFairyLights={theme.fairyLights}
+                  />
+                </View>
+                {active ? (
+                  <View style={[styles.presetCheck, { backgroundColor: accentColor }]}>
+                    <Ionicons name="checkmark" size={11} color={checkFg} accessible={false} />
+                  </View>
+                ) : null}
+              </View>
+              <Text
+                numberOfLines={2}
+                style={[
+                  styles.presetLabel,
+                  { color: active ? textColor : mutedColor },
+                  active && styles.presetLabelActive,
+                ]}
+              >
+                {theme.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <View style={[styles.inlineTweaks, { borderTopColor: borderColor }]}>
+        <View style={styles.woodDots}>
+          {QUICK_SHELF_STYLES.map((styleItem) => {
+            const active = shelfStyleId === styleItem.id;
+            return (
+              <Pressable
+                key={styleItem.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Prateleira ${styleItem.label}`}
+                onPress={() => {
+                  tapHaptic();
+                  setShelfStyleId(styleItem.id);
+                }}
+                style={({ pressed }) => [
+                  styles.woodRing,
+                  { borderColor: active ? accentColor : 'transparent' },
+                  pressed && controls.buttonPressed,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.woodDot,
+                    {
+                      backgroundColor: styleItem.swatch,
+                      borderColor: night ? 'rgba(255,255,255,0.2)' : 'rgba(50,37,31,0.16)',
+                    },
+                  ]}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: fairyLightsActive }}
+          accessibilityLabel="Luzinhas na estante"
+          onPress={() => {
+            tapHaptic();
+            setFairyLights(!fairyLightsActive);
+          }}
+          style={({ pressed }) => [
+            styles.lightsToggle,
+            {
+              backgroundColor: fairyLightsActive
+                ? (night ? 'rgba(255, 214, 133, 0.16)' : '#FAF0D7')
+                : 'transparent',
+              borderColor: fairyLightsActive
+                ? (night ? 'rgba(255, 214, 133, 0.42)' : '#D6BA82')
+                : borderColor,
+            },
+            pressed && controls.buttonPressed,
+          ]}
+        >
+          <Ionicons
+            name={fairyLightsActive ? 'bulb' : 'bulb-outline'}
+            size={15}
+            color={fairyLightsActive ? (night ? '#FFD685' : '#8C5B12') : mutedColor}
+            accessible={false}
+          />
+          <Text
+            style={[
+              styles.lightsToggleText,
+              { color: fairyLightsActive ? (night ? '#FFE2A8' : '#744A0E') : mutedColor },
+            ]}
+          >
+            Luzes
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  root: {
-    gap: 22,
+  stageContent: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 20,
+    paddingHorizontal: 22,
+    paddingBottom: 14,
   },
-  previewFrame: {
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
+  stageHeader: {
+    alignItems: 'flex-start',
+    zIndex: 2,
   },
-  previewTitle: {
+  stageTitleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+  },
+  stageTitle: {
     fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 28,
-    marginBottom: 14,
+    fontSize: 28,
+    lineHeight: 34,
   },
-  previewShelfRow: {
+  shelfArea: {
+    width: '100%',
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  booksRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
-    gap: 6,
-    height: 78,
-    paddingHorizontal: 8,
+    gap: 8,
+    height: 112,
+    paddingHorizontal: 12,
     zIndex: 2,
   },
-  sampleBook: {
+  stageBook: {
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
-    boxShadow: '1px 2px 4px rgba(20, 12, 8, 0.24)',
+    boxShadow: '1px 4px 10px rgba(18, 10, 6, 0.28)',
   },
-  sampleBookHighlight: {
+  demoShelfBook: {
+    width: 60,
+    height: 94,
+    borderRadius: 5,
+    backgroundColor: colors.terracottaDark,
+    paddingHorizontal: 6,
+  },
+  demoShelfPlate: {
+    width: '100%',
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    borderRadius: 2,
+    backgroundColor: colors.paper,
+    alignItems: 'center',
+  },
+  demoShelfPlateTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 9.5,
+    lineHeight: 11.5,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  bookHighlight: {
     position: 'absolute',
     top: 0,
     bottom: 0,
@@ -354,60 +486,85 @@ const styles = StyleSheet.create({
     width: 2,
     backgroundColor: 'rgba(255,255,255,0.22)',
   },
-  sampleCoverBand: {
-    width: '68%',
-    height: 13,
+  coverGroove: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 6,
+    width: 1,
+    backgroundColor: 'rgba(0,0,0,0.22)',
+  },
+  coverBand: {
+    width: '66%',
+    height: 18,
     borderRadius: 2,
-    backgroundColor: 'rgba(250, 245, 236, 0.82)',
+    backgroundColor: 'rgba(250, 245, 236, 0.86)',
   },
-  sampleSpineStripe: {
-    width: '70%',
+  coverBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 6,
+  },
+  spineBandTop: {
+    position: 'absolute',
+    top: 10,
+    width: '100%',
+    height: 1.5,
+    backgroundColor: 'rgba(255, 244, 224, 0.34)',
+  },
+  spineStripe: {
+    width: '56%',
     height: 2,
-    backgroundColor: 'rgba(255, 244, 224, 0.45)',
-    marginVertical: 14,
+    backgroundColor: 'rgba(255, 244, 224, 0.5)',
   },
-  previewProp: {
+  spineBandBottom: {
+    position: 'absolute',
+    bottom: 10,
+    width: '100%',
+    height: 1.5,
+    backgroundColor: 'rgba(255, 244, 224, 0.34)',
+  },
+  propSlot: {
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
-  previewPlankWrap: {
+  plankWrap: {
+    width: '100%',
     marginTop: -4,
     zIndex: 1,
   },
-  block: {
-    gap: 10,
-  },
-  microLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1,
+  controlsRoot: {
+    gap: 14,
   },
   presetRow: {
-    gap: 12,
+    gap: 10,
+    paddingRight: 4,
   },
-  presetItem: {
-    width: 96,
+  presetTile: {
+    width: 114,
     gap: 6,
     alignItems: 'center',
   },
-  presetSwatchFrame: {
+  presetArtFrame: {
     width: '100%',
-    padding: 3,
+    height: 66,
     borderRadius: 14,
     borderCurve: 'continuous',
-    borderWidth: 1.5,
-  },
-  presetSwatch: {
-    height: 48,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    justifyContent: 'flex-end',
   },
-  presetSwatchPlank: {
-    height: 9,
-    width: '100%',
+  scenePreview: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 8,
+    paddingBottom: 6,
+  },
+  sceneObjects: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
+    marginBottom: -2,
+    zIndex: 2,
   },
   presetCheck: {
     position: 'absolute',
@@ -419,23 +576,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  presetName: {
+  presetLabel: {
     fontSize: 12,
+    lineHeight: 15,
     textAlign: 'center',
   },
-  presetNameActive: {
+  presetLabelActive: {
     fontWeight: '600',
   },
-  tactileBar: {
+  inlineTweaks: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   woodDots: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 5,
   },
   woodRing: {
     width: 32,
@@ -463,19 +623,5 @@ const styles = StyleSheet.create({
   lightsToggleText: {
     fontSize: 13,
     fontWeight: '600',
-  },
-  nameplateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingBottom: 6,
-  },
-  nameplateInput: {
-    flex: 1,
-    fontFamily: typography.editorial,
-    fontSize: 21,
-    minHeight: 38,
-    paddingHorizontal: 0,
   },
 });

@@ -1,4 +1,6 @@
+import { ChristmasGiftSheet } from '@/src/components/christmas-gift-sheet';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
@@ -19,17 +21,17 @@ import { BookCover } from '@/src/components/book-cover';
 import { StickerPackUnlock } from '@/src/components/celebrations/sticker-pack-unlock';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { STICKER_ASSETS } from '@/src/components/sticker-assets';
 import { StickerRow } from '@/src/components/sticker-picker';
 import { refreshStickerCatalog } from '@/src/services/sticker-catalog';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
 import {
   GENRES,
-  getAvailableCredits,
   getCreditTypeLabel,
   getPackCost,
   getStickerProgress,
@@ -41,20 +43,19 @@ import {
   type StickerPack,
 } from '@/src/utils/sticker-rewards';
 
-type ScreenTab = 'stickers' | 'books' | 'progress';
+type ScreenTab = 'album' | 'books';
 type PackFilter = 'all' | 'unlocked' | 'locked';
 
 const TABS = [
-  { id: 'stickers', label: 'Stickers', icon: 'sparkles-outline' },
-  { id: 'books', label: 'Seus livros', icon: 'book-outline' },
-  { id: 'progress', label: 'Conquistas', icon: 'ribbon-outline' },
+  { id: 'album', label: 'Álbum' },
+  { id: 'books', label: 'Meus livros' },
 ] as const;
 
-const PACK_FILTERS: readonly { id: PackFilter; label: string }[] = [
-  { id: 'all', label: 'Todos' },
-  { id: 'unlocked', label: 'Meus' },
-  { id: 'locked', label: 'Bloqueados' },
-];
+const FILTER_LABELS: Record<PackFilter, string> = {
+  all: 'Todos',
+  unlocked: 'Liberados',
+  locked: 'Bloqueados',
+};
 
 function formatGenreNames(genres: Genre[]): string {
   const names = genres.map((genre) => GENRES[genre]);
@@ -74,15 +75,13 @@ function creditCountLabel(count: number): string {
 
 function missingCreditsLabel(missing: number, genres: Genre[]): string {
   const accepted = formatAcceptedCredits(genres);
-  if (missing === 1) {
-    return `Falta 1 crédito de ${accepted}.`;
-  }
+  if (missing === 1) return `Falta 1 crédito de ${accepted}.`;
   return `Faltam ${missing} créditos de ${accepted}.`;
 }
 
 export default function StickerRewardsScreen() {
   const insets = useSafeAreaInsets();
-  const { height, fontScale } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   const books = useLibraryStore((state) => state.books);
   const rewards = useLibraryStore((state) => state.stickerRewards);
   const redemptions = useLibraryStore((state) => state.stickerRedemptions);
@@ -90,10 +89,10 @@ export default function StickerRewardsScreen() {
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const night = resolveAmbience(ambienceMode) === 'night';
 
-  const [tab, setTab] = useState<ScreenTab>('stickers');
+  const [showGift, setShowGift] = useState(false);
+  const [tab, setTab] = useState<ScreenTab>('album');
   const [packFilter, setPackFilter] = useState<PackFilter>('all');
   const [genreFilter, setGenreFilter] = useState<Genre | null>(null);
-  const [genresExpanded, setGenresExpanded] = useState(false);
   const [selectedPackId, setSelectedPackId] = useState<string>();
   const [celebratingPack, setCelebratingPack] = useState<StickerPack>();
   const pendingCelebrationRef = useRef<StickerPack | undefined>(undefined);
@@ -129,11 +128,6 @@ export default function StickerRewardsScreen() {
   );
   const { unlockedPackIds, creditBalance } = progress;
 
-  const availableCredits = useMemo(
-    () => getAvailableCredits(rewards, redemptions),
-    [rewards, redemptions],
-  );
-
   const { totalStickers, unlockedStickers } = useMemo(() => {
     let total = 0;
     let unlocked = 0;
@@ -147,19 +141,11 @@ export default function StickerRewardsScreen() {
   const packPlans = useMemo(() => {
     const map = new Map<string, ReturnType<typeof getStickerRedemptionPlan>>();
     for (const pack of packs) {
-      if (unlockedPackIds.has(pack.id) || pack.id === STARTER_STICKER_PACK_ID) continue;
+      if (pack.campaign || unlockedPackIds.has(pack.id) || pack.id === STARTER_STICKER_PACK_ID) continue;
       map.set(pack.id, getStickerRedemptionPlan(pack, rewards, redemptions));
     }
     return map;
   }, [packs, unlockedPackIds, rewards, redemptions]);
-
-  const redeemableCount = useMemo(() => {
-    let count = 0;
-    for (const plan of packPlans.values()) {
-      if (plan.complete) count += 1;
-    }
-    return count;
-  }, [packPlans]);
 
   const completedBooks = useMemo(
     () => books.filter((book) => book.status === 'completed' || Boolean(book.completions?.length)),
@@ -178,7 +164,7 @@ export default function StickerRewardsScreen() {
     const packNameById = new Map(packs.map((pack) => [pack.id, pack.name]));
     const spentPackByWorkId = new Map<string, string>();
     for (const redemption of redemptions) {
-      const name = packNameById.get(redemption.packId) ?? 'um conjunto';
+      const name = packNameById.get(redemption.packId) ?? '';
       for (const creditId of redemption.creditIds) {
         spentPackByWorkId.set(creditId, name);
       }
@@ -190,118 +176,117 @@ export default function StickerRewardsScreen() {
       rewardByBookId.set(reward.bookId, reward);
     }
 
-    const map = new Map<string, { reward?: RewardRecord; isAvailable: boolean; spentPackName?: string }>();
+    const map = new Map<string, { reward?: RewardRecord; isAvailable: boolean; isSpent: boolean; spentPackName?: string }>();
     for (const book of completedBooks) {
       const workKey = book.openLibraryWorkKey || book.id;
       const reward = rewardByWorkId.get(workKey) ?? rewardByBookId.get(book.id);
       if (!reward || !reward.earned) {
-        map.set(book.id, { reward, isAvailable: false });
+        map.set(book.id, { reward, isAvailable: false, isSpent: false });
         continue;
       }
-      const spentPackName = spentPackByWorkId.get(reward.workId);
+      const isSpent = spentPackByWorkId.has(reward.workId);
+      const spentPackName = spentPackByWorkId.get(reward.workId) || undefined;
       map.set(book.id, {
         reward,
-        isAvailable: !spentPackName,
+        isAvailable: !isSpent,
+        isSpent,
         spentPackName,
       });
     }
     return map;
   }, [completedBooks, rewards, redemptions, packs]);
 
-  const completedByGenre = useMemo(() => {
-    const counts = new Map<Genre, number>();
-    for (const reward of rewards) {
-      if (!reward.earned) continue;
-      for (const genre of reward.genres) counts.set(genre, (counts.get(genre) ?? 0) + 1);
-    }
-    return counts;
-  }, [rewards]);
-
-  const genreStats = useMemo(() => {
-    const visibleGenres: Genre[] = [];
+  const availableGenres = useMemo(() => {
+    const list: Genre[] = [];
     for (const pack of packs) {
       for (const genre of pack.genres) {
-        if (!visibleGenres.includes(genre)) visibleGenres.push(genre);
+        if (!list.includes(genre)) list.push(genre);
       }
     }
-    return visibleGenres.map((genre) => {
-      const matchingPacks = packs.filter((pack) => pack.genres.includes(genre));
-      const unlockedPacks = matchingPacks.filter((pack) => unlockedPackIds.has(pack.id));
-      const featuredPack = unlockedPacks[0] ?? matchingPacks[0];
-      const previewStickerIds = matchingPacks
-        .flatMap((pack) => pack.stickers.slice(0, 1).map((sticker) => sticker.id))
-        .slice(0, 2);
-      const compatibleCredits = availableCredits.filter((credit) =>
-        credit.genres.includes(genre),
-      ).length;
-      const readyPackCount = matchingPacks.filter(
-        (pack) => packPlans.get(pack.id)?.complete,
-      ).length;
+    return list;
+  }, [packs]);
 
-      return {
-        genre,
-        booksRead: completedByGenre.get(genre) ?? 0,
-        unlocked: unlockedPacks.length,
-        total: matchingPacks.length,
-        featuredStickerId: featuredPack?.stickers[0]?.id,
-        previewStickerIds:
-          previewStickerIds.length > 0
-            ? previewStickerIds
-            : featuredPack?.stickers.slice(0, 2).map((sticker) => sticker.id) ?? [],
-        compatibleCredits,
-        readyPackCount,
-      };
-    });
-  }, [packs, completedByGenre, unlockedPackIds, availableCredits, packPlans]);
+  const filterMenuActions = useMemo<MenuAction[]>(() => [
+    {
+      id: 'status-group',
+      title: 'Exibir',
+      displayInline: true,
+      subactions: (['all', 'unlocked', 'locked'] as const).map((status) => ({
+        id: `status:${status}`,
+        title: FILTER_LABELS[status],
+        state: packFilter === status && !genreFilter ? 'on' : 'off',
+      })),
+    },
+    {
+      id: 'genre-group',
+      title: 'Por gênero',
+      displayInline: true,
+      subactions: availableGenres.map((genre) => ({
+        id: `genre:${genre}`,
+        title: GENRES[genre],
+        state: genreFilter === genre ? 'on' : 'off',
+      })),
+    },
+  ], [availableGenres, genreFilter, packFilter]);
 
-  const sortedGenreStats = useMemo(
-    () =>
-      [...genreStats].sort(
-        (a, b) =>
-          b.readyPackCount - a.readyPackCount ||
-          b.unlocked / Math.max(1, b.total) - a.unlocked / Math.max(1, a.total) ||
-          b.booksRead - a.booksRead,
-      ),
-    [genreStats],
-  );
+  const handleFilterMenuAction = (eventId: string) => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+    if (eventId.startsWith('status:')) {
+      const next = eventId.slice('status:'.length) as PackFilter;
+      setPackFilter(next);
+      setGenreFilter(null);
+      return;
+    }
+    if (eventId.startsWith('genre:')) {
+      const next = eventId.slice('genre:'.length) as Genre;
+      setPackFilter('all');
+      setGenreFilter((prev) => (prev === next ? null : next));
+    }
+  };
 
-  const topGenre = useMemo(() => {
-    const withReads = genreStats.filter((item) => item.booksRead > 0);
-    if (!withReads.length) return undefined;
-    return [...withReads].sort(
-      (a, b) => b.booksRead - a.booksRead || b.unlocked - a.unlocked,
-    )[0];
-  }, [genreStats]);
+  const activeFilterLabel = genreFilter
+    ? GENRES[genreFilter]
+    : FILTER_LABELS[packFilter];
+  const hasActiveFilter = Boolean(genreFilter || packFilter !== 'all');
 
   const filteredPacks = useMemo(
     () =>
-      packs.filter((pack) => {
-        const isUnlocked = unlockedPackIds.has(pack.id);
-        if (packFilter === 'unlocked' && !isUnlocked) return false;
-        if (packFilter === 'locked' && isUnlocked) return false;
-        if (genreFilter && !pack.genres.includes(genreFilter)) return false;
-        return true;
-      }),
-    [packs, unlockedPackIds, packFilter, genreFilter],
+      packs
+        .filter((pack) => {
+          const isUnlocked = unlockedPackIds.has(pack.id);
+          if (packFilter === 'unlocked' && !isUnlocked) return false;
+          if (packFilter === 'locked' && isUnlocked) return false;
+          if (genreFilter && !pack.genres.includes(genreFilter)) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const aCampaign = Number(Boolean(a.campaign));
+          const bCampaign = Number(Boolean(b.campaign));
+          if (bCampaign !== aCampaign) return bCampaign - aCampaign;
+          const aReady = Number(Boolean(packPlans.get(a.id)?.complete));
+          const bReady = Number(Boolean(packPlans.get(b.id)?.complete));
+          return bReady - aReady;
+        }),
+    [packs, unlockedPackIds, packFilter, genreFilter, packPlans],
   );
 
   const selectedPack = packs.find((pack) => pack.id === selectedPackId);
   const selectedIsStarter = selectedPack?.id === STARTER_STICKER_PACK_ID;
   const selectedUnlocked = Boolean(selectedPack && unlockedPackIds.has(selectedPack.id));
   const selectedCost = selectedPack ? getPackCost(selectedPack) : 0;
-  const selectedPlan = selectedPack && !selectedUnlocked
-    ? getStickerRedemptionPlan(selectedPack, rewards, redemptions)
-    : undefined;
-  const selectedSpecificGenres = selectedPlan?.credits
-    .filter((credit) => credit.genres.length === 1)
-    .map((credit) => credit.genres[0]) ?? [];
+  const selectedPlan =
+    selectedPack && !selectedUnlocked
+      ? getStickerRedemptionPlan(selectedPack, rewards, redemptions)
+      : undefined;
+  const selectedSpecificGenres =
+    selectedPlan?.credits
+      .filter((credit) => credit.genres.length === 1)
+      .map((credit) => credit.genres[0]) ?? [];
   const repeatedGenre = selectedSpecificGenres.find(
     (genre) => selectedSpecificGenres.filter((candidate) => candidate === genre).length > 1,
   );
   const editingBook = books.find((book) => book.id === editingBookId);
   const editingCreditInfo = editingBook ? bookCreditStatus.get(editingBook.id) : undefined;
-
-  const collectionPercent = Math.round((progress.unlockedCount / Math.max(1, progress.totalPacks)) * 100);
 
   const openBookEditor = (bookId: string) => {
     const book = books.find((item) => item.id === bookId);
@@ -344,34 +329,28 @@ export default function StickerRewardsScreen() {
     router.push('/(tabs)/books');
   };
 
-  const openGenreInStickers = (genre: Genre) => {
-    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-    setPackFilter('all');
-    setGenreFilter(genre);
-    setTab('stickers');
-  };
-
-  const summaryCaption = progress.unlockedCount >= progress.totalPacks
-    ? 'Todos os conjuntos da coleção foram liberados.'
-    : redeemableCount > 0
-      ? `${redeemableCount === 1 ? '1 conjunto pronto' : `${redeemableCount} conjuntos prontos`} para liberar com seu saldo.`
-      : creditBalance.total > 0
-        ? `Você tem ${creditCountLabel(creditBalance.total)} ${creditBalance.total === 1 ? 'disponível' : 'disponíveis'} para liberar conjuntos compatíveis.`
-        : 'Conclua livros na biblioteca para ganhar créditos e liberar novos conjuntos.';
-
-  const renderBookCard = (book: (typeof completedBooks)[number], pending: boolean) => {
+  const renderBookRow = (
+    book: (typeof completedBooks)[number],
+    pending: boolean,
+    index: number,
+  ) => {
     const creditInfo = bookCreditStatus.get(book.id);
-    const genreLabel = book.genres?.length ? formatGenreNames(book.genres) : 'Universal';
-    const creditLine = pending
-      ? creditInfo?.spentPackName
-        ? `Crédito usado em ${creditInfo.spentPackName}`
-        : 'Crédito Universal disponível'
-      : creditInfo?.spentPackName
-        ? `${genreLabel} · Usado em ${creditInfo.spentPackName}`
-        : creditInfo?.isAvailable
-          ? `${genreLabel} · Crédito disponível`
-          : genreLabel;
-    const highlightLine = Boolean(creditInfo?.isAvailable);
+    const genreLabel = pending
+      ? 'Gênero não definido'
+      : book.genres?.length
+        ? book.genres.map((genre) => GENRES[genre]).join(' · ')
+        : 'Universal';
+
+    const statusText = creditInfo?.isSpent
+      ? creditInfo.spentPackName
+        ? `Usado em ${creditInfo.spentPackName}`
+        : 'Crédito utilizado'
+      : creditInfo?.isAvailable
+        ? pending
+          ? 'Crédito Universal disponível'
+          : 'Crédito disponível'
+        : null;
+    const isAvailable = Boolean(creditInfo?.isAvailable);
 
     return (
       <Pressable
@@ -380,8 +359,8 @@ export default function StickerRewardsScreen() {
         accessibilityLabel={`Revisar gêneros de ${book.title}`}
         onPress={() => openBookEditor(book.id)}
         style={({ pressed }) => [
-          styles.bookCard,
-          { backgroundColor: surface, borderColor: subtleBorder },
+          styles.bookRow,
+          index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: subtleBorder },
           pressed && styles.pressed,
         ]}
       >
@@ -395,31 +374,36 @@ export default function StickerRewardsScreen() {
           <Text numberOfLines={1} style={[styles.bookTitle, { color: ink }]}>
             {book.title}
           </Text>
-          {book.author ? (
-            <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>
-              {book.author}
-            </Text>
-          ) : null}
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.bookCreditLine,
-              { color: highlightLine ? accent : muted },
-              highlightLine && styles.bookCreditLineAccent,
-            ]}
-          >
-            {creditLine}
+          <Text numberOfLines={1} style={[styles.bookGenre, { color: muted }]}>
+            {genreLabel}
           </Text>
+          {statusText ? (
+            <View style={styles.bookStatusRow}>
+              <Ionicons
+                name={isAvailable ? 'ticket-outline' : 'checkmark-done-outline'}
+                size={13}
+                color={isAvailable ? accent : muted}
+                accessible={false}
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.bookStatusText,
+                  { color: isAvailable ? accent : muted },
+                  isAvailable && styles.bookStatusAccent,
+                ]}
+              >
+                {statusText}
+              </Text>
+            </View>
+          ) : null}
         </View>
-
         {pending ? (
           <View style={[styles.definePill, { backgroundColor: pillActiveBg }]}>
             <Text style={[styles.definePillText, { color: accent }]}>Definir</Text>
           </View>
         ) : (
-          <View style={[styles.editCircle, { backgroundColor: wash }]}>
-            <Ionicons name="create-outline" size={16} color={muted} accessible={false} />
-          </View>
+          <Ionicons name="chevron-forward" size={16} color={muted} accessible={false} />
         )}
       </Pressable>
     );
@@ -433,14 +417,14 @@ export default function StickerRewardsScreen() {
         title="Stickers"
         isNight={night}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))}
-        rightWidth={112}
+        rightWidth={68}
         right={(
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${creditCountLabel(creditBalance.total)} de leitura. Ver detalhes.`}
+            accessibilityLabel={`${creditCountLabel(creditBalance.total)}. Ver extrato.`}
             onPress={openCredits}
             style={({ pressed }) => [
-              styles.creditPill,
+              styles.creditButton,
               { backgroundColor: surface, borderColor: border },
               pressed && styles.pressed,
             ]}
@@ -449,12 +433,10 @@ export default function StickerRewardsScreen() {
             <Text style={[styles.creditCount, { color: ink }]}>
               {creditBalance.total > 99 ? '99+' : creditBalance.total}
             </Text>
-            <Text style={[styles.creditUnit, { color: muted }]}>
-              {creditBalance.total === 1 ? 'crédito' : 'créditos'}
-            </Text>
           </Pressable>
         )}
       />
+
       <SegmentedTabs
         items={TABS}
         selected={tab}
@@ -466,245 +448,84 @@ export default function StickerRewardsScreen() {
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 20) + 32 },
+          { paddingBottom: Math.max(insets.bottom, 24) + 28 },
         ]}
         showsVerticalScrollIndicator={false}
       >
         <Animated.View
           key={tab}
-          entering={FadeIn.duration(90).reduceMotion(ReduceMotion.System)}
-          style={styles.tabStage}
+          entering={FadeIn.duration(110).reduceMotion(ReduceMotion.System)}
+          style={styles.stage}
         >
-          {tab === 'stickers' ? (
+          {tab === 'album' ? (
             <>
-              {/* Editorial Collection & Credits Summary Card */}
-              <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: subtleBorder }]}>
-                <View style={styles.summaryTop}>
-                  <View style={styles.summaryHeaderRow}>
-                    <Text style={[styles.summaryHeadline, { color: ink }]}>
-                      {progress.unlockedCount} de {progress.totalPacks} conjuntos
-                    </Text>
-                    <Text style={[styles.summarySubcount, { color: muted }]}>
-                      {unlockedStickers} de {totalStickers} stickers
-                    </Text>
-                  </View>
-                  <View style={[styles.progressTrack, { backgroundColor: wash }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { backgroundColor: accent, width: `${collectionPercent}%` as `${number}%` },
-                      ]}
-                    />
-                  </View>
-                  {creditBalance.total > 0 && progress.unlockedCount < progress.totalPacks ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={openCredits}
-                      style={({ pressed }) => [styles.summaryCreditLink, pressed && styles.pressed]}
-                    >
-                      <Text style={[styles.summaryCaption, styles.flexOne, { color: muted }]}>
-                        {summaryCaption}
-                      </Text>
-                      <View style={styles.inlineLink}>
-                        <Text style={[styles.inlineLinkText, { color: accent }]}>Ver saldo</Text>
-                        <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
-                      </View>
-                    </Pressable>
-                  ) : (
-                    <Text style={[styles.summaryCaption, { color: muted }]}>{summaryCaption}</Text>
-                  )}
-                </View>
+              {/* Single quiet album bar: count + native filter menu */}
+              <View style={styles.albumToolbar}>
+                <Text style={[styles.albumCount, { color: muted }]}>
+                  {unlockedStickers} de {totalStickers} stickers
+                </Text>
 
-                <View style={[styles.hairline, { backgroundColor: border }]} />
-
-                {/* Expandable Genre Breakdown & Quick Filter */}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: genresExpanded }}
-                  onPress={() => {
-                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                    setGenresExpanded((prev) => !prev);
-                  }}
-                  style={({ pressed }) => [styles.disclosureRow, pressed && styles.pressed]}
+                <MenuView
+                  title="Filtrar coleção"
+                  colorScheme={night ? 'dark' : 'light'}
+                  actions={filterMenuActions}
+                  onPressAction={({ nativeEvent }) => handleFilterMenuAction(nativeEvent.event)}
                 >
-                  <Text style={[styles.disclosureLabel, { color: ink }]}>Por gênero</Text>
-                  <View style={styles.disclosureRight}>
-                    {genreFilter ? (
-                      <Text style={[styles.disclosureActive, { color: accent }]}>
-                        {GENRES[genreFilter]}
-                      </Text>
-                    ) : null}
+                  <View
+                    accessible
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filtrar stickers: ${activeFilterLabel}`}
+                    style={styles.filterTrigger}
+                  >
+                    <Text
+                      style={[
+                        styles.filterTriggerText,
+                        { color: hasActiveFilter ? accent : muted },
+                      ]}
+                    >
+                      {activeFilterLabel}
+                    </Text>
                     <Ionicons
-                      name={genresExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={16}
-                      color={muted}
+                      name="chevron-down"
+                      size={14}
+                      color={hasActiveFilter ? accent : muted}
                       accessible={false}
                     />
                   </View>
-                </Pressable>
-
-                {genresExpanded ? (
-                  <View style={[styles.disclosureList, { borderTopColor: border }]}>
-                    {genreStats.map((item, index) => {
-                      const active = genreFilter === item.genre;
-                      const pct = Math.round((item.unlocked / Math.max(1, item.total)) * 100);
-                      return (
-                        <Pressable
-                          key={item.genre}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                          onPress={() => {
-                            if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                            setGenreFilter((prev) => (prev === item.genre ? null : item.genre));
-                          }}
-                          style={({ pressed }) => [
-                            styles.miniGenreRow,
-                            index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: border },
-                            active && { backgroundColor: wash },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <View style={styles.miniGenreCopy}>
-                            <Text style={[styles.miniGenreTitle, { color: active ? accent : ink }]}>
-                              {GENRES[item.genre]}
-                            </Text>
-                            {item.booksRead > 0 ? (
-                              <Text style={[styles.miniGenreReads, { color: muted }]}>
-                                {item.booksRead} {item.booksRead === 1 ? 'leitura' : 'leituras'}
-                              </Text>
-                            ) : null}
-                          </View>
-                          <View style={styles.miniGenreRight}>
-                            <Text style={[styles.miniGenreCount, { color: active ? accent : muted }]}>
-                              {item.unlocked} de {item.total}
-                            </Text>
-                            <View style={[styles.miniTrack, { backgroundColor: active ? surface : wash }]}>
-                              <View
-                                style={[
-                                  styles.progressFill,
-                                  { backgroundColor: accent, width: `${pct}%` as `${number}%` },
-                                ]}
-                              />
-                            </View>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ) : null}
+                </MenuView>
               </View>
 
-              {/* Soft Tonal Quick Filters */}
-              <View style={styles.filterBar}>
-                <View style={styles.filterGroup}>
-                  {PACK_FILTERS.map((option) => {
-                    const selected = packFilter === option.id;
-                    return (
-                      <Pressable
-                        key={option.id}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        onPress={() => {
-                          if (selected) return;
-                          if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                          setPackFilter(option.id);
-                        }}
-                        style={({ pressed }) => [
-                          styles.filterPill,
-                          {
-                            backgroundColor: selected ? pillActiveBg : surface,
-                            borderColor: selected ? 'transparent' : border,
-                          },
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.filterPillText,
-                            { color: selected ? accent : muted },
-                            selected && styles.filterPillTextActive,
-                          ]}
-                        >
-                          {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {genreFilter ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Limpar filtro de ${GENRES[genreFilter]}`}
-                    onPress={() => {
-                      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                      setGenreFilter(null);
-                    }}
-                    style={({ pressed }) => [styles.clearFilterBtn, pressed && styles.pressed]}
-                  >
-                    <Text style={[styles.clearFilterText, { color: accent }]}>
-                      {GENRES[genreFilter]}
-                    </Text>
-                    <Ionicons name="close-circle" size={15} color={accent} accessible={false} />
-                  </Pressable>
-                ) : null}
-              </View>
-
-              {/* Quiet Library Shortcut when viewing locked packs with zero credits */}
-              {packFilter === 'locked' && creditBalance.total === 0 && filteredPacks.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={openLibrary}
-                  style={({ pressed }) => [
-                    styles.actionRowCard,
-                    { backgroundColor: surface, borderColor: subtleBorder },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={[styles.actionIconCircle, { backgroundColor: pillActiveBg }]}>
-                    <Ionicons name="library-outline" size={18} color={accent} accessible={false} />
-                  </View>
-                  <View style={styles.actionRowCopy}>
-                    <Text style={[styles.actionRowTitle, { color: ink }]}>Ir para a biblioteca</Text>
-                    <Text style={[styles.actionRowSub, { color: muted }]}>
-                      Conclua uma leitura para ganhar um novo crédito
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={muted} accessible={false} />
-                </Pressable>
-              ) : null}
-
-              {/* Pack List */}
+              {/* Open editorial sticker sets */}
               {filteredPacks.length === 0 ? (
-                <View style={[styles.emptyCard, { backgroundColor: surface, borderColor: subtleBorder }]}>
-                  <Text style={[styles.emptyTitle, { color: ink }]}>
-                    {packFilter === 'locked'
-                      ? 'Nenhum conjunto bloqueado'
+                <ReadingEmptyState
+                  isNight={night}
+                  compact
+                  emblemIcon="sparkles-outline"
+                  title={
+                    packFilter === 'locked'
+                      ? 'Coleção completa'
                       : packFilter === 'unlocked'
-                        ? 'Nenhum conjunto liberado aqui'
-                        : 'Nenhum conjunto encontrado'}
-                  </Text>
-                  <Text style={[styles.emptyBody, { color: muted }]}>
-                    {genreFilter
-                      ? `Não há conjuntos nessa seleção para ${GENRES[genreFilter]}.`
+                        ? 'Nenhum conjunto liberado'
+                        : 'Nenhum conjunto encontrado'
+                  }
+                  description={
+                    genreFilter
+                      ? `Não há conjuntos nesta seleção para ${GENRES[genreFilter]}.`
                       : packFilter === 'locked'
-                        ? 'Você já conquistou todos os conjuntos disponíveis.'
-                        : 'Conclua leituras para ganhar créditos e liberar novos conjuntos.'}
-                  </Text>
-                  {genreFilter || packFilter !== 'all' ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                        setPackFilter('all');
-                        setGenreFilter(null);
-                      }}
-                      style={({ pressed }) => [styles.emptyAction, pressed && styles.pressed]}
-                    >
-                      <Text style={[styles.emptyActionText, { color: accent }]}>Ver todos os conjuntos</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
+                        ? 'Você já desbloqueou todos os conjuntos disponíveis.'
+                        : 'Conclua leituras para ganhar créditos e desbloquear novos stickers.'
+                  }
+                  label={hasActiveFilter ? 'Ver todos' : undefined}
+                  onPress={
+                    hasActiveFilter
+                      ? () => {
+                          if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                          setPackFilter('all');
+                          setGenreFilter(null);
+                        }
+                      : undefined
+                  }
+                />
               ) : (
                 <View style={styles.packList}>
                   {filteredPacks.map((pack) => {
@@ -713,459 +534,177 @@ export default function StickerRewardsScreen() {
                     const cost = getPackCost(pack);
                     const plan = packPlans.get(pack.id);
                     const canRedeem = Boolean(plan?.complete);
-                    const missing = plan?.missingCredits ?? cost;
-                    const a11yStatus = isUnlocked
-                      ? (isStarter ? 'Conjunto inicial, pronto para usar.' : 'Liberado, pronto para usar.')
-                      : canRedeem
-                        ? `Pronto para liberar por ${creditCountLabel(cost)}.`
-                        : missingCreditsLabel(missing, pack.genres);
+                    const genreTag = pack.campaign ? 'Natal' : formatGenreNames(pack.genres);
 
                     return (
                       <Pressable
                         key={pack.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`${pack.name}, ${pack.stickers.length} stickers. ${a11yStatus}`}
+                        accessibilityLabel={`${pack.name}, ${pack.stickers.length} stickers`}
                         onPress={() => {
                           if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                          if (pack.campaign) {
+                            setShowGift(true);
+                            return;
+                          }
                           setRedeemError('');
                           setSelectedPackId(pack.id);
                         }}
-                        style={({ pressed }) => [
-                          styles.packCard,
-                          { backgroundColor: surface, borderColor: subtleBorder },
-                          pressed && styles.pressed,
-                        ]}
+                        style={({ pressed }) => [styles.packSection, pressed && styles.pressed]}
                       >
-                        <View style={styles.packHeader}>
+                        <View style={styles.packHeading}>
                           <View style={styles.packTitleCol}>
-                            <Text style={[styles.packName, { color: ink }]}>{pack.name}</Text>
-                            <Text style={[styles.packMeta, { color: muted }]}>
-                              {formatGenreNames(pack.genres)} · {pack.stickers.length} stickers · {isStarter ? 'Inicial' : creditCountLabel(cost)}
+                            <Text numberOfLines={1} style={[styles.packName, { color: ink }]}>
+                              {pack.name}
+                            </Text>
+                            <Text numberOfLines={1} style={[styles.packMeta, { color: muted }]}>
+                              {genreTag} · {pack.stickers.length} stickers
                             </Text>
                           </View>
 
                           {isUnlocked ? (
-                            <Ionicons name="checkmark-circle" size={20} color={accent} accessible={false} />
+                            <Ionicons name="checkmark" size={17} color={accent} accessible={false} />
+                          ) : pack.campaign ? (
+                            <View style={styles.cueRow}>
+                              <Text style={[styles.cueText, { color: accent }]}>Presente</Text>
+                              <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
+                            </View>
                           ) : canRedeem ? (
-                            <View style={styles.redeemCue}>
-                              <Text style={[styles.redeemCueText, { color: accent }]}>Liberar</Text>
-                              <Ionicons name="chevron-forward" size={15} color={accent} accessible={false} />
+                            <View style={styles.cueRow}>
+                              <Text style={[styles.cueText, { color: accent }]}>Liberar</Text>
+                              <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
                             </View>
                           ) : (
-                            <Ionicons name="lock-closed-outline" size={18} color={muted} accessible={false} />
+                            <View style={styles.cueRow}>
+                              <Ionicons name="lock-closed-outline" size={13} color={muted} accessible={false} />
+                              {!isStarter ? (
+                                <Text style={[styles.lockCost, { color: muted }]}>{cost}</Text>
+                              ) : null}
+                            </View>
                           )}
                         </View>
 
                         <View
                           style={[
-                            styles.packArt,
-                            { backgroundColor: wash },
-                            !isUnlocked && !canRedeem && styles.packArtLocked,
+                            styles.stickerSheet,
+                            { backgroundColor: surface, borderColor: subtleBorder },
+                            !pack.campaign && !isUnlocked && !canRedeem && styles.stickerSheetLocked,
                           ]}
                         >
                           <StickerRow
                             ids={pack.stickers.map((sticker) => sticker.id)}
-                            size={46}
-                            gap={8}
+                            size={50}
+                            gap={12}
                             scrapbook
                           />
                         </View>
-
-                        {!isUnlocked ? (
-                          <Text
-                            style={[
-                              styles.packFootnote,
-                              { color: canRedeem ? accent : muted },
-                              canRedeem && styles.packFootnoteReady,
-                            ]}
-                          >
-                            {canRedeem
-                              ? `Disponível para liberar com ${creditCountLabel(cost)} do seu saldo.`
-                              : missingCreditsLabel(missing, pack.genres)}
-                          </Text>
-                        ) : null}
                       </Pressable>
                     );
                   })}
                 </View>
               )}
             </>
-          ) : null}
-
-          {tab === 'books' ? (
+          ) : (
             <>
-              {/* Nookly Journey-style Hero Card for Completed Books */}
-              <View style={[styles.nooklyCard, { backgroundColor: surface, borderColor: subtleBorder }]}>
-                <View style={styles.nooklyCardHeader}>
-                  <Text style={[styles.nooklySectionTitle, { color: ink }]}>Suas leituras</Text>
-                  <Text style={[styles.nooklySectionDesc, { color: muted }]}>
-                    Cada livro concluído gera 1 crédito. Confirmar o gênero direciona o crédito; sem gênero, ele vale como Universal.
-                  </Text>
-                </View>
-
-                {completedBooks.length > 0 ? (
-                  <>
-                    <View
-                      style={[
-                        styles.heroTintBanner,
-                        { backgroundColor: unclassifiedBooks.length > 0 ? pillActiveBg : wash },
-                      ]}
-                    >
-                      <View style={[styles.heroIconCircle, { backgroundColor: surface }]}>
-                        <Ionicons
-                          name={unclassifiedBooks.length > 0 ? 'book-outline' : 'checkmark-done-outline'}
-                          size={21}
-                          color={accent}
-                          accessible={false}
-                        />
-                      </View>
-                      <View style={styles.heroTintCopy}>
-                        <Text style={[styles.heroTintLabel, { color: muted }]}>
-                          {unclassifiedBooks.length > 0 ? 'Aguardando gênero' : 'Tudo classificado'}
-                        </Text>
-                        <Text style={[styles.heroTintValue, { color: ink }]}>
-                          {unclassifiedBooks.length > 0
-                            ? `${unclassifiedBooks.length} ${unclassifiedBooks.length === 1 ? 'livro' : 'livros'}`
-                            : `${completedBooks.length} ${completedBooks.length === 1 ? 'leitura' : 'leituras'}`}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={[styles.metricsRow, fontScale > 1.3 && styles.metricsStack]}>
-                      <View style={[styles.metricTile, { backgroundColor: wash }]}>
-                        <View style={styles.metricHeading}>
-                          <Ionicons name="checkmark-circle-outline" size={17} color={accent} accessible={false} />
-                          <Text style={[styles.metricValue, { color: ink }]}>
-                            {classifiedBooks.length}
-                          </Text>
-                        </View>
-                        <Text style={[styles.metricLabel, { color: muted }]}>
-                          {classifiedBooks.length === 1 ? 'classificado' : 'classificados'}
-                        </Text>
-                      </View>
-
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={openCredits}
-                        style={({ pressed }) => [
-                          styles.metricTile,
-                          { backgroundColor: wash },
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <View style={styles.metricHeadingBetween}>
-                          <View style={styles.metricHeading}>
-                            <Ionicons name="ticket-outline" size={17} color={accent} accessible={false} />
-                            <Text style={[styles.metricValue, { color: ink }]}>
-                              {creditBalance.total}
-                            </Text>
-                          </View>
-                          <Ionicons name="chevron-forward" size={14} color={muted} accessible={false} />
-                        </View>
-                        <Text style={[styles.metricLabel, { color: muted }]}>
-                          {creditBalance.total === 1 ? 'crédito no saldo' : 'créditos no saldo'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </>
-                ) : (
-                  <View style={styles.emptyBooksInline}>
-                    <Text style={[styles.emptyBody, { color: muted }]}>
-                      Ao finalizar um livro na biblioteca, ele aparece aqui com sua capa para você confirmar os gêneros.
-                    </Text>
-                    <PrimaryButton label="Ir para a biblioteca" isNight={night} onPress={openLibrary} />
-                  </View>
-                )}
-              </View>
-
-              {unclassifiedBooks.length > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <View style={styles.sectionHeaderRow}>
-                    <Text style={[styles.sectionHeading, { color: ink }]}>Aguardando gênero</Text>
-                    <View style={[styles.countPill, { backgroundColor: pillActiveBg }]}>
-                      <Text style={[styles.countPillText, { color: accent }]}>
-                        {unclassifiedBooks.length}
+              {/* Anchored editorial credit summary card */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${creditCountLabel(creditBalance.total)} disponíveis. Ver extrato.`}
+                onPress={openCredits}
+                style={({ pressed }) => [
+                  styles.creditsCard,
+                  { backgroundColor: surface, borderColor: subtleBorder },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.creditsCardTop}>
+                  <View style={styles.creditsStatCol}>
+                    <View style={styles.creditsNumberRow}>
+                      <Text style={[styles.creditsBigNum, { color: ink }]}>
+                        {creditBalance.total}
+                      </Text>
+                      <Text style={[styles.creditsUnitLabel, { color: muted }]}>
+                        {creditBalance.total === 1 ? 'crédito disponível' : 'créditos disponíveis'}
                       </Text>
                     </View>
-                  </View>
-                  <View style={styles.bookList}>
-                    {unclassifiedBooks.map((book) => renderBookCard(book, true))}
-                  </View>
-                </View>
-              ) : null}
-
-              {classifiedBooks.length > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <View style={styles.sectionHeaderRow}>
-                    <Text style={[styles.sectionHeading, { color: ink }]}>Leituras classificadas</Text>
-                    <View style={[styles.countPill, { backgroundColor: wash }]}>
-                      <Text style={[styles.countPillText, { color: muted }]}>
-                        {classifiedBooks.length}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.bookList}>
-                    {classifiedBooks.map((book) => renderBookCard(book, false))}
-                  </View>
-                </View>
-              ) : null}
-            </>
-          ) : null}
-
-          {tab === 'progress' ? (
-            <>
-              {/* Nookly Journey-style Collection Hero Card */}
-              <View style={[styles.nooklyCard, { backgroundColor: surface, borderColor: subtleBorder }]}>
-                <View style={styles.nooklyCardHeader}>
-                  <Text style={[styles.nooklySectionTitle, { color: ink }]}>Sua coleção</Text>
-                  <Text style={[styles.nooklySectionDesc, { color: muted }]}>
-                    Acompanhe seus conjuntos liberados e o ritmo de cada gênero.
-                  </Text>
-                </View>
-
-                <View style={[styles.collectionHeroBanner, { backgroundColor: pillActiveBg }]}>
-                  <View style={styles.collectionHeroTop}>
-                    <View style={[styles.heroIconCircle, { backgroundColor: surface }]}>
-                      <Ionicons name="sparkles" size={20} color={accent} accessible={false} />
-                    </View>
-                    <View style={styles.heroTintCopy}>
-                      <Text style={[styles.heroTintLabel, { color: muted }]}>Conjuntos liberados</Text>
-                      <Text style={[styles.heroTintValue, { color: ink }]}>
-                        {progress.unlockedCount} de {progress.totalPacks}
-                      </Text>
-                    </View>
-                    <Text style={[styles.collectionHeroPercent, { color: accent }]}>
-                      {collectionPercent}%
-                    </Text>
-                  </View>
-                  <View style={[styles.heroProgressTrack, { backgroundColor: surface }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { backgroundColor: accent, width: `${collectionPercent}%` as `${number}%` },
-                      ]}
-                    />
-                  </View>
-                </View>
-
-                <View style={[styles.metricsRow, fontScale > 1.3 && styles.metricsStack]}>
-                  <View style={[styles.metricTile, { backgroundColor: wash }]}>
-                    <View style={styles.metricHeading}>
-                      <Ionicons name="sparkles-outline" size={16} color={accent} accessible={false} />
-                      <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.metricValue, { color: ink }]}>
-                        {unlockedStickers}
-                      </Text>
-                    </View>
-                    <Text style={[styles.metricLabel, { color: muted }]}>
-                      de {totalStickers} stickers
+                    <Text style={[styles.creditsMeta, { color: muted }]}>
+                      {completedBooks.length === 0
+                        ? 'Cada livro concluído gera 1 crédito'
+                        : `${completedBooks.length} ${completedBooks.length === 1 ? 'livro concluído' : 'livros concluídos'}`}
                     </Text>
                   </View>
 
-                  <View style={[styles.metricTile, { backgroundColor: wash }]}>
-                    <View style={styles.metricHeading}>
-                      <Ionicons name="checkmark-done-outline" size={16} color={accent} accessible={false} />
-                      <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.metricValue, { color: ink }]}>
-                        {completedBooks.length}
-                      </Text>
-                    </View>
-                    <Text style={[styles.metricLabel, { color: muted }]}>
-                      {completedBooks.length === 1 ? 'livro lido' : 'livros lidos'}
-                    </Text>
+                  <View style={styles.extractLink}>
+                    <Text style={[styles.extractLinkText, { color: accent }]}>Extrato</Text>
+                    <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
                   </View>
+                </View>
 
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={openCredits}
-                    style={({ pressed }) => [
-                      styles.metricTile,
-                      { backgroundColor: wash },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View style={styles.metricHeadingBetween}>
-                      <View style={styles.metricHeading}>
-                        <Ionicons name="ticket-outline" size={16} color={accent} accessible={false} />
-                        <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.metricValue, { color: ink }]}>
-                          {creditBalance.total}
+                <View style={[styles.creditsDivider, { backgroundColor: subtleBorder }]} />
+
+                <Text style={[styles.creditsFootnote, { color: muted }]}>
+                  Toque em um livro para definir ou ajustar o gênero do crédito.
+                </Text>
+              </Pressable>
+
+              {completedBooks.length === 0 ? (
+                <ReadingEmptyState
+                  isNight={night}
+                  compact
+                  emblemIcon="book-outline"
+                  title="Conclua sua primeira leitura"
+                  description="Ao finalizar um livro, ele aparece aqui para confirmar o gênero e gerar créditos para sua coleção."
+                  label="Ir para a biblioteca"
+                  icon="library-outline"
+                  onPress={openLibrary}
+                />
+              ) : (
+                <>
+                  {unclassifiedBooks.length > 0 ? (
+                    <View style={styles.booksSection}>
+                      <View style={styles.booksSectionHeader}>
+                        <Text style={[styles.booksSectionTitle, { color: ink }]}>Aguardando gênero</Text>
+                        <Text style={[styles.booksSectionCount, { color: accent }]}>
+                          {unclassifiedBooks.length}
                         </Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={13} color={muted} accessible={false} />
-                    </View>
-                    <Text style={[styles.metricLabel, { color: muted }]}>
-                      {creditBalance.total === 1 ? 'crédito' : 'créditos'}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* Contextual Highlight: Pending Books OR Favorite Genre */}
-              {unclassifiedBooks.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                    setTab('books');
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionRowCard,
-                    { backgroundColor: surface, borderColor: subtleBorder },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={[styles.actionIconCircle, { backgroundColor: pillActiveBg }]}>
-                    <Ionicons name="book-outline" size={18} color={accent} accessible={false} />
-                  </View>
-                  <View style={styles.actionRowCopy}>
-                    <Text style={[styles.actionRowTitle, { color: ink }]}>
-                      {unclassifiedBooks.length}{' '}
-                      {unclassifiedBooks.length === 1
-                        ? 'livro aguardando gênero'
-                        : 'livros aguardando gênero'}
-                    </Text>
-                    <Text style={[styles.actionRowSub, { color: muted }]}>
-                      Classifique para direcionar seus créditos por gênero
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={muted} accessible={false} />
-                </Pressable>
-              ) : topGenre ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Gênero em destaque: ${GENRES[topGenre.genre]}. Ver conjuntos.`}
-                  onPress={() => openGenreInStickers(topGenre.genre)}
-                  style={({ pressed }) => [
-                    styles.featuredGenreCard,
-                    { backgroundColor: surface, borderColor: subtleBorder },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={styles.featuredGenreCopy}>
-                    <Text style={[styles.featuredEyebrow, { color: accent }]}>
-                      Gênero em destaque
-                    </Text>
-                    <Text style={[styles.featuredGenreName, { color: ink }]}>
-                      {GENRES[topGenre.genre]}
-                    </Text>
-                    <Text style={[styles.featuredGenreMeta, { color: muted }]}>
-                      {topGenre.booksRead} {topGenre.booksRead === 1 ? 'leitura' : 'leituras'} · {topGenre.unlocked} de {topGenre.total}{' '}
-                      {topGenre.total === 1 ? 'conjunto' : 'conjuntos'}
-                    </Text>
-                  </View>
-                  {topGenre.previewStickerIds.length > 0 ? (
-                    <View style={[styles.featuredStickerWell, { backgroundColor: pillActiveBg }]}>
-                      <StickerRow
-                        ids={topGenre.previewStickerIds}
-                        size={38}
-                        gap={4}
-                        scrapbook
-                      />
+                      <View style={[styles.booksCard, { backgroundColor: surface, borderColor: subtleBorder }]}>
+                        {unclassifiedBooks.map((book, index) => renderBookRow(book, true, index))}
+                      </View>
                     </View>
                   ) : null}
-                </Pressable>
-              ) : null}
 
-              {/* Interactive Visual Genre Cards */}
-              <View style={styles.sectionBlock}>
-                <View style={styles.genreSectionHeading}>
-                  <Text style={[styles.sectionHeading, { color: ink }]}>Por gênero</Text>
-                  <Text style={[styles.genreSectionSubtitle, { color: muted }]}>
-                    Toque em um gênero para ver os conjuntos disponíveis.
-                  </Text>
-                </View>
-
-                <View style={styles.genreCardList}>
-                  {sortedGenreStats.map((item) => {
-                    const percentage = Math.round((item.unlocked / Math.max(1, item.total)) * 100);
-                    const completedAll = item.unlocked >= item.total && item.total > 0;
-                    const highlightNote = item.readyPackCount > 0
-                      ? item.readyPackCount === 1
-                        ? '1 conjunto pronto para liberar'
-                        : `${item.readyPackCount} conjuntos prontos para liberar`
-                      : item.compatibleCredits > 0 && !completedAll
-                        ? `${creditCountLabel(item.compatibleCredits)} deste gênero no saldo`
-                        : null;
-
-                    return (
-                      <Pressable
-                        key={item.genre}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${GENRES[item.genre]}, ${item.unlocked} de ${item.total} conjuntos. Ver conjuntos.`}
-                        onPress={() => openGenreInStickers(item.genre)}
-                        style={({ pressed }) => [
-                          styles.genreCard,
-                          { backgroundColor: surface, borderColor: subtleBorder },
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <View style={styles.genreCardTop}>
-                          <View
-                            style={[
-                              styles.genreStickerWell,
-                              { backgroundColor: item.unlocked > 0 || item.readyPackCount > 0 ? pillActiveBg : wash },
-                            ]}
-                          >
-                            {item.featuredStickerId && STICKER_ASSETS[item.featuredStickerId] ? (
-                              <Image
-                                source={STICKER_ASSETS[item.featuredStickerId]}
-                                style={[
-                                  styles.genreStickerImg,
-                                  item.unlocked === 0 && item.readyPackCount === 0 && styles.genreStickerMuted,
-                                ]}
-                                contentFit="contain"
-                              />
-                            ) : (
-                              <Ionicons name="sparkles-outline" size={20} color={muted} accessible={false} />
-                            )}
-                          </View>
-
-                          <View style={styles.genreCardCopy}>
-                            <View style={styles.genreNameRow}>
-                              <Text style={[styles.genreCardTitle, { color: ink }]}>
-                                {GENRES[item.genre]}
-                              </Text>
-                              {completedAll ? (
-                                <Ionicons name="checkmark-circle" size={16} color={accent} accessible={false} />
-                              ) : null}
-                            </View>
-                            <Text style={[styles.bookMeta, { color: muted }]}>
-                              {item.booksRead} {item.booksRead === 1 ? 'leitura' : 'leituras'} · {item.unlocked} de {item.total}{' '}
-                              {item.total === 1 ? 'conjunto' : 'conjuntos'}
-                            </Text>
-                            {highlightNote ? (
-                              <Text style={[styles.genreHighlightNote, { color: accent }]}>
-                                {highlightNote}
-                              </Text>
-                            ) : null}
-                          </View>
-
-                          <Ionicons name="chevron-forward" size={16} color={muted} accessible={false} />
-                        </View>
-
-                        <View style={[styles.progressTrack, { backgroundColor: wash }]}>
-                          <View
-                            style={[
-                              styles.progressFill,
-                              { backgroundColor: accent, width: `${percentage}%` as `${number}%` },
-                            ]}
-                          />
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+                  {classifiedBooks.length > 0 ? (
+                    <View style={styles.booksSection}>
+                      <View style={styles.booksSectionHeader}>
+                        <Text style={[styles.booksSectionTitle, { color: ink }]}>Livros concluídos</Text>
+                        <Text style={[styles.booksSectionCount, { color: muted }]}>
+                          {classifiedBooks.length}
+                        </Text>
+                      </View>
+                      <View style={[styles.booksCard, { backgroundColor: surface, borderColor: subtleBorder }]}>
+                        {classifiedBooks.map((book, index) => renderBookRow(book, false, index))}
+                      </View>
+                    </View>
+                  ) : null}
+                </>
+              )}
             </>
-          ) : null}
+          )}
         </Animated.View>
       </ScrollView>
+
+      <ChristmasGiftSheet visible={showGift} night={night} onClose={() => setShowGift(false)} />
 
       {/* Pack Details & Redemption Sheet */}
       <LibrarySheet
         visible={Boolean(selectedPack)}
         title={selectedPack?.name ?? 'Conjunto'}
-        description={selectedPack
-          ? `${formatGenreNames(selectedPack.genres)} · ${selectedPack.stickers.length} stickers · ${selectedIsStarter ? 'Inicial' : creditCountLabel(selectedCost)}`
-          : undefined}
+        description={
+          selectedPack
+            ? `${formatGenreNames(selectedPack.genres)} · ${selectedPack.stickers.length} stickers · ${selectedIsStarter ? 'Inicial' : creditCountLabel(selectedCost)}`
+            : undefined
+        }
         onClose={closePackSheet}
         onDismiss={() => {
           const unlocked = pendingCelebrationRef.current;
@@ -1174,54 +713,56 @@ export default function StickerRewardsScreen() {
             setCelebratingPack(unlocked);
           }
         }}
-        height={Math.min(Math.round(height * 0.84), 700)}
+        height={Math.min(Math.round(height * 0.82), 680)}
         backgroundColor={surface}
         textColor={ink}
         mutedColor={muted}
-        footer={selectedPack ? (
-          <View style={styles.sheetFooter}>
-            {redeemError ? (
-              <Text style={[styles.redeemError, { color: dangerColor }]}>{redeemError}</Text>
-            ) : null}
-            {selectedUnlocked ? (
-              <View style={styles.unlockedFooterRow}>
-                <Ionicons name="checkmark-circle" size={18} color={accent} accessible={false} />
-                <Text style={[styles.unlockedText, { color: accent }]}>
-                  Disponível em Memórias e Coleções
-                </Text>
-              </View>
-            ) : selectedPlan?.complete ? (
-              <PrimaryButton
-                label={`Liberar por ${creditCountLabel(selectedPlan.cost)}`}
-                isNight={night}
-                onPress={handleRedeem}
-              />
-            ) : (
-              <>
-                <PrimaryButton
-                  label="Ir para a biblioteca"
-                  isNight={night}
-                  onPress={() => {
-                    closePackSheet();
-                    openLibrary();
-                  }}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    closePackSheet();
-                    openCredits();
-                  }}
-                  style={({ pressed }) => [styles.secondarySheetLink, pressed && styles.pressed]}
-                >
-                  <Text style={[styles.secondarySheetLinkText, { color: accent }]}>
-                    Ver meus créditos
+        footer={
+          selectedPack ? (
+            <View style={styles.sheetFooter}>
+              {redeemError ? (
+                <Text style={[styles.redeemError, { color: dangerColor }]}>{redeemError}</Text>
+              ) : null}
+              {selectedUnlocked ? (
+                <View style={styles.unlockedFooterRow}>
+                  <Ionicons name="checkmark-circle" size={18} color={accent} accessible={false} />
+                  <Text style={[styles.unlockedText, { color: accent }]}>
+                    Disponível em Memórias e Coleções
                   </Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        ) : null}
+                </View>
+              ) : selectedPlan?.complete ? (
+                <PrimaryButton
+                  label={`Liberar por ${creditCountLabel(selectedPlan.cost)}`}
+                  isNight={night}
+                  onPress={handleRedeem}
+                />
+              ) : (
+                <>
+                  <PrimaryButton
+                    label="Ir para a biblioteca"
+                    isNight={night}
+                    onPress={() => {
+                      closePackSheet();
+                      openLibrary();
+                    }}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      closePackSheet();
+                      openCredits();
+                    }}
+                    style={({ pressed }) => [styles.secondarySheetLink, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.secondarySheetLinkText, { color: accent }]}>
+                      Ver meus créditos
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          ) : null
+        }
       >
         {selectedPack ? (
           <View style={styles.sheetContent}>
@@ -1324,8 +865,10 @@ export default function StickerRewardsScreen() {
         footer={(
           <View style={styles.sheetFooter}>
             <Text style={[styles.sheetHint, { color: muted }]}>
-              {editingCreditInfo?.spentPackName
-                ? `O crédito desta obra já foi usado em ${editingCreditInfo.spentPackName}.`
+              {editingCreditInfo?.isSpent
+                ? editingCreditInfo.spentPackName
+                  ? `O crédito desta obra já foi usado em ${editingCreditInfo.spentPackName}.`
+                  : 'O crédito desta obra já foi utilizado.'
                 : 'Sem gêneros selecionados, o livro gera um crédito Universal.'}
             </Text>
             <PrimaryButton label="Salvar gêneros" isNight={night} onPress={saveBookGenres} />
@@ -1346,11 +889,11 @@ export default function StickerRewardsScreen() {
                   {editingBook.title}
                 </Text>
                 {editingBook.author ? (
-                  <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>
+                  <Text numberOfLines={1} style={[styles.bookSub, { color: muted }]}>
                     {editingBook.author}
                   </Text>
                 ) : null}
-                {!editingCreditInfo?.spentPackName ? (
+                {!editingCreditInfo?.isSpent ? (
                   <Text style={[styles.sheetBookCreditPreview, { color: accent }]}>
                     {genreDraft.length === 0
                       ? 'Gerará 1 crédito Universal'
@@ -1421,18 +964,19 @@ export default function StickerRewardsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  flexOne: { flex: 1 },
   content: {
     width: '100%',
-    maxWidth: 680,
+    maxWidth: 640,
     alignSelf: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 16,
+    paddingHorizontal: 20,
+    paddingTop: 10,
   },
-  tabStage: { gap: 16 },
-  creditPill: {
-    height: 36,
-    paddingHorizontal: 11,
+  stage: { gap: 18 },
+  pressed: controls.buttonPressed,
+
+  creditButton: {
+    minHeight: 36,
+    paddingHorizontal: 12,
     borderRadius: radii.full,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
@@ -1441,571 +985,270 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   creditCount: {
+    fontFamily: typography.ui,
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  creditUnit: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  summaryCard: {
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  summaryTop: {
-    padding: 16,
-    gap: 10,
-  },
-  summaryHeaderRow: {
+
+  albumToolbar: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    minHeight: 32,
   },
-  summaryHeadline: {
-    fontFamily: typography.editorial,
-    fontSize: 21,
-    lineHeight: 27,
-  },
-  summarySubcount: {
+  albumCount: {
+    fontFamily: typography.ui,
     fontSize: 13,
-    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
-  summaryCaption: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-  summaryCreditLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  inlineLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  inlineLinkText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  hairline: {
-    height: StyleSheet.hairlineWidth,
-  },
-  disclosureRow: {
-    minHeight: 46,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  disclosureLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  disclosureRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  disclosureActive: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  disclosureList: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  miniGenreRow: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  miniGenreCopy: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  miniGenreTitle: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  miniGenreReads: {
-    fontSize: 12,
-  },
-  miniGenreRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  miniGenreCount: {
-    fontSize: 12.5,
-    fontVariant: ['tabular-nums'],
-  },
-  miniTrack: {
-    width: 44,
-    height: 4,
-    borderRadius: radii.full,
-    overflow: 'hidden',
-  },
-  filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    flexWrap: 'wrap',
-  },
-  filterGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  filterPill: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterPillText: {
-    fontSize: 13.5,
-    fontWeight: '500',
-  },
-  filterPillTextActive: {
-    fontWeight: '600',
-  },
-  clearFilterBtn: {
+  filterTrigger: {
+    minHeight: 34,
+    paddingLeft: 10,
+    paddingRight: 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
   },
-  clearFilterText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  actionRowCard: {
-    minHeight: 68,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  actionIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionRowCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  actionRowTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
-  },
-  actionRowSub: {
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  emptyCard: {
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 20,
-    gap: 8,
-  },
-  emptyTitle: {
-    fontFamily: typography.editorial,
-    fontSize: 19,
-    lineHeight: 25,
-  },
-  emptyBody: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  emptyAction: {
-    alignSelf: 'flex-start',
-    paddingTop: 4,
-  },
-  emptyActionText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  packList: { gap: 14 },
-  packCard: {
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
-  packHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  packTitleCol: {
-    flex: 1,
-    gap: 3,
-  },
-  packName: {
-    fontFamily: typography.editorial,
-    fontSize: 21,
-    lineHeight: 27,
-  },
-  packMeta: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  redeemCue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingTop: 4,
-  },
-  redeemCueText: {
+  filterTriggerText: {
+    fontFamily: typography.ui,
     fontSize: 13.5,
     fontWeight: '600',
   },
-  packArt: {
-    minHeight: 82,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
+
+  packList: {
+    gap: 26,
   },
-  packArtLocked: {
-    opacity: 0.78,
+  packSection: {
+    gap: 10,
   },
-  packFootnote: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  packFootnoteReady: {
-    fontWeight: '600',
-  },
-  /* Nookly Profile-aligned Journey Cards (Seus livros & Conquistas) */
-  nooklyCard: {
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 18,
-    gap: 14,
-  },
-  nooklyCardHeader: {
-    gap: 3,
-  },
-  nooklySectionTitle: {
-    fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 30,
-  },
-  nooklySectionDesc: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  heroTintBanner: {
+  packHeading: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 14,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 2,
   },
-  heroIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTintCopy: {
+  packTitleCol: {
     flex: 1,
-    gap: 1,
+    gap: 2,
   },
-  heroTintLabel: {
+  packName: {
+    fontFamily: typography.editorial,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  packMeta: {
+    fontFamily: typography.ui,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  cueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  cueText: {
+    fontFamily: typography.ui,
     fontSize: 13,
     fontWeight: '600',
   },
-  heroTintValue: {
+  lockCost: {
+    fontFamily: typography.ui,
+    fontSize: 12.5,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  stickerSheet: {
+    borderRadius: radii.large,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 18,
+  },
+  stickerSheetLocked: {
+    opacity: 0.45,
+  },
+
+  creditsCard: {
+    borderRadius: radii.large,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    gap: 12,
+    marginTop: 4,
+  },
+  creditsCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  creditsStatCol: {
+    flex: 1,
+    gap: 2,
+  },
+  creditsNumberRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 7,
+  },
+  creditsBigNum: {
     fontFamily: typography.editorial,
     fontSize: 28,
     lineHeight: 34,
     fontVariant: ['tabular-nums'],
   },
-  collectionHeroBanner: {
-    padding: 15,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-    gap: 12,
+  creditsUnitLabel: {
+    fontFamily: typography.ui,
+    fontSize: 14,
+    fontWeight: '500',
   },
-  collectionHeroTop: {
+  creditsMeta: {
+    fontFamily: typography.ui,
+    fontSize: 12.5,
+  },
+  extractLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  collectionHeroPercent: {
-    fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 28,
-    fontVariant: ['tabular-nums'],
-  },
-  heroProgressTrack: {
-    height: 5,
-    borderRadius: radii.full,
-    overflow: 'hidden',
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  metricsStack: {
-    flexDirection: 'column',
-  },
-  metricTile: {
-    flexGrow: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    padding: 12,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-    gap: 6,
-  },
-  metricHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  metricHeadingBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 4,
-  },
-  metricValue: {
-    fontFamily: typography.editorial,
-    fontSize: 24,
-    lineHeight: 30,
-    fontVariant: ['tabular-nums'],
-  },
-  metricLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  emptyBooksInline: {
-    gap: 14,
-  },
-  sectionBlock: {
-    gap: 10,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  sectionHeading: {
-    fontFamily: typography.editorial,
-    fontSize: 21,
-    lineHeight: 27,
-  },
-  countPill: {
-    paddingHorizontal: 10,
+    gap: 3,
     paddingVertical: 4,
-    borderRadius: radii.full,
   },
-  countPillText: {
-    fontSize: 12,
+  extractLinkText: {
+    fontFamily: typography.ui,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  creditsDivider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  creditsFootnote: {
+    fontFamily: typography.ui,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+
+  booksSection: {
+    gap: 9,
+  },
+  booksSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  booksSectionTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  booksSectionCount: {
+    fontFamily: typography.ui,
+    fontSize: 13,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  bookList: {
-    gap: 10,
-  },
-  bookCard: {
-    borderRadius: 22,
+  booksCard: {
+    borderRadius: radii.large,
     borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  bookRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 13,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
   },
   bookCover: {
-    width: 44,
-    height: 66,
-    borderRadius: 6,
-    borderCurve: 'continuous',
+    width: 42,
+    height: 62,
+    borderRadius: 5,
   },
   bookCopy: {
     flex: 1,
-    gap: 2,
-  },
-  bookTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    lineHeight: 20,
-  },
-  bookAuthor: {
-    fontSize: 13,
-    lineHeight: 17,
-  },
-  bookCreditLine: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    marginTop: 2,
-  },
-  bookCreditLineAccent: {
-    fontWeight: '600',
-  },
-  definePill: {
-    minHeight: 34,
-    paddingHorizontal: 13,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  definePillText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  editCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bookMeta: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  /* Featured Genre & Interactive Genre Cards */
-  featuredGenreCard: {
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  featuredGenreCopy: {
-    flex: 1,
     gap: 3,
   },
-  featuredEyebrow: {
-    fontSize: 12,
+  bookTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 16.5,
+    lineHeight: 22,
+  },
+  bookGenre: {
+    fontFamily: typography.ui,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  bookStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  bookStatusText: {
+    fontFamily: typography.ui,
+    fontSize: 12.5,
+    lineHeight: 16,
+    flexShrink: 1,
+  },
+  bookStatusAccent: {
     fontWeight: '600',
   },
-  featuredGenreName: {
-    fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  featuredGenreMeta: {
+  bookSub: {
+    fontFamily: typography.ui,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 17,
   },
-  featuredStickerWell: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
+  definePill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: radii.full,
   },
-  genreSectionHeading: {
-    gap: 2,
-    paddingHorizontal: 4,
-  },
-  genreSectionSubtitle: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-  genreCardList: {
-    gap: 10,
-  },
-  genreCard: {
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  genreCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  genreStickerWell: {
-    width: 52,
-    height: 52,
-    borderRadius: 15,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  genreStickerImg: {
-    width: 38,
-    height: 38,
-  },
-  genreStickerMuted: {
-    opacity: 0.65,
-  },
-  genreCardCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  genreNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  genreCardTitle: {
-    fontFamily: typography.editorial,
-    fontSize: 19,
-    lineHeight: 24,
-  },
-  genreHighlightNote: {
+  definePillText: {
+    fontFamily: typography.ui,
     fontSize: 12.5,
     fontWeight: '600',
-    lineHeight: 17,
-    marginTop: 1,
   },
-  progressTrack: {
-    height: 4,
-    borderRadius: radii.full,
-    overflow: 'hidden',
+
+  sheetFooter: {
+    gap: 10,
   },
-  progressFill: {
-    height: '100%',
-    borderRadius: radii.full,
+  redeemError: {
+    fontFamily: typography.ui,
+    fontSize: 13,
+    textAlign: 'center',
   },
-  /* Sheets */
-  sheetContent: { gap: 18, paddingBottom: 12 },
-  redemptionBlock: { gap: 12 },
+  unlockedFooterRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  unlockedText: {
+    fontFamily: typography.ui,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  secondarySheetLink: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondarySheetLinkText: {
+    fontFamily: typography.ui,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  sheetContent: {
+    gap: 16,
+    paddingBottom: 12,
+  },
+  redemptionBlock: {
+    gap: 12,
+  },
   sheetInsetBox: {
     borderRadius: radii.medium,
     borderCurve: 'continuous',
@@ -2013,55 +1256,63 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   sheetKvRow: {
-    minHeight: 42,
-    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
   },
   sheetKvDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  sheetKvKey: { fontSize: 13.5 },
+  sheetKvKey: {
+    fontFamily: typography.ui,
+    fontSize: 13,
+  },
   sheetKvVal: {
-    fontSize: 13.5,
+    fontFamily: typography.ui,
+    fontSize: 13,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  creditsSelectionBlock: { gap: 8 },
+  creditsSelectionBlock: {
+    gap: 6,
+  },
   sheetSectionLabel: {
-    fontSize: 12.5,
+    fontFamily: typography.ui,
+    fontSize: 12,
     fontWeight: '600',
     paddingHorizontal: 2,
   },
   creditSourceRow: {
-    minHeight: 42,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   creditSourceBook: {
     flex: 1,
-    fontSize: 13.5,
+    fontFamily: typography.ui,
+    fontSize: 13,
     fontWeight: '500',
   },
   creditSourceType: {
-    fontSize: 12.5,
+    fontFamily: typography.ui,
+    fontSize: 12,
     fontWeight: '600',
   },
   substitutionNote: {
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontFamily: typography.ui,
+    fontSize: 12,
+    lineHeight: 17,
     paddingHorizontal: 2,
   },
   missingNote: {
-    fontSize: 13.5,
+    fontFamily: typography.ui,
+    fontSize: 13,
     lineHeight: 19,
-    paddingHorizontal: 2,
   },
   stickerGrid: {
     flexDirection: 'row',
@@ -2069,65 +1320,36 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   stickerTile: {
-    width: '48%',
+    width: '31%',
     flexGrow: 1,
+    minWidth: 94,
     borderRadius: radii.medium,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
+    padding: 12,
     alignItems: 'center',
     gap: 8,
   },
   stickerTileImage: {
-    width: 74,
-    height: 74,
+    width: 56,
+    height: 56,
   },
   stickerTileLabel: {
-    fontSize: 13,
-    lineHeight: 17,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  sheetFooter: {
-    gap: 8,
-    paddingTop: 10,
-  },
-  redeemError: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontFamily: typography.ui,
+    fontSize: 12,
+    lineHeight: 15,
     textAlign: 'center',
   },
-  unlockedFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 6,
-  },
-  unlockedText: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    lineHeight: 20,
-  },
-  secondarySheetLink: {
-    alignSelf: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  secondarySheetLinkText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
+
   sheetHint: {
+    fontFamily: typography.ui,
     fontSize: 12.5,
-    lineHeight: 18,
+    lineHeight: 17,
     textAlign: 'center',
   },
   genreSheetBody: {
     gap: 14,
-    paddingTop: 6,
-    paddingBottom: 8,
+    paddingBottom: 12,
   },
   sheetBookPreview: {
     flexDirection: 'row',
@@ -2139,15 +1361,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   sheetBookCover: {
-    width: 40,
-    height: 58,
+    width: 42,
+    height: 62,
     borderRadius: 5,
-    borderCurve: 'continuous',
   },
   sheetBookCreditPreview: {
+    fontFamily: typography.ui,
     fontSize: 12.5,
     fontWeight: '600',
-    lineHeight: 17,
     marginTop: 2,
   },
   genreOptions: {
@@ -2156,16 +1377,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   genreOption: {
-    minHeight: 40,
-    paddingHorizontal: 14,
+    minHeight: 38,
+    paddingHorizontal: 13,
     borderRadius: radii.full,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
+    gap: 6,
   },
-  genreOptionText: { fontSize: 14 },
-  genreOptionTextSelected: { fontWeight: '600' },
-  pressed: { opacity: 0.72 },
+  genreOptionText: {
+    fontFamily: typography.ui,
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  genreOptionTextSelected: {
+    fontWeight: '600',
+  },
 });

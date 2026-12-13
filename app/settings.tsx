@@ -1,3 +1,4 @@
+import { BETA_UNLOCK_ALL } from '@/src/config/features';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { showMenu } from '@/src/components/app-dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AMBIENCE_ICONS, AMBIENCE_LABELS, resolveAmbience } from '@/src/types/ambience';
 import { useCollectionPurchases } from '@/src/services/collection-access';
+import { useCommunity } from '@/src/services/community';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 
@@ -18,6 +20,7 @@ export default function SettingsScreen() {
   const plus = useCollectionPurchases((state) => state.plus);
   const plusDetails = useCollectionPurchases((state) => state.plusDetails);
   const owned = useCollectionPurchases((state) => state.owned);
+  const communityProfile = useCommunity((state) => state.profile);
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const palette = {
     background: isNight ? darkTheme.bg : colors.cream,
@@ -50,10 +53,41 @@ export default function SettingsScreen() {
   })();
 
   const modeLabel = AMBIENCE_LABELS[ambienceMode];
-  const links = [
+  const communityStatus = communityProfile?.chosen
+    ? communityProfile.visible
+      ? 'Público'
+      : 'Privado'
+    : undefined;
+  const communityDescription = communityProfile?.chosen
+    ? communityProfile.visible
+      ? 'Leituras, resenhas e cantinho visíveis'
+      : 'Atividades e cantinho visíveis só para você'
+    : 'Privacidade, atividades públicas e cantinho';
+  const communityIcon = communityProfile?.chosen
+    ? communityProfile.visible
+      ? 'globe-outline'
+      : 'lock-closed-outline'
+    : 'people-outline';
+  const links: readonly {
+    title: string;
+    description: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    route: Href;
+    badge?: string;
+    badgeActive?: boolean;
+  }[] = [
+    {
+      title: 'Comunidade e privacidade',
+      description: communityDescription,
+      icon: communityIcon,
+      route: '/community?view=settings',
+      badge: communityStatus,
+      badgeActive: Boolean(communityProfile?.chosen && communityProfile.visible),
+    },
+    { title: 'Importar biblioteca', description: 'Kindle, Goodreads, StoryGraph e arquivos CSV', icon: 'download-outline', route: '/library-import' },
     { title: 'Editar perfil', description: 'Foto, nome e bio', icon: 'person-outline', route: '/edit-profile' },
     { title: 'Conta e sincronização', description: 'Acesso e dados salvos', icon: 'cloud-outline', route: '/account' },
-  ] as const;
+  ];
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: palette.background }}>
@@ -78,38 +112,40 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       </View>
-      <View style={styles.section}>
-        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Assinatura e compras</Text>
-        <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.navigate('/subscription')}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}>
-              <Ionicons name="sparkles-outline" size={19} color={palette.accent} accessible={false} />
-            </View>
-            <View style={styles.copy}>
-              <Text style={[styles.label, { color: palette.text }]}>Nookly+ e compras</Text>
-              <Text
-                style={[
-                  styles.description,
-                  { color: plusDetails.status === 'grace_period' ? palette.danger : plus ? palette.accent : palette.muted },
-                ]}
-              >
-                {subscriptionDescription}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={palette.muted} />
-          </Pressable>
+      {(!BETA_UNLOCK_ALL || plus) && (
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Assinatura e compras</Text>
+          <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.navigate('/subscription')}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            >
+              <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}>
+                <Ionicons name="sparkles-outline" size={19} color={palette.accent} accessible={false} />
+              </View>
+              <View style={styles.copy}>
+                <Text style={[styles.label, { color: palette.text }]}>Nookly+ e compras</Text>
+                <Text
+                  style={[
+                    styles.description,
+                    { color: plusDetails.status === 'grace_period' ? palette.danger : plus ? palette.accent : palette.muted },
+                  ]}
+                >
+                  {subscriptionDescription}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={palette.muted} />
+            </Pressable>
+          </View>
         </View>
-      </View>
+      )}
 
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Perfil e conta</Text>
         <View style={[styles.group, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           {links.map((link, index) => (
-            <View key={link.route}>
+            <View key={String(link.route)}>
               {index > 0 ? <View style={[styles.divider, { backgroundColor: palette.border }]} /> : null}
               <Pressable accessibilityRole="button" onPress={() => router.navigate(link.route)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
                 <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}><Ionicons name={link.icon} size={19} color={palette.accent} accessible={false} /></View>
@@ -117,6 +153,27 @@ export default function SettingsScreen() {
                   <Text style={[styles.label, { color: palette.text }]}>{link.title}</Text>
                   <Text style={[styles.description, { color: palette.muted }]}>{link.description}</Text>
                 </View>
+                {link.badge ? (
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor: link.badgeActive ? palette.selection : palette.background,
+                        borderColor: link.badgeActive ? 'transparent' : palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.statusBadgeText,
+                        { color: link.badgeActive ? palette.accent : palette.muted },
+                      ]}
+                    >
+                      {link.badge}
+                    </Text>
+                  </View>
+                ) : null}
                 <Ionicons name="chevron-forward" size={18} color={palette.muted} />
               </Pressable>
             </View>
@@ -185,6 +242,8 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   label: { fontFamily: typography.ui, fontSize: 15, fontWeight: '600' },
   description: { fontSize: 13, lineHeight: 19 },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth, flexShrink: 0 },
+  statusBadgeText: { fontFamily: typography.ui, fontSize: 12, fontWeight: '600' },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 64, marginRight: 14 },
   pressed: { opacity: 0.72 },
 });

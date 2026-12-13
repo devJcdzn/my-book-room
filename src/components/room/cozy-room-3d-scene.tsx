@@ -12,9 +12,9 @@ import { Asset } from 'expo-asset';
 import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { Renderer, TextureLoader } from 'expo-three';
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AppState, Image as NativeImage, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Renderer, loadGLTexture } from '@/src/components/three-gl';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -46,7 +46,7 @@ const MODEL_ASSETS = {
 } as const;
 
 type ModelKey = keyof typeof MODEL_ASSETS;
-type RoomBook = { id: string; status: string; currentPage?: number; coverColor: string; coverUrl?: string; artwork?: BookArtwork; totalPages?: number; title?: string; author?: string };
+type RoomBook = { id: string; status: string; currentPage?: number; coverColor: string; coverUrl?: string; artwork?: BookArtwork; totalPages?: number; title?: string; author?: string; publisher?: string };
 export type RoomHit = { pieceId: string; category: RoomPiece['category']; bookId?: string };
 export type CozyRoom3DHandle = { celebrateReading: () => void; snapshot: (framing: Pick<Props, 'width' | 'height' | 'tile' | 'originY' | 'isLampOn'>, ambience?: SceneAmbience) => SkImage; hitTest: (x: number, y: number, width: number, height: number) => RoomHit | null };
 
@@ -54,6 +54,7 @@ export type RoomModelCache = Map<number, Promise<THREE.Group>>;
 
 type Props = {
   modelCache: RoomModelCache;
+  visiting?: boolean;
   layout: RoomLayout;
   books: RoomBook[];
   deskBookIds: string[];
@@ -80,12 +81,13 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-type TextureEntry = { texture: THREE.Texture; loaded: boolean; listeners: Set<(texture: THREE.Texture) => void> };
+type TextureEntry = { texture?: THREE.Texture; listeners: Set<(texture: THREE.Texture) => void> };
 type Runtime = {
   gl: ExpoWebGLRenderingContext;
   renderer: Renderer;
   scene: THREE.Scene;
   camera: THREE.OrthographicCamera;
+  cameraRotation?: number;
   modelSources: Map<ModelKey, THREE.Group>;
   shell: THREE.Group;
   pieces: THREE.Group;
@@ -93,7 +95,7 @@ type Runtime = {
   framePlanes: Map<string, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>>;
   books: Map<string, THREE.Group>;
   bookTextures: BookTexturePool;
-  textureLoader: TextureLoader;
+  pendingFrame?: number;
   textures: Map<string, TextureEntry>;
   textureCopies: Set<THREE.Texture>;
   raycaster: THREE.Raycaster;
@@ -102,6 +104,7 @@ type Runtime = {
   keyLight: THREE.DirectionalLight;
   lampLight?: THREE.PointLight;
   render: () => void;
+  requestRender: () => void;
 };
 
 const MODEL_BY_CATEGORY: Partial<Record<RoomPiece['category'], ModelKey>> = {
@@ -323,37 +326,27 @@ function addFrameSurface(root: THREE.Group) {
 function cacheTexture(runtime: Runtime, uri: string, onLoad: (texture: THREE.Texture) => void) {
   const existing = runtime.textures.get(uri);
   if (existing) {
-    if (existing.loaded) onLoad(existing.texture);
+    if (existing.texture) onLoad(existing.texture);
     else existing.listeners.add(onLoad);
     return;
   }
 
-  const entry: TextureEntry = { texture: new THREE.Texture(), loaded: false, listeners: new Set([onLoad]) };
+  const entry: TextureEntry = { listeners: new Set([onLoad]) };
   runtime.textures.set(uri, entry);
-  const loaded = (texture: THREE.Texture) => {
+  void loadGLTexture(uri).then(texture => {
+    if (runtime.textures.get(uri) !== entry) {
+      texture.dispose();
+      return;
+    }
+    entry.texture = texture;
     setSRGBEncoding(texture);
-    entry.loaded = true;
     for (const listener of entry.listeners) listener(texture);
     entry.listeners.clear();
-    runtime.render();
-  };
-  const failed = () => {
+    runtime.requestRender();
+  }, () => {
     runtime.textures.delete(uri);
     entry.listeners.clear();
-    entry.texture.dispose();
-  };
-  if (Platform.OS === 'web') {
-    entry.texture = runtime.textureLoader.load(uri, loaded, undefined, failed);
-  } else {
-    // expo-three's native loader leaves getSize rejections unhandled.
-    NativeImage.getSize(uri, (width, height) => {
-      // Expo GL uploads localUri through the data-texture path, not as a DOM image.
-      (entry.texture as THREE.Texture & { isDataTexture: boolean }).isDataTexture = true;
-      entry.texture.image = { data: { localUri: uri, width, height }, width, height };
-      entry.texture.needsUpdate = true;
-      loaded(entry.texture);
-    }, failed);
-  }
+  });
 }
 
 function cropTexture(texture: THREE.Texture, targetRatio: number) {
@@ -442,6 +435,7 @@ function updateCamera(runtime: Runtime, props: Props) {
   const distance = 24;
   runtime.camera.position.copy(target).add(new THREE.Vector3(distance * Math.cos(Math.PI / 6) * Math.cos(azimuth), distance * 0.5, distance * Math.cos(Math.PI / 6) * Math.sin(azimuth)));
   runtime.camera.lookAt(target);
+  runtime.cameraRotation = props.rotation;
 }
 
 function setupShell(runtime: Runtime, props: Props) {
@@ -567,7 +561,7 @@ function createOpenDeskBook(book: RoomBook) {
   const mesh = new THREE.Group();
   const depth = 0.35;
   const width = depth * (book.artwork?.aspect ?? 0.7);
-  const thickness = Math.min(depth * bookThickness(book.totalPages), 0.12);
+  const thickness = Math.min(depth * (book.artwork?.thickness ?? bookThickness(book.totalPages)), 0.12);
   const progress = book.totalPages ? THREE.MathUtils.clamp((book.currentPage ?? 0) / book.totalPages, 0, 1) : 0.5;
   const cover = new THREE.MeshStandardMaterial({ color: book.coverColor, roughness: 0.9 });
   const paper = new THREE.MeshStandardMaterial({ color: '#F1E5D0', roughness: 1 });
@@ -650,7 +644,7 @@ function updateBooks(runtime: Runtime, props: Props) {
       const open = id === props.timerBookId;
       const [x, z] = DESK_BOOK_OFFSETS[index];
       const width = 0.35 * (book.artwork?.aspect ?? 0.7);
-      const thickness = 0.35 * bookThickness(book.totalPages);
+      const thickness = 0.35 * (book.artwork?.thickness ?? bookThickness(book.totalPages));
       const tabletopWidth = 1.8;
       const scale = Math.min(1.6 / ROOM_DESK_SCALE, (tabletopWidth / 5) / width, 0.10 / thickness);
       if (props.layout.pieces.some(p => p.supportId === desk.id && p.supportSurfaceId === 'top' && (() => {
@@ -681,7 +675,7 @@ function updateBooks(runtime: Runtime, props: Props) {
         while (shelfOffset < shelved.length) {
           const book = shelved[shelfOffset];
           const depth = 0.35 * (book.artwork?.aspect ?? 0.7);
-          const thickness = 0.35 * bookThickness(book.totalPages);
+          const thickness = 0.35 * (book.artwork?.thickness ?? bookThickness(book.totalPages));
           const scale = Math.min(maxScale, 0.38 / depth);
           const width = thickness * scale;
           const nextSpan = span + (row.length ? gap : 0) + width;
@@ -712,8 +706,8 @@ function updateBooks(runtime: Runtime, props: Props) {
     if (!placement.parent) continue;
     let root = runtime.books.get(id);
     const artworkKey = JSON.stringify(placement.open
-      ? [placement.book.coverColor, placement.book.totalPages, placement.book.currentPage, placement.book.artwork?.aspect]
-      : [placement.book.artwork, placement.book.coverColor, placement.book.totalPages, placement.book.coverUrl, placement.book.title, placement.book.author]);
+      ? [placement.book.coverColor, placement.book.totalPages, placement.book.currentPage, placement.book.artwork?.aspect, placement.book.artwork?.thickness]
+      : [placement.book.artwork, placement.book.coverColor, placement.book.totalPages, placement.book.coverUrl, placement.book.title, placement.book.author, placement.book.publisher]);
     if (root && (root.userData.open !== Boolean(placement.open) || root.userData.artworkKey !== artworkKey)) {
       disposeRoot(root);
       runtime.books.delete(id);
@@ -724,7 +718,7 @@ function updateBooks(runtime: Runtime, props: Props) {
       root.userData.open = Boolean(placement.open);
       root.userData.artworkKey = artworkKey;
       const model = placement.open ? createOpenDeskBook(placement.book)
-        : createTexturedBook(placement.book, runtime.bookTextures, runtime.render);
+        : createTexturedBook(placement.book, runtime.bookTextures, runtime.requestRender);
       root.add(model.mesh);
       root.userData.disposeTexturedBook = model.dispose;
       root.userData.bookId = id;
@@ -932,17 +926,33 @@ function updateScene(runtime: Runtime, props: Props, present = true) {
   if (present) runtime.render();
 }
 
+function disposeRuntime(current: Runtime) {
+  if (current.pendingFrame !== undefined) cancelAnimationFrame(current.pendingFrame);
+  current.scene.traverse(object => {
+    if (object instanceof THREE.Mesh) {
+      object.userData.insetFrameGeometry?.dispose();
+      if (object.userData.ownedFrameGeometry) object.geometry.dispose();
+      if ((object.material as THREE.MeshBasicMaterial).map === contactShadowTexture) (object.material as THREE.Material).dispose();
+    }
+  });
+  for (const root of current.books.values()) disposeRoot(root);
+  current.renderer.dispose();
+  for (const texture of current.textureCopies) texture.dispose();
+  for (const entry of current.textures.values()) entry.texture?.dispose();
+  current.textures.clear();
+}
+
 export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function CozyRoom3DScene(props, ref) {
   const latest = useRef(props);
   const runtime = useRef<Runtime | null>(null);
   const [loaded, setLoaded] = useState(false);
   const loadingCollection = useRef(new Set<ModelKey>());
-  const photoKey = props.layout.pieces
+  const photoKey = useMemo(() => props.layout.pieces
     .filter((piece) => ['frame', 'poster'].includes(piece.category))
     .map(piece => {
       const cover = piece.bookId ? props.books.find(book => book.id === piece.bookId)?.artwork?.faces.cover : undefined;
       return JSON.stringify([piece.id, piece.photo, piece.photoUri, piece.bookId, cover]);
-    }).join('|');
+    }).join('|'), [props.layout.pieces, props.books]);
   const [photoUris, setPhotoUris] = useState<Record<string, string>>({});
   const resolvedProps = { ...props, photoUris };
   latest.current = resolvedProps;
@@ -988,6 +998,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
     });
     setPhotoUris(current => Object.keys(current).length === Object.keys(local).length
       && Object.entries(local).every(([id, uri]) => current[id] === uri) ? current : local);
+    if (!pending.length) return;
     void Promise.all(pending.map(async ({ id, load }) => {
       try {
         const uri = await load();
@@ -1074,10 +1085,13 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
   }), []);
 
   const onContextCreate = useCallback(async (gl: ExpoWebGLRenderingContext) => {
-    if (runtime.current) return;
+    if (runtime.current?.gl === gl) return;
+    if (runtime.current) disposeRuntime(runtime.current);
+    loadingCollection.current.clear();
+    setLoaded(false);
     let created: Runtime | undefined;
     try {
-      const renderer = new Renderer({ gl, alpha: true, antialias: true, pixelRatio: 1 });
+      const renderer = new Renderer({ gl, alpha: true, antialias: true });
       (renderer as Renderer & { outputEncoding: number }).outputEncoding = SRGB_ENCODING;
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.setClearColor('#000000', 0);
@@ -1106,12 +1120,22 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
         framePlanes: new Map(),
         books: new Map(),
         bookTextures: new Map(),
-        textureLoader: new TextureLoader(),
         textures: new Map(),
         textureCopies: new Set(),
         raycaster: new THREE.Raycaster(),
         pointer: new THREE.Vector2(),
+        requestRender: () => {
+          if (runtime.current !== nextRuntime || nextRuntime.pendingFrame !== undefined) return;
+          nextRuntime.pendingFrame = requestAnimationFrame(() => {
+            nextRuntime.pendingFrame = undefined;
+            if (runtime.current === nextRuntime) nextRuntime.render();
+          });
+        },
         render: () => {
+          if (nextRuntime.pendingFrame !== undefined) {
+            cancelAnimationFrame(nextRuntime.pendingFrame);
+            nextRuntime.pendingFrame = undefined;
+          }
           if (AppState.currentState === "inactive" || AppState.currentState === "background") return;
           renderer.render(scene, camera);
           gl.endFrameEXP();
@@ -1123,15 +1147,17 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       };
       created = nextRuntime;
       runtime.current = nextRuntime;
-      const { modelCache } = latest.current;
+      const { modelCache, visiting, layout } = latest.current;
+      // A visit has a fixed layout. Load its variants before presenting the first frame.
+      const variants = new Set(['floor', 'leftWall', 'backWall', ...layout.pieces.map(pieceModelKey)]);
       await Promise.all((Object.keys(MODEL_ASSETS) as ModelKey[]).filter(key =>
-        !(key in COLLECTION_ASSETS) && !(key in DECOR_ASSETS)
+        visiting ? variants.has(key) : !(key in COLLECTION_ASSETS) && !(key in DECOR_ASSETS)
       ).map(async key => {
         nextRuntime.modelSources.set(key, await loadModel(MODEL_ASSETS[key], modelCache));
       }));
       if (runtime.current !== created) return;
       setLoaded(true);
-      updateScene(created, latest.current);
+      if (!visiting) updateScene(created, latest.current);
     } catch (error) {
       if (created && runtime.current !== created) return;
       console.error('Falha ao iniciar a cena 3D do quarto:', error);
@@ -1147,22 +1173,27 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       console.error('Falha ao atualizar a cena 3D do quarto:', error);
       latest.current.onError();
     }
-  }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.referenceBookId, props.timerBookId, props.width, props.height, props.originY, props.tile, props.rotation, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
+  }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.referenceBookId, props.timerBookId, props.width, props.height, props.originY, props.tile, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
+
+  // Orbit gestures only change the camera. Keep furniture and book materials intact.
+  useEffect(() => {
+    const current = runtime.current;
+    if (!loaded || !current || current.cameraRotation === props.rotation) return;
+    updateCamera(current, latest.current);
+    current.render();
+  }, [loaded, props.rotation]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && runtime.current) updateScene(runtime.current, latest.current);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => () => {
     const current = runtime.current;
     if (!current) return;
-    current.scene.traverse(object => {
-      if (object instanceof THREE.Mesh) {
-        object.userData.insetFrameGeometry?.dispose();
-        if (object.userData.ownedFrameGeometry) object.geometry.dispose();
-        if ((object.material as THREE.MeshBasicMaterial).map === contactShadowTexture) (object.material as THREE.Material).dispose();
-      }
-    });
-    for (const root of current.books.values()) disposeRoot(root);
-    current.renderer.dispose();
-    for (const texture of current.textureCopies) texture.dispose();
-    for (const entry of current.textures.values()) entry.texture.dispose();
+    disposeRuntime(current);
     runtime.current = null;
   }, []);
 

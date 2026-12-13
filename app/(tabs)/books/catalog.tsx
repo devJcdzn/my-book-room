@@ -1,4 +1,4 @@
-import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
+import { selectTourBook, TourHint, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import { AppTextInput } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,6 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { ScreenHeader } from '@/src/components/screen-header';
 import { CatalogBookGrid } from '@/src/components/catalog-book-grid';
+import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { resolveAmbience } from '@/src/types/ambience';
 import { useBookSearch } from '@/src/hooks/use-book-search';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -36,16 +37,22 @@ export default function CatalogScreen() {
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const { error, hasMore, loadMore, loadMoreError, results, retry, status } = useBookSearch(query.trim() ? query : category.query);
-  const addedWorkKeys = useMemo(
-    () => new Set(books.map((book) => book.openLibraryWorkKey).filter((key): key is string => Boolean(key))),
-    [books],
-  );
+  const savedBooks = useMemo(() => {
+    const index = new Map<string, (typeof books)[number]>();
+    for (const book of books) {
+      index.set(book.id, book);
+      const key = book.openLibraryWorkKey;
+      if (key && !index.has(key)) index.set(key, book);
+    }
+    return index;
+  }, [books]);
   const hasQuery = query.trim().length > 0;
   const isShortQuery = query.trim().length === 1;
 
   const openBook = (result: BookSearchResult) => {
-    const savedBook = books.find((book) => book.openLibraryWorkKey === result.workKey);
+    const savedBook = savedBooks.get(result.workKey);
     if (savedBook) {
+      if (guided && savedBook.status === targetStatus && selectTourBook(savedBook.id)) return;
       router.navigate({ pathname: '/book-progress', params: { bookId: savedBook.id, from } });
       return;
     }
@@ -59,6 +66,7 @@ export default function CatalogScreen() {
         workKey: result.workKey,
         title: result.title,
         author: result.author,
+        authors: result.authors?.map(a => a.name),
         editionKey: result.editionKey,
         googleVolumeId: result.googleVolumeId,
         locale: result.locale,
@@ -72,6 +80,14 @@ export default function CatalogScreen() {
   };
 
   const tourStep = useTourStep();
+  const guidedPath = useLibraryStore(state => state.onboardingAnswers.path);
+  const guided = from === 'onboarding' && tourStep === TOUR.library;
+  const wishlist = targetStatus === 'want-to-read';
+  const back = () => {
+    if (guided) useLibraryStore.getState().setOnboardingStep(guidedPath === 'organize' ? TOUR.shelves : TOUR.librarySetup);
+    else if (router.canGoBack()) router.back();
+    else router.replace('/books');
+  };
   const clearSearch = () => setQuery('');
   const addBookManually = () => {
     router.navigate({
@@ -89,18 +105,20 @@ export default function CatalogScreen() {
     <View style={[styles.screen, isNight && styles.darkScreen]}>
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style={isNight ? 'light' : 'dark'} />
-      <ScreenHeader title="Catálogo" isNight={isNight} onBack={() => router.canGoBack() ? router.back() : router.replace('/books')} />
+      <ScreenHeader title="Catálogo" isNight={isNight} onBack={back} />
       <ScrollView
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 16 }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         style={[styles.screen, isNight && styles.darkScreen]}
       >
-        {from === 'onboarding' && tourStep === TOUR.library && <TourHint night={isNight}
-          title="Encontre seu primeiro livro" text="Busque pelo título ou escolha uma sugestão abaixo. Prefere um livro físico? Use o scanner."
-          action="Abrir scanner" onAction={addBookManually} skipLabel="Voltar" onSkipStep={() => router.back()} />}
+        {guided && <TourHint night={isNight}
+          title={wishlist ? 'Qual livro você quer ler?' : guidedPath === 'organize' ? 'Escolha um livro para a estante' : 'Que livro você está lendo?'}
+          text={wishlist ? 'Escolha um título para guardar em Quero ler. Você pode começar quando quiser.' : 'Busque por título ou autor. Depois de adicionar o livro, marque onde parou.'}
+          action="Cadastrar ou escanear" onAction={addBookManually} skipLabel="Depois"
+          onSkipStep={() => useLibraryStore.getState().setOnboardingStep(TOUR.goal)} />}
         <View style={[styles.searchField, isNight && styles.darkSearchField, searchFocused && { borderColor: accent }]}>
           <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="search" size={19} />
           <AppTextInput
@@ -168,28 +186,28 @@ export default function CatalogScreen() {
         ) : null}
         {status === 'empty' ? (
           hasQuery ? (
-            <View style={[styles.emptyState, isNight && styles.darkEmptyState]}>
-              <View style={styles.emptyCopy}>
-                <Text style={[styles.emptyTitle, isNight && styles.darkText]}>Não encontrou o livro?</Text>
-                <Text style={[styles.feedback, isNight && styles.darkMuted]}>Adicione pelo título que você pesquisou.</Text>
-              </View>
-              <Pressable
-                accessibilityLabel="Adicionar livro manualmente"
-                accessibilityRole="button"
-                onPress={addBookManually}
-                style={({ pressed }) => [styles.emptyAction, isNight && styles.darkEmptyAction, pressed && styles.pressed]}
-              >
-                <Ionicons color={accent} name="create-outline" size={20} />
-                <Text style={[styles.emptyActionText, isNight && styles.darkAccent]}>Adicionar manualmente</Text>
-                <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="chevron-forward" size={18} />
-              </Pressable>
-            </View>
+            <ReadingEmptyState
+              isNight={isNight}
+              compact
+              emblemIcon="search-outline"
+              title="Não encontrou este título?"
+              description="Cadastre o livro manualmente com os dados que você já tem."
+              label="Adicionar manualmente"
+              icon="create-outline"
+              onPress={addBookManually}
+            />
           ) : (
-            <Text style={[styles.feedback, isNight && styles.darkMuted]}>Nenhum título disponível agora.</Text>
+            <ReadingEmptyState
+              isNight={isNight}
+              compact
+              emblemIcon="book-outline"
+              title="Nenhum título disponível"
+              description="Tente buscar por outro termo ou explore outra categoria."
+            />
           )
         ) : null}
         {!isShortQuery && results.length ? (
-          <CatalogBookGrid addedWorkKeys={addedWorkKeys} isNight={isNight} onOpen={openBook} results={results} />
+          <CatalogBookGrid savedBooks={savedBooks} isNight={isNight} onOpen={openBook} results={results} />
         ) : null}
         {loadMoreError ? <Text style={[styles.feedback, isNight && styles.darkMuted]}>{loadMoreError}</Text> : null}
         {hasMore && results.length && !isShortQuery ? (

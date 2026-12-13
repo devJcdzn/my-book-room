@@ -1,3 +1,4 @@
+import { postStart } from '@/src/services/community';
 import { TOUR } from '@/src/utils/onboarding';
 import { selectTourBook, TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppTextInput, FieldError, formFieldStyles } from '@/src/components/app-text-input';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { BookJacketSheet } from '@/src/components/book-jacket-sheet';
 import { SpineInspection } from '@/src/components/spine-inspection';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { cropScanImage, faceLabels, nativeBookScanner, normalizeScanImage, readScanImage, type ScanDraft, type ScanImage, persistBookScan } from '@/src/services/book-scan';
@@ -28,7 +30,7 @@ import { resolveAmbience } from '@/src/types/ambience';
 import { spineMeetsResolution, type BookFace } from '@/src/types/book-artwork';
 import { scanIdentifiers } from '@/src/utils/book-scan-identifiers';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
-import { bookCoverPalette } from '@/src/types/book-artwork';
+import { bookCoverPalette, bookThickness } from '@/src/types/book-artwork';
 import type { BookSearchResult } from '@/src/types/book';
 
 const LiveBookCamera = nativeBookScanner?.supportsLiveCamera?.()
@@ -69,7 +71,7 @@ export default function BookScanner() {
   const [originals, setOriginals] = useState<Partial<Record<BookFace, { image: ScanImage; points: number[]; rectangular?: boolean }>>>({});
   const target = useLibraryStore(state => state.books.find(book => book.id === bookId));
   const [draft, setDraft] = useState<ScanDraft>({
-    faces: {}, isbn: target?.isbn, asin: target?.asin, title: target?.title ?? query, author: target?.author,
+    faces: {}, publisher: target?.publisher, isbn: target?.isbn, asin: target?.asin, title: target?.title ?? query, author: target?.author,
   });
   const existingCover = useBookCoverUri(target);
   const existingSpine = useBookCoverUri(target, 'spine');
@@ -86,6 +88,7 @@ export default function BookScanner() {
   const [sheet, setSheet] = useState<BookFace | 'details' | 'appearance' | 'results' | undefined>(face === 'spine' ? 'spine' : query ? 'details' : undefined);
   const [mode, setMode] = useState<BookFace | 'barcode'>();
   const [crop, setCrop] = useState<{ face: BookFace; image: ScanImage }>();
+  const [jacket, setJacket] = useState<ScanImage>();
   const [galleryPhoto, setGalleryPhoto] = useState(false);
   const [zoom, setZoom] = useState(1);
   const pinch = useRef<{ distance: number; zoom: number } | undefined>(undefined);
@@ -126,6 +129,17 @@ export default function BookScanner() {
     pendingGallery.current = undefined;
     open?.();
   }, []);
+
+  const importJacket = () => void run(async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+    if (result.canceled) return;
+    const image = await readScanImage(result.assets[0].uri);
+    if (image.width <= image.height || image.width < 3) {
+      setMessage('Escolha uma imagem horizontal com contracapa, lombada e capa, sem abas.');
+      return;
+    }
+    setJacket(image);
+  });
 
   const startCamera = (face: BookFace | 'barcode') => void run(async () => {
     const granted = permission?.granted || (await requestPermission()).granted;
@@ -201,7 +215,7 @@ export default function BookScanner() {
     else setPreview(await (galleryPhoto ? cropScanImage(crop.image, points) : renderCrop(crop.image, points)));
   });
 
-  const updateBookData = (key: 'title' | 'author' | 'isbn' | 'asin', value: string) => {
+  const updateBookData = (key: 'title' | 'author' | 'publisher' | 'isbn' | 'asin', value: string) => {
     setDraft(current => ({ ...current, [key]: value }));
     setResults([]);
     setMessage('');
@@ -228,7 +242,7 @@ export default function BookScanner() {
     const totalPages = Number(pages);
     const isbn = draft.isbn?.trim();
     const asin = draft.asin?.trim();
-    const keepUnknownPages = target?.totalPages === 0 && !pages.trim();
+    const keepUnknownPages = !pages.trim() && !target?.totalPages;
     if ((bookId && !target) || !title || (!keepUnknownPages && (!Number.isInteger(totalPages) || totalPages < 1 || totalPages > 99999))
       || (isbn && !isValidIsbn(isbn)) || (asin && !/^[a-z0-9]{10}$/i.test(asin))) {
       setSheet('details');
@@ -251,7 +265,7 @@ export default function BookScanner() {
         openLibraryEditionKey: existing.openLibraryEditionKey }
       : undefined;
     const coverUrl = coverChoice === 'color' ? null : edition?.coverUrl;
-    const details = { title, author: draft.author?.trim() || 'Autor desconhecido', coverColor,
+    const details = { title, publisher: draft.publisher?.trim() || undefined, author: draft.author?.trim() || 'Autor desconhecido', coverColor,
       isbn: isbn ? normalizeIsbn(isbn) : undefined, asin };
     const bookIdsBefore = new Set(store.books.map(book => book.id));
     if (existing) {
@@ -265,6 +279,7 @@ export default function BookScanner() {
     if (edition) void rememberCatalogEdition(edition).catch(() => undefined);
     const addedBook = useLibraryStore.getState().books.find(item => !bookIdsBefore.has(item.id));
     if (addedBook && selectTourBook(addedBook.id)) return;
+    if (addedBook?.status === 'reading') void postStart(addedBook);
     if (from === 'onboarding') {
       if (!selectTourBook(existing?.id)) router.dismissTo('/(tabs)/books');
     } else {
@@ -273,7 +288,7 @@ export default function BookScanner() {
   });
 
   const selectEdition = (catalog: BookSearchResult) => {
-    setDraft(value => ({ ...value, catalog, title: catalog.title,
+    setDraft(value => ({ ...value, catalog, title: catalog.title, publisher: catalog.publisher,
       author: catalog.author === 'Autor desconhecido' ? value.author : catalog.author,
       isbn: catalog.isbn ?? value.isbn }));
     if (catalog.totalPages && !target) setPages(String(catalog.totalPages));
@@ -540,6 +555,12 @@ export default function BookScanner() {
               })}
             </View>
             <View style={[styles.actionGroup, { backgroundColor: paper, borderColor: border }]}>
+              <Pressable accessibilityRole="button" disabled={busy} style={styles.actionRow} onPress={importJacket}>
+                <Ionicons name="book-outline" size={23} color={accent} />
+                <Text style={[styles.actionLabel, { color: ink }]}>Importar capa aberta</Text>
+                <Ionicons name="chevron-forward" size={17} color={muted} />
+              </Pressable>
+              <View style={[styles.divider, { backgroundColor: border }]} />
               <Pressable accessibilityRole="button" disabled={busy} style={styles.actionRow} onPress={() => startCamera('barcode')}>
                 <Ionicons name="barcode-outline" size={23} color={accent} />
                 <Text style={[styles.actionLabel, { color: ink }]}>{draft.isbn ? `ISBN ${draft.isbn}` : 'Ler código de barras'}</Text>
@@ -562,6 +583,14 @@ export default function BookScanner() {
             </Pressable>
           {!sheet && message ? <Text accessibilityRole="alert" style={{ color: muted }}>{message}</Text> : null}
           </ScrollView>
+          {jacket && <BookJacketSheet image={jacket} night={night} onClose={() => setJacket(undefined)}
+            thickness={target?.artwork?.thickness ?? draft.catalog?.thickness ?? bookThickness(Number(pages))}
+            onApply={faces => {
+              setDraft(current => ({ ...current, faces: { ...current.faces, ...faces } }));
+              setOriginals(current => ({ edge: current.edge }));
+              setCoverChoice('photo');
+              setJacket(undefined);
+            }} />}
           <LibrarySheet visible={Boolean(sheet)} onDismiss={openPendingGallery} title={sheet === 'results' ? 'Resultados do catálogo' : sheet === 'appearance' ? 'Personalizar capa' : sheet && sheet !== 'details' ? faceLabels[sheet] : 'Dados do livro'}
             onClose={() => setSheet(sheet === 'appearance' ? 'details' : undefined)} backgroundColor={paper} textColor={ink} mutedColor={muted}
             height={Math.round(height * (sheet === 'details' || sheet === 'results' ? 0.8 : sheet === 'appearance' ? 0.74 : sheet && (draft.faces[sheet] || savedFaces[sheet]) ? 0.76 : 0.58))} hasForm={sheet === 'details'}>
@@ -635,6 +664,7 @@ export default function BookScanner() {
                 {([
                   { key: 'title', label: 'Título', placeholder: 'Título do livro' },
                   { key: 'author', label: 'Autor(a)', placeholder: 'Nome do autor ou autora' },
+                  { key: 'publisher', label: 'Editora', placeholder: 'Opcional' },
                 ] as const).map(({ key, label, placeholder }) => (
                   <View key={key} style={styles.fieldGroup}>
                     <Text style={[styles.fieldLabel, { color: muted }]}>{label}</Text>

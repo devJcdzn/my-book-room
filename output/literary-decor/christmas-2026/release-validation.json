@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-02T21:47:53.056Z",
+  "baseCommit": "df4fa33",
+  "platformsExported": [
+    "ios",
+    "android"
+  ],
+  "productionPlatform": "ios",
+  "runtime": "1.2-widgets-v1",
+  "metadataSha256": "b7f2f6b6731e14c39d2fa7650ff24f533301f93b540956adaa784b3ff25fdb7a",
+  "storeVersion": "1.2.1",
+  "storeBuild": "28",
+  "nativeChanges": false,
+  "remoteClaimChecks": 15,
+  "tests": {
+    "passed": 301,
+    "skipped": 1,
+    "failed": 0
+  },
+  "androidPublication": "pending store binary verification",
+  "published": true,
+  "group": "b1c630b3-0d76-43ee-a3e6-c83a2a6a6a59",
+  "updateId": "01a238bb-0374-793a-9cec-d5274d86eedc",
+  "remoteMigrationApplied": true,
+  "previousGroup": "37cd21c6-7460-4fb7-a394-6b0bb446c802"
+}

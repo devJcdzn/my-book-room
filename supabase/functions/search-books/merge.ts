@@ -34,6 +34,7 @@ export type NormalizedBookCandidate = {
   title: string;
   subtitle?: string;
   author: string;
+  authors?: { name: string; key?: string }[];
   isbn?: string;
   isbns: string[];
   firstPublishYear?: number;
@@ -42,6 +43,7 @@ export type NormalizedBookCandidate = {
   coverId?: number;
   coverUrl?: string;
   coverSource?: CoverSource;
+  coverLanguage?: CatalogLocale;
   publisher?: string;
   publishDate?: string;
   description?: string;
@@ -68,6 +70,7 @@ export type MergedBookResult = {
   title: string;
   subtitle?: string;
   author: string;
+  authors?: { name: string; key?: string }[];
   isbn?: string;
   allIsbns: string[];
   firstPublishYear?: number;
@@ -76,6 +79,7 @@ export type MergedBookResult = {
   coverId?: number;
   coverUrl?: string;
   coverSource?: CoverSource;
+  coverLanguage?: CatalogLocale;
   publisher?: string;
   publishDate?: string;
   description?: string;
@@ -278,8 +282,13 @@ const shouldMergeCluster = (cluster: NormalizedBookCandidate[], incoming: Normal
     const existingTitle = normalizeMatchTitle(existing.title);
     const existingSurname = extractAuthorSurname(existing.author);
     if (incomingTitle.length >= 3 && existingTitle === incomingTitle) {
-      if (incomingSurname && existingSurname && incomingSurname === existingSurname) return true;
-      if (!incomingSurname || !existingSurname) return true;
+      if (!incomingSurname || incomingSurname !== existingSurname) return false;
+      const a = normalizeSearchText(incoming.author);
+      const b = normalizeSearchText(existing.author);
+      const volume = (title: string) => /(?:vol(?:ume)?\.?|livro|book|#)\s*(\d+|[ivxlcdm]+)\b/i.exec(title)?.[1];
+      if (volume(incoming.title) !== volume(existing.title)) return false;
+      return a === b || (a.includes(' ') && b.endsWith(' ' + a)) || (b.includes(' ') && a.endsWith(' ' + b));
+
     }
     return false;
   });
@@ -457,13 +466,18 @@ export const mergeBookCandidates = (
       cluster,
       (item) => sanitizeCoverUrl(item.coverUrl) ?? openLibraryCoverUrl(item.coverId),
       (item) => {
+        const effectiveCoverLang = item.coverLanguage ?? item.language;
         let s = 0;
-        if (item.language === targetLocale) s += 40;
-        if (item.source === 'google_books' && item.language === targetLocale) s += 15;
-        if (item.source === 'catalog' && item.language === targetLocale) s += 12;
-        if (item.isbn && targetLocale === 'pt' && isBrazilianIsbn(item.isbn)) s += 10;
-        if (item.isbn && targetLocale === 'es' && isSpanishIsbn(item.isbn)) s += 8;
-        if (item.coverUrl?.includes('books.google')) s += 6;
+        // Prefer English/original canonical covers for visual consistency; fall back to localized covers (e.g. Brazilian originals) when English is unavailable.
+        if (effectiveCoverLang === 'en') s += 55;
+        else if (effectiveCoverLang === undefined && item.source === 'open_library') s += 45;
+        else if (effectiveCoverLang === targetLocale) s += 25;
+
+        if (item.source === 'open_library' && item.coverId) s += 18;
+        if (item.source === 'google_books') s += 12;
+        if (item.source === 'catalog') s += 8;
+        if (effectiveCoverLang === 'pt' && item.isbn && isBrazilianIsbn(item.isbn)) s += 8;
+        if (effectiveCoverLang === 'es' && item.isbn && isSpanishIsbn(item.isbn)) s += 6;
         return s;
       },
     );
@@ -563,6 +577,7 @@ export const mergeBookCandidates = (
       title: titlePick.value,
       subtitle: titlePick.item.subtitle?.trim() || undefined,
       author: authorPick?.value ?? 'Autor desconhecido',
+      authors: cluster.find(item => item.authors?.length && item.author === authorPick?.value)?.authors,
       isbn: preferredIsbn,
       allIsbns,
       firstPublishYear,
@@ -636,5 +651,7 @@ export const rankMergedBooks = (
     return score;
   };
 
-  return [...books].sort((a, b) => scoreBook(b) - scoreBook(a));
+  return [...books].sort((a, b) => scoreBook(b) - scoreBook(a)).map(book =>
+    queryIsIsbn && book.allIsbns.includes(cleanIsbn) ? { ...book, isbn: cleanIsbn } : book,
+  );
 };

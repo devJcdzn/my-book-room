@@ -41,8 +41,8 @@ export const useBookSearch = (query: string) => {
     }
 
     const controller = new AbortController();
-    activeController.current = controller;
     const run = async () => {
+      activeController.current = controller;
       setLoadMoreError(undefined);
       setStatus('loading');
       setError(undefined);
@@ -67,17 +67,18 @@ export const useBookSearch = (query: string) => {
       }
     };
 
-    const timer = setTimeout(run, normalizedQuery.length >= 2 ? 600 : 0);
+    const isCategory = !normalizedQuery || normalizedQuery.startsWith('subject:');
+    const timer = setTimeout(run, isCategory ? 0 : 300);
     return () => {
       clearTimeout(timer);
-      controller.abort();
+      activeController.current?.abort();
     };
   }, [normalizedQuery, retryToken]);
 
   const retry = useCallback(() => setRetryToken((value) => value + 1), []);
 
   const loadMore = useCallback(async () => {
-    if (!hasMore || status === 'loadingMore') return;
+    if (!hasMore || status !== 'success' || activeController.current?.signal.aborted) return;
     activeController.current?.abort();
     const controller = new AbortController();
     activeController.current = controller;

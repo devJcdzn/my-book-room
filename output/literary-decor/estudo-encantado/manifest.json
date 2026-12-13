@@ -1,0 +1,163 @@
+{
+  "collection": "Estudo encantado",
+  "status": "pilot; app integration and mobile performance unverified",
+  "reference": "output/room-3d-prototype/glb-approved/",
+  "camera": {
+    "projection": "orthographic",
+    "elevation": 30,
+    "azimuth": 45
+  },
+  "vertical_unit": 0.816496580927726,
+  "outline_width": 0.002,
+  "price_policy": "1 compatible Fantasy or Universal credit per object; metadata only",
+  "assets": [
+    {
+      "id": "study-clasp-book",
+      "label": "Livro com fecho",
+      "file": "study-clasp-book.glb",
+      "dimensions_blender": [
+        0.3744322210550308,
+        0.4439322352409363,
+        0.10846612602472305
+      ],
+      "footprint_tiles": [
+        0.3744322210550308,
+        0.4439322352409363
+      ],
+      "height_tiles": 0.13284333156849332,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 3384,
+      "materials": [
+        "study_cover.002",
+        "study_pages.002",
+        "study_brass.004",
+        "study_outline.004"
+      ],
+      "bytes": 213164,
+      "creditCost": 1,
+      "genres": [
+        "fantasy"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ]
+    },
+    {
+      "id": "study-ink-quill",
+      "label": "Tinteiro com pena",
+      "file": "study-ink-quill.glb",
+      "dimensions_blender": [
+        0.24793445318937302,
+        0.18363673985004425,
+        0.4829844534397125
+      ],
+      "footprint_tiles": [
+        0.24793445318937302,
+        0.18363673985004425
+      ],
+      "height_tiles": 0.5915327323121576,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 5776,
+      "materials": [
+        "study_ink.002",
+        "study_brass.004",
+        "study_outline.004",
+        "study_feather.002",
+        "study_outline.004"
+      ],
+      "bytes": 340936,
+      "creditCost": 1,
+      "genres": [
+        "fantasy"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ]
+    },
+    {
+      "id": "study-reading-candle",
+      "label": "Vela de estudo",
+      "file": "study-reading-candle.glb",
+      "dimensions_blender": [
+        0.2476014643907547,
+        0.2476014643907547,
+        0.36399948596954346
+      ],
+      "footprint_tiles": [
+        0.2476014643907547,
+        0.2476014643907547
+      ],
+      "height_tiles": 0.445806503630373,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 6568,
+      "materials": [
+        "study_brass.004",
+        "study_outline.004",
+        "study_wax.002",
+        "study_flame.002",
+        "study_outline.004"
+      ],
+      "bytes": 393116,
+      "creditCost": 1,
+      "genres": [
+        "fantasy"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ]
+    }
+  ],
+  "glb_roundtrip": [
+    {
+      "id": "study-clasp-book",
+      "meshes": 2,
+      "cameras": 0,
+      "lights": 0,
+      "dimensions": [
+        0.3744322210550308,
+        0.4439322352409363,
+        0.10846612602472305
+      ],
+      "base_z": 0.0
+    },
+    {
+      "id": "study-ink-quill",
+      "meshes": 2,
+      "cameras": 0,
+      "lights": 0,
+      "dimensions": [
+        0.24793445318937302,
+        0.18363673985004425,
+        0.4829844534397125
+      ],
+      "base_z": 0.0
+    },
+    {
+      "id": "study-reading-candle",
+      "meshes": 2,
+      "cameras": 0,
+      "lights": 0,
+      "dimensions": [
+        0.2476014643907547,
+        0.2476014643907547,
+        0.36399948596954346
+      ],
+      "base_z": 0.0
+    }
+  ]
+}

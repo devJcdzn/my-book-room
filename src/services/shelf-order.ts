@@ -1,4 +1,4 @@
-import { SHELF_PROP_SLOT_WIDTH, type ShelfPropId } from '@/src/library-palette';
+import { shelfPropSlotWidth, SHELF_PROP_SLOT_WIDTH, type ShelfPropId } from '@/src/library-palette';
 import type { ShelfPropPlacement } from '@/src/store/library-store';
 import type { Book } from '@/src/types/book';
 import { bookThickness } from '@/src/types/book-artwork';
@@ -27,7 +27,7 @@ export function estimateShelfBookWidth(book: Book, measuredSpineAspect?: number)
 
 export function estimateShelfEntryWidth(entry: ShelfRowItem, measuredSpineAspect?: number): number {
   if (entry.kind === 'prop') {
-    return SHELF_PROP_SLOT_WIDTH;
+    return shelfPropSlotWidth(entry.propId);
   }
   return estimateShelfBookWidth(entry.book, measuredSpineAspect);
 }
@@ -126,12 +126,9 @@ export function buildShelfRowItems({
 
   rowProps.sort((a, b) => a.placement.position - b.placement.position || a.order - b.order);
 
-  const allowedProps = maxRowWidth !== undefined
-    ? Math.min(rowProps.length, maxPropsForShelfBooks(shelfBooks, maxRowWidth))
-    : rowProps.length;
-
   let lastInsertedAt = -1;
-  for (const entry of rowProps.slice(0, allowedProps)) {
+  for (const entry of rowProps) {
+    if (maxRowWidth !== undefined && computeRowOccupiedWidth(items) + (items.length ? SHELF_ITEM_GAP : 0) + shelfPropSlotWidth(entry.propId) > maxRowWidth) continue;
     let insertAt = Math.min(Math.max(0, entry.placement.position), items.length);
     if (insertAt <= lastInsertedAt) {
       insertAt = Math.min(lastInsertedAt + 1, items.length);
@@ -160,9 +157,16 @@ export function buildAllShelfRows({
   maxRowWidth?: number;
 }): ShelfRowItem[][] {
   const rowCount = Math.max(1, shelvesByRow.length);
-  const propCapacities = shelvesByRow.map((shelfBooks) => maxPropsForShelfBooks(shelfBooks, maxRowWidth));
   const assignedByRow: { propId: ShelfPropId; placement: ShelfPropPlacement; order: number }[][] =
     Array.from({ length: rowCount }, () => []);
+
+  const fitsRow = (rowIndex: number, propId: ShelfPropId) => {
+    const books = shelvesByRow[rowIndex] ?? [];
+    const props = assignedByRow[rowIndex];
+    const booksWidth = computeRowOccupiedWidth(books.map(book => ({ kind: 'book', key: book.id, book })));
+    const propsWidth = props.reduce((width, entry) => width + shelfPropSlotWidth(entry.propId) + SHELF_ITEM_GAP, 0);
+    return booksWidth + propsWidth + (books.length ? SHELF_ITEM_GAP : 0) + shelfPropSlotWidth(propId) <= maxRowWidth;
+  };
 
   shelfProps.forEach((propId, propIndex) => {
     const preferred = resolvePropPlacement(
@@ -173,7 +177,7 @@ export function buildAllShelfRows({
       (rIdx) => Math.min(2, shelvesByRow[rIdx]?.length ?? 0),
     );
 
-    if (assignedByRow[preferred.shelfIndex].length < propCapacities[preferred.shelfIndex]) {
+    if (fitsRow(preferred.shelfIndex, propId)) {
       assignedByRow[preferred.shelfIndex].push({ propId, placement: preferred, order: propIndex });
       return;
     }
@@ -181,7 +185,7 @@ export function buildAllShelfRows({
     // Relocate to the nearest shelf row that still has capacity for an ornament
     for (let offset = 1; offset < rowCount; offset += 1) {
       const candidateRow = (preferred.shelfIndex + offset) % rowCount;
-      if (assignedByRow[candidateRow].length < propCapacities[candidateRow]) {
+      if (fitsRow(candidateRow, propId)) {
         const relocated: ShelfPropPlacement = {
           shelfIndex: candidateRow,
           position: Math.min(preferred.position, shelvesByRow[candidateRow]?.length ?? 0),

@@ -673,7 +673,7 @@ export const getWallpaperEffectLabel = (
 
 export const DEFAULT_WALLPAPER_EFFECT_ID: LibraryWallpaperEffect['id'] = 'solid';
 
-export type ShelfPropId = 'candle' | 'plant' | 'lamp' | 'mug' | 'leaves' | 'cat' | 'hourglass' | 'globe' | 'bookend';
+export type ShelfPropId = 'christmas-candy-cane' | 'christmas-santa-hat' | 'christmas-stocking' | 'candle' | 'plant' | 'lamp' | 'mug' | 'leaves' | 'cat' | 'hourglass' | 'globe' | 'bookend';
 
 export type ShelfPropDefinition = {
   id: ShelfPropId;
@@ -682,6 +682,9 @@ export type ShelfPropDefinition = {
 };
 
 export const SHELF_PROPS: ShelfPropDefinition[] = [
+  { id: 'christmas-candy-cane', label: 'Bengala doce', description: 'Presente de Natal' },
+  { id: 'christmas-santa-hat', label: 'Gorro de Natal', description: 'Presente de Natal' },
+  { id: 'christmas-stocking', label: 'Meia de Natal', description: 'Presente de Natal' },
   { id: 'candle', label: 'Vela', description: 'Chama viva e toque para luz' },
   { id: 'plant', label: 'Plantinha', description: 'Vasinho com balanço suave' },
   { id: 'lamp', label: 'Abajur', description: 'Luminária que acende ao tocar' },
@@ -693,9 +696,12 @@ export const SHELF_PROPS: ShelfPropDefinition[] = [
   { id: 'bookend', label: 'Porta-livros', description: 'Madeira esculpida com detalhe botânico' },
 ];
 
-// Compact decorative shelf ornament footprints (max ~54px wide × ~84px tall)
-// preserving each WebP sprite's native aspect ratio so ornaments stay delicate next to books.
+// Preserve sprite aspect ratios. Hanging ornaments are larger so their attachment
+// and fabric remain legible against the shelf front.
 export const SHELF_PROP_DIMENSIONS: Record<ShelfPropId, { width: number; height: number }> = {
+  'christmas-candy-cane': { width: 33, height: 90 },
+  'christmas-santa-hat': { width: 78, height: 78 },
+  'christmas-stocking': { width: 54, height: 103 },
   candle: { width: 38, height: 37 },
   plant: { width: 52, height: 80 },
   lamp: { width: 54, height: 73 },
@@ -709,6 +715,11 @@ export const SHELF_PROP_DIMENSIONS: Record<ShelfPropId, { width: number; height:
 
 // Standardized slot footprint on a shelf row so props and books fit deterministically without horizontal scroll.
 export const SHELF_PROP_SLOT_WIDTH = 54;
+export const shelfPropSlotWidth = (id: ShelfPropId) => Math.max(SHELF_PROP_SLOT_WIDTH, SHELF_PROP_DIMENSIONS[id].width);
+
+// Hanging ornaments attach near their top, rather than standing on their bottom edge.
+export const shelfPropHang = (id: ShelfPropId, scale = 1) =>
+  id.startsWith('christmas-') ? Math.round((SHELF_PROP_DIMENSIONS[id].height - (id === 'christmas-santa-hat' ? 33 : 11)) * scale) : 0;
 
 export const MAX_SHELF_PROPS = 3;
 
@@ -724,6 +735,10 @@ export type LibraryThemePreset = {
   fairyLights: boolean;
   lightsOn: boolean;
   shelfProps: ShelfPropId[];
+};
+
+export type LibraryAppearance = Omit<LibraryThemePreset, 'id' | 'label' | 'subtitle'> & {
+  themePresetId: string | null;
 };
 
 export const LIBRARY_THEME_PRESETS: LibraryThemePreset[] = [

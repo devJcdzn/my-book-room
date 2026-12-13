@@ -208,9 +208,11 @@ export function RoomEditorPanel({
     opacity: progress.get(),
     transform: [{ translateY: (1 - progress.get()) * 24 }],
   }));
-  const railMotion = useAnimatedStyle(() => ({
-    transform: [{ translateY: -progress.get() * panelHeight / 2 }],
-  }));
+  const railTop = height * 0.5 - 108;
+  const railMotion = useAnimatedStyle(() => {
+    const shift = progress.get() * (panelHeight + Math.max(insets.bottom, 12) + 80) / 2;
+    return { transform: [{ translateY: Math.max(insets.top + 8 - railTop, -shift) }] };
+  });
   const heldArrow = useRef(false);
   const repeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopRepeat = () => {
@@ -399,7 +401,6 @@ export function RoomEditorPanel({
       icon?: Icon;
       disabled?: boolean;
       primary?: boolean;
-      quiet?: boolean;
       hud?: boolean;
       danger?: boolean;
       iconOnly?: boolean;
@@ -415,7 +416,7 @@ export function RoomEditorPanel({
       onPress={onPress}
       style={({ pressed }) => [
         options.iconOnly ? styles.iconButton : styles.button,
-        options.primary ? primary : options.hud ? surface : options.quiet ? undefined : control,
+        options.primary ? primary : options.hud ? surface : control,
         options.grow && styles.flex,
         options.disabled && !options.hud && styles.disabled,
         pressed && styles.pressed,
@@ -524,10 +525,7 @@ export function RoomEditorPanel({
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      <View style={[styles.closeControl, surface, { top: insets.top + 8, right: Math.max(insets.right, 14) }]}>
-        {action(collapsed ? "Cancelar edição" : "Fechar painel", collapsed ? finish : closePanel, { icon: "close", iconOnly: true, quiet: true })}
-      </View>
-      <Animated.View style={[styles.rail, railMotion, { left: Math.max(insets.left, 14), top: height * 0.5 - 108 }]}>
+      <Animated.View style={[styles.rail, railMotion, { left: Math.max(insets.left, 14), top: railTop }]}>
         {([
           { id: "items", label: "Móveis", icon: "cube-outline" },
           { id: "add", label: "Adicionar", icon: "add-outline" },
@@ -556,9 +554,13 @@ export function RoomEditorPanel({
           );
         })}
       </Animated.View>
-      <Animated.View style={[styles.rail, railMotion, { right: Math.max(insets.right, 14), top: height * 0.5 - 82 }]}>
+      <Animated.View style={[styles.rail, railMotion, { right: Math.max(insets.right, 14), top: railTop }]}>
+        {action(collapsed ? "Cancelar edição" : "Fechar painel", collapsed ? finish : closePanel, { icon: "close", iconOnly: true, hud: true })}
         {action("Desfazer", () => { undo(); feedback(); }, { icon: "arrow-undo-outline", iconOnly: true, hud: true, disabled: !past.length })}
         {action("Refazer", () => { redo(); feedback(); }, { icon: "arrow-redo-outline", iconOnly: true, hud: true, disabled: !future.length })}
+        {__DEV__ && collapsed && action("Abrir menu do Expo", () => require("expo-dev-client").openMenu(), {
+          icon: "code-slash-outline", iconOnly: true, hud: true,
+        })}
       </Animated.View>
       <Animated.View
         pointerEvents={collapsed ? "none" : "auto"}
@@ -630,7 +632,6 @@ export function RoomEditorPanel({
         ) : null}
           <Animated.ScrollView
             entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
-            key={collectionId ?? (activeTool === "environment" ? environmentTab : activeTool === "pieces" ? piecesTab : activeTool)}
             showsVerticalScrollIndicator
             contentContainerStyle={styles.body}
             style={styles.scroll}
@@ -1142,7 +1143,6 @@ function RoomArtPreview({ piece, book, isNight }: { piece: RoomPiece; book?: Boo
 }
 
 const styles = StyleSheet.create({
-  closeControl: { position: "absolute", width: 44, height: 44, borderRadius: 22 },
   rail: { position: "absolute", gap: 8, alignItems: "center" },
   hudButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent" },
   panel: {

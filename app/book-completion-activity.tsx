@@ -1,14 +1,13 @@
-import { PrimaryButton } from '@/src/components/primary-button';
-import { ReviewAudience } from '@/src/components/review-audience';
 import { useAuth } from '@/src/providers/auth-provider';
+import { useCommunity } from '@/src/services/community';
 import { supabase } from '@/src/services/supabase';
 import { resolveCommunityReviewKey } from '@/src/utils/book-key';
 import { CompletionShareSheet } from '@/src/components/completion-share-sheet';
-import { BookReviewSheet } from '@/src/components/book-review-sheet';
+import { BookReviewPage, type ReviewValues } from '@/src/components/book-review-page';
 import type { Book, BookCompletion } from '@/src/types/book';
 import { formatActivityDate } from '@/src/utils/completion-activity';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -32,6 +31,22 @@ export default function BookCompletionActivity() {
   const [editing, setEditing] = useState(edit === '1');
   const text = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
+
+  if (editing && book && completion) {
+    return (
+      <CompletionEditor key={completion.id} book={book} completion={completion} isNight={isNight}
+        onClose={() => edit === '1' && router.canGoBack() ? router.back() : setEditing(false)}
+        onSave={input => {
+          const store = useLibraryStore.getState();
+          if (completion.id) store.updateBookCompletion(book.id, completion.id, input);
+          else {
+            store.updateOpinion(book.id, input);
+            if (input.date) store.updateCompletedOn(book.id, input.date);
+          }
+          setEditing(false);
+        }} />
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: isNight ? darkTheme.bg : colors.cream }}>
@@ -76,17 +91,6 @@ export default function BookCompletionActivity() {
         ) : <Text style={{ color: muted }}>Conclusão indisponível.</Text>}
       </ScrollView>
       {sharing && book && completion && <CompletionShareSheet book={book} completion={completion} isNight={isNight} onClose={() => setSharing(false)} />}
-      {editing && book && completion && <CompletionEditor key={completion.id} book={book} completion={completion} isNight={isNight}
-        onClose={() => setEditing(false)} onSave={input => {
-          const store = useLibraryStore.getState();
-          if (completion.id) store.updateBookCompletion(book.id, completion.id, input);
-          else {
-            store.updateOpinion(book.id, input);
-            if (input.date) store.updateCompletedOn(book.id, input.date);
-          }
-          setEditing(false);
-        }} />}
-
     </View>
   );
 }
@@ -96,52 +100,40 @@ function CompletionEditor({ book, completion, isNight, onClose, onSave }: {
   completion: BookCompletion;
   isNight: boolean;
   onClose: () => void;
-  onSave: (completion: BookCompletion) => void;
+  onSave: (completion: ReviewValues) => void;
 }) {
-  const [draft, setDraft] = useState(completion);
-  const [date, setDate] = useState(completion.date);
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
   const { user } = useAuth();
+  const profileVisible = useCommunity(state => Boolean(state.profile?.visible));
   const isbn = book.catalogIsbn ?? book.isbn;
   const bookKey = resolveCommunityReviewKey({ workKey: book.openLibraryWorkKey, isbn });
   const canShare = Boolean(supabase && user && bookKey && (book.completions?.at(-1)?.id ?? '') === completion.id);
-  const [audience, setAudience] = useState<boolean>();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const saveLock = useRef(false);
-  const [visibilityAttempt, setVisibilityAttempt] = useState(0);
-  const [visibilityError, setVisibilityError] = useState(false);
 
-  useEffect(() => {
-    if (!canShare || !supabase || !user) return;
-    let active = true;
-    void supabase.from('community_book_reviews').select('rating')
-      .eq('user_id', user.id).eq('book_key', bookKey).maybeSingle().then(({ data, error }) => {
-        if (!active) return;
-        if (error) setVisibilityError(true);
-        else setAudience(Boolean(data));
-      });
-    return () => { active = false; };
-  }, [bookKey, canShare, user, visibilityAttempt]);
-
-  const save = async () => {
-    if (saveLock.current || !draft.rating || (canShare && audience === undefined)) return;
+  const save = async (draft: ReviewValues) => {
+    if (saveLock.current || !draft.rating) return;
     saveLock.current = true;
     setSaving(true);
     setSaveError('');
     try {
-      if (canShare && supabase && user && bookKey) {
+      if (canShare && profileVisible && supabase && user && bookKey) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user.id !== user.id) throw new Error('Sessão indisponível');
         const reviews = supabase.from('community_book_reviews');
-        const { error } = audience
-          ? await reviews.upsert({ user_id: user.id, book_key: bookKey, rating: draft.rating,
-            review: draft.notes?.trim().slice(0, 2000) || null, published_at: new Date().toISOString() },
-          { onConflict: 'user_id,book_key' })
-          : await reviews.delete().eq('user_id', user.id).eq('book_key', bookKey);
+        const { error } = await reviews.upsert(
+          {
+            user_id: user.id,
+            book_key: bookKey,
+            rating: draft.rating,
+            review: draft.notes?.trim().slice(0, 2000) || null,
+            published_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,book_key' },
+        );
         if (error) throw error;
       }
-      onSave({ ...draft, date });
+      onSave(draft);
     } catch {
       setSaveError('Não foi possível salvar a avaliação. Tente novamente.');
     } finally {
@@ -150,21 +142,13 @@ function CompletionEditor({ book, completion, isNight, onClose, onSave }: {
     }
   };
   return (
-    <BookReviewSheet book={book} isNight={isNight} visible title="Editar avaliação"
-      date={date} onDateChange={setDate}
-      rating={draft.rating} review={draft.notes ?? ''} categoryRatings={draft.categoryRatings ?? {}}
-      onRatingChange={rating => setDraft(value => ({ ...value, rating }))}
-      onReviewChange={notes => setDraft(value => ({ ...value, notes }))}
-      onCategoriesChange={categoryRatings => setDraft(value => ({ ...value, categoryRatings }))}
+    <BookReviewPage book={book} isNight={isNight} title="Editar avaliação"
+      date={completion.date} rating={completion.rating}
+      review={completion.notes ?? ''} categoryRatings={completion.categoryRatings ?? {}}
       onClose={() => { if (!saveLock.current) onClose(); }} onSave={save}
-      disabled={canShare && audience === undefined} saving={saving} error={saveError}
-      cancelLabel="Cancelar" saveLabel="Salvar alterações"
-      audience={canShare ? (audience !== undefined ? (
-        <ReviewAudience reviewPublic={audience} onChange={value => { if (!saveLock.current) setAudience(value); }} isNight={isNight} />
-      ) : visibilityError ? (
-        <PrimaryButton label="Tentar carregar visibilidade" tone="secondary" isNight={isNight}
-          onPress={() => { setVisibilityError(false); setVisibilityAttempt(value => value + 1); }} />
-      ) : <Text style={{ color: muted }}>Carregando visibilidade…</Text>) : null}
+      saving={saving}
+      error={saveError}
+      saveLabel="Salvar alterações"
     />
   );
 }

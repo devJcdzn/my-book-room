@@ -22,6 +22,12 @@ import { showAlert } from '@/src/components/app-dialog';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { PrimaryButton } from '@/src/components/primary-button';
+import {
+  ShareRoomLinkBody,
+  ShareRoomLinkFooter,
+  defaultLinkPalette,
+  useSharedRoomLinkController,
+} from '@/src/components/room/share-room-link-panel';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { ROOM_STORY_FRAME_COUNT, type SnapshotOptions } from '@/src/services/room-snapshot-service';
 import { captureShareImage, computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
@@ -51,12 +57,13 @@ type PendingShare = {
   mimeType: 'image/png' | 'video/mp4';
 };
 
-type FormatId = 'story-image' | 'story-video' | 'feed';
+type FormatId = 'story-image' | 'story-video' | 'feed' | 'link';
 
 const FORMAT_OPTIONS: readonly { id: FormatId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'story-image', label: 'Story', icon: 'phone-portrait-outline' },
   { id: 'story-video', label: 'Vídeo', icon: 'videocam-outline' },
   { id: 'feed', label: 'Feed', icon: 'grid-outline' },
+  { id: 'link', label: 'Link 3D', icon: 'link-outline' },
 ];
 
 const THEME_OPTIONS: readonly { id: SceneAmbience; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -82,7 +89,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const [selectedTheme, setSelectedTheme] = useState<SceneAmbience>();
   const theme = selectedTheme ?? roomTheme;
   const [format, setFormat] = useState<'story' | 'feed'>('story');
-  const [medium, setMedium] = useState<'image' | 'video'>('image');
+  const [medium, setMedium] = useState<'image' | 'video' | 'link'>('image');
   const [snapshots, setSnapshots] = useState<Partial<Record<SceneAmbience, string>>>({});
   const [loadedUris, setLoadedUris] = useState<Record<string, true>>({});
   const [snapshotError, setSnapshotError] = useState(false);
@@ -98,8 +105,9 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const cardRef = useRef<View>(null);
   const chromeRef = useRef<View>(null);
 
-  const isVideo = format === 'story' && medium === 'video' && Boolean(encoder);
-  const formatId: FormatId = format === 'feed' ? 'feed' : isVideo ? 'story-video' : 'story-image';
+  const isLinkMode = medium === 'link';
+  const isVideo = !isLinkMode && format === 'story' && medium === 'video' && Boolean(encoder);
+  const formatId: FormatId = isLinkMode ? 'link' : format === 'feed' ? 'feed' : isVideo ? 'story-video' : 'story-image';
   const availableFormats = useMemo(
     () => FORMAT_OPTIONS.filter(option => option.id !== 'story-video' || StoryPreview),
     [],
@@ -128,6 +136,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const muted = night ? darkTheme.textMuted : colors.muted;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   const selection = night ? darkTheme.selection : colors.sageSoft;
+  const linkPalette = useMemo(() => defaultLinkPalette(night), [night]);
 
   const stats = computeReadingStats(books, name, activeBookId);
   const roomTitle = name.trim() ? `Quarto de ${name.trim()}` : 'Meu refúgio';
@@ -183,6 +192,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     setCopied(false);
     onClose();
   };
+
+  const linkController = useSharedRoomLinkController(visible && isLinkMode, close);
 
   const sharePending = async () => {
     const item = pendingShare.current;
@@ -299,55 +310,66 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
             onSelect={id => {
               if (generating || busy) return;
               discardVideo();
+              if (id === 'link') {
+                setMedium('link');
+                return;
+              }
               setFormat(id === 'feed' ? 'feed' : 'story');
               setMedium(id === 'story-video' ? 'video' : 'image');
             }}
           />
-          <View accessibilityRole="tablist" accessibilityLabel="Iluminação do quarto" style={styles.themeRow}>
-            {THEME_OPTIONS.map(option => {
-              const selected = option.id === theme;
-              return (
-                <Pressable
-                  key={option.id}
-                  accessibilityRole="tab"
-                  accessibilityLabel={`Iluminação ${option.label}`}
-                  accessibilityState={{ selected, disabled: generating || busy }}
-                  disabled={generating || busy}
-                  onPress={() => {
-                    if (selected) return;
-                    if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                    discardVideo();
-                    setSnapshotError(false);
-                    setSelectedTheme(option.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.themePill,
-                    {
-                      backgroundColor: selected
-                        ? selection
-                        : night
-                          ? darkTheme.surfaceElevated
-                          : colors.softFill,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    name={option.icon}
-                    size={15}
-                    color={selected ? accent : muted}
-                    accessible={false}
-                  />
-                  <Text style={[styles.themePillText, { color: selected ? accent : muted }]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {!isLinkMode ? (
+            <View accessibilityRole="tablist" accessibilityLabel="Iluminação do quarto" style={styles.themeRow}>
+              {THEME_OPTIONS.map(option => {
+                const selected = option.id === theme;
+                return (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="tab"
+                    accessibilityLabel={`Iluminação ${option.label}`}
+                    accessibilityState={{ selected, disabled: generating || busy }}
+                    disabled={generating || busy}
+                    onPress={() => {
+                      if (selected) return;
+                      if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                      discardVideo();
+                      setSnapshotError(false);
+                      setSelectedTheme(option.id);
+                    }}
+                    style={({ pressed }) => [
+                      styles.themePill,
+                      {
+                        backgroundColor: selected
+                          ? selection
+                          : night
+                            ? darkTheme.surfaceElevated
+                            : colors.softFill,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name={option.icon}
+                      size={15}
+                      color={selected ? accent : muted}
+                      accessible={false}
+                    />
+                    <Text style={[styles.themePillText, { color: selected ? accent : muted }]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
       }
       footer={
+        isLinkMode ? (
+          <View style={styles.footer}>
+            <ShareRoomLinkFooter controller={linkController} palette={linkPalette} />
+          </View>
+        ) : (
         <View style={styles.footer}>
           {error ? (
             <Text accessibilityRole="alert" style={[styles.errorText, { color: night ? darkTheme.danger : colors.danger }]}>
@@ -415,8 +437,14 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
             </>
           )}
         </View>
+        )
       }
     >
+      {isLinkMode ? (
+        <View style={styles.linkContent}>
+          <ShareRoomLinkBody controller={linkController} palette={linkPalette} />
+        </View>
+      ) : (
       <View style={styles.content}>
         <View style={[styles.preview, { width: cardWidth, height: cardHeight, borderRadius: Math.round(cardWidth * 0.088) }]}>
           <View
@@ -664,6 +692,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
           ) : null}
         </View>
       </View>
+      )}
     </LibrarySheet>
   );
 }
@@ -694,6 +723,10 @@ const styles = StyleSheet.create({
   content: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  linkContent: {
+    flex: 1,
+    width: '100%',
   },
   preview: {
     alignSelf: 'center',

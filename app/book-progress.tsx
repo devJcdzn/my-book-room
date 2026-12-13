@@ -1,14 +1,14 @@
+import { selectTourBook } from '@/src/components/onboarding-tour';
+import { postCompletion, postStart } from '@/src/services/community';
 import { localDateKey } from '@/src/utils/reading-days';
-import { BookReviewSheet } from '@/src/components/book-review-sheet';
-import { ReviewAudience } from '@/src/components/review-audience';
-import { useAuth } from '@/src/providers/auth-provider';
+import { BookReviewPage, FavoriteHeart, type ReviewValues } from '@/src/components/book-review-page';
 import { BookModelPreview } from '@/src/components/book-model-preview';
 import { BookRatingBreakdown, RatingStars } from '@/src/components/book-rating';
-import { type BookCategoryRatings } from '@/src/utils/book-rating';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import { showAlert } from '@/src/components/app-dialog';
+import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import { supabase } from '@/src/services/supabase';
 import { trackEvent } from '@/src/services/analytics';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -38,7 +38,7 @@ import { LibrarySheet } from '@/src/components/library-sheet';
 import { SpineInspection } from '@/src/components/spine-inspection';
 import { BookCover } from '@/src/components/book-cover';
 import { resolveAmbience } from '@/src/types/ambience';
-import { GENRES, genresFromSubjects, suggestedGenres, type Genre } from '@/src/utils/sticker-rewards';
+import { genresFromSubjects, suggestedGenres, type Genre } from '@/src/utils/sticker-rewards';
 import { bookCatalogClient } from '@/src/services/book-catalog';
 import { isValidIsbn, normalizeIsbn, openLibraryClient, type OpenLibraryBookDetails } from '@/src/services/open-library';
 import { getPreferredCatalogLocale, normalizeCatalogLocale, resolveCommunityReviewKey } from '@/src/utils/book-key';
@@ -55,6 +55,22 @@ import type { Book, BookCollection, BookSearchResult, BookSeriesMembership } fro
 const pageLimit = 99_999;
 const amazonAssociateTag = process.env.EXPO_PUBLIC_AMAZON_ASSOCIATE_TAG?.trim();
 
+const BOOK_MENU_ICONS = {
+  pencil: 'create-outline',
+  'book.pages': 'document-text-outline',
+  trash: 'trash-outline',
+} as const;
+type BookMenuSymbol = keyof typeof BOOK_MENU_ICONS;
+let bookMenuAndroidIcons: Promise<Partial<Record<BookMenuSymbol, MenuAction['image']>>> | undefined;
+function loadBookMenuAndroidIcons() {
+  return (bookMenuAndroidIcons ??= Promise.all(
+    Object.entries(BOOK_MENU_ICONS).map(async ([symbol, iconName]) => [
+      symbol,
+      await Ionicons.getImageSource(iconName, 24, 'black'),
+    ]),
+  ).then(Object.fromEntries));
+}
+
 const amazonSearchUrlForBook = (book: Pick<Book, 'title' | 'author' | 'isbn'>) => {
   if (!amazonAssociateTag) return undefined;
 
@@ -70,6 +86,7 @@ export default function BookProgressPage() {
   const params = useLocalSearchParams<{
     bookId?: string | string[];
     complete?: string;
+    pagesFor?: string;
     preview?: string | string[];
     from?: string | string[];
     shelfId?: string | string[];
@@ -77,6 +94,7 @@ export default function BookProgressPage() {
     workKey?: string | string[];
     title?: string | string[];
     author?: string | string[];
+    authors?: string | string[];
     editionKey?: string | string[];
     googleVolumeId?: string | string[];
     locale?: string | string[];
@@ -102,6 +120,7 @@ export default function BookProgressPage() {
     return {
       workKey: previewWorkKey,
       title: previewTitle,
+      authors: params.authors ? [params.authors].flat().map(name => ({ name })) : undefined,
       author: previewAuthor || 'Autor desconhecido',
       ...(param(params.editionKey) ? { editionKey: param(params.editionKey) } : {}),
       ...(param(params.googleVolumeId) ? { googleVolumeId: param(params.googleVolumeId) } : {}),
@@ -112,7 +131,7 @@ export default function BookProgressPage() {
       ...(Number.isInteger(firstPublishYear) && firstPublishYear > 0 ? { firstPublishYear } : {}),
       ...(Number.isInteger(previewPages) && previewPages > 0 ? { totalPages: previewPages } : {}),
     };
-  }, [previewRequested, previewWorkKey, previewTitle, previewAuthor, previewPages, params.coverId, params.firstPublishYear, params.editionKey, params.googleVolumeId, params.locale, params.coverUrl, params.isbn]);
+  }, [previewRequested, previewWorkKey, previewTitle, previewAuthor, previewPages, params.authors, params.coverId, params.firstPublishYear, params.editionKey, params.googleVolumeId, params.locale, params.coverUrl, params.isbn]);
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const stackedHero = width < 360 || fontScale > 1.2;
@@ -120,7 +139,7 @@ export default function BookProgressPage() {
   const deskBookIds = useLibraryStore((state) => state.deskBookIds);
   const completingBookId = useLibraryStore((state) => state.completingBookId);
   const activeReadingTimer = useLibraryStore((state) => state.activeReadingTimer);
-  const selectActiveBook = useLibraryStore((state) => state.selectActiveBook);
+  const selectBook = useLibraryStore((state) => state.selectActiveBook);
   const removeFromDesk = useLibraryStore((state) => state.removeFromDesk);
   const reopenBook = useLibraryStore((state) => state.reopenBook);
   const startReadingTimer = useLibraryStore((state) => state.startReadingTimer);
@@ -142,12 +161,14 @@ export default function BookProgressPage() {
     source: 'open-library',
     openLibraryWorkKey: previewResult.workKey,
     openLibraryEditionKey: previewResult.editionKey,
+    publisher: previewResult.publisher,
     coverId: previewResult.coverId,
     coverUrl: previewResult.coverUrl,
     isbn: previewResult.isbn,
     firstPublishYear: previewResult.firstPublishYear,
     title: previewResult.title,
     author: previewResult.author,
+    authors: previewResult.authors,
     coverColor: deriveBookColor(previewResult.workKey),
     totalPages: previewResult.totalPages ?? 0,
     currentPage: 0,
@@ -218,16 +239,15 @@ export default function BookProgressPage() {
   const [totalDraft, setTotalDraft] = useState('');
   const [totalError, setTotalError] = useState('');
   const [editingTotal, setEditingTotal] = useState(false);
-  const { user } = useAuth();
   const [completionDate, setCompletionDate] = useState(() => localDateKey(new Date()));
-  const [completionGenres, setCompletionGenres] = useState<Genre[]>([]);
-  const [reviewPublic, setReviewPublic] = useState(true);
+  const [completionGenres, setCompletionGenres] = useState<Genre[]>(() =>
+    savedBook?.genresConfirmed ? savedBook.genres ?? [] : savedBook ? suggestedGenres(savedBook) : []);
   const [completionConfirmationVisible, setCompletionConfirmationVisible] = useState(params.complete === '1' && savedBook?.status === 'reading');
   const workKey = bookDetailsLookup?.workKey;
   const isbn = bookDetailsLookup?.isbn ?? bookForLookup?.isbn;
   const reviewKey = resolveCommunityReviewKey({ workKey, isbn });
   const [community, setCommunity] = useState<{
-    key: string; reviews: { rating: number; review: string | null; published_at: string }[];
+    key: string; reviews: { author_name?: string; rating: number; review: string | null; published_at: string }[];
     summary?: { average_rating: number | null; review_count: number };
     failed: boolean; revision: number;
   }>();
@@ -254,11 +274,15 @@ export default function BookProgressPage() {
   }, [reviewKey, reviewRefresh]));
 
   const isRereading = Boolean(savedBook?.completions?.length) && savedBook?.status !== 'completed';
-  const [reviewDraft, setReviewDraft] = useState(params.complete === '1' && !isRereading ? savedBook?.notes ?? '' : '');
   const [expandedSynopsisId, setExpandedSynopsisId] = useState<string>();
-  const [categoryRatings, setCategoryRatings] = useState<BookCategoryRatings>(params.complete === '1' && !isRereading ? savedBook?.categoryRatings ?? {} : {});
-  const [completionRatingDraft, setCompletionRatingDraft] = useState(params.complete === '1' && !isRereading ? savedBook?.rating : undefined);
-  const [pageCountPromptVisible, setPageCountPromptVisible] = useState(false);
+  const [pageCountPromptVisible, setPageCountPromptVisible] = useState(Boolean(params.pagesFor && savedBook?.totalPages === 0));
+  const [afterPages, setAfterPages] = useState(params.pagesFor);
+  const requestPages = (action: string) => {
+    setAfterPages(action);
+    setPageCountDraft('');
+    setPageCountError('');
+    setPageCountPromptVisible(true);
+  };
   const [pageCountDraft, setPageCountDraft] = useState('');
   const [pageCountError, setPageCountError] = useState('');
   const [pendingPreviewAction, setPendingPreviewAction] = useState<'reading' | 'want-to-read'>('reading');
@@ -387,26 +411,33 @@ export default function BookProgressPage() {
   const isOnDesk = deskBookIds.includes(book.id);
   const progress = book.totalPages > 0 ? Math.min(1, book.currentPage / book.totalPages) : 0;
   const completionLocked = Boolean(completingBookId);
+  const selectActiveBook = (id: string) => {
+    const selected = selectBook(id);
+    if (selected && book.status === 'want-to-read') void postStart(book);
+    return selected;
+  };
   const isReading = book.status === 'reading';
   const canComplete = book.status !== 'completed' && book.status !== 'completing';
   const requestedShelfId = param(params.shelfId);
 
-  const saveCatalogPreview = (status: 'reading' | 'want-to-read' | 'completed', totalPages: number, notes?: string, rating?: number, categories?: BookCategoryRatings, date?: string, genres?: Genre[]) => {
+  const saveCatalogPreview = (status: 'reading' | 'want-to-read' | 'completed', totalPages: number, review?: ReviewValues, genres?: Genre[]) => {
     if (!previewResult) return;
-    addOpenLibraryBook({ ...previewResult, totalPages }, {
+    addOpenLibraryBook({
+      ...previewResult, totalPages,
+      publisher: previewResult.publisher ?? details?.publishers[0],
+      thickness: previewResult.thickness ?? details?.thickness,
+    }, {
       status,
       shelfId: status !== 'completed' && requestedShelfId ? requestedShelfId : undefined,
-      notes,
-      rating,
-      categoryRatings: categories,
-      date,
+      ...review,
       genres,
     });
     const saved = useLibraryStore.getState().books.find((item) => item.id === previewResult.workKey);
     if (saved) {
+      if (status === 'reading') void postStart(saved);
       if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (param(params.from) === 'onboarding') {
-        router.dismissTo('/onboarding');
+        if (!selectTourBook(saved.id)) router.dismissTo('/(tabs)/books');
       } else {
         router.replace({ pathname: '/book-progress', params: { bookId: saved.id } });
       }
@@ -431,8 +462,21 @@ export default function BookProgressPage() {
       setPageCountError(`Informe um número entre 1 e ${pageLimit.toLocaleString('pt-BR')}.`);
       return;
     }
-    setPreviewPagesOverride(totalPages);
     setPageCountPromptVisible(false);
+    if (!isPreview) {
+      updateTotalPages(book.id, totalPages);
+      if (afterPages === 'read') {
+        if (!selectActiveBook(book.id)) showAlert('Mesa cheia', 'Remova um livro da mesa para continuar.');
+        else if (startReadingTimer(book.id)) router.replace('/reading-timer');
+      } else if (afterPages === 'progress') {
+        setPageDraft(String(book.currentPage));
+        setEditingProgress(true);
+      } else {
+        router.push({ pathname: '/reading-log', params: { bookId: book.id, ...(afterPages === 'completion' ? { mode: 'completion' } : {}) } });
+      }
+      return;
+    }
+    setPreviewPagesOverride(totalPages);
     if (previewResult) {
       void bookCatalogClient.upsertBook({
         result: { ...previewResult, totalPages },
@@ -445,45 +489,22 @@ export default function BookProgressPage() {
 
   const openCompletionConfirmation = () => {
     if (!canComplete || completionLocked) return;
-    setReviewPublic(true);
     setCompletionDate(localDateKey(new Date()));
     const confirmed = book.genresConfirmed ? book.genres ?? [] : [
       ...new Set([...suggestedGenres(book), ...genresFromSubjects(details?.subjects ?? [])]),
     ];
     setCompletionGenres(confirmed);
-    setReviewDraft(isRereading ? '' : book.notes ?? '');
-    setCompletionRatingDraft(isRereading ? undefined : book.rating);
-    setCategoryRatings(isRereading ? {} : book.categoryRatings ?? {});
     setPageCountDraft('');
     setPageCountError('');
     setCompletionConfirmationVisible(true);
   };
 
-  const confirmCompletion = () => {
-    if (!canComplete || completionLocked || !completionRatingDraft) return;
-    const syncVisibility = async () => {
-      if (!supabase || !user || !reviewKey) return;
-      const client = supabase;
-      try {
-        const { data: { session } } = await client.auth.getSession();
-        if (session?.user.id !== user.id) throw new Error('Sessão indisponível');
-        const reviews = client.from('community_book_reviews');
-        const { error } = reviewPublic
-          ? await reviews.upsert({
-            user_id: user.id,
-            book_key: reviewKey,
-            rating: completionRatingDraft,
-            review: reviewDraft.trim().slice(0, 2000) || null,
-            published_at: new Date().toISOString(),
-          }, { onConflict: 'user_id,book_key' })
-          : await reviews.delete().eq('user_id', user.id).eq('book_key', reviewKey);
-        if (error) throw error;
-        setReviewRefresh(value => value + 1);
-      } catch {
-        showAlert('Leitura concluída', reviewPublic
-          ? 'A avaliação foi salva no livro. Você pode tentar publicá-la nos detalhes.'
-          : 'A avaliação foi salva no livro. Se havia uma versão pública, confira se ela ainda aparece nos detalhes.');
-      }
+  const confirmCompletion = (review: ReviewValues) => {
+    const { rating, notes, date, isFavorite } = review;
+    if (!canComplete || completionLocked) return;
+    const syncVisibility = () => {
+      const saved = useLibraryStore.getState().books.find(item => item.id === (previewResult?.workKey ?? book.id));
+      if (saved) void postCompletion(saved, rating, notes);
     };
     Keyboard.dismiss();
     if (isPreview) {
@@ -492,25 +513,25 @@ export default function BookProgressPage() {
         setPageCountError(`Informe um número entre 1 e ${pageLimit.toLocaleString('pt-BR')}.`);
         return;
       }
-      saveCatalogPreview('completed', totalPages, reviewDraft, completionRatingDraft, categoryRatings, completionDate, completionGenres);
+      saveCatalogPreview('completed', totalPages, review, completionGenres);
       void syncVisibility();
       setCompletionConfirmationVisible(false);
       return;
     }
     if (book.status === 'want-to-read') {
-      completeBook(book.id, { notes: reviewDraft, rating: completionRatingDraft, categoryRatings, date: completionDate, genres: completionGenres });
+      completeBook(book.id, { ...review, genres: completionGenres });
       void syncVisibility();
       setCompletionConfirmationVisible(false);
       router.back();
       return;
     }
-    updateOpinion(book.id, { notes: reviewDraft.trim(), rating: completionRatingDraft, categoryRatings });
+    updateOpinion(book.id, { notes: notes.trim(), rating, categoryRatings: review.categoryRatings });
     setBookGenres(book.id, completionGenres);
     setCompletionConfirmationVisible(false);
     if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.back();
     setTimeout(() => {
-      requestCompletion(book.id, completionDate);
+      requestCompletion(book.id, date, isFavorite);
       if (useLibraryStore.getState().completingBookId === book.id) void syncVisibility();
     }, 180);
   };
@@ -549,6 +570,7 @@ export default function BookProgressPage() {
   };
 
   const openReadingLog = (mode?: 'completion') => {
+    if (!book.totalPages && !isPreview) return requestPages(mode ?? 'register');
     if (!mode) trackEvent('reading_action_used', { action: 'register', surface: 'book' });
     router.push({ pathname: '/reading-log', params: { bookId: book.id, ...(mode ? { mode } : {}) } });
   };
@@ -585,6 +607,25 @@ export default function BookProgressPage() {
     });
   };
 
+  if (completionConfirmationVisible) {
+    return (
+      <BookReviewPage
+        book={book} isNight={isNight} title="Concluir leitura"
+        date={completionDate}
+        rating={isRereading ? undefined : book.rating}
+        review={isRereading ? '' : book.notes ?? ''}
+        categoryRatings={isRereading ? {} : book.categoryRatings ?? {}}
+        onClose={() => params.complete === '1' && router.canGoBack() ? router.back() : setCompletionConfirmationVisible(false)} onSave={confirmCompletion}
+        saveLabel="Concluir leitura" disabled={completionLocked}
+        genres={completionGenres} onGenresChange={setCompletionGenres}
+        pageCount={pageCountDraft} pageCountError={pageCountError}
+        onPageCountChange={isPreview && book.totalPages < 1
+          ? value => { setPageCountDraft(value); setPageCountError(''); }
+          : undefined}
+      />
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -619,9 +660,17 @@ export default function BookProgressPage() {
                   disabled={completionLocked}
                 />
               ) : null}
-              <RoundButton accessibilityLabel="Editar livro" icon="create-outline"
-                onPress={() => router.push({ pathname: '/book-scanner', params: { bookId: book.id } })} palette={palette} />
-              <RoundButton accessibilityLabel="Remover da biblioteca" icon="trash-outline" onPress={confirmRemove} palette={palette} destructive />
+              <BookOptionsMenu
+                isNight={isNight}
+                palette={palette}
+                onEdit={() => router.push({ pathname: '/book-scanner', params: { bookId: book.id } })}
+                onEditTotal={() => {
+                  setTotalError('');
+                  setTotalDraft(book.totalPages ? String(book.totalPages) : '');
+                  setEditingTotal(true);
+                }}
+                onRemove={confirmRemove}
+              />
             </View>
           ) : <View style={styles.menuTrigger} />}
         </View>
@@ -663,7 +712,23 @@ export default function BookProgressPage() {
           </View>
           <View style={[styles.heroCopy, stackedHero && styles.heroCopyStacked]}>
             <Text selectable style={[styles.title, { color: palette.text, textAlign: stackedHero ? 'center' : 'left' }]}>{book.title}</Text>
-            <Text selectable style={[styles.author, { color: palette.muted }]}>{book.author}</Text>
+            <View style={[styles.authorLinks, stackedHero && styles.authorLinksCentered]}>
+              {(book.authors?.length ? book.authors : [{ name: book.author, key: undefined }]).map(({ name, key }) => (
+                <Pressable
+                  key={key ?? name}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Ver detalhes do autor ${name}`}
+                  onPress={() => {
+                    if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                    router.push({ pathname: '/author', params: { name, authorKey: key ?? '' } });
+                  }}
+                  style={({ pressed }) => [styles.authorLinkButton, pressed && styles.pressed]}
+                >
+                  <Text numberOfLines={1} style={[styles.author, { color: palette.accent }]}>{name}</Text>
+                  <Ionicons name="chevron-forward" size={13} color={palette.accent} accessible={false} />
+                </Pressable>
+              ))}
+            </View>
             <Pressable
               accessibilityRole={isPreview ? 'text' : 'button'}
               accessibilityLabel={
@@ -680,17 +745,18 @@ export default function BookProgressPage() {
                 styles.bookStatus,
                 stackedHero && { alignSelf: 'center' },
                 {
-                  backgroundColor: book.status === 'completed'
-                    ? (isNight ? '#304337' : '#dceadf')
-                    : isOnDesk ? (isNight ? '#383e50' : '#e2e8f5')
-                      : book.status === 'want-to-read' ? (isNight ? '#463927' : '#f1e5cd') : palette.surface,
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
                 },
                 !isPreview && pressed && styles.pressed,
               ]}
             >
-              <Ionicons color={palette.text}
-                name={book.status === 'completed' ? 'checkmark' : isOnDesk ? 'book' : book.status === 'want-to-read' ? 'bookmark-outline' : 'book-outline'}
-                size={13} />
+              <Ionicons
+                color={book.status === 'completed' || isOnDesk ? palette.accent : palette.muted}
+                name={book.status === 'completed' ? 'checkmark-circle' : isOnDesk ? 'book' : book.status === 'want-to-read' ? 'bookmark-outline' : 'library-outline'}
+                size={13}
+                accessible={false}
+              />
               <Text numberOfLines={1} style={[styles.bookStatusText, { color: palette.text }]}>
                 {isPreview ? 'Catálogo' : book.status === 'completed' ? 'Concluído'
                   : isOnDesk ? 'Na mesa' : book.status === 'want-to-read' ? 'Quero ler' : 'Na biblioteca'}
@@ -699,6 +765,10 @@ export default function BookProgressPage() {
                 <Ionicons color={palette.muted} name="chevron-down" size={11} accessible={false} />
               ) : null}
             </Pressable>
+            {isRereading && (
+              <FavoriteHeart selected={!!book.isFavorite} isNight={isNight}
+                onChange={isFavorite => updateOpinion(book.id, { isFavorite })} />
+            )}
             {!isPreview && book.status === 'completed' && (
               <Pressable accessibilityRole="button" accessibilityLabel="Editar data da conclusão"
                 onPress={() => openReadingLog('completion')}
@@ -725,6 +795,10 @@ export default function BookProgressPage() {
               if (Platform.OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               if (activeReadingTimer) {
                 router.replace('/reading-timer');
+                return;
+              }
+              if (!book.totalPages) {
+                requestPages('read');
                 return;
               }
               if (!selectActiveBook(book.id)) {
@@ -826,63 +900,37 @@ export default function BookProgressPage() {
                     { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
                   ]}
                 >
-                  <Ionicons color={cardPalette.accent} name="albums-outline" size={19} accessible={false} />
+                  <Ionicons color={cardPalette.accent} name="albums-outline" size={18} accessible={false} />
                 </View>
               )}
 
               <View style={styles.collectionCopy}>
-                <View style={styles.collectionBadgeRow}>
-                  <Text style={[styles.collectionEyebrow, { color: cardPalette.accent }]}>
-                    Coleção
-                  </Text>
-                  {activeSeriesMembership.position ? (
-                    <View
-                      style={[
-                        styles.collectionPositionBadge,
-                        { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
-                      ]}
-                    >
-                      <Text style={[styles.collectionPositionText, { color: cardPalette.accent }]}>
-                        {activeSeriesMembership.totalBooks
-                          ? `Livro ${activeSeriesMembership.position} de ${activeSeriesMembership.totalBooks}`
-                          : `Livro ${activeSeriesMembership.position}`}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
                 <Text numberOfLines={1} style={[styles.collectionTitle, { color: cardPalette.text }]}>
                   {activeSeriesMembership.title}
                 </Text>
                 <Text numberOfLines={1} style={[styles.collectionSubtitle, { color: cardPalette.muted }]}>
-                  {collectionProgress
-                    ? `${collectionProgress.completedCount}/${collectionProgress.totalBooks} concluídos · ${collectionProgress.inLibraryCount} no acervo`
-                    : 'Ver ordem de leitura da série'}
+                  {[
+                    activeSeriesMembership.position
+                      ? (activeSeriesMembership.totalBooks
+                        ? `Livro ${activeSeriesMembership.position} de ${activeSeriesMembership.totalBooks}`
+                        : `Livro ${activeSeriesMembership.position}`)
+                      : null,
+                    collectionProgress
+                      ? `${collectionProgress.completedCount}/${collectionProgress.totalBooks} concluídos`
+                      : 'Ver ordem da coleção',
+                  ].filter(Boolean).join(' · ')}
                 </Text>
               </View>
 
-              <View
-                style={[
-                  styles.collectionActionPill,
-                  { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
-                ]}
-              >
-                <Ionicons color={cardPalette.accent} name="chevron-forward" size={17} accessible={false} />
-              </View>
+              <Ionicons color={cardPalette.muted} name="chevron-forward" size={17} accessible={false} />
             </View>
           </Pressable>
         ) : null}
 
         <View style={[styles.progressCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
           <View style={styles.progressHeading}>
-            <Text style={[styles.sectionLabel, { color: cardPalette.muted }]}>Progresso</Text>
-            <Text style={[styles.progressPercent, { color: cardPalette.text }]}>{Math.round(progress * 100)}%</Text>
-          </View>
-          <View accessible accessibilityRole="progressbar" accessibilityLabel="Progresso da leitura" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={[styles.progressTrack, { backgroundColor: cardPalette.surfaceStrong }]}>
-            <View style={[styles.progressFill, { backgroundColor: cardPalette.accent, width: `${progress * 100}%` }]} />
-          </View>
-          {isReading && !isPreview ? (
-            <View style={styles.progressActions}>
-              {editingProgress ? (
+            {isReading && !isPreview ? (
+              editingProgress ? (
                 <View style={styles.pageInputGroup}>
                   <AppTextInput
                     accessibilityLabel={`Página atual de ${book.title}`}
@@ -896,44 +944,45 @@ export default function BookProgressPage() {
                     style={[styles.pageInput, { color: cardPalette.text, borderColor: cardPalette.border }]}
                     value={pageDraft ?? String(book.currentPage)}
                   />
-                  <Text style={[styles.pageTotal, { color: cardPalette.muted }]}>/ {book.totalPages} páginas</Text>
-                  <Pressable accessibilityLabel="Corrigir página" accessibilityRole="button" onPress={() => commitPage()} style={styles.progressIconButton}>
-                    <Ionicons color={cardPalette.text} name="checkmark" size={19} />
+                  <Text style={[styles.pageTotal, { color: cardPalette.muted }]}>/ {book.totalPages} págs</Text>
+                  <Pressable accessibilityLabel="Salvar página" accessibilityRole="button" onPress={() => commitPage()} style={styles.progressCompactBtn}>
+                    <Ionicons color={cardPalette.accent} name="checkmark" size={19} />
                   </Pressable>
-                  <Pressable accessibilityLabel="Cancelar edição do progresso" accessibilityRole="button" onPress={() => { setPageDraft(undefined); setEditingProgress(false); }} style={styles.progressIconButton}>
-                    <Ionicons color={cardPalette.muted} name="close" size={19} />
+                  <Pressable accessibilityLabel="Cancelar edição" accessibilityRole="button" onPress={() => { setPageDraft(undefined); setEditingProgress(false); }} style={styles.progressCompactBtn}>
+                    <Ionicons color={cardPalette.muted} name="close" size={18} />
                   </Pressable>
                 </View>
               ) : (
-                <View style={styles.pageDisplayRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Atualizar página atual"
+                  onPress={() => {
+                    if (!book.totalPages) return requestPages('progress');
+                    setPageDraft(String(book.currentPage));
+                    setEditingProgress(true);
+                  }}
+                  style={({ pressed }) => [styles.pageDisplayTrigger, pressed && styles.pressed]}
+                >
                   <Text style={[styles.pageCount, { color: cardPalette.text }]}>
-                    {book.currentPage} <Text style={{ color: cardPalette.muted, fontWeight: '400' }}>/ {book.totalPages} páginas</Text>
+                    {book.totalPages
+                      ? <>{book.currentPage} <Text style={{ color: cardPalette.muted, fontWeight: '400' }}>/ {book.totalPages} páginas</Text></>
+                      : 'Informar páginas'}
                   </Text>
-                  <Pressable
-                    accessibilityLabel="Corrigir página"
-                    accessibilityRole="button"
-                    onPress={() => { setPageDraft(String(book.currentPage)); setEditingProgress(true); }}
-                    style={styles.progressIconButton}
-                  >
-                    <Ionicons color={cardPalette.muted} name="create-outline" size={19} />
-                  </Pressable>
-                </View>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setTotalError('');
-                  setTotalDraft(String(book.totalPages));
-                  setEditingTotal((value) => !value);
-                }}
-                style={styles.textAction}
-              >
-                <Text style={[styles.textActionLabel, { color: cardPalette.muted }]}>Editar total</Text>
-              </Pressable>
-            </View>
-          ) : book.status === 'completed' ? (
-            <Text style={[styles.completedLabel, { color: cardPalette.text }]}>Leitura concluída · {book.totalPages} páginas</Text>
-          ) : <Text style={[styles.completedLabel, { color: cardPalette.muted }]}>{book.totalPages > 0 ? `0 / ${book.totalPages} páginas` : 'Total de páginas não informado'}</Text>}
+                  <Ionicons color={cardPalette.muted} name="pencil-outline" size={14} accessible={false} />
+                </Pressable>
+              )
+            ) : (
+              <Text style={[styles.pageCount, { color: book.status === 'completed' ? cardPalette.text : cardPalette.muted }]}>
+                {book.status === 'completed'
+                  ? `Concluído${book.totalPages ? ` · ${book.totalPages} págs` : ''}`
+                  : book.totalPages > 0 ? `0 / ${book.totalPages} páginas` : 'Páginas não informadas'}
+              </Text>
+            )}
+            <Text style={[styles.progressPercent, { color: cardPalette.accent }]}>{Math.round(progress * 100)}%</Text>
+          </View>
+          <View accessible accessibilityRole="progressbar" accessibilityLabel="Progresso da leitura" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={[styles.progressTrack, { backgroundColor: cardPalette.surfaceStrong }]}>
+            <View style={[styles.progressFill, { backgroundColor: cardPalette.accent, width: `${progress * 100}%` }]} />
+          </View>
           {editingTotal ? (
             <View>
               <View style={styles.totalEditor}>
@@ -951,7 +1000,7 @@ export default function BookProgressPage() {
                   value={totalDraft}
                 />
                 <Pressable accessibilityRole="button" onPress={saveTotalPages} style={styles.totalSaveButton}>
-                  <Text style={[styles.totalSaveLabel, { color: cardPalette.text }]}>Salvar</Text>
+                  <Text style={[styles.totalSaveLabel, { color: cardPalette.accent }]}>Salvar</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => setEditingTotal(false)} style={styles.totalCancelButton}>
                   <Text style={[styles.totalSaveLabel, { color: cardPalette.muted }]}>Cancelar</Text>
@@ -962,27 +1011,19 @@ export default function BookProgressPage() {
           ) : null}
         </View>
 
-        {amazonSearchUrl ? (
-          <View style={[styles.sectionCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
-            <Pressable
-              accessibilityLabel={`Ver opções de ${book.title} na Amazon`}
-              accessibilityRole="link"
-              onPress={openAmazonBook}
-              style={({ pressed }) => [styles.amazonButton, pressed && styles.pressed]}
-            >
-              <FontAwesome name="amazon" size={23} color={colors.ink} accessible={false} />
-              <Text style={styles.amazonButtonText}>Ver opções na Amazon</Text>
-              <Ionicons color={colors.ink} name="open-outline" size={17} accessible={false} />
-            </Pressable>
-            <Text style={[styles.amazonCaption, { color: cardPalette.muted }]}>Encontre este livro na Amazon.</Text>
-          </View>
-        ) : null}
+        {modelVisible && <BookModelPreview book={{
+          ...book,
+          publisher: book.publisher ?? details?.publishers[0],
+          artwork: book.artwork?.thickness || !details?.thickness ? book.artwork
+            : { faces: {}, ...book.artwork, thickness: details.thickness },
+        }} visible={modelVisible} onClose={() => setModelVisible(false)} />}
 
-        {modelVisible && <BookModelPreview book={book} visible={modelVisible} onClose={() => setModelVisible(false)} />}
         {!isPreview && book.status === 'completed' ? <View style={[styles.sectionCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
           <View style={styles.ratingSection}>
-            <Text style={[styles.sectionTitle, { color: cardPalette.text }]}>Sua avaliação</Text>
+            <Text style={[styles.sectionTitle, { flexGrow: 1, color: cardPalette.text }]}>Sua avaliação</Text>
             {book.rating ? <RatingStars rating={book.rating} color={cardPalette.accent} /> : null}
+            <FavoriteHeart selected={!!book.isFavorite} isNight={isNight}
+              onChange={isFavorite => updateOpinion(book.id, { isFavorite })} />
           </View>
           <BookRatingBreakdown book={book} isNight={isNight} />
           {book.notes?.trim() ? <Text selectable style={[styles.description, { color: cardPalette.muted }]}>{book.notes.trim()}</Text> : null}
@@ -991,98 +1032,114 @@ export default function BookProgressPage() {
               bookId: book.id, completionId: book.completions?.at(-1)?.id, edit: '1',
             } })}
             style={({ pressed }) => [styles.reviewButton, { backgroundColor: cardPalette.surfaceStrong }, pressed && styles.pressed]}>
-            <Ionicons name="create-outline" size={19} color={cardPalette.accent} />
+            <Ionicons name="create-outline" size={18} color={cardPalette.accent} />
             <Text style={[styles.reviewButtonText, { color: cardPalette.accent }]}>Editar avaliação</Text>
-            <Ionicons name="chevron-forward" size={17} color={cardPalette.accent} />
+            <Ionicons name="chevron-forward" size={16} color={cardPalette.accent} />
           </Pressable>
         </View> : null}
 
-        {metadataKey ? (
+        {/* Unified Detalhes card: Synopsis + Bibliographic Info + quiet Amazon link */}
+        {(metadataKey || book.totalPages > 0 || book.firstPublishYear || book.isbn || hasBibliographicDetails || amazonSearchUrl) ? (
           <View style={[styles.sectionCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
-            {details?.description ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={synopsisExpanded ? 'Recolher sinopse' : 'Expandir sinopse'}
-                accessibilityState={{ expanded: synopsisExpanded }}
-                onPress={() => setExpandedSynopsisId(synopsisExpanded ? undefined : book.id)}
-                style={({ pressed }) => [styles.synopsisHeading, pressed && styles.pressed]}
-              >
-                <Text style={[styles.sectionTitle, { color: cardPalette.text }]}>Sobre o livro</Text>
-                <Ionicons name={synopsisExpanded ? 'chevron-up' : 'chevron-down'} size={20} color={cardPalette.text} />
-              </Pressable>
-            ) : <View style={styles.synopsisHeading}><Text style={[styles.sectionTitle, { color: cardPalette.text }]}>Sobre o livro</Text></View>}
-            <View style={!synopsisExpanded && styles.synopsisPreview}>
-              {details?.description ? (
-                <Text selectable numberOfLines={synopsisExpanded ? undefined : 4} style={[styles.description, { color: cardPalette.muted }]}>{details.description}</Text>
+            <Text style={[styles.sectionTitle, { color: cardPalette.text }]}>Detalhes</Text>
+
+            {metadataKey ? (
+              details?.description ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={synopsisExpanded ? 'Recolher sinopse' : 'Expandir sinopse'}
+                  accessibilityState={{ expanded: synopsisExpanded }}
+                  onPress={() => setExpandedSynopsisId(synopsisExpanded ? undefined : book.id)}
+                  style={styles.synopsisBlock}
+                >
+                  <Text selectable numberOfLines={synopsisExpanded ? undefined : 3} style={[styles.description, { color: cardPalette.muted }]}>
+                    {details.description}
+                  </Text>
+                  <Text style={[styles.synopsisToggle, { color: cardPalette.accent }]}>
+                    {synopsisExpanded ? 'Mostrar menos' : 'Ler sinopse completa'}
+                  </Text>
+                </Pressable>
               ) : metadataLoading ? (
                 <View accessibilityLabel="Carregando sinopse" accessibilityState={{ busy: true }} accessible style={styles.synopsisSkeleton}>
-                  {(['100%', '94%', '98%', '65%'] as const).map(width => (
+                  {(['100%', '92%', '68%'] as const).map(width => (
                     <View key={width} style={[styles.synopsisSkeletonLine, { width, backgroundColor: cardPalette.surfaceStrong }]} />
                   ))}
                 </View>
               ) : metadataFailed ? (
                 <Pressable accessibilityRole="button" onPress={() => setReloadMetadata((value) => value + 1)}>
-                  <Text style={[styles.description, { color: cardPalette.muted }]}>Não foi possível carregar os dados. Tentar novamente</Text>
+                  <Text style={[styles.description, { color: cardPalette.accent }]}>Não foi possível carregar a sinopse. Tentar novamente</Text>
                 </Pressable>
-              ) : (
-                <Text style={[styles.description, { color: cardPalette.muted }]}>Sinopse indisponível na Open Library.</Text>
-              )}
-            </View>
-          </View>
-        ) : null}
-
-        {book.totalPages > 0 || book.firstPublishYear || book.isbn || hasBibliographicDetails ? (
-          <View style={[styles.sectionCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
-            <Text style={[styles.sectionTitle, { color: cardPalette.text }]}>Informações</Text>
-            <BibliographicDetails details={details ?? { subjects: [], publishers: [], firstPublishDate: book.firstPublishYear?.toString(), isbn: book.isbn }} localPages={book.totalPages} palette={cardPalette} />
-          </View>
-        ) : null}
-
-        <View style={[styles.sectionCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: cardPalette.text }]}>Avaliações da comunidade</Text>
-          {community?.key === reviewKey && !community?.failed && community?.summary
-            && community.summary.average_rating !== null ? (
-              <View style={[styles.communitySummary]}>
-                <Ionicons name="star" size={21} color={cardPalette.accent} />
-                <Text style={[styles.sectionTitle, { color: cardPalette.text }]}
-                  accessibilityLabel={`${community.summary.average_rating.toLocaleString('pt-BR', { minimumFractionDigits: 1 })} de 5 estrelas`}>
-                  {community.summary.average_rating.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}
-                </Text>
-                <Text style={[styles.description, { color: cardPalette.muted, flexShrink: 1 }]}>
-                  {community.summary.review_count.toLocaleString('pt-BR')} {community.summary.review_count === 1 ? 'avaliação' : 'avaliações'}
-                </Text>
-              </View>
+              ) : null
             ) : null}
-          {community?.key === reviewKey && community?.failed ? (
-            <Pressable accessibilityRole="button" onPress={() => setReviewRefresh(value => value + 1)}>
-              <Text style={[styles.description, { color: cardPalette.accent }]}>Não foi possível carregar. Tentar novamente</Text>
-            </Pressable>
-          ) : community?.key === reviewKey && community?.reviews.length ? community.reviews.map((entry, index) => (
-            <View key={`${entry.published_at}-${index}`} style={{ gap: 5 }}>
-              <View accessible accessibilityLabel={`${entry.rating} de 5 estrelas`} style={styles.ratingRow}>
-                {[1, 2, 3, 4, 5].map(value => (
-                  <Ionicons key={value} name={value <= entry.rating ? 'star' : 'star-outline'}
-                    color={value <= entry.rating ? cardPalette.accent : cardPalette.muted} size={17} />
-                ))}
-              </View>
-              <Text style={{ color: cardPalette.muted }}>{new Date(entry.published_at).toLocaleDateString('pt-BR')}</Text>
-              {entry.review ? <Text style={[styles.description, { color: cardPalette.text }]}>{entry.review}</Text> : null}
-            </View>
-          )) : supabase && reviewKey && community?.key !== reviewKey ? (
-            <Text style={[styles.description, { color: cardPalette.muted }]}>Carregando avaliações…</Text>
-          ) : (
-            <View style={styles.communityEmpty}>
-              <View style={[styles.communityEmptyIcon, { backgroundColor: cardPalette.surfaceStrong }]}>
-                <Ionicons name="star-outline" size={26} color={cardPalette.accent} />
-              </View>
-              <Text style={[styles.communityEmptyTitle, { color: cardPalette.text }]}>Ainda sem avaliações</Text>
-              {!reviewKey && <Text style={[styles.description, { color: cardPalette.muted, textAlign: 'center' }]}>
-                Disponível para livros do catálogo ou com ISBN.
-              </Text>}
-            </View>
-          )}
 
-        </View>
+            {(book.totalPages > 0 || book.firstPublishYear || book.isbn || hasBibliographicDetails) ? (
+              <BibliographicDetails
+                details={details ?? { subjects: [], publishers: [], firstPublishDate: book.firstPublishYear?.toString(), isbn: book.isbn }}
+                localPages={book.totalPages}
+                palette={cardPalette}
+                withTopDivider={Boolean(metadataKey && (details?.description || metadataLoading || metadataFailed))}
+              />
+            ) : null}
+
+            {amazonSearchUrl ? (
+              <Pressable
+                accessibilityLabel={`Ver opções de ${book.title} na Amazon`}
+                accessibilityRole="link"
+                onPress={openAmazonBook}
+                style={({ pressed }) => [
+                  styles.amazonInlineLink,
+                  { borderTopColor: cardPalette.border },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <FontAwesome name="amazon" size={16} color={cardPalette.muted} accessible={false} />
+                <Text style={[styles.amazonInlineText, { color: cardPalette.text }]}>Ver opções na Amazon</Text>
+                <Ionicons color={cardPalette.muted} name="open-outline" size={16} accessible={false} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Community reviews: rich card when reviews exist, quiet single-line footer when empty */}
+        {(community && community.key === reviewKey && (Boolean(community.reviews.length) || community.failed)) || (supabase && reviewKey && community?.key !== reviewKey) ? (
+          <View style={[styles.sectionCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: cardPalette.text }]}>Avaliações da comunidade</Text>
+            {community?.key === reviewKey && !community?.failed && community?.summary
+              && community.summary.average_rating !== null ? (
+                <View style={styles.communitySummary}>
+                  <Ionicons name="star" size={19} color={cardPalette.accent} />
+                  <Text style={[styles.sectionTitle, { color: cardPalette.text }]}
+                    accessibilityLabel={`${community.summary.average_rating.toLocaleString('pt-BR', { minimumFractionDigits: 1 })} de 5 estrelas`}>
+                    {community.summary.average_rating.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}
+                  </Text>
+                  <Text style={[styles.description, { color: cardPalette.muted, flexShrink: 1 }]}>
+                    {community.summary.review_count.toLocaleString('pt-BR')} {community.summary.review_count === 1 ? 'avaliação' : 'avaliações'}
+                  </Text>
+                </View>
+              ) : null}
+            {community?.key === reviewKey && community?.failed ? (
+              <Pressable accessibilityRole="button" onPress={() => setReviewRefresh(value => value + 1)}>
+                <Text style={[styles.description, { color: cardPalette.accent }]}>Não foi possível carregar. Tentar novamente</Text>
+              </Pressable>
+            ) : community?.key === reviewKey && community?.reviews.length ? community.reviews.map((entry, index) => (
+              <View key={`${entry.published_at}-${index}`} style={{ gap: 5 }}>
+                {entry.author_name && <Text style={{ color: cardPalette.text, fontWeight: '600' }}>{entry.author_name}</Text>}
+                <RatingStars rating={entry.rating} size={17} color={cardPalette.accent} />
+                <Text style={{ color: cardPalette.muted }}>{new Date(entry.published_at).toLocaleDateString('pt-BR')}</Text>
+                {entry.review ? <Text style={[styles.description, { color: cardPalette.text }]}>{entry.review}</Text> : null}
+              </View>
+            )) : (
+              <Text style={[styles.description, { color: cardPalette.muted }]}>Carregando avaliações…</Text>
+            )}
+          </View>
+        ) : (
+          <View style={styles.communityQuietFooter}>
+            <Ionicons name="star-outline" size={14} color={palette.muted} accessible={false} />
+            <Text style={[styles.communityQuietText, { color: palette.muted }]}>
+              Ainda sem avaliações da comunidade
+            </Text>
+          </View>
+        )}
 
       </FormScrollView>
         {isPreview && previewTargetStatus !== 'want-to-read' ? (
@@ -1105,7 +1162,7 @@ export default function BookProgressPage() {
             <View style={styles.sheetGrabber} />
             <FormScrollView style={styles.pageCountScroll}>
               <Text style={[styles.sheetTitle, { color: palette.text }]}>Total de páginas</Text>
-              <Text style={[styles.sheetDescription, { color: palette.muted }]}>Informe o total desta edição para salvar o livro na sua estante.</Text>
+              <Text style={[styles.sheetDescription, { color: palette.muted }]}>{isPreview ? 'Informe o total desta edição para salvar o livro na sua estante.' : 'Informe o total desta edição para registrar sua leitura.'}</Text>
               <AppTextInput
                 accessibilityLabel="Total de páginas do livro"
                 autoFocus
@@ -1133,79 +1190,6 @@ export default function BookProgressPage() {
           </View>
         </View>
       </TransitionModal>
-      <BookReviewSheet
-        book={book} isNight={isNight} visible={completionConfirmationVisible} title="Concluir leitura"
-        date={completionDate} onDateChange={setCompletionDate}
-        rating={completionRatingDraft} review={reviewDraft} categoryRatings={categoryRatings}
-        onRatingChange={setCompletionRatingDraft} onReviewChange={setReviewDraft} onCategoriesChange={setCategoryRatings}
-        onClose={() => setCompletionConfirmationVisible(false)} onSave={confirmCompletion}
-        cancelLabel="Agora não" saveLabel="Concluir leitura" disabled={completionLocked}
-        beforeRating={(
-          <View style={styles.completionGenresSection}>
-            {isPreview && book.totalPages < 1 ? (
-              <>
-                <AppTextInput
-                  accessibilityLabel="Total de páginas do livro"
-                  keyboardType="number-pad"
-                  maxLength={5}
-                  invalid={Boolean(pageCountError)}
-                  onChangeText={(value) => { setPageCountDraft(value); setPageCountError(''); }}
-                  placeholder="Total de páginas"
-                  placeholderTextColor={palette.muted}
-                  style={[styles.pageCountPromptInput, { color: palette.text, backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}
-                  value={pageCountDraft}
-                />
-                <FieldError isNight={palette.isDark} message={pageCountError} />
-              </>
-            ) : null}
-
-            <Text style={[styles.completionGenreTitle, { color: palette.text }]}>
-              Gêneros
-            </Text>
-
-            <View style={styles.completionGenreOptions}>
-              {(Object.entries(GENRES) as [Genre, string][]).map(([genre, label]) => {
-                const selected = completionGenres.includes(genre);
-                return (
-                  <Pressable
-                    key={genre}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: selected }}
-                    onPress={() => setCompletionGenres((current) => selected
-                      ? current.filter((item) => item !== genre)
-                      : [...current, genre])}
-                    style={({ pressed }) => [
-                      styles.completionGenreChip,
-                      {
-                        backgroundColor: selected
-                          ? (isNight ? darkTheme.selection : colors.sageSoft)
-                          : palette.surfaceStrong,
-                        borderColor: selected ? palette.accent : 'transparent',
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.completionGenreChipText,
-                        { color: selected ? palette.accent : palette.muted },
-                        selected && styles.completionGenreChipTextSelected,
-                      ]}
-                    >
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        )}
-        audience={
-          supabase && user && reviewKey ? (
-            <ReviewAudience reviewPublic={reviewPublic} onChange={setReviewPublic} isNight={isNight} />
-          ) : null
-        }
-      />
       <LibrarySheet
         visible={statusSheetVisible}
         title="Estado da leitura"
@@ -1318,6 +1302,83 @@ export default function BookProgressPage() {
   );
 }
 
+function BookOptionsMenu({
+  isNight,
+  palette,
+  onEdit,
+  onEditTotal,
+  onRemove,
+}: {
+  isNight: boolean;
+  palette: { text: string; surface: string; border: string };
+  onEdit: () => void;
+  onEditTotal: () => void;
+  onRemove: () => void;
+}) {
+  const [androidIcons, setAndroidIcons] = useState<Partial<Record<BookMenuSymbol, MenuAction['image']>>>({});
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void loadBookMenuAndroidIcons()
+      .then(setAndroidIcons)
+      .catch(() => {
+        bookMenuAndroidIcons = undefined;
+      });
+  }, []);
+
+  const iconFor = (symbol: BookMenuSymbol): MenuAction['image'] =>
+    Platform.OS === 'android' ? androidIcons[symbol] : symbol;
+  const dangerColor = isNight ? darkTheme.danger : colors.danger;
+
+  const actions: MenuAction[] = [
+    {
+      id: 'edit',
+      title: 'Editar ou escanear livro',
+      image: iconFor('pencil'),
+    },
+    {
+      id: 'total',
+      title: 'Alterar total de páginas',
+      image: iconFor('book.pages'),
+    },
+    {
+      id: 'remove',
+      title: 'Remover da biblioteca',
+      image: iconFor('trash'),
+      imageColor: dangerColor,
+      attributes: { destructive: true },
+    },
+  ];
+
+  return (
+    <MenuView
+      colorScheme={isNight ? 'dark' : 'light'}
+      actions={actions}
+      onPressAction={({ nativeEvent }) => {
+        if (Platform.OS === 'ios') void Haptics.selectionAsync();
+        if (nativeEvent.event === 'edit') onEdit();
+        else if (nativeEvent.event === 'total') onEditTotal();
+        else if (nativeEvent.event === 'remove') onRemove();
+      }}
+    >
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel="Mais opções do livro"
+        style={[
+          styles.roundButton,
+          {
+            borderColor: palette.border,
+            backgroundColor: palette.surface,
+          },
+        ]}
+      >
+        <Ionicons color={palette.text} name="ellipsis-horizontal" size={21} accessible={false} />
+      </View>
+    </MenuView>
+  );
+}
+
 function RoundButton({
   accessibilityLabel,
   icon,
@@ -1371,10 +1432,12 @@ function BibliographicDetails({
   details,
   localPages,
   palette,
+  withTopDivider = false,
 }: {
   details: OpenLibraryBookDetails;
   localPages: number;
   palette: { text: string; muted: string; border: string; surfaceStrong: string };
+  withTopDivider?: boolean;
 }) {
   const facts = [
     localPages > 0 ? ['Páginas', String(localPages)] : undefined,
@@ -1387,10 +1450,10 @@ function BibliographicDetails({
     details.isbn ? ['ISBN', details.isbn] : undefined,
   ].filter((fact): fact is [string, string] => Boolean(fact));
 
-  const subjects = [...new Set(details.subjects.filter(subject => !/^\w+:[\w-]+=/i.test(subject)))];
+  const subjects = [...new Set(details.subjects.filter(subject => !/^\w+:[\w-]+=/i.test(subject)))].slice(0, 4);
   if (!facts.length && !subjects.length) return null;
   return (
-    <View style={[styles.metadata, { borderTopColor: palette.border }]}>
+    <View style={[styles.metadata, withTopDivider && [styles.metadataDivider, { borderTopColor: palette.border }]]}>
       {facts.map(([label, value]) => (
         <View key={label} style={styles.metadataRow}>
           <Text style={[styles.metadataLabel, { color: palette.muted }]}>{label}</Text>
@@ -1398,15 +1461,9 @@ function BibliographicDetails({
         </View>
       ))}
       {subjects.length ? (
-        <View style={styles.subjects}>
+        <View style={styles.metadataRow}>
           <Text style={[styles.metadataLabel, { color: palette.muted }]}>Assuntos</Text>
-          <View style={styles.subjectList}>
-            {subjects.map((subject) => (
-              <View key={subject} style={[styles.subjectPill, { backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}>
-                <Text numberOfLines={1} style={[styles.subjectText, { color: palette.text }]}>{subject}</Text>
-              </View>
-            ))}
-          </View>
+          <Text selectable style={[styles.metadataValue, { color: palette.text }]}>{subjects.join(' · ')}</Text>
         </View>
       ) : null}
     </View>
@@ -1430,9 +1487,12 @@ const styles = StyleSheet.create({
   coverFallback: { margin: 14, padding: 10, backgroundColor: colors.paper, borderRadius: 4 },
   coverTitle: { color: colors.ink, fontFamily: typography.editorial, fontSize: 17, textAlign: 'center' },
   title: { fontFamily: typography.editorial, fontSize: 25, lineHeight: 31 },
-  author: { fontSize: 14, lineHeight: 21 },
-  bookStatus: { alignSelf: 'flex-start', maxWidth: '100%', justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 11, borderCurve: 'continuous' },
-  bookStatusText: { fontSize: 12, fontWeight: '500', lineHeight: 17, flexShrink: 1 },
+  authorLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  authorLinksCentered: { justifyContent: 'center' },
+  authorLinkButton: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 2 },
+  author: { fontSize: 14.5, lineHeight: 20, fontWeight: '600', textDecorationLine: 'underline', flexShrink: 1 },
+  bookStatus: { alignSelf: 'flex-start', maxWidth: '100%', justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.full, borderCurve: 'continuous' },
+  bookStatusText: { fontSize: 12.5, fontWeight: '500', lineHeight: 17, flexShrink: 1 },
   readingActions: { gap: 8 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   startButton: { ...controls.button, flexDirection: 'row', gap: 8 },
@@ -1457,18 +1517,18 @@ const styles = StyleSheet.create({
   completeButton: { ...controls.iconButton, borderWidth: 1 },
   disabledButton: { opacity: 0.55 },
   pressed: controls.buttonPressed,
-  progressCard: { gap: 12, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous' },
+  progressCard: { gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous' },
   collectionCard: {
-    paddingHorizontal: 15,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 22,
+    borderRadius: 20,
     borderCurve: 'continuous',
   },
   collectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
+    gap: 12,
   },
   collectionMiniCovers: {
     flexDirection: 'row',
@@ -1476,11 +1536,11 @@ const styles = StyleSheet.create({
     paddingRight: 2,
   },
   collectionMiniCoverItem: {
-    width: 34,
-    height: 50,
-    borderRadius: 6,
+    width: 30,
+    height: 44,
+    borderRadius: 5,
     borderCurve: 'continuous',
-    borderWidth: 2,
+    borderWidth: 1.5,
     overflow: 'hidden',
   },
   collectionMiniCoverImage: {
@@ -1488,9 +1548,9 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   collectionIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1500,95 +1560,76 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 2,
   },
-  collectionBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  collectionEyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  collectionPositionBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 7,
-    borderCurve: 'continuous',
-  },
-  collectionPositionText: {
-    fontSize: 11,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
   collectionTitle: {
     fontFamily: typography.editorial,
-    fontSize: 19,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 22,
   },
   collectionSubtitle: {
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 17,
     fontVariant: ['tabular-nums'],
   },
-  collectionActionPill: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  progressHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionLabel: { fontSize: 14, fontWeight: '600' },
-  progressPercent: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  progressTrack: { height: 8, overflow: 'hidden', borderRadius: radii.full },
+  progressHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, minHeight: 28 },
+  progressPercent: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  progressTrack: { height: 5, overflow: 'hidden', borderRadius: radii.full },
   progressFill: { height: '100%', borderRadius: radii.full },
-  progressActions: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
-  pageInputGroup: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  pageInput: { minWidth: 48, paddingHorizontal: 5, paddingVertical: 3, borderBottomWidth: 1, fontSize: 16, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  pageInputGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pageInput: { minWidth: 48, paddingHorizontal: 5, paddingVertical: 2, borderBottomWidth: 1, fontSize: 16, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
   pageTotal: { fontSize: 13 },
-  pageDisplayRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  pageCount: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  progressIconButton: { ...controls.iconButton },
+  pageDisplayTrigger: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 32 },
+  pageCount: { fontSize: 14.5, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  progressCompactBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   completionDateLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
   completionDateText: { flexShrink: 1, fontSize: 12 },
-  textAction: { minHeight: controls.iconButton.height, justifyContent: 'center', paddingHorizontal: 4 },
-  textActionLabel: { fontSize: 13, fontWeight: '600' },
-  completedLabel: { paddingVertical: 2, fontSize: 14, fontWeight: '600' },
-  totalEditor: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  totalEditor: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   totalInput: { ...controls.input, flex: 1 },
   totalSaveButton: { minHeight: controls.iconButton.height, justifyContent: 'center', paddingHorizontal: 12 },
   totalCancelButton: { minHeight: controls.iconButton.height, justifyContent: 'center', paddingHorizontal: 4 },
   totalSaveLabel: { fontSize: 14, fontWeight: '600' },
   communitySummary: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  communityEmpty: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8, gap: 6 },
-  communityEmptyIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  communityEmptyTitle: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  communityQuietFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
+  },
+  communityQuietText: {
+    fontSize: 12.5,
+  },
   ratingSection: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  synopsisPreview: { minHeight: 92 },
-  synopsisSkeleton: { height: 92, justifyContent: 'space-around' },
-  synopsisSkeletonLine: { height: 10, borderRadius: 5 },
-  synopsisHeading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  sectionTitle: { fontFamily: typography.editorial, fontSize: 19, lineHeight: 26 },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  synopsisBlock: { gap: 6 },
+  synopsisToggle: { fontSize: 13.5, fontWeight: '600' },
+  synopsisSkeleton: { height: 64, justifyContent: 'space-around' },
+  synopsisSkeletonLine: { height: 9, borderRadius: 5 },
+  sectionTitle: { fontFamily: typography.editorial, fontSize: 19, lineHeight: 25 },
   starTouch: { minWidth: 28, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  sectionCard: { gap: 12, padding: 16, borderRadius: 22, borderCurve: 'continuous' },
-  description: { fontSize: 14, lineHeight: 23 },
-  metadata: { gap: 14 },
+  sectionCard: { gap: 12, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: 20, borderCurve: 'continuous' },
+  description: { fontSize: 14, lineHeight: 22 },
+  metadata: { gap: 10 },
+  metadataDivider: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   metadataRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  metadataLabel: { width: 112, fontSize: 13, fontWeight: '500' },
-  metadataValue: { flex: 1, fontSize: 14, lineHeight: 20 },
-  subjects: { gap: 9, paddingTop: 2 },
-  subjectList: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  subjectPill: { alignItems: 'center', justifyContent: 'center', maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, borderCurve: 'continuous' },
-  subjectText: { textAlign: 'center', fontSize: 12, lineHeight: 18, flexShrink: 1 },
+  metadataLabel: { width: 108, fontSize: 13, fontWeight: '500' },
+  metadataValue: { flex: 1, fontSize: 13.5, lineHeight: 19 },
+  subjects: { gap: 8, paddingTop: 2 },
+  subjectList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  subjectPill: { alignItems: 'center', justifyContent: 'center', maxWidth: '100%', paddingHorizontal: 9, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, borderCurve: 'continuous' },
+  subjectText: { textAlign: 'center', fontSize: 12, lineHeight: 16, flexShrink: 1 },
   reviewButton: { ...controls.button, flexDirection: 'row', gap: 9 },
   reviewButtonText: { ...controls.buttonText, flex: 1 },
-  amazonButton: { ...controls.button, minHeight: 52, flexDirection: 'row', gap: 12, backgroundColor: '#F4CE91' },
-  amazonButtonText: { ...controls.buttonText, flex: 1, color: colors.ink, fontWeight: '600' },
-  amazonCaption: { fontSize: 12, lineHeight: 18 },
+  amazonInlineLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  amazonInlineText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+  },
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 14, 12, 0.44)' },
   modalKeyboard: { flex: 1, justifyContent: 'flex-end' },
   sheetGrabber: { width: 44, height: 5, alignSelf: 'center', marginBottom: 16, borderRadius: 3, backgroundColor: 'rgba(120, 108, 98, 0.36)' },
@@ -1600,21 +1641,6 @@ const styles = StyleSheet.create({
   wantToReadLabel: { fontSize: 15, fontWeight: '600' },
   sheetTitle: { marginBottom: 6, color: colors.ink, fontFamily: typography.editorial, fontSize: 25, fontWeight: '600', lineHeight: 32 },
   sheetDescription: { marginBottom: 18, color: colors.muted, fontSize: 14, lineHeight: 20 },
-  completionGenresSection: {
-    gap: 8,
-  },
-  completionGenreTitle: { fontSize: 14, fontWeight: '600' },
-  completionGenreOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  completionGenreChip: {
-    minHeight: 32,
-    paddingHorizontal: 11,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-  },
-  completionGenreChipText: { fontSize: 12.5, fontWeight: '500' },
-  completionGenreChipTextSelected: { fontWeight: '600' },
   sheetActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
   sheetCancelButton: { ...controls.button, flex: 1 },
   sheetCancelLabel: { ...controls.buttonText, textAlign: 'center' },

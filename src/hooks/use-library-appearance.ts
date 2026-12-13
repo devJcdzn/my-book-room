@@ -1,24 +1,14 @@
-import {
-  resolveActiveLibraryPalette,
-  type LibraryPaletteAdaptMode,
-  type LibraryLightingMode,
-  type LibraryPaletteTokens,
-  type LibraryWallpaperEffect,
-  type ShelfPropId,
-} from '@/src/library-palette';
-import { useLibraryStore } from '@/src/store/library-store';
+import { create } from 'zustand';
+import { resolveActiveLibraryPalette, type LibraryAppearance, type LibraryPaletteTokens } from '@/src/library-palette';
+import { type CollectionId, useLibraryStore } from '@/src/store/library-store';
 import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
 
-export type ResolvedLibraryAppearance = {
-  backgroundId: string;
-  shelfStyleId: string;
-  wallpaperId: LibraryWallpaperEffect['id'];
-  lightingMode: LibraryLightingMode;
-  adaptMode: LibraryPaletteAdaptMode;
-  lightsOn: boolean;
+// This store is deliberately separate from the persisted library.
+export const useAppearanceEditor = create<{ collection?: CollectionId; draft: LibraryAppearance | null }>(() => ({ draft: null }));
+
+export type ResolvedLibraryAppearance = LibraryAppearance & {
   fairyLightsActive: boolean;
-  shelfProps: ShelfPropId[];
-  themePresetId: string | null;
+  hasActivatableLights: boolean;
   sceneAmbience: SceneAmbience;
   isDarkSurface: boolean;
   palette: LibraryPaletteTokens;
@@ -36,22 +26,21 @@ export function useLibraryAppearance(): ResolvedLibraryAppearance {
   const shelfProps = useLibraryStore((state) => state.libraryShelfProps);
   const themePresetId = useLibraryStore((state) => state.libraryThemePresetId);
 
-  const globalAmbience = resolveSceneAmbience(ambienceMode);
-  const resolved = resolveActiveLibraryPalette(backgroundId, globalAmbience, {
-    adaptMode,
-    lightingMode,
-  });
-
+  const draft = useAppearanceEditor(state => state.draft);
+  const collection = useAppearanceEditor(state => state.collection);
+  const saved = useLibraryStore(state => collection && state.collections?.[collection]);
+  const settings = draft ?? saved?.appearance ?? {
+    backgroundId, shelfStyleId, wallpaperId, lightingMode, adaptMode,
+    lightsOn, fairyLights, shelfProps, themePresetId,
+  };
+  const resolved = resolveActiveLibraryPalette(settings.backgroundId, resolveSceneAmbience(ambienceMode), settings);
+  const fairyLightsActive = settings.fairyLights || settings.wallpaperId === 'fairylights';
+  const hasLightProp = settings.shelfProps.includes('candle') || settings.shelfProps.includes('lamp');
+  const hasActivatableLights = fairyLightsActive || settings.wallpaperId === 'vignette' || hasLightProp;
   return {
-    backgroundId,
-    shelfStyleId,
-    wallpaperId,
-    lightingMode,
-    adaptMode,
-    lightsOn,
-    fairyLightsActive: fairyLights || wallpaperId === 'fairylights',
-    shelfProps,
-    themePresetId,
+    ...settings,
+    fairyLightsActive,
+    hasActivatableLights,
     sceneAmbience: resolved.sceneAmbience,
     isDarkSurface: resolved.isDarkSurface,
     palette: resolved.tokens,

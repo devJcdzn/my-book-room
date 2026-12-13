@@ -1,0 +1,66 @@
+{
+  "assets": [
+    {
+      "id": "side-table-support",
+      "label": "Mesa lateral",
+      "file": "side-table-support.glb",
+      "dimensions_blender": [
+        0.6539322137832642,
+        0.553932249546051,
+        0.5735137462615967
+      ],
+      "footprint_tiles": [
+        0.6539322137832642,
+        0.553932249546051
+      ],
+      "height_tiles": 0.7024080194064677,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 1880,
+      "materials": [
+        "support_wood",
+        "study_outline.074"
+      ],
+      "bytes": 119284,
+      "creditCost": 0,
+      "genres": [],
+      "surfaces": [
+        "floor"
+      ]
+    },
+    {
+      "id": "low-shelf-support",
+      "label": "Estante baixa",
+      "file": "low-shelf-support.glb",
+      "dimensions_blender": [
+        1.2039322257041931,
+        0.4539322406053543,
+        0.9001123905181885
+      ],
+      "footprint_tiles": [
+        1.2039322257041931,
+        0.4539322406053543
+      ],
+      "height_tiles": 1.1024080339631745,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 2256,
+      "materials": [
+        "support_wood",
+        "study_outline.074"
+      ],
+      "bytes": 143520,
+      "creditCost": 0,
+      "genres": [],
+      "surfaces": [
+        "floor"
+      ]
+    }
+  ]
+}

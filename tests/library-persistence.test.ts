@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createJSONStorage } from 'zustand/middleware';
 
+import { ratingAtPosition } from '../src/utils/book-rating';
 import type { Book } from '../src/types/book';
 import { getReadingWeek, normalizeReadingDays } from '../src/utils/reading-days';
 import {
@@ -347,14 +348,14 @@ test('Quero ler permanece fora da mesa até começar e pode ir direto para concl
     assert.equal(book?.shelfId, 'reading-default');
     assert.equal(useLibraryStore.getState().activeBookId, '/works/wishlist');
 
-    useLibraryStore.getState().completeBook('/works/wishlist', { notes: 'Lido antes do app.', rating: 5, categoryRatings: { pace: 4, emotion: 6 } });
+    useLibraryStore.getState().completeBook('/works/wishlist', { notes: 'Lido antes do app.', rating: 4.5, categoryRatings: { pace: 3.5, emotion: 6, tension: 0.5 } });
     book = useLibraryStore.getState().books[0];
     assert.equal(book?.status, 'completed');
     assert.equal(book?.currentPage, 180);
     assert.equal(book?.shelfId, 'completed-default');
     assert.equal(book?.notes, 'Lido antes do app.');
-    assert.deepEqual(getCurrentLibrarySnapshot().books[0]?.categoryRatings, { pace: 4 });
-    assert.equal(book?.rating, 5);
+    assert.deepEqual(getCurrentLibrarySnapshot().books[0]?.categoryRatings, { pace: 3.5, tension: 0.5 });
+    assert.equal(book?.rating, 4.5);
     assert.equal(useLibraryStore.getState().activeBookId, undefined);
   } finally {
     useLibraryStore.setState(original);
@@ -503,6 +504,9 @@ test('editar e excluir uma coleção preserva suas notas', () => {
     const coverImage = 'data:image/jpeg;base64,/9j/2Q==';
     store.updateReadingFolder(folder.id, { name: 'Memórias', colorId: '#A1B2C3', coverImage });
     assert.deepEqual(getCurrentLibrarySnapshot().readingFolders, [{ ...folder, name: 'Memórias', colorId: '#A1B2C3', coverImage }]);
+    const custom = { ...folder, coverImage, stickerId: 'estudo-encantado/quill', stickerPosition: 'left' as const };
+    store.updateReadingFolder(folder.id, custom);
+    assert.deepEqual(getCurrentLibrarySnapshot().readingFolders, [custom]);
     store.removeReadingFolder(folder.id);
     const snapshot = getCurrentLibrarySnapshot();
     assert.deepEqual(snapshot.readingFolders, []);
@@ -599,6 +603,33 @@ test('updateProfile aplica trim e rejeita nome vazio', () => {
   store.updateProfile({ name: 'Leitor(a)', bio: 'Sempre imaginei que o paraíso fosse uma espécie de biblioteca.', bioAttribution: 'Jorge Luis Borges' });
 });
 
+test('favoritos pessoais independem da nota e dos três destaques do perfil', () => {
+  const original = useLibraryStore.getState();
+  const books = Array.from({ length: 6 }, (_, i) => ({ ...readingBook, id: String(i) }));
+  try {
+    useLibraryStore.setState({ books, favoriteBookIds: ['5'], completingBookId: undefined });
+    const store = useLibraryStore.getState();
+    store.updateOpinion('5', { isFavorite: true });
+    store.requestCompletion('0', undefined, true);
+    store.finalizeCompletion('0');
+    for (const [index, rating] of [0.5, 2, 3.5, 5].entries()) {
+      store.completeBook(String(index + 1), { rating, isFavorite: true });
+    }
+    store.reopenBook('0');
+    const snapshot = normalizePersistedState(getCurrentLibrarySnapshot());
+    assert.equal(snapshot.books.filter(book => book.isFavorite).length, 5);
+    assert.deepEqual(snapshot.favoriteBookIds, ['5']);
+    const reread = snapshot.books.find(book => book.id === '0')!;
+    assert.ok(reread.isFavorite);
+    const previous = reread.completions![0];
+    store.updateBookCompletion('0', previous.id, { ...previous, isFavorite: false });
+    assert.equal(useLibraryStore.getState().books.filter(book => book.isFavorite).length, 4);
+    assert.deepEqual(useLibraryStore.getState().favoriteBookIds, ['5']);
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});
+
 test('favoritos preservam a ordem, limitam três livros e descartam referências inválidas', () => {
   const books = Array.from({ length: 4 }, (_, index) => ({ ...readingBook, id: `favorite-${index}` }));
   const snapshot = normalizePersistedState({ books, favoriteBookIds: ['favorite-2', 'missing', 'favorite-2', 'favorite-0', 'favorite-1', 'favorite-3'] });
@@ -669,13 +700,23 @@ test('releitura preserva a conclusão anterior e sincroniza avaliações indepen
     assert.equal(history?.[1]?.rating, 5);
     assert.deepEqual(history?.[1]?.categoryRatings, { pace: 4 });
     assert.notEqual(history?.[0]?.id, history?.[1]?.id);
-    store.updateBookCompletion(readingBook.id, 'legacy', { date: '2026-01-11', rating: 2, notes: 'Primeira leitura revisada' });
+    store.updateBookCompletion(readingBook.id, 'legacy', { date: '2026-01-11', rating: 2.5, categoryRatings: { world: 4.5 }, notes: 'Primeira leitura revisada' });
     const edited = useLibraryStore.getState().books[0];
     assert.equal(edited?.completions?.[0]?.date, '2026-01-11');
-    assert.equal(edited?.completions?.[0]?.rating, 2);
+    assert.equal(edited?.completions?.[0]?.rating, 2.5);
+    assert.equal(edited?.completions?.[0]?.categoryRatings?.world, 4.5);
     assert.equal(edited?.completions?.[1]?.notes, 'Releitura');
     assert.equal(edited?.rating, 5);
   } finally {
     useLibraryStore.setState(original);
+  }
+});
+
+test('arraste aceita meias estrelas e limita o valor nas duas extremidades', () => {
+  assert.equal(ratingAtPosition(0, 0), undefined);
+  assert.equal(ratingAtPosition(-20, 300), 0.5);
+  assert.equal(ratingAtPosition(340, 300), 5);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(ratingAtPosition(i * 30 + 15, 300), (i + 1) / 2);
   }
 });

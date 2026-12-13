@@ -29,11 +29,39 @@
       "distribution": "internal",
       "channel": "preview",
       "env": {
-        "EXPO_PUBLIC_BETA_UNLOCK_ALL": "true",
+        "EXPO_PUBLIC_ENABLE_IAP": "false",
         "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true"
       },
       "android": {
         "buildType": "apk"
+      }
+    },
+    "closed-android-beta": {
+      "autoIncrement": true,
+      "channel": "preview",
+      "distribution": "store",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
+        "EXPO_PUBLIC_ENABLE_ANALYTICS": "false",
+        "EXPO_PUBLIC_ENABLE_IAP": "false"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "internal-android": {
+      "autoIncrement": true,
+      "channel": "preview",
+      "distribution": "store",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
+        "EXPO_PUBLIC_ENABLE_ANALYTICS": "false",
+        "EXPO_PUBLIC_ENABLE_IAP": "true"
+      },
+      "android": {
+        "buildType": "app-bundle"
       }
     },
     "production": {
@@ -48,6 +76,12 @@
     }
   },
   "submit": {
+    "internal-android": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
     "production": {
       "ios": {
         "ascAppId": "6810810549"

@@ -72,7 +72,8 @@ test('pausa, retomada e salvamento congelam o tempo e atualizam páginas e calen
     useLibraryStore.getState().resumeReadingTimer();
     assert.equal(useLibraryStore.getState().onboardingStep, TOUR.memory);
     useLibraryStore.getState().addReadingEntry(book.id, { text: 'Uma memória da leitura.' });
-    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.diary);
+    assert.equal(useLibraryStore.getState().books[0]?.readingEntries?.[0]?.text, 'Uma memória da leitura.');
+    assert.equal(useLibraryStore.getState().onboardingStep, TOUR.finish);
     useLibraryStore.getState().finishReadingTimer();
     const review = useLibraryStore.getState().activeReadingTimer!;
     assert.equal(review.phase, 'review');
@@ -214,3 +215,13 @@ test('migração preserva sessões e dias anteriores sem inventar conclusão ou 
     assert.deepEqual(useLibraryStore.getState().readingDays, ['2026-09-01', '2026-09-20']);
   });
 });
+
+test('guia avança à meta só depois de salvar uma leitura manual do livro escolhido', () => withHistory(() => {
+  useLibraryStore.setState({ onboardingStatus: 'in_progress', onboardingStep: TOUR.start });
+  const { addManualReading } = useLibraryStore.getState();
+  assert.equal(addManualReading(book.id, manualInput('invalid', { endingPage: 80 })), undefined);
+  assert.equal(useLibraryStore.getState().onboardingStep, TOUR.start);
+  assert.ok(addManualReading(book.id, manualInput('guided')));
+  assert.equal(useLibraryStore.getState().onboardingStep, TOUR.goal);
+  assert.equal(useLibraryStore.getState().activeReadingTimer, undefined);
+}));

@@ -2,12 +2,13 @@ import type { PlusFeature } from '@/src/utils/plus-paywall';
 import { router } from 'expo-router';
 import { supabase } from '@/src/services/supabase';
 import { showAlert } from '@/src/components/app-dialog';
+import { trackEvent } from '@/src/services/analytics';
 import { useEffect } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/auth-provider';
-import { IAP_ENABLED } from '@/src/config/features';
+import { COLLECTION_IAP_ENABLED, IAP_ENABLED } from '@/src/config/features';
 import { CollectionUnlock } from '@/src/components/room/collection-unlock';
 import {
   EMPTY_PLUS_DETAILS,
@@ -34,7 +35,7 @@ let pendingUnlock: { version: number; collection: PaidCollection; before: PaidCo
 // A Plus purchase the store already charged but whose entitlement has not reached
 // this device yet. Whichever path confirms it first (purchase result, polling or the
 // SDK listener) shows the celebration exactly once.
-let pendingPlus: { version: number; feature: PlusFeature | null } | null = null;
+let pendingPlus: { version: number; feature: PlusFeature | null; plan: string; productId: string } | null = null;
 
 export type PlusPurchaseDiagnostics = {
   entitlement: string;
@@ -79,6 +80,11 @@ export const applyPurchaseInfo = (info: CustomerInfo, version = identityVersion,
   const plusDetails = plusSubscriptionDetails(info);
   const plusConfirmed = plus && pendingPlus?.version === version ? pendingPlus : null;
   if (plusConfirmed) pendingPlus = null;
+  if (plusConfirmed) trackEvent('plus_purchase_completed', {
+    plan: plusConfirmed.plan,
+    product_id: plusConfirmed.productId,
+    feature: plusConfirmed.feature ?? 'general',
+  });
   useCollectionPurchases.setState({
     owned,
     plus,
@@ -92,13 +98,14 @@ export const applyPurchaseInfo = (info: CustomerInfo, version = identityVersion,
 let identityOperation: Promise<void> = Promise.resolve();
 let refreshPurchases: (() => Promise<void>) | null = null;
 
-async function identify(userId: string | null) {
+async function identify(userId: string | null, email?: string | null) {
   const { default: Purchases } = await import('react-native-purchases');
   const apiKey = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY : process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY;
   if (!apiKey || (!__DEV__ && apiKey.startsWith('test_')) || Platform.OS === 'web' || Constants.appOwnership === 'expo') throw new Error('Compras indisponíveis nesta versão do app.');
   if (!await Purchases.isConfigured()) Purchases.configure({ apiKey, appUserID: userId ?? undefined });
   else if (userId && await Purchases.getAppUserID() !== userId) await Purchases.logIn(userId);
   else if (!userId && !await Purchases.isAnonymous()) await Purchases.logOut();
+  await Purchases.setEmail(email ?? null);
   return Purchases.getCustomerInfo();
 }
 
@@ -117,14 +124,19 @@ export function CollectionPurchasesLifecycle() {
     const refresh = () => {
       identityOperation = identityOperation.catch(() => {}).then(async () => {
         if (disposed) return;
-        const info = await identify(user?.id ?? null);
+        const info = await identify(user?.id ?? null, user?.email);
         if (disposed) return;
         applyPurchaseInfo(info, version);
         reconcileEntitlements();
         if (listening) return;
         const { default: Purchases } = await import('react-native-purchases');
         if (disposed) return;
-        const listener = (info: CustomerInfo) => { if (!disposed) applyPurchaseInfo(info, version); };
+        const listener = (info: CustomerInfo) => {
+          if (disposed) return;
+          const wasPlus = useCollectionPurchases.getState().plus;
+          applyPurchaseInfo(info, version);
+          if (wasPlus !== useCollectionPurchases.getState().plus) reconcileEntitlements();
+        };
         Purchases.addCustomerInfoUpdateListener(listener);
         listening = true;
         unsubscribe = () => { Purchases.removeCustomerInfoUpdateListener(listener); };
@@ -150,12 +162,12 @@ export function CollectionPurchasesLifecycle() {
       subscription.remove();
       if (refreshPurchases === refresh) refreshPurchases = null;
     };
-  }, [user?.id, isLoading]);
+  }, [user?.id, user?.email, isLoading]);
   return IAP_ENABLED ? <CollectionUnlock /> : null;
 }
 
 export async function openCollectionPaywall(collection: PaidCollection) {
-  if (!IAP_ENABLED || useCollectionPurchases.getState().busy) return;
+  if (!COLLECTION_IAP_ENABLED || !IAP_ENABLED || useCollectionPurchases.getState().busy) return;
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
   try {
@@ -408,6 +420,9 @@ export async function completePlusPurchase(
   if (useCollectionPurchases.getState().busy) return 'busy';
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
+  const featureName = feature ?? 'general';
+  const plan = selected ? String(selected.packageType).toLowerCase() : '';
+  const productId = selected?.product.identifier ?? '';
   try {
     await (refreshPurchases?.() ?? identityOperation);
     if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
@@ -419,7 +434,9 @@ export async function completePlusPurchase(
     if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
     const hadPlusBefore = useCollectionPurchases.getState().plus;
     if (selected && hadPlusBefore) return 'active';
-    if (!hadPlusBefore) pendingPlus = { version, feature: feature ?? null };
+    if (selected) trackEvent('plus_purchase_started', { plan, product_id: productId, feature: featureName });
+    else trackEvent('plus_restore_started', { feature: featureName });
+    if (!hadPlusBefore && selected) pendingPlus = { version, feature: feature ?? null, plan, productId };
     let info: CustomerInfo;
     try {
       info = selected
@@ -428,6 +445,15 @@ export async function completePlusPurchase(
     } catch (error) {
       // Pending store approval (Ask to Buy, slow payment methods) can still confirm later.
       if (pendingPlus?.version === version && String((error as { code?: unknown }).code) !== '20') pendingPlus = null;
+      if (selected) {
+        const failure = error as { userCancelled?: boolean };
+        trackEvent(failure.userCancelled ? 'plus_purchase_cancelled' : 'plus_purchase_failed', {
+          plan,
+          product_id: productId,
+          feature: featureName,
+          ...(!failure.userCancelled ? { failure_category: 'store' } : {}),
+        });
+      } else trackEvent('plus_restore_failed', { feature: featureName });
       throw error;
     }
     if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
@@ -437,6 +463,7 @@ export async function completePlusPurchase(
     const isActive = info.entitlements.active[PLUS_ENTITLEMENT]?.isActive === true;
     // A restore that finds nothing is final; a charged purchase stays pending.
     if (!isActive && !selected && pendingPlus?.version === version) pendingPlus = null;
+    if (!selected) trackEvent('plus_restore_completed', { feature: featureName, outcome: isActive ? 'active' : 'not_found' });
     return isActive ? 'active' : 'inactive';
   } finally {
     useCollectionPurchases.setState({ busy: false });

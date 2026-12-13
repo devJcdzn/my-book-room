@@ -134,7 +134,7 @@ const WORLDS: Record<string, CelebrationWorld> = {
     id: 'botanical-plus',
     motif: 'botanical-plus',
     eyebrow: 'Nookly+',
-    tagline: 'Calendário de capas, livros favoritos na estante e diários compartilháveis liberados.',
+    tagline: 'Agora você pode criar uma rotina de leitura e destacar até três livros no perfil.',
     day: makeMinimalistTone({
       isNight: false,
       stageBg: colors.sageSoft,

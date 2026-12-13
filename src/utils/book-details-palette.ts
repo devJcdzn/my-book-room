@@ -42,3 +42,107 @@ export function getBookDetailsPalette(coverColor: string | undefined, isNight: b
     actionText: isDark ? '#211C18' : '#FFFFFF',
   };
 }
+
+const toHex = (channels: number[]) =>
+  `#${channels.map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0')).join('')}`;
+
+export const hexToRgba = (hex: string, alpha: number) => {
+  const [r, g, b] = rgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+};
+
+const liftChromatic = (hex: string) => {
+  const channels = rgb(hex);
+  const peak = Math.max(...channels);
+  const spread = peak - Math.min(...channels);
+  if (spread < 12 || peak === 0 || peak >= 150) return hex;
+  const factor = Math.min(2.6, 155 / peak);
+  return toHex(channels.map((c) => c * factor));
+};
+
+export type PreviewLighting = {
+  background: string;
+  mid: string;
+  center: string;
+  accent: string;
+  text: string;
+  mutedText: string;
+  dockSurface: string;
+  dockGlassTint: string;
+  dockBorder: string;
+  primaryBg: string;
+  primaryText: string;
+  closeBg: string;
+};
+
+export function getPreviewLighting(base: string, accent?: string): PreviewLighting {
+  const cover = /^#[\da-f]{6}$/i.test(base) ? base : '#24211F';
+  const validAccent = accent && /^#[\da-f]{6}$/i.test(accent) ? accent : undefined;
+  const channels = rgb(cover);
+  const isNeutralCover = Math.max(...channels) - Math.min(...channels) < 36;
+  const primaryHue = isNeutralCover && validAccent ? validAccent : cover;
+  const liftedPrimary = liftChromatic(primaryHue);
+  const secondaryHue = validAccent ? liftChromatic(validAccent) : liftedPrimary;
+
+  // Deep velvety vignette tinted by the book's own cover hue
+  let background = mix('#121115', liftedPrimary, 0.28);
+  while (contrast(background, '#C6B7A9') < 5.0) {
+    background = mix(background, '#0C0B0E', 0.14);
+  }
+
+  let mid = mix('#18161D', liftedPrimary, 0.42);
+  while (contrast(mid, '#FAF5EE') < 5.4) {
+    mid = mix(mid, '#100E13', 0.14);
+  }
+
+  // Luminous atmospheric halo behind the 3D book using the cover's chromatic character
+  let center = mix(luminance(cover) < 0.08 ? '#3E3645' : '#24202B', liftedPrimary, 0.56);
+  if (validAccent && !isNeutralCover) {
+    center = mix(center, secondaryHue, 0.22);
+  }
+  while (contrast(center, '#FAF5EE') < 4.7) {
+    center = mix(center, '#141218', 0.14);
+  }
+
+  // Cover-harmonized accent for the active face indicator & subtle highlights
+  let accentColor = mix(secondaryHue, '#FAF5EE', 0.24);
+  while (contrast(accentColor, background) < 4.8) {
+    accentColor = mix(accentColor, '#FAF5EE', 0.14);
+  }
+
+  // Translucent cover-tinted dock surface & luminous hairline edge
+  let dockBase = mix(background, liftedPrimary, 0.3);
+  while (contrast(dockBase, '#FAF5EE') < 7.0) {
+    dockBase = mix(dockBase, '#0D0C10', 0.14);
+  }
+
+  const text = '#FAF5EE';
+  let mutedText = mix(text, background, 0.26);
+  while (contrast(mutedText, background) < 5.0) {
+    mutedText = mix(mutedText, text, 0.12);
+  }
+
+  // Primary CTA pill harmonized with the cover's warm/cool aura
+  const primaryBg = mix('#FAF6F0', secondaryHue, 0.18);
+  let primaryText = mix('#1B1715', liftedPrimary, 0.42);
+  while (contrast(primaryBg, primaryText) < 7.5) {
+    primaryText = mix(primaryText, '#0D0B0E', 0.18);
+  }
+
+  const edgeHighlight = mix(accentColor, '#FFFFFF', 0.32);
+
+  return {
+    background,
+    mid,
+    center,
+    accent: accentColor,
+    text,
+    mutedText,
+    dockSurface: hexToRgba(dockBase, 0.74),
+    dockGlassTint: hexToRgba(dockBase, 0.46),
+    dockBorder: hexToRgba(edgeHighlight, 0.24),
+    primaryBg,
+    primaryText,
+    closeBg: hexToRgba(dockBase, 0.66),
+  };
+}

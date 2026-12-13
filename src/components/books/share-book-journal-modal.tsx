@@ -34,7 +34,6 @@ import {
   type BookJournalSortOrder,
   type JournalShareTimelineItem,
 } from '@/src/services/share-book-journal';
-import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
@@ -76,7 +75,6 @@ export function ShareBookJournalModal({
   onClose: () => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const hasPlus = useCollectionPurchases((state) => state.plus);
   const readerName = useLibraryStore((state) => state.profile.name);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const isNight = resolveAmbience(ambienceMode) === 'night';
@@ -169,14 +167,14 @@ export function ShareBookJournalModal({
     validSelectedIds.length > 0 ? `${validSelectedIds.length} de ${capacity}` : 'Automático';
 
   const handleShare = async () => {
-    if (!hasPlus || !cardRef.current || !readyToCapture || busy) return;
+    if (!cardRef.current || !readyToCapture || busy) return;
     await sharing.share(() => captureRef(cardRef, { format: 'png', result: 'tmpfile', width: 1080, height: 1920 }), { message: formatBookJournalShareMessage(book, summary, readerName), dialogTitle: 'Compartilhar diário de leitura' });
   };
 
   return (
     <LibrarySheet
       onDismiss={() => void sharing.onDismiss()}
-      visible={visible && hasPlus && !sharing.hidden}
+      visible={visible && !sharing.hidden}
       height={sheetHeight}
       title="Compartilhar"
       onClose={handleClose}

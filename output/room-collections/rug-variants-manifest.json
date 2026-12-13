@@ -1,0 +1,134 @@
+[
+  {
+    "modelId": "isometric-rug",
+    "theme": "isometric",
+    "shape": "rectangle",
+    "footprint": [
+      3,
+      2.4
+    ],
+    "preview": "isometric-rug.png",
+    "shared_geometry": "tapete_root"
+  },
+  {
+    "modelId": "botanic-rug",
+    "theme": "botanic",
+    "shape": "rectangle",
+    "footprint": [
+      3,
+      2.4
+    ],
+    "preview": "botanic-rug.png",
+    "shared_geometry": "botanic-rug-root"
+  },
+  {
+    "modelId": "library-rug",
+    "theme": "library",
+    "shape": "rectangle",
+    "footprint": [
+      3,
+      2.4
+    ],
+    "preview": "library-rug.png",
+    "shared_geometry": "botanic-rug-root"
+  },
+  {
+    "modelId": "isometric-round-rug",
+    "theme": "isometric",
+    "shape": "round",
+    "footprint": [
+      2.4,
+      2.4
+    ],
+    "preview": "isometric-round-rug.png",
+    "shared_geometry": "library-round-rug-root"
+  },
+  {
+    "modelId": "botanic-round-rug",
+    "theme": "botanic",
+    "shape": "round",
+    "footprint": [
+      2.4,
+      2.4
+    ],
+    "preview": "botanic-round-rug.png",
+    "shared_geometry": "library-round-rug-root"
+  },
+  {
+    "modelId": "library-round-rug",
+    "theme": "library",
+    "shape": "round",
+    "footprint": [
+      2.4,
+      2.4
+    ],
+    "preview": "library-round-rug.png",
+    "shared_geometry": "library-round-rug-root"
+  },
+  {
+    "modelId": "isometric-oval-rug",
+    "theme": "isometric",
+    "shape": "oval",
+    "footprint": [
+      3,
+      2.2
+    ],
+    "preview": "isometric-oval-rug.png",
+    "shared_geometry": "library-oval-rug-root"
+  },
+  {
+    "modelId": "botanic-oval-rug",
+    "theme": "botanic",
+    "shape": "oval",
+    "footprint": [
+      3,
+      2.2
+    ],
+    "preview": "botanic-oval-rug.png",
+    "shared_geometry": "library-oval-rug-root"
+  },
+  {
+    "modelId": "library-oval-rug",
+    "theme": "library",
+    "shape": "oval",
+    "footprint": [
+      3,
+      2.2
+    ],
+    "preview": "library-oval-rug.png",
+    "shared_geometry": "library-oval-rug-root"
+  },
+  {
+    "modelId": "isometric-runner-rug",
+    "theme": "isometric",
+    "shape": "runner",
+    "footprint": [
+      3.2,
+      1.2
+    ],
+    "preview": "isometric-runner-rug.png",
+    "shared_geometry": "library-runner-rug-root"
+  },
+  {
+    "modelId": "botanic-runner-rug",
+    "theme": "botanic",
+    "shape": "runner",
+    "footprint": [
+      3.2,
+      1.2
+    ],
+    "preview": "botanic-runner-rug.png",
+    "shared_geometry": "library-runner-rug-root"
+  },
+  {
+    "modelId": "library-runner-rug",
+    "theme": "library",
+    "shape": "runner",
+    "footprint": [
+      3.2,
+      1.2
+    ],
+    "preview": "library-runner-rug.png",
+    "shared_geometry": "library-runner-rug-root"
+  }
+]

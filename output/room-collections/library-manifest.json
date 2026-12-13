@@ -1,0 +1,49 @@
+{
+  "collection": "library",
+  "assets": [
+    {
+      "modelId": "library-round-rug",
+      "file": "library-round-rug.glb",
+      "preview": "library-round-rug.png",
+      "shape": "round",
+      "footprint": [
+        2.4,
+        2.4
+      ],
+      "height_tiles": 0.026,
+      "triangles": 512,
+      "bytes": 21264,
+      "material_primitives": 3
+    },
+    {
+      "modelId": "library-oval-rug",
+      "file": "library-oval-rug.glb",
+      "preview": "library-oval-rug.png",
+      "shape": "oval",
+      "footprint": [
+        3,
+        2.2
+      ],
+      "height_tiles": 0.026,
+      "triangles": 512,
+      "bytes": 21228,
+      "material_primitives": 3
+    },
+    {
+      "modelId": "library-runner-rug",
+      "file": "library-runner-rug.glb",
+      "preview": "library-runner-rug.png",
+      "shape": "runner",
+      "footprint": [
+        3.2,
+        1.2
+      ],
+      "height_tiles": 0.026,
+      "triangles": 512,
+      "bytes": 21264,
+      "material_primitives": 3
+    }
+  ],
+  "device_validation": "pending",
+  "reference": "library-rugs-reference.png"
+}

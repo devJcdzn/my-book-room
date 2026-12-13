@@ -38,8 +38,8 @@ export function RoomReadingSession({ timer, isNight, bottom, top }: {
   const tourStep = useTourStep();
   const guided = tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal
     && store.activeBookId === timer.bookId;
-  const task = readingTourTask(tourStep ?? TOUR.pause, timer.phase);
-  const guideAction = guided && (task.target === 'toggle' || task.target === 'memory' || task.target === 'finish') ? task.target : undefined;
+  const task = readingTourTask(tourStep ?? TOUR.memory, timer.phase);
+  const guideAction = guided && (task.target === 'memory' || task.target === 'finish') ? task.target : undefined;
   const toggle = timer.phase === 'running' ? store.pauseReadingTimer : store.resumeReadingTimer;
   const [targets, setTargets] = useState<Partial<Record<'toggle' | 'memory' | 'finish', number>>>({});
   return <>

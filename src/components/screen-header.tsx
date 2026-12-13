@@ -14,11 +14,14 @@ export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compac
   compactTop?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const sideWidth = rightWidth ? Math.max(controls.iconButton.width, rightWidth) : undefined;
   return (
     <View style={[styles.header, { paddingTop: (compactTop ? 0 : insets.top) + 8 }]}>
-      <ScreenBackButton isNight={isNight} onPress={onBack} />
+      <View style={[styles.left, sideWidth ? { width: sideWidth } : undefined]}>
+        <ScreenBackButton isNight={isNight} onPress={onBack} />
+      </View>
       <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, isNight && styles.nightText]}>{title}</Text>
-      <View style={[styles.right, rightWidth ? { width: rightWidth } : undefined]}>{right}</View>
+      <View style={[styles.right, sideWidth ? { width: sideWidth } : undefined]}>{right}</View>
     </View>
   );
 }
@@ -42,6 +45,7 @@ const styles = StyleSheet.create({
   nightBack: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
   title: { flex: 1, fontFamily: typography.editorial, fontSize: 24, lineHeight: 32, textAlign: 'center', color: colors.ink },
   nightText: { color: darkTheme.text },
-  right: { width: controls.iconButton.width, height: controls.iconButton.height, alignItems: 'center', justifyContent: 'center' },
+  left: { width: controls.iconButton.width, height: controls.iconButton.height, alignItems: 'flex-start', justifyContent: 'center' },
+  right: { width: controls.iconButton.width, height: controls.iconButton.height, alignItems: 'flex-end', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
 });

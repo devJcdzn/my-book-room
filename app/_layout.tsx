@@ -1,10 +1,13 @@
+import { BETA_UNLOCK_ALL } from '@/src/config/features';
+import { CommunityLifecycle } from '@/src/components/community-access';
+import { ChristmasGiftLaunchDialog } from '@/src/components/christmas-gift-sheet';
 import { trackEvent } from '@/src/services/analytics';
 import { HomeWidgetsLifecycle } from '@/src/components/home-widgets-lifecycle';
 import { MonthlyWrappedLaunchDialog } from '@/src/components/wrapped/monthly-wrapped-launch-dialog';
 import { NotificationLifecycle } from '@/src/services/notification-lifecycle';
 import { DeepLinkLifecycle } from '@/src/services/deep-links';
 import { ReadingSessionLifecycle } from '@/src/services/reading-session-lifecycle';
-import { resumedTourStep, TOUR } from '@/src/utils/onboarding';
+import { onboardingStepName, resumedTourStep, TOUR } from '@/src/utils/onboarding';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SaveFeedback } from '@/src/components/save-feedback';
 import { AppDialog } from '@/src/components/app-dialog';
@@ -12,6 +15,7 @@ import { PlusUnlock } from '@/src/components/celebrations/plus-unlock';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import { watchImportedBooks } from '@/src/services/import-catalog';
 import { useEffect, useMemo, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -77,7 +81,14 @@ function OnboardingRedirect() {
   useEffect(() => useLibraryStore.subscribe((state, previous) => {
     if (previous.onboardingStatus === 'in_progress' && state.onboardingStatus === 'in_progress'
       && state.onboardingStep !== previous.onboardingStep) {
-      trackEvent('onboarding_step_changed', { step: previous.onboardingStep, next_step: state.onboardingStep });
+      const path = state.onboardingAnswers.path;
+      trackEvent('onboarding_step_changed', {
+        step: previous.onboardingStep,
+        next_step: state.onboardingStep,
+        step_name: onboardingStepName(previous.onboardingStep),
+        next_step_name: onboardingStepName(state.onboardingStep),
+        ...(path ? { path } : {}),
+      });
     }
   }), []);
   const pathname = usePathname();
@@ -94,7 +105,7 @@ function OnboardingRedirect() {
       store.selectActiveBook(store.activeReadingTimer.bookId);
     }
     const next = resumedTourStep(step, store.activeReadingTimer?.phase,
-      store.books.some(book => book.id === store.activeBookId && book.status === 'reading'));
+      store.books.some(book => book.id === store.activeBookId && book.status === 'reading'), store.onboardingAnswers.path);
     if (next !== step) {
       store.setOnboardingStep(next);
       if (next === TOUR.library) router.replace('/(tabs)/books');
@@ -104,22 +115,25 @@ function OnboardingRedirect() {
       router.replace(step < TOUR.room || step === TOUR.goal ? '/onboarding' : step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
       return;
     }
-    if (initialRoute && step === TOUR.library && pathname === '/') {
-      router.replace('/(tabs)/books');
-      return;
-    }
     if (step < TOUR.room || step === TOUR.goal) {
       if (pathname !== '/onboarding' && !(step === TOUR.goal && ['/reading-timer', '/reading-session'].includes(pathname))) {
         router.replace('/onboarding' as Href);
       }
       return;
     }
-    if (pathname === '/onboarding' || pathname === '/open-link') router.replace(step === TOUR.library ? '/(tabs)/books' : '/(tabs)');
+    if (step === TOUR.library && (pathname === '/onboarding' || (initialRoute && pathname === '/'))) {
+      const path = store.onboardingAnswers.path;
+      if (path === 'import') router.replace('/library-import');
+      else if (path === 'organize' || path === 'wishlist' || (path === 'resume' && !books.some(book => book.status === 'reading'))) {
+        router.replace({ pathname: '/books/catalog', params: { from: 'onboarding', status: path === 'wishlist' ? 'want-to-read' : 'reading' } });
+      } else router.replace('/(tabs)/books');
+    } else if (pathname === '/onboarding') router.replace('/(tabs)');
   }, [hydrated, isLoading, onboardingStatus, pathname, router, step, timer, books, activeBookId]);
   return null;
 }
 
 export default function RootLayout() {
+  useEffect(watchImportedBooks, []);
   const reduceMotion = useReducedMotion();
   const pathname = usePathname();
   const hasHydrated = useLibraryStore((state) => state._hasHydrated);
@@ -186,6 +200,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
     <AuthProvider>
+      <CommunityLifecycle />
       <CollectionPurchasesLifecycle />
       <DeepLinkLifecycle />
       <ReadingSessionLifecycle />
@@ -213,6 +228,7 @@ export default function RootLayout() {
         <Stack.Screen name="monthly-wrapped" options={{ headerShown: false, presentation: 'fullScreenModal', animation: reduceMotion ? 'none' : 'fade' }} />
         <Stack.Screen name="wrapped-history" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="diary/note" options={{ headerShown: false, animation: reduceMotion ? 'none' : 'slide_from_right' }} />
         <Stack.Screen
           name="onboarding"
           options={{
@@ -285,8 +301,9 @@ export default function RootLayout() {
         />
         </Stack>
         <SaveFeedback />
-        <PlusUnlock />
+        {!BETA_UNLOCK_ALL && <PlusUnlock />}
         <MonthlyWrappedLaunchDialog />
+        <ChristmasGiftLaunchDialog />
         <AppDialog enabled={pathname !== '/account' && pathname !== '/book-reward' && pathname !== '/reading-session'} />
       </ThemeProvider>
       </AnalyticsProvider>

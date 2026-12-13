@@ -1,4 +1,5 @@
 import { useCollectionPurchases } from '@/src/services/collection-access';
+import { hasPlusAccess } from '@/src/config/features';
 import { GoalSlider } from '@/src/components/goal-slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -27,7 +28,7 @@ type DailyGoalUnit = Exclude<HabitUnit, 'sessions'> | 'annual';
 const goalIcons = { minutes: 'time-outline', pages: 'book-outline', sessions: 'timer-outline', annual: 'calendar-outline' } as const;
 
 export default function ReadingGoalScreen() {
-  const habitGoalsEnabled = useCollectionPurchases(state => state.plus);
+  const habitGoalsEnabled = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const profile = useLibraryStore(state => state.profile);
   const books = useLibraryStore(state => state.books);
   const { mode, cycle } = useLocalSearchParams<{ mode?: string; cycle?: string }>();
@@ -81,7 +82,7 @@ export default function ReadingGoalScreen() {
       if (previous && annualGoal && previous.year !== year) archived.push(previous);
       state.updateProfile({ annualGoal, annualHistory: archived });
     } else {
-      if (!useCollectionPurchases.getState().plus || goalUnit === 'annual') return;
+      if (!hasPlusAccess(useCollectionPurchases.getState().plus) || goalUnit === 'annual') return;
       const previous = state.profile.habitGoal;
       const today = localDateKey(new Date());
       if (previous && previous.target === readingGoal && previous.unit === goalUnit && previous.days === days) {

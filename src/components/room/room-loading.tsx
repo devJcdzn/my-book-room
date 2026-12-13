@@ -29,31 +29,28 @@ function AssemblingPart({ part, progress }: { part: ScenePart; progress: SharedV
   </Group>;
 }
 
-export function RoomLoading({ ambience, phase, isSlow, onRetry }: RoomLoadingProps) {
+export function RoomAssembly({ welcome = false, lit = true, maxSize = 320 }: { welcome?: boolean; lit?: boolean; maxSize?: number }) {
   const { width, height } = useWindowDimensions();
-  const size = Math.min(320, width - 48, height * 0.46);
-  const night = ambience === 'night';
+  const size = Math.min(welcome ? 420 : maxSize, width - 48, height * 0.46);
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(reducedMotion ? 1 : 0);
-  const muted = night ? darkTheme.textMuted : colors.muted;
 
   useFocusEffect(useCallback(() => {
     const update = () => {
       cancelAnimation(progress);
       if (reducedMotion) progress.set(1);
       else if (AppState.currentState === 'active') {
-        progress.set(withTiming(1, { duration: DURATION * (1 - progress.get()), easing: Easing.linear }));
+        progress.set(withTiming(1, { duration: (welcome ? 1500 : DURATION) * (1 - progress.get()), easing: Easing.linear }));
       }
     };
     update();
     const subscription = AppState.addEventListener('change', update);
     return () => { subscription.remove(); cancelAnimation(progress); };
-  }, [progress, reducedMotion]));
+  }, [progress, reducedMotion, welcome]));
 
-  const light = useDerivedValue(() => Math.max(0, Math.min(1, (progress.value - .8) * 5)));
-  const labels = { library: 'Carregando sua biblioteca', furniture: 'Preparando os móveis', lighting: 'Finalizando a iluminação' };
-  return <View style={[styles.overlay, { backgroundColor: night ? darkTheme.bg : colors.softFill }]}>
-    <View style={styles.content}>
+  const brightness = useDerivedValue(() => withTiming(lit ? 1 : 0, { duration: reducedMotion ? 0 : 260 }));
+  const light = useDerivedValue(() => brightness.value * Math.max(0, Math.min(1, (progress.value - .8) * 5)));
+  return (
       <View style={{ width: size, height: size * scene.height / scene.width }} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Canvas style={StyleSheet.absoluteFill}>
           <Group transform={[{ scale: size / scene.width }]}>
@@ -66,6 +63,16 @@ export function RoomLoading({ ambience, phase, isSlow, onRetry }: RoomLoadingPro
           </Group>
         </Canvas>
       </View>
+  );
+}
+
+export function RoomLoading({ ambience, phase, isSlow, onRetry }: RoomLoadingProps) {
+  const night = ambience === 'night';
+  const muted = night ? darkTheme.textMuted : colors.muted;
+  const labels = { library: 'Carregando sua biblioteca', furniture: 'Preparando os móveis', lighting: 'Finalizando a iluminação' };
+  return <View style={[styles.overlay, { backgroundColor: night ? darkTheme.bg : colors.softFill }]}>
+    <View style={styles.content}>
+      <RoomAssembly />
       <View style={styles.copy} accessibilityLiveRegion="polite">
         <Text accessibilityRole="header" style={[styles.title, { color: night ? darkTheme.text : colors.ink }]}>
           {isSlow ? 'Está demorando um pouco' : 'Preparando seu cantinho'}

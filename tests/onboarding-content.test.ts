@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   HABIT_QUESTIONS,
+  validBookmark,
+  libraryTour,
+  libraryTourIndex,
   ONBOARDING_VERSION,
   TOUR,
   guidedTourProgress,
   onboardingIntroProgress,
   onboardingPhase,
+  onboardingStepName,
   skippedTourStep,
   resumedTourStep,
   readingTourTask,
@@ -78,26 +82,35 @@ test('fases explicam apresentação, prática e fechamento sem quatorze passos',
   assert.equal(onboardingPhase(TOUR.goal).index, 2);
 });
 
-test('pulos preservam a próxima tarefa e não inventam memória salva', () => {
-  assert.equal(skippedTourStep(TOUR.pause), TOUR.memory);
-  assert.equal(skippedTourStep(TOUR.resume), TOUR.memory);
+test('pulos preservam a próxima tarefa e nomes legíveis mapeiam todas as etapas', () => {
+  assert.equal(skippedTourStep(TOUR.pause), TOUR.finish);
+  assert.equal(skippedTourStep(TOUR.resume), TOUR.finish);
   assert.equal(skippedTourStep(TOUR.memory), TOUR.finish);
   assert.equal(skippedTourStep(TOUR.diary), TOUR.finish);
+  assert.equal(skippedTourStep(TOUR.finish), TOUR.goal);
   assert.equal(readingTourTask(TOUR.finish, 'paused').target, 'finish');
   assert.equal(readingTourTask(TOUR.memory, 'paused').target, 'memory');
   assert.equal(readingTourTask(TOUR.memory, 'review').target, 'save');
+  assert.equal(onboardingStepName(0), 'welcome');
+  assert.equal(onboardingStepName(TOUR.profileSetup), 'profile_setup');
+  assert.equal(onboardingStepName(TOUR.account), 'account');
+  assert.equal(onboardingStepName(TOUR.goal), 'goal');
 });
 
-test('retoma com o estado real, sem repetir sessão nem voltar metas ao início', () => {
-  assert.equal(resumedTourStep(TOUR.library, 'running', true), TOUR.pause);
-  assert.equal(resumedTourStep(TOUR.pause, 'paused', true), TOUR.resume);
+test('retoma com o estado real, simplificando o tour do cronômetro e etapas legadas', () => {
+  assert.equal(resumedTourStep(TOUR.library, 'running', true), TOUR.memory);
+  assert.equal(resumedTourStep(TOUR.pause, 'paused', true), TOUR.memory);
   assert.equal(resumedTourStep(TOUR.resume, 'running', true), TOUR.memory);
+  assert.equal(resumedTourStep(TOUR.diary, 'running', true), TOUR.finish);
   assert.equal(resumedTourStep(TOUR.memory, 'review', true), TOUR.finish);
   assert.equal(resumedTourStep(TOUR.memory, undefined, true), TOUR.start);
   assert.equal(resumedTourStep(TOUR.finish, undefined, false), TOUR.library);
+  assert.equal(resumedTourStep(TOUR.room, undefined, false), TOUR.library);
+  assert.equal(resumedTourStep(TOUR.room, undefined, true), TOUR.start);
+  assert.equal(resumedTourStep(TOUR.catalogDemo, undefined, false, 'organize'), TOUR.library);
   assert.equal(resumedTourStep(TOUR.goal, undefined, false), TOUR.goal);
   assert.equal(resumedTourStep(TOUR.account, 'running', true), TOUR.account);
-  for (const step of [TOUR.memory, TOUR.diary, TOUR.finish]) {
+  for (const step of [TOUR.memory, TOUR.finish]) {
     assert.equal(resumedTourStep(step, 'paused', true), step);
   }
 });
@@ -114,4 +127,35 @@ test('progresso fino do onboarding inicial e do tour guiado avança de forma pre
   assert.deepEqual(guidedTourProgress(TOUR.pause), { current: 4, total: 6, label: 'Cronômetro' });
   assert.deepEqual(guidedTourProgress(TOUR.memory), { current: 5, total: 6, label: 'Memórias' });
   assert.deepEqual(guidedTourProgress(TOUR.finish), { current: 6, total: 6, label: 'Concluir' });
+});
+
+test('retoma as antigas perguntas na montagem da estante e preserva a entrada', () => {
+  assert.equal(resumedTourStep(0), 0);
+  for (const step of [1, 2, 3]) assert.equal(resumedTourStep(step), TOUR.librarySetup);
+});
+
+test('a escolha do leitor identifica a etapa de marcação sem confundir o questionário antigo', () => {
+  for (const path of ['resume', 'organize', 'wishlist'] as const) {
+    assert.deepEqual(normalizeOnboardingAnswers({ path }), { path });
+    assert.equal(resumedTourStep(TOUR.bookmark, undefined, true, path), TOUR.bookmark);
+    assert.equal(resumedTourStep(TOUR.bookmark, undefined, false, path), TOUR.library);
+  }
+  assert.deepEqual(normalizeOnboardingAnswers({ path: 'outro' }), {});
+  assert.equal(resumedTourStep(TOUR.bookmark, undefined, true), TOUR.librarySetup);
+});
+
+test('a página marcada respeita os limites do exemplar', () => {
+  for (const page of ['', '0', '-1', '1.5', '2e1', '257']) assert.equal(validBookmark(page, 256), false);
+  for (const page of ['1', '84', '256']) assert.equal(validBookmark(page, 256), true);
+  assert.equal(validBookmark('1', 0), false);
+});
+
+test('organizar retoma a etapa de estantes e importar continua independente', () => {
+  assert.deepEqual(libraryTour, [TOUR.shelves]);
+  libraryTour.forEach((step, index) => {
+    assert.equal(libraryTourIndex(step, 'organize'), index);
+    assert.equal(resumedTourStep(step, undefined, false, 'organize'), step);
+    assert.equal(libraryTourIndex(step, 'import'), -1);
+  });
+  assert.equal(normalizeOnboardingAnswers({ path: 'import' }).path, 'import');
 });

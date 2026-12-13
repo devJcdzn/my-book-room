@@ -256,6 +256,17 @@ test('usa a Edge Function search-books quando disponível e faz fallback se ela 
     trendingBooks: async () => ({ results: [], page: 1, hasMore: false }),
   };
 
+  const controller = new AbortController();
+  await assert.rejects(searchBookSources('cancelada', 1, controller.signal, {
+    catalog,
+    openLibrary,
+    edgeSearch: async () => {
+      controller.abort();
+      return undefined;
+    },
+  }), { name: 'AbortError' });
+  assert.equal(openLibraryCalls, 0);
+
   const fromEdge = await searchBookSources('tudo e rio', 1, undefined, {
     catalog,
     openLibrary,

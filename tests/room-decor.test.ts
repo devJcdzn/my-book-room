@@ -14,8 +14,8 @@ const piece = (modelId: string, id = modelId): RoomPiece => ({ id, modelId, cate
 
 test('catalog contains twelve paid decorations and two free supports with finite bounds', () => {
   assert.equal(DECOR_MODELS.filter(m => m.cost === 1).length, 12);
-  assert.equal(DECOR_MODELS.filter(m => m.cost === 0).length, 2);
-  assert.equal(new Set(DECOR_MODELS.map(m => m.id)).size, 14);
+  assert.equal(DECOR_MODELS.filter(m => m.cost === 0 && !m.campaign).length, 2);
+  assert.equal(new Set(DECOR_MODELS.map(m => m.id)).size, 17);
   for (const model of DECOR_MODELS) assert.ok([...model.bounds.min, ...model.bounds.max].every(Number.isFinite));
 });
 
@@ -172,6 +172,7 @@ test('every exported GLB parses with Three, retains measured bounds and has no e
     'arquivo-de-misterios': ['archive-magnifier','archive-pocket-watch','archive-city-map'],
     'terror-de-papel': ['horror-web-book','horror-ceramic-pumpkin','horror-dry-tree'],
     'free-supports': ['side-table-support','low-shelf-support'],
+    'christmas-2026': ['christmas-reading-tree','christmas-wrapped-gift','christmas-snow-globe'],
   };
   for (const [group, ids] of Object.entries(groups)) for (const id of ids) {
     const bytes = readFileSync(`output/literary-decor/${group}/${id}.glb`);

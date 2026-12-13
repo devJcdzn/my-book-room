@@ -23,6 +23,7 @@ export type ReadingFolder = {
   colorId: string;
   coverImage?: string;
   stickerId?: string;
+  stickerPosition?: 'left' | 'center' | 'right';
 };
 
 export type ReadingTimerPhase = 'running' | 'paused' | 'review';
@@ -109,7 +110,10 @@ export type BookCollection = {
 export type CatalogLocale = 'pt' | 'en' | 'es';
 export type BookPagesSource = 'open_library' | 'google_books' | 'user';
 
+export type BookAuthor = { name: string; key?: string };
+
 export type BookSearchResult = {
+  authors?: BookAuthor[];
   workKey: string;
   editionKey?: string;
   googleVolumeId?: string;
@@ -124,6 +128,7 @@ export type BookSearchResult = {
   isbn?: string;
   firstPublishYear?: number;
   publisher?: string;
+  thickness?: number;
   description?: string;
   subjects?: string[];
   series?: BookSeriesMembership;
@@ -139,6 +144,8 @@ export type BookCompletion = {
 };
 
 export type Book = {
+  authors?: BookAuthor[];
+  pendingCatalog?: boolean;
   genres?: import('../utils/sticker-rewards').Genre[];
   genresConfirmed?: boolean;
   id: string;
@@ -146,6 +153,7 @@ export type Book = {
   openLibraryWorkKey?: string;
   openLibraryEditionKey?: string;
   catalogIsbn?: string;
+  publisher?: string;
   coverId?: number;
   coverUrl?: string;
   isbn?: string;
@@ -163,6 +171,7 @@ export type Book = {
   shelfId?: string;
   completedOn?: string;
   completions?: BookCompletion[];
+  isFavorite?: boolean;
   rating?: number;
   categoryRatings?: BookCategoryRatings;
   notes?: string;

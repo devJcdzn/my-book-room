@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, {
   Easing,
   FadeIn,
@@ -11,15 +12,50 @@ import Animated, {
 } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii } from '@/src/theme';
+import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { trackEvent } from '@/src/services/analytics';
-import { guidedTourProgress, skippedTourStep, TOUR } from '@/src/utils/onboarding';
+import { onboardingStepName, skippedTourStep, TOUR } from '@/src/utils/onboarding';
 import { getReadingControlsPalette } from '@/src/utils/reading-session';
+
+const discoveryKey = 'nookly.discovery.v1';
+
+export function enableDiscovery() {
+  void AsyncStorage.setItem(discoveryKey, 'enabled').catch(() => {});
+}
+
+export function DiscoveryTip({ area, night, children }: { area: string; night: boolean; children: string }) {
+  const complete = useLibraryStore(state => state.onboardingStatus === 'completed'
+    && !state.onboardingRewardPending && !state.onboardingPaywallPending);
+  const [visible, setVisible] = useState(false);
+  const palette = getReadingControlsPalette(night);
+  useFocusEffect(useCallback(() => {
+    if (!complete) return;
+    let focused = true;
+    const key = discoveryKey + '.' + area;
+    AsyncStorage.multiGet([discoveryKey, key]).then(([enabled, seen]) => {
+      if (!focused || !enabled[1] || seen[1]) return;
+      setVisible(true);
+      return AsyncStorage.setItem(key, 'seen');
+    }).catch(() => {});
+    return () => { focused = false; setVisible(false); };
+  }, [area, complete]));
+
+  if (!visible || !complete) return null;
+  return (
+    <View style={[styles.tip, { backgroundColor: palette.surface }]}>
+      <Text style={[styles.text, { flex: 1, color: palette.text }]}>{children}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Dispensar dica" hitSlop={8}
+        style={styles.closeButton} onPress={() => setVisible(false)}>
+        <Ionicons name="close" size={18} color={palette.muted} />
+      </Pressable>
+    </View>
+  );
+}
 
 export function useTourStep() {
   return useLibraryStore(state => state.onboardingStatus === 'in_progress' && state.onboardingStep >= TOUR.room
@@ -29,15 +65,26 @@ export function useTourStep() {
 export function selectTourBook(bookId?: string) {
   const store = useLibraryStore.getState();
   if (store.onboardingStatus !== 'in_progress') return false;
-  if (store.onboardingStep === TOUR.start && bookId && store.activeBookId === bookId) {
-    router.dismissTo('/(tabs)');
+  const toDesk = () => {
+    if (store.onboardingAnswers.path && !store.activeReadingTimer) {
+      store.setOnboardingStep(TOUR.bookmark);
+      router.dismissTo('/onboarding');
+    } else router.dismissTo('/(tabs)');
     return true;
+  };
+  if (store.onboardingStep === TOUR.start && bookId && store.activeBookId === bookId) {
+    return toDesk();
   }
   if (store.onboardingStep !== TOUR.library && store.onboardingStep !== TOUR.room) return false;
-  if (!bookId || !store.selectActiveBook(bookId)) return false;
-  store.setOnboardingStep(TOUR.start);
-  router.dismissTo('/(tabs)');
-  return true;
+  const book = store.books.find(item => item.id === bookId);
+  if (!book) return false;
+  if (book.status !== 'reading') {
+    store.setOnboardingStep(TOUR.goal);
+    router.dismissTo('/onboarding');
+    return true;
+  }
+  if (!store.selectActiveBook(book.id)) return false;
+  return toDesk();
 }
 
 export function skipTourStep() {
@@ -72,7 +119,6 @@ export function TourHint({
   const palette = getReadingControlsPalette(night);
   const step = useTourStep();
   const [cardWidth, setCardWidth] = useState(0);
-  const progress = step !== undefined ? guidedTourProgress(step) : undefined;
   const primaryFg = night ? '#1A1613' : '#FAF6F0';
   const clampedPointerLeft =
     pointLeft !== undefined && cardWidth > 0
@@ -112,32 +158,8 @@ export function TourHint({
         />
       ) : null}
 
-      {/* Compact top bar: step badge + segmented progress + quiet dismiss X */}
       <View style={styles.topRow}>
-        <View style={styles.progressGroup}>
-          <View style={[styles.stepPill, { backgroundColor: palette.selection }]}>
-            <Ionicons name="compass-outline" size={13} color={palette.accent} accessible={false} />
-            <Text style={[styles.stepPillText, { color: palette.accent }]}>
-              {progress ? `${progress.current}/${progress.total} · ${progress.label}` : 'Guia'}
-            </Text>
-          </View>
-          {progress ? (
-            <View style={styles.segments} accessible={false}>
-              {Array.from({ length: progress.total }, (_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.segment,
-                    {
-                      backgroundColor:
-                        index < progress.current ? palette.accent : palette.selection,
-                    },
-                  ]}
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
+        <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{title ?? 'Guia'}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Encerrar guia"
@@ -156,13 +178,7 @@ export function TourHint({
         </Pressable>
       </View>
 
-      {/* Clear title + concise instruction */}
-      <View style={styles.copyBlock}>
-        {title ? (
-          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-            {title}
-          </Text>
-        ) : null}
+      <View>
         <Text accessibilityLiveRegion="polite" style={[styles.text, { color: palette.muted }]}>
           {text}
         </Text>
@@ -202,7 +218,13 @@ export function TourHint({
               accessibilityRole="button"
               onPress={() => {
                 if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                trackEvent('onboarding_step_skipped', { step: step ?? useLibraryStore.getState().onboardingStep });
+                const currentStep = step ?? useLibraryStore.getState().onboardingStep;
+                const currentPath = useLibraryStore.getState().onboardingAnswers.path;
+                trackEvent('onboarding_step_skipped', {
+                  step: currentStep,
+                  step_name: onboardingStepName(currentStep),
+                  ...(currentPath ? { path: currentPath } : {}),
+                });
                 onSkipStep();
               }}
               style={({ pressed }) => [styles.skipBtn, pressed && controls.buttonPressed]}
@@ -288,40 +310,14 @@ const styles = StyleSheet.create({
     gap: 10,
     boxShadow: '0px 10px 26px rgba(14, 10, 7, 0.18)',
   },
+  tip: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginVertical: 8, borderRadius: 16,
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-  },
-  progressGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minWidth: 0,
-  },
-  stepPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radii.full,
-  },
-  stepPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  segments: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  segment: {
-    width: 10,
-    height: 3,
-    borderRadius: 2,
   },
   closeButton: {
     width: 28,
@@ -330,19 +326,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  copyBlock: {
-    gap: 3,
-  },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 21,
+    flex: 1,
+    fontFamily: typography.editorial,
+    fontSize: 22,
+    lineHeight: 28,
   },
   text: {
     fontSize: 14,
     lineHeight: 20,
   },
   actions: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -350,7 +345,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   primaryCta: {
-    minHeight: 38,
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radii.full,

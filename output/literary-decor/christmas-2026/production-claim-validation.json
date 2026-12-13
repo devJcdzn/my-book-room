@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-02T21:45:16.123Z",
+  "checks": [
+    "anonymous claim rejected",
+    "authenticated claim succeeds",
+    "repeat returns original date",
+    "one claim per account",
+    "other account cannot read claim",
+    "existing sync RPC saves gift",
+    "second client restores gift",
+    "old client cannot erase gift",
+    "unclaimed gift cannot be forged",
+    "stale revision rejected",
+    "backup RLS isolates accounts",
+    "second account claims independently",
+    "public sticker_symbols seed 8",
+    "public room_decor_catalog seed 3",
+    "temporary accounts removed"
+  ]
+}

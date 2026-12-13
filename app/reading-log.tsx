@@ -1,4 +1,7 @@
+import { TOUR } from '@/src/utils/onboarding';
+import { editSharedSession, postSession } from '@/src/services/community';
 import { useCollectionPurchases } from '@/src/services/collection-access';
+import { hasPlusAccess } from '@/src/config/features';
 import { goalSessionFeedback } from '@/src/utils/reading-goal';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { showSaveFeedback } from '@/src/components/save-feedback';
@@ -153,8 +156,15 @@ export default function EditReadingSessionScreen() {
       saving.current = false;
       return fail('form', 'Não foi possível salvar. Confira o livro e o cronômetro ativo.');
     }
-    showSaveFeedback(session ? 'Leitura salva' : goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, readingDate, useCollectionPurchases.getState().plus));
+    const saved = useLibraryStore.getState().readingSessions.find(item => item.id === (session?.id ?? id));
+    if (saved && session) void editSharedSession(saved);
+    else if (saved) postSession(saved);
+    showSaveFeedback(session ? 'Leitura salva' : goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, readingDate, hasPlusAccess(useCollectionPurchases.getState().plus)));
     Keyboard.dismiss();
+    if (!session && before.onboardingStep === TOUR.start && useLibraryStore.getState().onboardingStep === TOUR.goal) {
+      router.replace('/onboarding');
+      return;
+    }
     router.back();
   };
   const selectedDate = parseReadingDate(date);

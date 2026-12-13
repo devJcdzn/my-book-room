@@ -13,5 +13,11 @@ Module._load = function (specifier, ...args) {
   if (specifier === 'react-native') {
     return reactNative;
   }
+  if (specifier === 'expo-application') {
+    return { getInstallReferrerAsync: async () => '' };
+  }
+  if (specifier === 'expo-linking') {
+    return { getInitialURL: async () => null };
+  }
   return load.call(this, specifier, ...args);
 };

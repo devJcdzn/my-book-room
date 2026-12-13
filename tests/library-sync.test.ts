@@ -202,7 +202,8 @@ test('rejeição por revisão ou versão é propagada sem mutar o snapshot local
     const local = fullLibraryFixture();
     const before = JSON.stringify(local);
     const error = { code, message: 'rejected' };
-    const client = { rpc: async () => ({ data: null, error }) } as unknown as Parameters<typeof saveLibraryBackup>[0];
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: null, error: null }) };
+    const client = { from: () => query, rpc: async () => ({ data: null, error }) } as unknown as Parameters<typeof saveLibraryBackup>[0];
     await assert.rejects(saveLibraryBackup(client, 'user', local, 2), (received) => received === error);
     assert.equal(JSON.stringify(local), before);
   }

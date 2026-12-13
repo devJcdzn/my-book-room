@@ -1,0 +1,666 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useFocusEffect } from 'expo-router';
+import { type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
+import { MenuView, type MenuAction } from '@expo/ui/community/menu';
+import { Image } from 'expo-image';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSequence,
+  withTiming,
+  ReduceMotion,
+} from 'react-native-reanimated';
+import { hasPlusAccess } from '@/src/config/features';
+import { ProfileCard, profileBadges } from './profile-avatar';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLibraryStore } from '@/src/store/library-store';
+import { type Person, type Post, social, useCommunity, postRoom } from '@/src/services/community';
+import { supabase } from '@/src/services/supabase';
+import { colors, radii, typography } from '@/src/theme';
+import { resolveAmbience } from '@/src/types/ambience';
+import { getReadingControlsPalette, formatReadingDuration } from '@/src/utils/reading-session';
+import { hasCommonBook, type PublicBook } from '@/src/utils/community';
+import { ReadingEmptyState } from './reading-empty-state';
+import { CommunityAccess } from './community-access';
+import { showAlert, showMenu } from './app-dialog';
+import { BookCover } from './book-cover';
+import { RatingStars } from './book-rating';
+
+export function useCommunityPalette() {
+  const night = resolveAmbience(useLibraryStore((s) => s.ambienceMode)) === 'night';
+  return { ...getReadingControlsPalette(night), night };
+}
+export function openCommunity(view: string, target?: string) {
+  router.push({ pathname: '/community', params: { view, ...(target ? { target } : {}) } });
+}
+export function Action({
+  label,
+  icon,
+  onPress,
+  selected = false,
+}: {
+  label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+  selected?: boolean;
+}) {
+  const p = useCommunityPalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[styles.action, selected && { backgroundColor: p.selection }]}
+    >
+      {icon && <Ionicons name={icon} color={p.accent} size={19} />}
+      <Text style={{ color: p.accent, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
+    </Pressable>
+  );
+}
+// Reuse in-flight signatures and expire them before the storage token does.
+const portraits = new Map<string, { expires: number; url: Promise<string | undefined> }>();
+function portrait(path: string, account: string) {
+  const key = account + ':' + path;
+  const cached = portraits.get(key);
+  if (cached && cached.expires > Date.now()) return cached.url;
+  const url = Image.getCachePathAsync(key)
+    .then(async (file) => {
+      if (file) return file.startsWith('file:') ? file : 'file://' + file;
+      const result = await supabase?.storage.from('profile-avatars').createSignedUrl(path, 300);
+      return result?.data?.signedUrl;
+    })
+    .catch(() => undefined);
+  if (portraits.size >= 100) portraits.delete(portraits.keys().next().value!);
+  portraits.set(key, { expires: Date.now() + 270000, url });
+  void url.then((value) => {
+    if (!value) portraits.delete(key);
+  });
+  return url;
+}
+export function useCommunityImage(id: string, path?: string) {
+  const account = useCommunity((state) => state.account);
+  const [signed, setSigned] = useState<{ key: string; url: string }>();
+  const key = account + ':' + path;
+  const uri = path?.startsWith('https://') ? path : signed?.key === key ? signed.url : undefined;
+  useEffect(() => {
+    if (!account || !supabase || !path?.startsWith(id + '/')) return;
+    let live = true;
+    void portrait(path, account).then((url) => {
+      if (live && url) setSigned({ key, url });
+    });
+    return () => {
+      live = false;
+    };
+  }, [account, path, key, id]);
+  return { uri, key };
+}
+
+export function Identity({
+  person,
+  detail,
+  heading = false,
+  attribution,
+}: {
+  person: Person;
+  detail?: string;
+  heading?: boolean;
+  attribution?: string;
+}) {
+  const p = useCommunityPalette();
+  const showPlus = hasPlusAccess(person.isPlus === true);
+  const { uri, key } = useCommunityImage(person.id, person.avatar);
+  const portraitView = (
+    <View
+      style={[
+        styles.avatar,
+        heading && { width: 72, height: 72, borderRadius: 36 },
+        { backgroundColor: p.selection, overflow: 'hidden' },
+      ]}
+    >
+      <Text style={{ color: p.accent, fontSize: heading ? 28 : 18 }}>{person.name.slice(0, 1)}</Text>
+      {uri && (
+        <Image
+          source={{ uri, cacheKey: key }}
+          cachePolicy="memory-disk"
+          recyclingKey={key}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+    </View>
+  );
+  const { avatar, badge } = profileBadges(portraitView, showPlus, p.night, heading);
+  if (heading)
+    return (
+      <ProfileCard
+        isNight={p.night}
+        name={person.name}
+        username={person.handle}
+        bio={person.bio}
+        bioAttribution={attribution}
+        avatar={avatar}
+        nameBadge={badge}
+      />
+    );
+  return (
+    <Pressable
+      style={styles.identity}
+      onPress={() =>
+        person.visible
+          ? openCommunity('profile', person.id)
+          : showAlert('Perfil privado', 'Este cantinho é privado.')
+      }
+    >
+      {avatar}
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text
+          accessibilityLabel={badge ? `${person.name}, Nookly+` : person.name}
+          numberOfLines={2}
+          style={{ fontWeight: '700', color: p.text, fontSize: 15 }}
+        >
+          {person.name}{badge}
+        </Text>
+        <Text style={{ color: p.muted, fontSize: 13 }}>
+          {[person.handle ? '@' + person.handle : 'Perfil privado', detail].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+export function savePublicBook(book: PublicBook, status: 'reading' | 'want-to-read') {
+  const store = useLibraryStore.getState();
+  if (hasCommonBook(store.books, book)) return;
+  store.addCustomBook(
+    {
+      title: book.title,
+      author: book.author,
+      coverUrl: book.coverUrl,
+      coverColor: book.coverColor,
+      totalPages: book.totalPages,
+      isbn: book.isbn,
+      openLibraryWorkKey: book.openLibraryWorkKey,
+    },
+    undefined,
+    status,
+  );
+  if (useLibraryStore.getState().books.length === store.books.length)
+    showAlert('Livro não adicionado', 'Confira se essa edição já está na biblioteca.');
+}
+
+export function BookRow({ book }: { book: PublicBook }) {
+  const p = useCommunityPalette();
+  const books = useLibraryStore((s) => s.books);
+  const found = hasCommonBook(books, book);
+  return (
+    <View style={styles.identity}>
+      <BookCover
+        instant
+        artwork={book.artwork}
+        coverUrl={book.coverUrl?.replace(/^(https:\/\/covers\.openlibrary\.org\/b\/[^?]+)-L\.jpg/, '$1-M.jpg')}
+        color={book.coverColor || colors.sage}
+        style={{ width: 64, height: 94, borderRadius: 5, justifyContent: 'center' }}
+      >
+        <Text
+          numberOfLines={4}
+          style={{
+            marginHorizontal: 6,
+            backgroundColor: colors.paper,
+            color: colors.ink,
+            padding: 3,
+            fontSize: 10,
+            textAlign: 'center',
+            fontFamily: typography.editorial,
+          }}
+        >
+          {book.title}
+        </Text>
+      </BookCover>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={{ color: p.text, fontWeight: '700', fontSize: 16 }}>{book.title}</Text>
+        <Text style={{ color: p.muted }}>{book.author}</Text>
+        {book.status && (
+          <Text style={{ color: p.muted }}>
+            {book.status === 'reading'
+              ? 'Lendo · ' + book.currentPage + ' de ' + book.totalPages + ' páginas'
+              : book.status === 'want-to-read'
+                ? 'Quero ler'
+                : 'Concluído'}
+          </Text>
+        )}
+        {found ? (
+          <Text style={{ color: p.accent }}>Na sua biblioteca</Text>
+        ) : (
+          <Action label="Quero ler" icon="add" onPress={() => savePublicBook(book, 'want-to-read')} />
+        )}
+      </View>
+    </View>
+  );
+}
+export function failure() {
+  showAlert('Não foi possível concluir', 'Verifique a conexão e tente de novo.');
+}
+
+function RoomAttachment({ person }: { person: Person }) {
+  const p = useCommunityPalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Ver cantinho de ${person.name} no perfil`}
+      onPress={() => openCommunity('profile', person.id)}
+      style={({ pressed }) => [styles.attachment, { backgroundColor: p.selection, opacity: pressed ? 0.78 : 1 }]}
+    >
+      <Image
+        source={require('@/assets/images/profile-share-art.webp')}
+        contentFit="contain"
+        style={{ width: '37%', height: 112 }}
+      />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={{ color: p.text, fontFamily: typography.editorial, fontSize: 23 }}>Ver cantinho</Text>
+        <Text style={{ color: p.accent, fontSize: 13 }}>Abrir perfil</Text>
+      </View>
+      <Ionicons name="arrow-forward" size={21} color={p.accent} />
+    </Pressable>
+  );
+}
+
+const menuIcons = {
+  globe: 'globe-outline',
+  lock: 'lock-closed-outline',
+  'person.crop.circle': 'person-circle-outline',
+  house: 'home-outline',
+  flag: 'flag-outline',
+  nosign: 'ban-outline',
+  trash: 'trash-outline',
+} as const;
+type SymbolName = keyof typeof menuIcons;
+type Option = { text: string; icon: SymbolName; onPress: () => void; style?: string };
+let androidIcons: Promise<Partial<Record<SymbolName, MenuAction['image']>>> | undefined;
+function loadIcons() {
+  return (androidIcons ??= Promise.all(
+    Object.entries(menuIcons).map(async ([key, name]) => [key, await Ionicons.getImageSource(name, 24, 'black')]),
+  ).then(Object.fromEntries));
+}
+function Options({ label, items }: { label: string; items: Option[] }) {
+  const p = useCommunityPalette();
+  const [icons, setIcons] = useState<Partial<Record<SymbolName, MenuAction['image']>>>({});
+  useEffect(() => {
+    if (Platform.OS === 'android')
+      void loadIcons()
+        .then(setIcons)
+        .catch(() => {
+          androidIcons = undefined;
+        });
+  }, []);
+  return (
+    <MenuView
+      colorScheme={p.night ? 'dark' : 'light'}
+      actions={items.map(({ text, style, icon }) => ({
+        image: Platform.OS === 'android' ? (icons[icon] ?? undefined) : icon,
+        imageColor: style === 'destructive' ? p.danger : undefined,
+        id: text,
+        title: text,
+        attributes: { destructive: style === 'destructive' },
+      }))}
+      onPressAction={({ nativeEvent }) => items.find((x) => x.text === nativeEvent.event)?.onPress()}
+    >
+      <View accessible accessibilityLabel={label} accessibilityRole="button" style={styles.icon}>
+        <Ionicons name="ellipsis-horizontal" size={21} color={p.accent} />
+      </View>
+    </MenuView>
+  );
+}
+
+export function Like({
+  liked,
+  count,
+  save,
+}: {
+  liked: boolean;
+  count: number;
+  save: (enabled: boolean) => Promise<void>;
+}) {
+  const p = useCommunityPalette();
+  const [pending, setPending] = useState<boolean>();
+  const active = pending ?? liked;
+  const total = count + Number(active) - Number(liked);
+  const scale = useSharedValue(1);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const toggle = async () => {
+    setPending(!liked);
+    scale.set(
+      withSequence(
+        ReduceMotion.System,
+        withTiming(liked ? 0.8 : 1.3, { duration: 110 }),
+        withTiming(1, { duration: 165 }),
+      ),
+    );
+    try {
+      await save(!liked);
+    } catch {
+      failure();
+    } finally {
+      setPending(undefined);
+    }
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={active ? 'Descurtir' : 'Curtir'}
+      accessibilityValue={{ text: String(total) }}
+      disabled={pending !== undefined}
+      onPress={toggle}
+      style={{ flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44, minWidth: 44 }}
+    >
+      <Animated.View style={style}>
+        <Ionicons
+          name={active ? 'heart' : 'heart-outline'}
+          color={active ? colors.terracotta : p.accent}
+          size={21}
+        />
+      </Animated.View>
+      <Text style={{ color: p.accent, fontVariant: ['tabular-nums'] }}>{total}</Text>
+    </Pressable>
+  );
+}
+
+function moderation(target: string, reload: () => void, post?: string): Option[] {
+  const report = (reason: string) =>
+    void social('report', { target, post, reason })
+      .then(() => {
+        reload();
+        showAlert('Denúncia enviada', 'Vamos analisar sua denúncia.');
+      })
+      .catch(failure);
+  return [
+    {
+      text: 'Denunciar',
+      icon: 'flag',
+      onPress: () =>
+        showMenu(
+          'Motivo da denúncia',
+          ['Spam', 'Assédio', 'Conteúdo inadequado', 'Outro'].map((reason) => ({
+            text: reason,
+            onPress: () => report(reason),
+          })),
+        ),
+    },
+    {
+      text: 'Bloquear',
+      icon: 'nosign',
+      style: 'destructive',
+      onPress: () =>
+        showAlert(
+          'Bloquear leitor?',
+          'Vocês deixarão de se ver no app. Links públicos continuam acessíveis na web.',
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Bloquear',
+              style: 'destructive',
+              onPress: () => void social('block', { target, enabled: true }).then(reload).catch(failure),
+            },
+          ],
+        ),
+    },
+  ];
+}
+function PostOptions({ own, post, refresh }: { own: boolean; post: Post; refresh: () => void }) {
+  return (
+    <Options
+      label="Opções da publicação"
+      items={
+        own
+          ? [
+              {
+                text: 'Remover do feed',
+                icon: 'trash',
+                style: 'destructive',
+                onPress: () =>
+                  showAlert('Remover do feed?', 'Seu histórico pessoal será mantido.', [
+                    { text: 'Cancelar', style: 'cancel' },
+                    {
+                      text: 'Remover',
+                      style: 'destructive',
+                      onPress: () => void social('remove', { post: post.id }).then(refresh).catch(failure),
+                    },
+                  ]),
+              },
+            ]
+          : moderation(post.person.id, refresh, post.id)
+      }
+    />
+  );
+}
+
+export function ReaderOptions({ id }: { id: string }) {
+  return <Options label="Opções do leitor" items={moderation(id, () => router.back())} />;
+}
+function shareRoom(onRefresh: () => void) {
+  showAlert('Compartilhar cantinho?', 'Seu cantinho aparecerá no feed da comunidade.', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Publicar', onPress: () => void postRoom().then(onRefresh).catch(failure) },
+  ]);
+}
+export function CommunityTools({ onRefresh }: { onRefresh: () => void }) {
+  const profile = useCommunity((s) => s.profile);
+  const p = useCommunityPalette();
+  if (!profile?.chosen) return null;
+  const options: Option[] = [
+    {
+      text: profile.visible ? 'Perfil público · Privacidade' : 'Perfil privado · Privacidade',
+      icon: profile.visible ? 'globe' : 'lock',
+      onPress: () => openCommunity('settings'),
+    },
+  ];
+  if (profile.visible)
+    options.push({ text: 'Compartilhar cantinho', icon: 'house', onPress: () => shareRoom(onRefresh) });
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      {(
+        [
+          ['search-outline', 'Buscar leitores', () => openCommunity('search')],
+          ['notifications-outline', 'Notificações', () => openCommunity('notifications')],
+        ] as const
+      ).map(([icon, label, onPress]) => (
+        <Pressable
+          key={icon}
+          accessibilityLabel={label}
+          accessibilityRole="button"
+          onPress={onPress}
+          style={styles.icon}
+        >
+          <Ionicons name={icon} size={21} color={p.accent} />
+        </Pressable>
+      ))}
+      <Options label="Opções da comunidade" items={options} />
+    </View>
+  );
+}
+
+export function CommunityFeed({ following, ref }: { following: boolean; ref: Ref<() => Promise<void>> }) {
+  const p = useCommunityPalette();
+  const { profile, account, pending } = useCommunity();
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(false),
+    [more, setMore] = useState(false);
+  const request = useRef(0);
+  const load = useCallback(
+    async (last?: Post) => {
+      if (!profile?.chosen || !account) return;
+      const current = ++request.current;
+      setBusy(true);
+      setError(false);
+      if (!last) setPosts([]);
+      try {
+        const rows = await social<Post[]>(
+          'feed',
+          {
+            following,
+            before: last?.created,
+            cursor: last?.id,
+          },
+          account,
+        );
+        if (current === request.current) {
+          setPosts((old) => (last ? [...old, ...rows] : rows));
+          setMore(rows.length === 20);
+        }
+      } catch {
+        if (current === request.current) setError(true);
+      } finally {
+        if (current === request.current) setBusy(false);
+      }
+    },
+    [following, profile?.chosen, account],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      return () => {
+        request.current++;
+      };
+    }, [load]),
+  );
+  useImperativeHandle(ref, () => () => load(), [load]);
+  const refresh = () => void load();
+  if (!account)
+    return (
+      <ReadingEmptyState
+        isNight={p.night}
+        artwork={require('@/assets/onboarding/niko-reading.webp')}
+        title="Conheça outros leitores"
+        description="Visite cantinhos, descubra livros e acompanhe as leituras de quem você segue."
+        label="Entrar na comunidade"
+        icon="people-outline"
+        onPress={() => router.push('/account')}
+      />
+    );
+  if (!profile?.chosen)
+    return (
+      <View style={styles.section}>
+        <CommunityAccess night={p.night} />
+      </View>
+    );
+  return (
+    <View style={styles.section}>
+      {pending && (
+        <Text style={{ color: p.muted }}>Publicação pendente. Vamos tentar novamente ao reconectar.</Text>
+      )}
+      {!busy && !error && !posts.length && (
+        <ReadingEmptyState
+          isNight={p.night}
+          artwork={
+            following
+              ? require('@/assets/onboarding/niko-reading.webp')
+              : require('@/assets/onboarding/niko-room-cozy.webp')
+          }
+          title={following ? 'Nenhuma novidade' : 'Ainda não há publicações'}
+          description={
+            following
+              ? 'Siga leitores para acompanhar o que estão lendo e conhecer seus cantinhos.'
+              : profile.visible
+                ? 'Convide outros leitores para conhecer seu cantinho e explorar sua biblioteca.'
+                : 'Visite bibliotecas de outros leitores e descubra quais livros vocês têm em comum.'
+          }
+          label={!following && profile.visible ? 'Compartilhar cantinho' : 'Encontrar leitores'}
+          icon={!following && profile.visible ? 'home-outline' : 'search-outline'}
+          onPress={() => (!following && profile.visible ? shareRoom(refresh) : openCommunity('search'))}
+        />
+      )}
+      {posts.map((post, index) => {
+        const { person, body } = post;
+        const own = person.id === account;
+        return (
+          <View
+            key={post.id}
+            style={[
+              styles.post,
+              index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.border, paddingTop: 14 },
+            ]}
+          >
+            <View style={[styles.row, { flexWrap: 'nowrap' }]}>
+              <Identity person={person} detail={new Date(post.created).toLocaleDateString('pt-BR')} />
+              <PostOptions own={own} post={post} refresh={refresh} />
+            </View>
+            {post.kind === 'room' ? (
+              <RoomAttachment person={person} />
+            ) : (
+              <Text style={{ fontFamily: typography.editorial, fontSize: 21, color: p.text }}>
+                {
+                  { start: 'Começou a ler', completion: 'Terminou de ler', session: 'Sessão de leitura' }[
+                    post.kind
+                  ]
+                }
+              </Text>
+            )}
+            {body.book && <BookRow book={body.book} />}
+            {!!body.rating && <RatingStars rating={body.rating} size={18} color={p.accent} />}
+            {!!body.review && <Text style={{ color: p.text, lineHeight: 22 }}>{body.review}</Text>}
+            {body.pages != null && (
+              <Text style={{ color: p.muted }}>
+                {body.pages} páginas{body.seconds ? ' · ' + formatReadingDuration(body.seconds) : ''}
+              </Text>
+            )}
+            <View style={styles.row}>
+              <Like
+                liked={post.liked}
+                count={post.likes}
+                save={async (enabled) => {
+                  await social('like', { post: post.id, enabled });
+                  setPosts((list) =>
+                    list.map((v) =>
+                      v.id === post.id && v.liked !== enabled
+                        ? { ...v, liked: enabled, likes: v.likes + (enabled ? 1 : -1) }
+                        : v,
+                    ),
+                  );
+                }}
+              />
+              {post.kind !== 'room' && (
+                <Action
+                  label="Ver cantinho"
+                  icon="home-outline"
+                  onPress={() => openCommunity('profile', person.id)}
+                />
+              )}
+            </View>
+          </View>
+        );
+      })}
+      {busy ? (
+        <ActivityIndicator color={p.accent} />
+      ) : error ? (
+        <Action label="Não foi possível carregar. Tentar de novo" onPress={refresh} />
+      ) : more ? (
+        <Action label="Ver mais" onPress={() => void load(posts.at(-1))} />
+      ) : null}
+    </View>
+  );
+}
+const styles = StyleSheet.create({
+  attachment: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 8,
+    paddingRight: 16,
+    paddingVertical: 6,
+    borderRadius: radii.large,
+  },
+  section: { gap: 8 },
+  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    borderRadius: radii.medium,
+    alignSelf: 'flex-start',
+  },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  post: { paddingTop: 4, gap: 9 },
+});

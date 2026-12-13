@@ -1,0 +1,85 @@
+import { bookFaces, normalizeBookArtwork, type BookFace } from '@/src/types/book-artwork';
+import type { ProfileAvatar } from '@/src/types/profile-avatar';
+import type { Book } from '@/src/types/book';
+import { resolveCommunityReviewKey } from './book-key';
+
+export type PublicBook = Pick<
+  Book,
+  'id' | 'author' | 'title' | 'totalPages' | 'coverColor' | 'coverUrl' | 'isbn' | 'openLibraryWorkKey'
+> &
+  Partial<Pick<Book, 'status' | 'currentPage' | 'artwork'>> & {
+    scan?: SharedScan;
+    reading?: Pick<Book, 'currentPage' | 'status'>;
+  };
+
+export type SharedScan = Partial<Record<BookFace, string>> & { aspect?: number; thickness?: number };
+
+export function publishedVersion(owner: string, photo?: ProfileAvatar) {
+  return photo?.source === 'custom' && !photo.pending && photo.storagePath === `${owner}/${photo.version}.jpg`
+    ? photo.version
+    : undefined;
+}
+
+// Never accept local file paths or a different owner's storage key from another reader.
+export function visitorPhoto(owner: string, version?: string): ProfileAvatar | undefined {
+  if (!/^[a-f0-9-]{36}$/.test(owner) || typeof version !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(version))
+    return;
+  return { source: 'custom', version: `${owner}-${version}`, storagePath: `${owner}/${version}.jpg` };
+}
+
+export function visitorArtwork(owner: string, scan?: SharedScan) {
+  if (!scan) return;
+  return normalizeBookArtwork({
+    aspect: scan.aspect,
+    thickness: scan.thickness,
+    faces: Object.fromEntries(bookFaces.map((face) => [face, visitorPhoto(owner, scan[face])])),
+  });
+}
+
+type Work = Pick<PublicBook, 'title' | 'author' | 'isbn' | 'openLibraryWorkKey'> & { catalogIsbn?: string };
+
+export const normalizeText = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+export function workKeys(book: Work) {
+  const isbn = book.catalogIsbn || book.isbn;
+  const key = resolveCommunityReviewKey({ workKey: book.openLibraryWorkKey, isbn });
+  const title = normalizeText(book.title),
+    author = normalizeText(book.author);
+  return [
+    key,
+    resolveCommunityReviewKey({ isbn }),
+    title && author && author !== 'autor desconhecido' ? title + '|' + author : undefined,
+  ].filter((v): v is string => !!v);
+}
+
+const indexes = new WeakMap<Work[], Set<string>>();
+function libraryKeys(local: Work[]) {
+  let keys = indexes.get(local);
+  if (!keys) {
+    keys = new Set(local.flatMap(workKeys));
+    indexes.set(local, keys);
+  }
+  return keys;
+}
+
+export function hasCommonBook(local: Work[], book: PublicBook) {
+  const mine = libraryKeys(local);
+  return workKeys(book).some((key) => mine.has(key));
+}
+
+export function commonBooks(local: Work[], remote: PublicBook[]) {
+  const mine = libraryKeys(local),
+    seen = new Set<string>();
+  return remote.filter((book) => {
+    const keys = workKeys(book);
+    if (!keys.some((k) => mine.has(k)) || keys.some((k) => seen.has(k))) return false;
+    keys.forEach((k) => seen.add(k));
+    return true;
+  });
+}

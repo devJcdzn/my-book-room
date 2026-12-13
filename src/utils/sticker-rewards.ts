@@ -1,3 +1,4 @@
+import { CHRISTMAS_CAMPAIGN_ID, CHRISTMAS_STICKERS, christmasRedemption } from './christmas-rewards';
 import { decorModel } from '../types/room-decor';
 import type { Book } from "../types/book";
 export const GENRES = {
@@ -27,6 +28,7 @@ export type StickerPack = {
   name: string;
   genres: Genre[];
   series: string;
+  campaign?: string;
   stickers: { id: string; label: string }[];
 };
 export const STICKER_PACKS: StickerPack[] = [
@@ -302,6 +304,7 @@ export const STICKER_PACKS: StickerPack[] = [
       },
     ],
   },
+  { id: CHRISTMAS_CAMPAIGN_ID, name: "Natal no seu cantinho", genres: [], series: "", campaign: CHRISTMAS_CAMPAIGN_ID, stickers: CHRISTMAS_STICKERS },
 ];
 export const STARTER_STICKER_PACK_ID = "estudo-encantado";
 
@@ -320,7 +323,7 @@ export type StickerRedemption = {
   id: string;
   packId: string;
   /** Decoration model IDs share the existing ledger and packId field. Absent means sticker pack. */
-  targetType?: 'decoration';
+  targetType?: 'decoration' | 'seasonal';
   date: string;
   creditIds: string[];
   waivedCredits?: number;
@@ -402,7 +405,7 @@ const compareCredits = (a: RewardRecord, b: RewardRecord) =>
   a.date.localeCompare(b.date) || a.workId.localeCompare(b.workId);
 
 export const getPackCost = (pack: Pick<StickerPack, "id" | "genres"> & { cost?: number }): number =>
-  pack.cost ?? (pack.id === STARTER_STICKER_PACK_ID ? 0 : Math.max(1, new Set(pack.genres).size));
+  pack.cost ?? (pack.id === STARTER_STICKER_PACK_ID || pack.id === CHRISTMAS_CAMPAIGN_ID ? 0 : Math.max(1, new Set(pack.genres).size));
 
 export const getAvailableCredits = (
   records: RewardRecord[],
@@ -540,9 +543,14 @@ export function normalizeRedemptions(
     .filter((raw) => raw && typeof raw === "object")
     .slice()
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)))
-    .flatMap((raw) => {
+    .flatMap<StickerRedemption>((raw) => {
       if (typeof raw.id !== "string" || typeof raw.packId !== "string" ||
           typeof raw.date !== "string" || !Number.isFinite(Date.parse(raw.date))) return [];
+      if (raw.targetType === 'seasonal') {
+        if (raw.packId !== CHRISTMAS_CAMPAIGN_ID || unlocked.has(raw.packId)) return [];
+        unlocked.add(raw.packId);
+        return [christmasRedemption(raw.date)];
+      }
       const pack = raw.targetType === "decoration" ? decorModel(raw.packId) : packs.find((item) => item.id === raw.packId);
       if (!pack || getPackCost(pack) === 0 || pack.id === STARTER_STICKER_PACK_ID || unlocked.has(pack.id)) return [];
       const used: string[] = [];
@@ -639,7 +647,7 @@ export const normalizeStickerCreditState = (input: {
     const migrated = migrateLegacyStickerCredits(reconciled);
     return {
       rewards: migrated.rewards,
-      redemptions: normalizeRedemptions(migrated.redemptions, migrated.rewards),
+      redemptions: normalizeRedemptions([...migrated.redemptions, ...(Array.isArray(input.redemptions) ? input.redemptions.filter(record => record?.targetType === 'seasonal') : [])], migrated.rewards),
       version: STICKER_CREDIT_VERSION,
       migrationSummary: migrated.summary,
     };
@@ -674,7 +682,7 @@ export const getUnlockedPackIds = (
   const unlocked = new Set<string>();
   if (validIds.has(STARTER_STICKER_PACK_ID)) unlocked.add(STARTER_STICKER_PACK_ID);
   redemptions.forEach((redemption) => {
-    if (validIds.has(redemption.packId)) unlocked.add(redemption.packId);
+    if (validIds.has(redemption.packId) && (redemption.packId !== CHRISTMAS_CAMPAIGN_ID || redemption.targetType === 'seasonal')) unlocked.add(redemption.packId);
   });
   return unlocked;
 };

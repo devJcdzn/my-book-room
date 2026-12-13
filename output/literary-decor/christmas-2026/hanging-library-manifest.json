@@ -1,0 +1,20 @@
+{
+  "tool": "built-in image_gen",
+  "outputDirectory": "assets/library-mimos/christmas-2026",
+  "assets": [
+    {
+      "file": "stocking-hanging.webp",
+      "prompt": "A soft burgundy red knitted Christmas stocking, hanging by a short sage fabric loop from its upper left corner, gravity pulling it downward, naturally sagging cloth with folds and a loose rounded toe angled to the right. Cream fluffy cuff, heel and toe. Frontal orthographic view, warm hand-painted storybook illustration, soft dimensional shading, thin dark cocoa outlines, restrained sage cream burgundy palette. Transparent background. No shelf, no wall, no base, no ground shadow, no text, no sticker border, no rigid upright pose."
+    },
+    {
+      "file": "santa-hat-hanging.webp",
+      "prompt": "A soft burgundy Christmas Santa hat draped over a shelf edge. Frontal orthographic view: a cream plush cuff folded over an invisible horizontal ledge; the red knitted fabric crown hangs down below the cuff and flops to the right under gravity, cream pompom dangling at its low tip. Soft natural fabric folds, no stiff cone standing upright. Warm hand-painted storybook illustration, thin cocoa contours, soft dimensional shading, burgundy red and cream. Transparent background. No visible shelf, no head, no mannequin, no text, no base, no ground shadow, no sticker border."
+    },
+    {
+      "file": "candy-cane-hanging.webp",
+      "prompt": "One red and creamy white striped Christmas candy cane hanging down from its curved hook, slightly tilted by gravity, a small soft sage ribbon tied near its neck with loose fabric ends hanging naturally. Hook at the very top curls over an invisible thin bookshelf edge; long candy stick hangs below. Frontal orthographic view, warm hand-painted storybook illustration, fine dark cocoa outlines, soft dimensional shading. Transparent background. No shelf, no wall, no stand, no pedestal, no ground shadow, no text, no sticker border.",
+      "edit": "Keep only the candy cane and ribbon; remove background, glow and drop shadow. Fully transparent pixels around the object and inside the hook."
+    }
+  ],
+  "postProcessing": "Sharp trim, resize to 512px height, WebP quality 90; RGBA preserved"
+}

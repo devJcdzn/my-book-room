@@ -1,0 +1,177 @@
+{
+  "collection": "Maré mitológica",
+  "status": "art expansion; integration and mobile performance unverified",
+  "reference": "estudo-encantado approved pilot",
+  "vertical_unit": 0.816496580927726,
+  "outline_width": 0.002,
+  "camera": {
+    "projection": "orthographic",
+    "elevation_degrees": 30,
+    "azimuth_degrees": 45
+  },
+  "credit_policy": "1 compatible genre or Universal credit per object; metadata only",
+  "assets": [
+    {
+      "id": "mare-amphora",
+      "label": "Ânfora com faixa geométrica",
+      "file": "mare-amphora.glb",
+      "dimensions_blender": [
+        0.31503450870513916,
+        0.24237437546253204,
+        0.33576977252960205
+      ],
+      "footprint_tiles": [
+        0.31503450870513916,
+        0.24237437546253204
+      ],
+      "height_tiles": 0.41123230687395057,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 4640,
+      "materials": [
+        "mare_terracotta.006",
+        "mare_sand.014",
+        "study_outline.052"
+      ],
+      "bytes": 185772,
+      "creditCost": 1,
+      "genres": [
+        "fantasy"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "mare-amphora-view-1.png",
+        "mare-amphora-view-2.png",
+        "mare-amphora-view-3.png",
+        "mare-amphora-view-4.png"
+      ]
+    },
+    {
+      "id": "mare-spiral-shell",
+      "label": "Concha espiral sobre apoio",
+      "file": "mare-spiral-shell.glb",
+      "dimensions_blender": [
+        0.31393224000930786,
+        0.2039322555065155,
+        0.24998128414154053
+      ],
+      "footprint_tiles": [
+        0.31393224000930786,
+        0.2039322555065155
+      ],
+      "height_tiles": 0.30616329569623535,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 5140,
+      "materials": [
+        "mare_stone.014",
+        "mare_sand.014",
+        "study_outline.052"
+      ],
+      "bytes": 224100,
+      "creditCost": 1,
+      "genres": [
+        "fantasy"
+      ],
+      "surfaces": [
+        "desk",
+        "shelf"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "mare-spiral-shell-view-1.png",
+        "mare-spiral-shell-view-2.png",
+        "mare-spiral-shell-view-3.png",
+        "mare-spiral-shell-view-4.png"
+      ]
+    },
+    {
+      "id": "mare-stone-pedestal",
+      "label": "Pedestal de pedra canelado",
+      "file": "mare-stone-pedestal.glb",
+      "dimensions_blender": [
+        0.5239322185516357,
+        0.5239322185516357,
+        0.7219660878181458
+      ],
+      "footprint_tiles": [
+        0.5239322185516357,
+        0.5239322185516357
+      ],
+      "height_tiles": 0.8842242633739236,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 12120,
+      "materials": [
+        "mare_stone.014",
+        "study_outline.052"
+      ],
+      "bytes": 722808,
+      "creditCost": 1,
+      "genres": [
+        "fantasy"
+      ],
+      "surfaces": [
+        "floor"
+      ],
+      "pivot_type": "base-center",
+      "previews": [
+        "mare-stone-pedestal-view-1.png",
+        "mare-stone-pedestal-view-2.png",
+        "mare-stone-pedestal-view-3.png",
+        "mare-stone-pedestal-view-4.png"
+      ]
+    }
+  ],
+  "glb_roundtrip": [
+    {
+      "id": "mare-amphora",
+      "dimensions": [
+        0.31503450870513916,
+        0.24237437546253204,
+        0.33576977252960205
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    },
+    {
+      "id": "mare-spiral-shell",
+      "dimensions": [
+        0.31393224000930786,
+        0.2039322555065155,
+        0.24998128414154053
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    },
+    {
+      "id": "mare-stone-pedestal",
+      "dimensions": [
+        0.5239322185516357,
+        0.5239322185516357,
+        0.7219660878181458
+      ],
+      "max_dimension_error": 0.0,
+      "base_z": 0.0,
+      "cameras": 0,
+      "lights": 0
+    }
+  ]
+}

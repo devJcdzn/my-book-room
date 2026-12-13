@@ -3,34 +3,29 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 
 import { BookCover } from '@/src/components/book-cover';
 import { extractSeriesSignal } from '@/src/services/book-series';
-import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme, radii } from '@/src/theme';
 import type { LibraryPalette } from '@/src/library-palette';
-import type { BookSearchResult } from '@/src/types/book';
+import type { Book, BookSearchResult } from '@/src/types/book';
 
 export function CatalogBookGrid({
   isNight,
   onOpen,
   results,
   palette,
-  addedWorkKeys,
+  savedBooks,
 }: {
   isNight: boolean;
   onOpen: (book: BookSearchResult) => void;
   results: BookSearchResult[];
   palette?: LibraryPalette['light'];
-  addedWorkKeys?: ReadonlySet<string>;
+  savedBooks: ReadonlyMap<string, Book>;
 }) {
   const { width, fontScale } = useWindowDimensions();
-  const libraryBooks = useLibraryStore((state) => state.books);
   const twoColumns = width < 360 || fontScale > 1.2;
   return (
     <View style={styles.grid}>
       {results.map((book) => {
-        const savedBook = libraryBooks.find(
-          (item) => item.openLibraryWorkKey === book.workKey || item.id === book.workKey,
-        );
-        const isSaved = (addedWorkKeys?.has(book.workKey) ?? false) || Boolean(savedBook);
+        const savedBook = savedBooks.get(book.workKey);
         const seriesSignal = book.series ?? extractSeriesSignal({ title: book.title });
         const seriesBadgeLabel = seriesSignal
           ? seriesSignal.positionLabel
@@ -40,13 +35,12 @@ export function CatalogBookGrid({
         return (
           <Pressable
             key={book.workKey}
-            accessibilityLabel={`Ver detalhes de ${book.title}, de ${book.author}${isSaved ? ', já está na biblioteca' : ''}${seriesBadgeLabel ? `, série ${seriesBadgeLabel}` : ''}`}
+            accessibilityLabel={`Ver detalhes de ${book.title}, de ${book.author}${savedBook ? ', já está na biblioteca' : ''}${seriesBadgeLabel ? `, série ${seriesBadgeLabel}` : ''}`}
             accessibilityRole="button"
             onPress={() => onOpen(book)}
             style={({ pressed }) => [styles.book, twoColumns && styles.bookWide, pressed && styles.pressed]}
           >
             <BookCover
-              bookId={savedBook?.id}
               color={isNight ? darkTheme.surfaceElevated : colors.softFill}
               coverUrl={savedBook?.coverUrl ?? book.coverUrl}
               artwork={savedBook?.artwork}
@@ -54,7 +48,7 @@ export function CatalogBookGrid({
             >
               <Ionicons name="book-outline" size={26} color={isNight ? darkTheme.textMuted : colors.muted} accessible={false} />
             </BookCover>
-            {isSaved ? (
+            {savedBook ? (
               <View style={[styles.savedMark, { backgroundColor: palette?.surface ?? (isNight ? darkTheme.surface : colors.paper) }]}>
                 <Ionicons color={isNight ? darkTheme.selectionText : colors.sageDark} name="checkmark" size={13} />
               </View>

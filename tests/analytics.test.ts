@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connectAnalytics, flushAnalytics, identifyAnalytics, retryAnalyticsIdentity, trackAnalyticsScreen, trackEvent } from '../src/services/analytics';
+import { parseCampaignUrl, parseInstallReferrer } from '../src/services/acquisition';
+import { connectAnalytics, flushAnalytics, identifyAnalytics, retryAnalyticsIdentity, setAnalyticsAttribution, trackAnalyticsScreen, trackEvent } from '../src/services/analytics';
+
+test('analytics: acquisition parsers keep only explicit campaign data', () => {
+  assert.deepEqual(parseInstallReferrer('utm_source=apple_ads&utm_medium=paid_search&utm_campaign=books'), {
+    acquisition_source: 'apple_ads', acquisition_medium: 'paid_search', campaign: 'books',
+  });
+  assert.deepEqual(parseCampaignUrl('mybookroom://books?utm_source=instagram&utm_campaign=diario'), {
+    acquisition_source: 'instagram', campaign: 'diario',
+  });
+  assert.equal(parseInstallReferrer('utm_medium=organic'), null);
+});
 
 test('analytics: disabled, privacy allowlist, stable routes and account isolation', async () => {
   trackEvent('book_added', { title: 'private' }); // Disabled is a no-op.
@@ -21,6 +32,27 @@ test('analytics: disabled, privacy allowlist, stable routes and account isolatio
     assert.equal(calls.filter((call) => call.kind === 'screen').length, 1);
     assert.deepEqual(calls[0].value, { name: 'books_:id', path: '/books/:id' });
     assert.deepEqual(calls[1].value, { platform: 'ios', app_version: '1.1.2', user_type: 'guest', source: 'manual', status: 'reading' });
+
+    trackEvent('plus_purchase_started', { plan: 'annual', product_id: 'nookly_pro_yearly', feature: 'routine', price: 'private' });
+    trackEvent('onboarding_path_selected', { path: 'organize', name: 'private' });
+    trackEvent('onboarding_account_action', { action: 'connected', surface: 'main_flow', email: 'private' });
+    await flushAnalytics();
+    assert.deepEqual(calls.find((call) => call.kind === 'plus_purchase_started')?.value, {
+      platform: 'ios', app_version: '1.1.2', user_type: 'guest', plan: 'annual', product_id: 'nookly_pro_yearly', feature: 'routine',
+    });
+    assert.deepEqual(calls.find((call) => call.kind === 'onboarding_path_selected')?.value, {
+      platform: 'ios', app_version: '1.1.2', user_type: 'guest', path: 'organize',
+    });
+    assert.deepEqual(calls.find((call) => call.kind === 'onboarding_account_action')?.value, {
+      platform: 'ios', app_version: '1.1.2', user_type: 'guest', action: 'connected', surface: 'main_flow',
+    });
+
+    setAnalyticsAttribution({ acquisition_source: 'apple_ads', acquisition_medium: 'paid_search', campaign_id: 12 });
+    trackEvent('acquisition_attributed', { acquisition_source: 'apple_ads', acquisition_medium: 'paid_search', campaign_id: 12, private: 'no' });
+    await flushAnalytics();
+    assert.deepEqual(calls.find((call) => call.kind === 'acquisition_attributed')?.value, {
+      platform: 'ios', app_version: '1.1.2', user_type: 'guest', acquisition_source: 'apple_ads', acquisition_medium: 'paid_search', campaign_id: 12,
+    });
 
     const a = { userId: 'A', name: 'Ana', email: 'ana@example.com', metadata: { provider: 'apple', created_at: '2026-10-03' } };
     void identifyAnalytics(a);

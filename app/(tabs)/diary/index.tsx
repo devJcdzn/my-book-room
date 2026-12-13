@@ -1,5 +1,4 @@
-import { StickerOnboardingCard, StickerRow } from '@/src/components/sticker-picker';
-import { useDismissibleHint } from '@/src/hooks/use-dismissible-hint';
+import { StickerRow } from '@/src/components/sticker-picker';
 import { getStickerProgress } from '@/src/utils/sticker-rewards';
 import { localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
@@ -53,7 +52,6 @@ export default function DiaryScreen() {
   const isNight = resolveAmbience(ambienceMode) === 'night';
   const { creditBalance } = getStickerProgress(stickerRewards, stickerRedemptions);
   const availableStickerChoices = creditBalance.total;
-  const { visible: showDiaryStickerHint, dismiss: dismissDiaryStickerHint } = useDismissibleHint('nookly:hint:diary-stickers');
   const [showSearchFilters, setShowSearchFilters] = useState(false);
   const [search, setSearch] = useState<NoteSearch>(emptyNoteSearch);
   const [draft, setDraft] = useState<NoteSearch>(emptyNoteSearch);
@@ -82,7 +80,7 @@ export default function DiaryScreen() {
   };
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [showFolderSheet, setShowFolderSheet] = useState(false);
+  const [folderEditor, setFolderEditor] = useState<typeof readingFolders[number] | 'new'>();
   const [activeSection, setActiveSection] = useState<'notes' | 'collections'>('notes');
 
   const entries = useMemo(() => books.flatMap((book) => (book.readingEntries ?? []).map((entry) => {
@@ -127,22 +125,23 @@ export default function DiaryScreen() {
     .sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), [entries]);
   const searchingNotes = Boolean(query.trim()) || advancedSearch;
   const columns = useMemo(() => {
-    const result: DiaryItem[][] = Array.from({ length: columnCount }, () => []);
-    const heights = Array.from({ length: columnCount }, () => 0);
-    visibleEntries.forEach((item) => {
-      const index = columnCount === 1 || heights[0] <= heights[1] ? 0 : 1;
+    const count = visibleEntries.length === 2 ? 1 : columnCount;
+    const result: DiaryItem[][] = Array.from({ length: count }, () => []);
+    const heights = Array.from({ length: count }, () => 0);
+    visibleEntries.slice(1).forEach((item) => {
+      const index = count === 1 || heights[0] <= heights[1] ? 0 : 1;
       result[index].push(item);
       heights[index] += estimateCardHeight(item) + 12;
     });
-    return { items: result, addColumnIndex: columnCount === 1 || heights[0] <= heights[1] ? 0 : 1 };
+    return result;
   }, [columnCount, visibleEntries]);
 
   const handleCreateNote = () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.navigate('/(tabs)/diary/note');
+    router.navigate('/diary/note');
   };
 
-  const openCreateFolder = () => setShowFolderSheet(true);
+  const openCreateFolder = () => setFolderEditor('new');
 
   const handleToggleFavorite = (item: DiaryItem) => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -150,9 +149,54 @@ export default function DiaryScreen() {
   };
 
   const cardPress = (item: DiaryItem, noteColor: string) => router.navigate({
-    pathname: '/(tabs)/diary/note',
+    pathname: '/diary/note',
     params: { bookId: item.bookId, entryId: item.entry.id, color: noteColor },
   });
+
+  const renderNote = (item: DiaryItem, featured = false) => {
+    const noteColor = item.entry.color ?? READING_NOTE_COLORS[entries.findIndex((entry) => entry.entry.id === item.entry.id) % READING_NOTE_COLORS.length];
+    const notePalette = getReadingNotePalette(noteColor, isNight);
+    return (
+      <View key={item.entry.id} style={[styles.entryCard, { backgroundColor: notePalette.surface, borderColor: notePalette.border }]}>
+        <Pressable
+          accessibilityHint="Abre esta memória para editar"
+          accessibilityLabel={`${item.folderLabel ? `${item.folderLabel}. ` : ''}${item.content}. Livro: ${item.title}${item.entry.page ? `, página ${item.entry.page}` : ''}. ${formatDate(item.entry.createdAt)}`}
+          accessibilityRole="button"
+          onPress={() => cardPress(item, noteColor)}
+          style={({ pressed }) => [styles.entryContent, pressed && styles.entryCardPressed]}
+        >
+          <View style={[styles.entryHeading, !item.folderLabel && styles.entryHeadingWithFavorite]}>
+            {item.folderLabel ? <Text numberOfLines={1} style={[styles.entryFolder, styles.entryHeadingWithFavorite, { color: notePalette.muted }]}>{item.folderLabel}</Text> : null}
+            <Text numberOfLines={NOTE_PREVIEW_LINES} ellipsizeMode="tail" style={[styles.entryText, featured && styles.featuredText, { color: notePalette.text }]}>
+              {item.content}
+            </Text>
+          </View>
+          <StickerRow ids={item.entry.stickerIds} size={featured ? 48 : 38} gap={8} scrapbook />
+          {!!item.entry.tags?.length && (
+            <Text numberOfLines={1} style={[styles.entryDate, { color: notePalette.muted }]}>
+              {item.entry.tags.map(tag => `#${tag}`).join(' · ')}
+            </Text>
+          )}
+          <View style={styles.entryMetadata}>
+            <Text numberOfLines={2} style={[styles.bookTitle, { color: notePalette.muted }]}>{item.title}</Text>
+            <Text style={[styles.entryDate, { color: notePalette.muted }]}>
+              {item.entry.page ? `p. ${item.entry.page} · ` : ''}{shortNoteDate.format(new Date(item.entry.createdAt))}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityLabel={item.entry.isFavorite ? 'Remover memória dos favoritos' : 'Adicionar memória aos favoritos'}
+          accessibilityRole="button"
+          accessibilityState={{ selected: item.entry.isFavorite }}
+          onPress={() => handleToggleFavorite(item)}
+          style={({ pressed }) => [styles.favoriteButton, pressed && styles.favoritePressed]}
+        >
+          <Ionicons color={item.entry.isFavorite ? (isNight ? darkTheme.selectionText : colors.sageDark) : notePalette.muted}
+            name={item.entry.isFavorite ? 'star' : 'star-outline'} size={17} />
+        </Pressable>
+      </View>
+    );
+  };
 
   return (
     <>
@@ -161,7 +205,7 @@ export default function DiaryScreen() {
       <View style={[styles.screen, isNight && styles.darkScreen]}>
         <ScrollView
           contentInsetAdjustmentBehavior="never"
-          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }, process.env.EXPO_OS !== 'ios' && { paddingTop: insets.top + 14 }]}
+          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 152 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -177,7 +221,6 @@ export default function DiaryScreen() {
                   : 'Stickers'
               }
               onPress={() => {
-                if (showDiaryStickerHint) dismissDiaryStickerHint();
                 router.push('/sticker-rewards');
               }}
               style={({ pressed }) => [
@@ -234,23 +277,6 @@ export default function DiaryScreen() {
               ) : null}
             </Pressable>
           </View>
-          <Text style={[styles.subtitle, isNight && styles.darkMutedText]}>
-            {activeSection === 'notes' ? 'Reúna reflexões, trechos e ideias das suas leituras.' : 'Organize suas memórias em coleções.'}
-          </Text>
-
-          {showDiaryStickerHint ? (
-            <StickerOnboardingCard
-              title="Colecione stickers ao ler"
-              description="Conclua livros para desbloquear conjuntos temáticos e personalizar suas memórias e coleções."
-              stickerIds={['estudo-encantado/book-with-clasp', 'jardim-lunar/crescent-moon']}
-              isNight={isNight}
-              onPress={() => {
-                dismissDiaryStickerHint();
-                router.push('/sticker-rewards');
-              }}
-              onDismiss={dismissDiaryStickerHint}
-            />
-          ) : null}
 
           <SegmentedTabs
             items={[
@@ -302,72 +328,33 @@ export default function DiaryScreen() {
                     label="Adicionar livro" icon="add" onPress={() => router.navigate('/books/catalog')} />
                 ) : searchingNotes && visibleEntries.length === 0 ? (
                   <ReadingEmptyState isNight={isNight}
+                    artwork={require('@/assets/onboarding/reading-lamp.webp')}
                     title="Nenhuma memória encontrada"
                     description="Tente outra busca ou ajuste os filtros."
                     label="Limpar busca" icon="close" onPress={clearSearch} />
+                ) : !visibleEntries.length ? (
+                  <ReadingEmptyState isNight={isNight} artwork={require('@/assets/onboarding/reading-journal.webp')}
+                    title="Sua primeira memória"
+                    description="Guarde um trecho ou uma ideia de um livro."
+                    label="Nova memória" icon="add" onPress={handleCreateNote} />
                 ) : (
-                  <View style={styles.columns}>
-                    {columns.items.map((column, columnIndex) => (
-                      <View key={columnIndex} style={styles.column}>
-                        {column.map((item) => {
-                          const noteColor = item.entry.color ?? READING_NOTE_COLORS[entries.findIndex((entry) => entry.entry.id === item.entry.id) % READING_NOTE_COLORS.length];
-                          const notePalette = getReadingNotePalette(noteColor, isNight);
-                          return (
-                            <View key={item.entry.id} style={[styles.entryCard, { backgroundColor: notePalette.surface, borderColor: notePalette.border }]}>
-                              <Pressable
-                                accessibilityHint="Abre esta memória para editar"
-                                accessibilityLabel={`${item.folderLabel ? `${item.folderLabel}. ` : ''}${item.content}. Livro: ${item.title}${item.entry.page ? `, página ${item.entry.page}` : ''}. ${formatDate(item.entry.createdAt)}`}
-                                accessibilityRole="button"
-                                onPress={() => cardPress(item, noteColor)}
-                                style={({ pressed }) => [styles.entryContent, pressed && styles.entryCardPressed]}
-                              >
-                                <View style={[styles.entryHeading, !item.folderLabel && styles.entryHeadingWithFavorite]}>
-                                  {item.folderLabel ? <Text numberOfLines={1} style={[styles.entryFolder, styles.entryHeadingWithFavorite, { color: notePalette.muted }]}>{item.folderLabel}</Text> : null}
-                                  <Text numberOfLines={NOTE_PREVIEW_LINES} ellipsizeMode="tail" style={[styles.entryText, { color: notePalette.text }]}>
-                                    {item.content}
-                                  </Text>
-                                </View>
-                                <StickerRow ids={item.entry.stickerIds} size={48} gap={8} scrapbook />
-                                {!!item.entry.tags?.length && (
-                                  <Text numberOfLines={1} style={[styles.entryDate, { color: notePalette.muted }]}>
-                                    {item.entry.tags.map(tag => `#${tag}`).join(' · ')}
-                                  </Text>
-                                )}
-                                <View style={styles.entryMetadata}>
-                                  <Text numberOfLines={2} style={[styles.bookTitle, { color: notePalette.muted }]}>{item.title}</Text>
-                                  <Text style={[styles.entryDate, { color: notePalette.muted }]}>
-                                    {item.entry.page ? `p. ${item.entry.page} · ` : ''}{shortNoteDate.format(new Date(item.entry.createdAt))}
-                                  </Text>
-                                </View>
-                              </Pressable>
-                              <Pressable
-                                accessibilityLabel={item.entry.isFavorite ? 'Remover memória dos favoritos' : 'Adicionar memória aos favoritos'}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: item.entry.isFavorite }}
-                                onPress={() => handleToggleFavorite(item)}
-                                style={({ pressed }) => [styles.favoriteButton, pressed && styles.favoritePressed]}
-                              >
-                                <Ionicons color={item.entry.isFavorite ? (isNight ? darkTheme.selectionText : colors.sageDark) : notePalette.muted}
-                                  name={item.entry.isFavorite ? 'star' : 'star-outline'} size={17} />
-                              </Pressable>
-                            </View>
-                          );
-                        })}
-                        {columnIndex === columns.addColumnIndex ? (
-                          <Pressable accessibilityRole="button" onPress={handleCreateNote}
-                            style={({ pressed }) => [
-                              styles.entryCard, styles.createNote, isNight && styles.createNoteNight,
-                              pressed && styles.entryCardPressed,
-                            ]}>
-                            <Ionicons color={isNight ? darkTheme.selectionText : colors.sageDark} name="add" size={21} />
-                            <Text style={[styles.createNoteLabel, isNight && { color: darkTheme.selectionText }]}>Nova memória</Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    ))}
+                  <View style={{ gap: 11 }}>
+                    {renderNote(visibleEntries[0], true)}
+                    <View style={styles.columns}>
+                      {columns.map((column, index) => (
+                        <View key={index} style={styles.column}>
+                          {column.map(item => renderNote(item))}
+                        </View>
+                      ))}
+                    </View>
                   </View>
                 )}
               </>
+            ) : !readingFolders.length ? (
+              <ReadingEmptyState isNight={isNight} artwork={require('@/assets/onboarding/book-stack.webp')}
+                title="Crie sua primeira coleção"
+                description="Escolha uma cor, uma foto ou um sticker para a pasta e reúna suas memórias."
+                label="Nova coleção" icon="add" onPress={openCreateFolder} />
             ) : (
               <View style={styles.columns}>
                 {Array.from({ length: columnCount }, (_, columnIndex) => (
@@ -375,28 +362,38 @@ export default function DiaryScreen() {
                     {readingFolders.filter((_, index) => index % columnCount === columnIndex).map(folder => {
                       const count = entries.filter(item => item.entry.folderId === folder.id).length;
                       return (
-                        <Pressable key={folder.id} accessibilityRole="button"
-                          style={({ pressed }) => [styles.collectionTile, { backgroundColor: isNight ? darkTheme.surface : colors.paper }, pressed && styles.entryCardPressed]}
-                          onPress={() => router.push({ pathname: '/(tabs)/diary/collection', params: { folderId: folder.id } })}>
-                          <FolderCover folder={folder} isNight={isNight} width={88} />
-                          <Text numberOfLines={2} style={[styles.collectionName, isNight && styles.darkTitle]}>{folder.name}</Text>
-                          <Text style={[styles.entryDate, isNight && styles.darkMutedText]}>{count} {count === 1 ? 'memória' : 'memórias'}</Text>
-                        </Pressable>
+                        <View key={folder.id}>
+                          <Pressable accessibilityRole="button"
+                            style={({ pressed }) => [styles.collectionTile, pressed && styles.entryCardPressed]}
+                            onPress={() => router.push({ pathname: '/(tabs)/diary/collection', params: { folderId: folder.id } })}>
+                            <FolderCover folder={folder} isNight={isNight} width={Math.min(190, (width - 52) / columnCount)} />
+                            <Text numberOfLines={2} style={[styles.collectionName, isNight && styles.darkTitle]}>{folder.name}</Text>
+                            <Text style={[styles.entryDate, isNight && styles.darkMutedText]}>{count} {count === 1 ? 'memória' : 'memórias'}</Text>
+                          </Pressable>
+                          <Pressable accessibilityRole="button" accessibilityLabel={`Personalizar ${folder.name}`}
+                            onPress={() => setFolderEditor(folder)}
+                            style={({ pressed }) => [styles.editFolder, pressed && styles.favoritePressed]}>
+                            <Ionicons name="pencil" size={15} color={colors.ink} style={styles.pencil} />
+                          </Pressable>
+                        </View>
                       );
                     })}
-                    {readingFolders.length % columnCount === columnIndex && (
-                      <Pressable accessibilityRole="button" onPress={openCreateFolder}
-                        style={({ pressed }) => [styles.entryCard, styles.createNote, styles.collectionSlot, isNight && styles.createNoteNight, pressed && styles.entryCardPressed]}>
-                        <Ionicons color={isNight ? darkTheme.selectionText : colors.sageDark} name="add" size={21} />
-                        <Text style={[styles.createNoteLabel, isNight && { color: darkTheme.selectionText }]}>Nova coleção</Text>
-                      </Pressable>
-                    )}
                   </View>
                 ))}
               </View>
             )}
           </Animated.View>
         </ScrollView>
+        {(activeSection === 'collections' ? readingFolders.length > 0 : visibleEntries.length > 0) && (
+          <Pressable accessibilityRole="button" onPress={activeSection === 'notes' ? handleCreateNote : openCreateFolder}
+            style={({ pressed }) => [styles.create, { bottom: Math.max(insets.bottom, 12) + 84,
+              backgroundColor: isNight ? darkTheme.primary : colors.sageDark }, pressed && styles.entryCardPressed]}>
+            <Ionicons name="add" size={21} color={isNight ? darkTheme.actionText : colors.paper} />
+            <Text style={[styles.createNoteLabel, { color: isNight ? darkTheme.actionText : colors.paper }]}>
+              {activeSection === 'notes' ? 'Nova memória' : 'Nova coleção'}
+            </Text>
+          </Pressable>
+        )}
       </View>
 
       <LibrarySheet
@@ -468,7 +465,10 @@ export default function DiaryScreen() {
         </View>
       </LibrarySheet>
 
-      {showFolderSheet && <CollectionEditor isNight={isNight} onClose={() => setShowFolderSheet(false)} />}
+      {folderEditor && (
+        <CollectionEditor folder={folderEditor === 'new' ? undefined : folderEditor}
+          isNight={isNight} onClose={() => setFolderEditor(undefined)} />
+      )}
     </>
   );
 }
@@ -497,8 +497,8 @@ function FilterChip({ isNight, label, selected, onPress }: {
 const tabTransition = FadeIn.duration(90).reduceMotion(ReduceMotion.System);
 
 const styles = StyleSheet.create({
-  header: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  stickerHeaderButton: { position: 'absolute', right: 0, minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
+  header: { minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
+  stickerHeaderButton: { position: 'absolute', right: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
   stickerHeaderLabel: { fontSize: 13, fontWeight: '600' },
   stickerHeaderBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   stickerHeaderBadgeText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
@@ -507,15 +507,16 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 16, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24 },
-  subtitle: { color: colors.muted, fontFamily: typography.ui, fontSize: 14, lineHeight: 21, minHeight: 46, textAlign: 'center', paddingHorizontal: 8, paddingBottom: 4 },
   sectionContent: { gap: 16 },
   darkTitle: { color: darkTheme.text },
   darkMutedText: { color: darkTheme.textMuted },
   activeSearch: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   dateField: { flex: 1, minWidth: 105, gap: 5 },
-  collectionTile: { minHeight: 148, alignItems: 'center', justifyContent: 'center', padding: 14, gap: 5, borderRadius: radii.large, borderCurve: 'continuous' },
+  collectionTile: { alignItems: 'center', gap: 5, paddingBottom: 14 },
+  editFolder: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  pencil: { backgroundColor: colors.paper, padding: 7, borderRadius: 15, overflow: 'hidden' },
+  featuredText: { fontSize: 21, lineHeight: 29 },
   collectionName: { color: colors.ink, fontFamily: typography.editorial, fontSize: 18, textAlign: 'center' },
-  collectionSlot: { minHeight: 148 },
   searchFilters: { gap: 18, paddingVertical: 8 },
   searchFilterGroup: { gap: 8 },
   searchFilterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -527,8 +528,7 @@ const styles = StyleSheet.create({
   filterText: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
   column: { flex: 1, gap: 11 },
-  createNote: { borderStyle: 'dashed', borderWidth: 1, minHeight: 104, justifyContent: 'center', alignItems: 'center', gap: 5, padding: 14, backgroundColor: colors.paper, borderColor: colors.line },
-  createNoteNight: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
+  create: { position: 'absolute', right: 20, borderRadius: radii.full, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 18 },
   createNoteLabel: { color: colors.sageDark, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   entryCard: { borderRadius: radii.large, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
   entryCardPressed: { opacity: 0.86 },

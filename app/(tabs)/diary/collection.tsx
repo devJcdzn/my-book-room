@@ -75,7 +75,7 @@ export default function DiaryCollectionScreen() {
                       <Pressable key={entry.id} accessibilityRole="button"
                         accessibilityLabel={`${preview}. Livro: ${book.title}`}
                         accessibilityHint="Abre esta memória para editar"
-                        onPress={() => router.push({ pathname: '/(tabs)/diary/note', params: { bookId: book.id, entryId: entry.id, color } })}
+                        onPress={() => router.push({ pathname: '/diary/note', params: { bookId: book.id, entryId: entry.id, color } })}
                         style={({ pressed }) => [styles.tile, { backgroundColor: palette.surface, borderColor: palette.border }, pressed && controls.buttonPressed]}>
                         <Text numberOfLines={5} style={[styles.note, { color: palette.text }]}>{preview}</Text>
                         <StickerRow ids={entry.stickerIds} size={48} gap={8} scrapbook />
@@ -85,7 +85,7 @@ export default function DiaryCollectionScreen() {
                   })}
                   {notes.length % columnCount === columnIndex && (
                     <Pressable accessibilityRole="button"
-                      onPress={() => router.push({ pathname: '/(tabs)/diary/note', params: { folderId: folder.id } })}
+                      onPress={() => router.push({ pathname: '/diary/note', params: { folderId: folder.id } })}
                       style={({ pressed }) => [styles.tile, styles.create, { backgroundColor: surface, borderColor: isNight ? darkTheme.border : colors.line }, pressed && controls.buttonPressed]}>
                       <Ionicons name="add" size={21} color={isNight ? darkTheme.selectionText : colors.sageDark} />
                       <Text style={[styles.createLabel, { color: isNight ? darkTheme.selectionText : colors.sageDark }]}>Nova memória</Text>

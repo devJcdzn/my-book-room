@@ -1,0 +1,122 @@
+[
+  {
+    "workKey": "/works/OL1003040W",
+    "editionKey": "/books/OL9157135M",
+    "isbn": "9788525406798",
+    "coverId": 10558903,
+    "coverUrl": "https://covers.openlibrary.org/b/id/10558903-L.jpg?default=false",
+    "firstPublishYear": 1899,
+    "verifiedAt": "2026-11-29T22:54:38Z",
+    "imageBytes": 38634,
+    "imageWidth": 293,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL35792570W",
+    "editionKey": "/books/OL48298033M",
+    "isbn": "9786559570737",
+    "coverId": 15231561,
+    "coverUrl": "https://covers.openlibrary.org/b/id/15231561-L.jpg?default=false",
+    "firstPublishYear": 2020,
+    "verifiedAt": "2026-11-29T22:56:29Z",
+    "imageBytes": 54559,
+    "imageWidth": 353,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL1002120W",
+    "editionKey": "/books/OL62501777M",
+    "isbn": "9786555320350",
+    "coverId": 15249744,
+    "coverUrl": "https://covers.openlibrary.org/b/id/15249744-L.jpg?default=false",
+    "firstPublishYear": 1977,
+    "verifiedAt": "2026-11-29T22:56:50Z",
+    "imageBytes": 32308,
+    "imageWidth": 342,
+    "imageHeight": 342
+  },
+  {
+    "workKey": "/works/OL1248157W",
+    "editionKey": "/books/OL26330623M",
+    "isbn": "9788501005304",
+    "coverId": 14832770,
+    "coverUrl": "https://covers.openlibrary.org/b/id/14832770-L.jpg?default=false",
+    "firstPublishYear": 1937,
+    "verifiedAt": "2026-11-29T22:56:58Z",
+    "imageBytes": 43637,
+    "imageWidth": 325,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL2900596W",
+    "editionKey": "/books/OL18209318M",
+    "isbn": "8501067342",
+    "coverId": 14618961,
+    "coverUrl": "https://covers.openlibrary.org/b/id/14618961-L.jpg?default=false",
+    "firstPublishYear": 1964,
+    "verifiedAt": "2026-11-29T22:57:39Z",
+    "imageBytes": 26215,
+    "imageWidth": 332,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL1003017W",
+    "editionKey": "/books/OL28418913M",
+    "isbn": "978-6580210015",
+    "coverId": 14822565,
+    "coverUrl": "https://covers.openlibrary.org/b/id/14822565-L.jpg?default=false",
+    "firstPublishYear": 1881,
+    "verifiedAt": "2026-11-29T22:57:55Z",
+    "imageBytes": 52380,
+    "imageWidth": 354,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL44031338W",
+    "editionKey": "/books/OL60096035M",
+    "isbn": "9788533615540",
+    "coverId": 15121777,
+    "coverUrl": "https://covers.openlibrary.org/b/id/15121777-L.jpg?default=false",
+    "firstPublishYear": null,
+    "verifiedAt": "2026-11-29T22:58:09Z",
+    "imageBytes": 59527,
+    "imageWidth": 334,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL25843309W",
+    "editionKey": "/books/OL34852395M",
+    "isbn": "9788544002155",
+    "coverId": 12054378,
+    "coverUrl": "https://covers.openlibrary.org/b/id/12054378-L.jpg?default=false",
+    "firstPublishYear": 2019,
+    "verifiedAt": "2026-11-29T22:58:47Z",
+    "imageBytes": 22128,
+    "imageWidth": 341,
+    "imageHeight": 500
+  },
+  {
+    "workKey": "/works/OL28594550W",
+    "editionKey": "/books/OL62177056M",
+    "isbn": "9786587435725",
+    "coverId": 15231567,
+    "coverUrl": "https://covers.openlibrary.org/b/id/15231567-L.jpg?default=false",
+    "firstPublishYear": 2017,
+    "verifiedAt": "2026-11-29T22:58:58Z",
+    "imageBytes": 25430,
+    "imageWidth": 238,
+    "imageHeight": 342
+  },
+  {
+    "workKey": "/works/OL7058886W",
+    "editionKey": "/books/OL32130088M",
+    "isbn": "9788500714900",
+    "coverId": 10792439,
+    "coverUrl": "https://covers.openlibrary.org/b/id/10792439-L.jpg?default=false",
+    "firstPublishYear": 1925,
+    "verifiedAt": "2026-11-29T23:02:09Z",
+    "imageBytes": 28370,
+    "imageWidth": 263,
+    "imageHeight": 500
+  }
+]

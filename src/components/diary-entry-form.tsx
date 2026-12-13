@@ -434,7 +434,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
 
   return (
     <>
-      <KeyboardAvoidingView enabled={process.env.EXPO_OS === 'ios'} behavior="padding" style={styles.editor}>
+      <KeyboardAvoidingView behavior={process.env.EXPO_OS === 'ios' ? 'padding' : 'height'} style={styles.editor}>
         <FormScrollView
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustKeyboardInsets={!pagePalette}

@@ -69,7 +69,7 @@ export function SegmentedTabs<T extends string>({
               style={({ pressed }) => [styles.segment, stacked && styles.stacked, pressed && controls.buttonPressed]}
             >
               {item.icon && <Ionicons name={item.icon} size={17} color={active ? accent : muted} accessible={false} />}
-              <Text numberOfLines={stacked ? 1 : undefined} adjustsFontSizeToFit={stacked} style={[styles.label, { color: active ? accent : muted }, active && styles.activeLabel]}>{item.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.label, { color: active ? accent : muted }, active && styles.activeLabel]}>{item.label}</Text>
             </Pressable>
           );
         })}

@@ -1,0 +1,93 @@
+{
+  "collection": "botanic",
+  "reference": "botanic-reference.png",
+  "assets": [
+    {
+      "modelId": "botanic-bookcase",
+      "file": "botanic-bookcase.glb",
+      "preview": "botanic-bookcase.png",
+      "footprint": [
+        1.6,
+        0.6
+      ],
+      "height_tiles": 2.6,
+      "triangles": 1120,
+      "bytes": 71300,
+      "material_primitives": 3
+    },
+    {
+      "modelId": "botanic-seat",
+      "file": "botanic-seat.glb",
+      "preview": "botanic-seat.png",
+      "footprint": [
+        0.75,
+        0.8
+      ],
+      "height_tiles": 1.55,
+      "triangles": 2536,
+      "bytes": 158520
+    },
+    {
+      "modelId": "botanic-lamp",
+      "file": "botanic-lamp.glb",
+      "preview": "botanic-lamp.png",
+      "footprint": [
+        0.65,
+        0.65
+      ],
+      "height_tiles": 2.5,
+      "triangles": 696,
+      "bytes": 37064
+    },
+    {
+      "modelId": "botanic-rug",
+      "file": "botanic-rug.glb",
+      "preview": "botanic-rug.png",
+      "footprint": [
+        3,
+        2.4
+      ],
+      "height_tiles": 0.026,
+      "triangles": 752,
+      "bytes": 48608
+    },
+    {
+      "modelId": "botanic-pillow",
+      "file": "botanic-pillow.glb",
+      "preview": "botanic-pillow.png",
+      "footprint": [
+        1,
+        0.8
+      ],
+      "height_tiles": 0.12,
+      "triangles": 752,
+      "bytes": 47844
+    },
+    {
+      "modelId": "botanic-desk",
+      "file": "botanic-desk.glb",
+      "preview": "botanic-desk.png",
+      "footprint": [
+        1.8,
+        1
+      ],
+      "height_tiles": 1.2,
+      "triangles": 2064,
+      "bytes": 130592
+    },
+    {
+      "modelId": "botanic-window",
+      "file": "botanic-window.glb",
+      "preview": "botanic-window.png",
+      "footprint": [
+        1.4,
+        0.15
+      ],
+      "height_tiles": 1.2,
+      "triangles": 732,
+      "bytes": 50180
+    }
+  ],
+  "device_validation": "pending",
+  "contrast_revision": 1
+}
