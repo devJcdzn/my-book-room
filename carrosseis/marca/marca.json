@@ -1,0 +1,43 @@
+{
+  "nome": "Nookly",
+  "tagline": "Sua biblioteca, no seu ritmo.",
+  "cores": {
+    "primaria": "#657457",
+    "primaria-escura": "#536149",
+    "texto": "#32251F",
+    "texto-suave": "#71645A",
+    "fundo": "#F6EFE5",
+    "fundo-profundo": "#E0E5DA",
+    "apoio": [
+      "#FAF5EE",
+      "#EFE6D8"
+    ],
+    "ink-soft": "#504138",
+    "muted-light": "#776B63",
+    "line": "#E3D7C7",
+    "sage": "#657457",
+    "sage-dark": "#536149",
+    "sage-soft": "#E0E5DA",
+    "danger": "#B64135",
+    "white": "#FFFFFF",
+    "night-bg": "#32251F",
+    "night-surface": "#3D3028",
+    "night-surface-elevated": "#49372E",
+    "night-border": "#665146",
+    "night-text": "#F6EFE5",
+    "night-muted": "#C6B7A9",
+    "night-subtle": "#B5A496",
+    "night-danger": "#EE9B8D",
+    "action-text": "#211C18"
+  },
+  "fonte": {
+    "familia": "Playfair Display",
+    "arquivos": {},
+    "css": ""
+  },
+  "logo": "nookly-icon.png",
+  "plataformas": [
+    "Instagram",
+    "TikTok"
+  ]
+}

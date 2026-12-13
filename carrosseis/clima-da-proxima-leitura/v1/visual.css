@@ -1,0 +1,221 @@
+@font-face {
+  font-family: "Playfair Display";
+  src: url("../../../landing/assets/playfair-display.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --ink: #32251F;
+  --ink-soft: #504138;
+  --muted: #71645A;
+  --cream: #F6EFE5;
+  --paper: #FAF5EE;
+  --soft-fill: #EFE6D8;
+  --line: #E3D7C7;
+  --sage: #657457;
+  --sage-dark: #536149;
+  --sage-soft: #E0E5DA;
+  --white: #FFFFFF;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 1080px;
+  height: 1350px;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.slide {
+  position: relative;
+  width: 1080px;
+  height: 1350px;
+  overflow: hidden;
+  background: var(--cream);
+}
+
+.paper {
+  background: var(--paper);
+}
+
+.sage-surface {
+  background: var(--sage-soft);
+}
+
+.soft-surface {
+  background: var(--soft-fill);
+}
+
+.brand {
+  position: absolute;
+  top: 58px;
+  left: 80px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand img {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.brand span {
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.title {
+  position: absolute;
+  top: 220px;
+  left: 80px;
+  right: 80px;
+  max-width: 900px;
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 78px;
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+}
+
+.title em {
+  color: var(--sage-dark);
+  font-style: normal;
+}
+
+.support {
+  position: absolute;
+  top: 470px;
+  left: 80px;
+  width: 520px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.38;
+}
+
+.support strong {
+  color: var(--sage-dark);
+  font-weight: 600;
+}
+
+.asset {
+  position: absolute;
+  right: 34px;
+  bottom: 48px;
+  display: block;
+  width: 540px;
+  height: auto;
+  filter: drop-shadow(0 20px 26px rgba(50, 37, 31, 0.12));
+}
+
+.cover .title {
+  top: 225px;
+  max-width: 910px;
+  font-size: 84px;
+}
+
+.cover .asset {
+  right: 20px;
+  bottom: 46px;
+  width: 620px;
+}
+
+.slide-2 .title {
+  max-width: 850px;
+}
+
+.slide-2 .support {
+  top: 485px;
+  max-width: 490px;
+}
+
+.slide-2 .asset {
+  right: 80px;
+  bottom: 78px;
+  width: 420px;
+}
+
+.slide-3 .title {
+  max-width: 800px;
+}
+
+.slide-3 .support {
+  top: 485px;
+  max-width: 470px;
+}
+
+.slide-3 .asset {
+  right: 36px;
+  bottom: 64px;
+  width: 560px;
+}
+
+.slide-4 .title {
+  max-width: 820px;
+}
+
+.slide-4 .support {
+  top: 485px;
+  max-width: 470px;
+}
+
+.slide-4 .asset {
+  right: 30px;
+  bottom: 58px;
+  width: 500px;
+}
+
+.slide-5 .title {
+  top: 195px;
+  max-width: 890px;
+  font-size: 68px;
+  line-height: 1.1;
+}
+
+.slide-5 .support {
+  top: 540px;
+  max-width: 475px;
+}
+
+.slide-5 .asset {
+  right: 10px;
+  bottom: 36px;
+  width: 560px;
+}
+
+.closing .title {
+  top: 235px;
+  max-width: 850px;
+}
+
+.closing .support {
+  top: 490px;
+  width: 430px;
+  color: var(--sage-dark);
+  font-weight: 600;
+}
+
+.closing .asset {
+  right: 52px;
+  bottom: 60px;
+  width: 470px;
+}

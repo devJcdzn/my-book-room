@@ -1,0 +1,476 @@
+{
+  "updatedAt": "2026-12-11",
+  "carousels": [
+    {
+      "id": "clima-da-proxima-leitura",
+      "title": "O que você quer sentir na próxima leitura?",
+      "description": "Uma pergunta para escolher a próxima leitura pelo clima do dia.",
+      "createdAt": "2026-11-08",
+      "slideCount": 6,
+      "status": "Aprovado · não publicado",
+      "cover": "clima-da-proxima-leitura/v1/slide-01.png",
+      "viewer": "clima-da-proxima-leitura/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · capa A",
+          "href": "clima-da-proxima-leitura/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Fantasia, romance, suspense ou não ficção: cada leitura abre uma porta diferente. Qual delas você quer abrir agora?",
+      "hashtags": [],
+      "platforms": [
+        "Instagram"
+      ],
+      "publicationStatus": "unpublished"
+    },
+    {
+      "id": "quando-ler-deixou-de-ser-descanso",
+      "title": "Quando foi que ler deixou de ser descanso?",
+      "description": "Quatro perguntas concretas para entender a pausa e retomar sem transformar leitura em cobrança.",
+      "createdAt": "2026-12-02",
+      "slideCount": 6,
+      "status": "Piloto produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "quando-ler-deixou-de-ser-descanso/v1/slide-01.png",
+      "viewer": "quando-ler-deixou-de-ser-descanso/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · piloto novo",
+          "href": "quando-ler-deixou-de-ser-descanso/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Quando a leitura deixa de ser descanso, talvez a primeira pergunta não seja “como leio mais?”, mas “o que mudou?”. Horário, energia, interesse pela história, ponto onde você parou ou ambiente podem pedir ajustes diferentes. Escolha só um gesto pequeno para a próxima leitura — sem transformar a pausa em cobrança. Qual dessas quatro perguntas te ajudou a entender o que está pegando?",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa em corredor estreito de livraria segura um livro diante do rosto; estantes altas ocupam o fundo. Texto: “Quando foi que ler deixou de ser descanso? Quatro perguntas para perceber o que mudou.”",
+        "Pessoa sentada em livraria iluminada por luz quente lê um livro aberto diante de estantes. Texto pergunta o que mudou no dia e sugere ajustar um obstáculo por vez.",
+        "Livro aberto e fones aparecem junto a uma janela coberta de gotas de chuva, com paisagem desfocada ao fundo. Texto pergunta se o livro ainda interessa e sugere pausá-lo e escolher outro.",
+        "Pessoa com blazer xadrez lê um livro em frente a estantes; a faixa clara superior recebe o texto sobre encontrar o ponto em que a história parou.",
+        "Pessoa em livraria com livros empilhados sobre a cabeça, diante de estantes desfocadas. Texto sugere reduzir uma distração ou deixar o livro à mão para facilitar a próxima leitura.",
+        "Pessoa de óculos lê um livro sentada em uma poltrona ao lado de uma luminária e de uma mesa com outro livro. Texto apresenta o registro de páginas e sessões no Nookly para acompanhar o avanço de cada livro."
+      ]
+    },
+    {
+      "id": "fim-do-mes-quase-nao-leu",
+      "title": "Você chega ao fim do mês achando que quase não leu nada?",
+      "description": "Três hábitos simples para enxergar o que você realmente leu, fechando com captura real da Central de Atividade do Nookly e CTA leve de comentário.",
+      "createdAt": "2026-12-04",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "fim-do-mes-quase-nao-leu/v1/slide-01.png",
+      "viewer": "fim-do-mes-quase-nao-leu/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 09h",
+          "href": "fim-do-mes-quase-nao-leu/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Às vezes você lê quase todo dia — no intervalo, no transporte ou antes de dormir —, mas chega ao fim do mês com a sensação de que quase não saiu do lugar.\n\nQuando a gente só conta livros terminados, todo o caminho de um livro longo ou de uma semana corrida fica invisível. Registrar as sessões curtas e anotar uma frase ao fechar o capítulo ajuda a enxergar o quanto você realmente leu.\n\nNo Nookly, a Central de Atividade reúne suas sessões, páginas lidas, comentários e livros concluídos num só lugar. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pilha de livros de tons claros sobre uma cama branca sob luz natural suave. Texto: “Você chega ao fim do mês achando que quase não leu nada? Três hábitos simples para enxergar o que você realmente leu.”",
+        "Pessoa sem rosto visível segurando quatro livros grossos nos braços, vestindo tricô creme sob luz solar. Texto: “1. Pare de contar só livros terminados. Um livro longo ou uma semana corrida ainda têm páginas lidas. Olhar para o avanço real tira a sensação de estar parado.”",
+        "Livros clássicos alinhados em diagonal sobre uma cama branca iluminada por luz natural. Texto: “2. Registre até as leituras de cinco minutos. Aquelas poucas páginas no intervalo ou antes de dormir somam muito no mês — mas somem da memória se ninguém anota.”",
+        "Pilha de livros e revistas sobre superfície de madeira escura com óculos de armação tartaruga e caneta apoiados no topo. Texto: “3. Feche cada sessão com uma linha curta. Anotar uma frase sobre o capítulo fixa o momento e transforma páginas soltas em histórico real da sua leitura.”",
+        "Captura real da tela Central de Atividade do aplicativo Nookly em fundo escuro, exibindo sessões de leitura com tempo e páginas lidas, comentários curtos e livros concluídos com datas e avaliações. Texto acima: “Veja cada leitura somar de verdade. No Nookly, a Central de Atividade reúne sessões, páginas lidas, comentários e livros concluídos num só lugar. Comenta ‘Nookly’ que te envio o link.”"
+      ]
+    },
+    {
+      "id": "estante-que-nao-parece-sua",
+      "title": "Sua estante está cheia, mas nenhum livro parece combinar com você hoje?",
+      "description": "Três gestos simples para alinhar sua biblioteca à sua fase atual, com captura real da Biblioteca do Nookly no terceiro slide e CTA leve de comentário.",
+      "createdAt": "2026-12-04",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "estante-que-nao-parece-sua/v1/slide-01.png",
+      "viewer": "estante-que-nao-parece-sua/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 12h",
+          "href": "estante-que-nao-parece-sua/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Sua estante está cheia, mas nenhum livro parece combinar com quem você é hoje?\n\nNosso gosto muda com o tempo — e manter na frente só os livros de fases antigas pode dar a sensação de estante travada. Separar o que te representava ontem do que te chama hoje e misturar os livros com objetos do seu momento já muda o clima da leitura.\n\nNo Nookly, você organiza sua biblioteca digital com capas, prateleiras e detalhes que deixam visíveis os livros que fazem sentido agora. Comenta “Nookly” que te envio o link.\n\nSalve para revisar sua estante no fim de semana.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa segurando um livro entre estantes de biblioteca sob luz quente, com primeiro plano desfocado. Texto: “Sua estante está cheia, mas nenhum livro parece combinar com você hoje? Três gestos simples para alinhar sua biblioteca à sua fase atual.”",
+        "Estante baixa de madeira com livros, cerâmicas e flores sob luz natural, com parede clara na parte superior. Texto: “1. Separe o que te representava ontem do que te chama hoje. Nosso gosto muda com o tempo. Tirar da frente os livros de outra fase alivia a sensação de estante travada.”",
+        "Captura real da tela Biblioteca do aplicativo Nookly em fundo escuro, exibindo prateleiras iluminadas com capas de livros, uma lombada, vela acesa, gatinho dormindo e espaço para adicionar novos títulos. Texto acima: “2. Monte uma estante visual só com a sua fase atual. No Nookly, você organiza sua biblioteca digital com capas, prateleiras e detalhes que deixam visíveis os livros que fazem sentido agora. Comenta ‘Nookly’ que te envio o link.”",
+        "Estante baixa de madeira com livros, toca-discos, vinis e plantas iluminados por luz dourada. Texto: “3. Misture livros com objetos que lembram seu momento. Um disco, uma planta ou um caderno perto das capas transforma a estante em espaço vivo, não em arquivo parado.”",
+        "Estante escura de madeira com livros organizados e uma miniatura de carro branco sobre a prateleira. Texto: “Sua biblioteca não precisa ficar congelada no passado. Quando ela acompanha quem você é agora, abrir um livro volta a ser escolha — não obrigação. Salve para revisar sua estante no fim de semana.”"
+      ]
+    },
+    {
+      "id": "trecho-que-voce-esquece",
+      "title": "Lê um trecho incrível fora de casa e esquece antes de voltar?",
+      "description": "Três gestos rápidos para guardar o que uma leitura desperta no meio do dia, fechando com captura real do Diário do Nookly e CTA leve de comentário.",
+      "createdAt": "2026-12-04",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "trecho-que-voce-esquece/v1/slide-01.png",
+      "viewer": "trecho-que-voce-esquece/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 16h",
+          "href": "trecho-que-voce-esquece/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Você lê uma frase que te acerta em cheio no café — e quando chega em casa já não lembra mais como ela era?\n\nPausar dez segundos quando um trecho toca, anotar em uma frase a sensação antes de fechar o livro e tirar suas notas de recados soltos evita perder justamente o que tornou aquela leitura marcante.\n\nNo Diário do Nookly, você reúne reflexões, trechos e memórias das suas leituras em coleções fáceis de buscar. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa sentada à mesa de um café segurando um livro aberto diante do rosto, com croissant, xícara azul de café com leite e óculos escuros sobre a mesa. Texto: “Lê um trecho incrível fora de casa e esquece antes de voltar? Três gestos rápidos para guardar o que uma leitura desperta no meio do dia.”",
+        "Mão apoiada sobre um livro aberto em mesa de madeira sob luz solar dourada, ao lado de uma xícara de café com leite e um copo de café gelado. Texto: “1. Pare dez segundos quando uma frase te tocar. Continuar lendo no piloto automático faz até a melhor passagem sumir da memória minutos depois.”",
+        "Pessoa lendo um livro aberto em um café iluminado por luz quente, vista através do vidro, com xícara branca sobre a mesa. Texto: “2. Anote a sensação antes de fechar o livro. Você não precisa copiar a página inteira — uma frase curta sobre o que aquilo te fez pensar já traz o contexto de volta.”",
+        "Pessoa segurando um livro aberto junto à janela de um café, com reflexos suaves de prédios no vidro e xícara branca sobre o balcão. Texto: “3. Tire suas notas de recados soltos e blocos esquecidos. Quando cada reflexão fica espalhada em papéis ou conversas consigo mesmo, ela se perde do livro que a inspirou.”",
+        "Captura real da tela Diário do aplicativo Nookly em fundo escuro, exibindo abas Memórias e Coleções, campo para buscar memórias ou livros, um card de anotação ligada ao livro O Homem que Calculava e o botão Nova memória. Texto acima: “Guarde cada reflexão junto do livro certo. No Diário do Nookly, você reúne reflexões, trechos e memórias das suas leituras em coleções fáceis de buscar. Comenta ‘Nookly’ que te envio o link.”"
+      ]
+    },
+    {
+      "id": "esperar-uma-hora-livre-para-ler",
+      "title": "Você espera ter uma hora livre para ler — e por isso o livro fica dias fechado?",
+      "description": "Três ajustes simples para abrir o livro ainda hoje, com captura real da tela Room 3D do Nookly no último slide.",
+      "createdAt": "2026-12-04",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "esperar-uma-hora-livre-para-ler/v1/slide-01.png",
+      "viewer": "esperar-uma-hora-livre-para-ler/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 19h",
+          "href": "esperar-uma-hora-livre-para-ler/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Esperar ter uma hora livre e silenciosa para abrir o livro quase sempre termina do mesmo jeito: o livro fica dias fechado na cabeceira.\n\nQuando você troca o bloco grande por cinco minutos reais, cria um sinal simples de que o dia desacelerou e para enquanto ainda está curioso pela história, ler volta a caber na rotina sem peso.\n\nNo Nookly, você monta sua sala 3D de leitura, inicia a sessão em um toque e acompanha o livro atual no seu ritmo. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Livro aberto segurado na cama sob luz quente de abajur e vela acesa na mesa de cabeceira. Texto: “Você espera ter uma hora livre para ler — e por isso o livro fica dias fechado? Três ajustes simples para abrir o livro ainda hoje, mesmo em noites corridas.”",
+        "Livro aberto sobre mesa ao lado de caneca quente e lanterna acesa em varanda com noite escura ao fundo. Texto: “1. Troque ‘uma hora’ por cinco minutos. Quando você exige um bloco grande de tempo, o cérebro adia o começo. Cinco minutos de verdade valem mais que uma hora que nunca chega.”",
+        "Livro aberto sobre manta de tricô clara com caneca de chá e vela acesa à noite. Texto: “2. Crie um sinal pequeno de que o dia desacelerou. Uma luz mais baixa, uma bebida quente ou o mesmo canto avisa o corpo que aquele momento é seu — sem precisar de cenário perfeito.”",
+        "Mão segurando um livro aberto sobre coberta clara sob luz quente noturna. Texto: “3. Pare no meio da vontade, não na exaustão. Fechar o livro ainda interessado na história tira o peso de ‘ter que render’ e faz você querer voltar para a próxima página amanhã.”",
+        "Captura real da tela Room 3D do aplicativo Nookly em fundo escuro, exibindo uma sala isométrica de leitura com paredes estreladas, abajur aceso, escrivaninha com livro aberto, gato dormindo e estante, além do card inferior com o livro atual e botão para iniciar a sessão. Texto acima: “Um cantinho para chamar de seu em cada sessão. No Nookly, você monta sua sala 3D de leitura, inicia a sessão em um toque e acompanha o livro atual no seu ritmo. Comenta ‘Nookly’ que te envio o link.”"
+      ]
+    },
+    {
+      "id": "escolher-o-proximo-livro-sem-travar",
+      "title": "Você quer ler hoje, olha para suas pilhas de livros e não consegue escolher nenhum?",
+      "description": "Três jeitos simples de sair da dúvida e abrir a primeira página, com captura real da tela Biblioteca do Nookly no último slide.",
+      "createdAt": "2026-12-05",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "escolher-o-proximo-livro-sem-travar/v1/slide-01.png",
+      "viewer": "escolher-o-proximo-livro-sem-travar/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 09h",
+          "href": "escolher-o-proximo-livro-sem-travar/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Olhar para trinta livros empilhados quando você só queria ler um pouco costuma travar tudo antes da primeira página.\n\nSeparar só três opções para a semana, testar a primeira página de cada um e deixar o escolhido já fora da pilha tira o peso da decisão e facilita começar ainda hoje.\n\nNo Nookly, você vê suas capas reunidas na sua biblioteca pessoal e adiciona o próximo livro em um toque. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Mão segurando uma pilha de oito livros de lombadas verdes diante de uma parede clara. Texto: Você quer ler hoje, olha para suas pilhas de livros e não consegue escolher nenhum? Três jeitos simples de sair da dúvida e abrir a primeira página em poucos minutos.",
+        "Pilhas de livros ao lado de um vaso com lírios rosas junto a uma janela ensolarada. Texto: 1. Separe só três opções para esta semana. Olhar para trinta livros de uma vez cansa antes da leitura começar. Reduzir a escolha para três títulos tira o peso da decisão.",
+        "Pilhas de romances empilhados sobre um tapete iluminado por luz natural. Texto: 2. Leia a primeira página de cada um. A sinopse nem sempre mostra o ritmo da história. Uma página lida já diz qual livro combina com a sua cabeça hoje.",
+        "Pilhas de livros sobre mesa e banqueta com vela acesa e hera sob luz quente. Texto: 3. Deixe o escolhido já separado no seu canto. Quando o livro já está fora da pilha, você não precisa decidir tudo de novo na hora em que sobrar um respiro.",
+        "Captura real da tela Biblioteca do aplicativo Nookly em fundo escuro, exibindo prateleiras iluminadas com capas de livros, vela acesa, gatinho dormindo e botão para adicionar um novo livro. Texto acima: Sua estante sempre clara na hora de escolher. No Nookly, você vê suas capas reunidas na sua biblioteca pessoal e adiciona o próximo livro em um toque. Comenta “Nookly” que te envio o link."
+      ]
+    },
+    {
+      "id": "ler-a-mesma-pagina-tres-vezes",
+      "title": "Você já leu a mesma página três vezes e não lembra de uma linha?",
+      "description": "Três passos simples para acalmar a cabeça e voltar a entrar na história, com captura real da tela Diário do Nookly no último slide.",
+      "createdAt": "2026-12-05",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "ler-a-mesma-pagina-tres-vezes/v1/slide-01.png",
+      "viewer": "ler-a-mesma-pagina-tres-vezes/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 12h",
+          "href": "ler-a-mesma-pagina-tres-vezes/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Às vezes você até abre o livro, passa os olhos pelas linhas e percebe que a cabeça continuou no resto do dia.\n\nFazer uma pausa de dois minutos, desacelerar no próximo parágrafo e anotar uma frase curta sobre o que aconteceu ajuda a retomar a atenção sem transformar a leitura em cansaço.\n\nNo Diário do Nookly, você reúne reflexões, trechos e memórias de cada livro para não perder o fio da história. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Livro aberto junto a uma janela com gotas de chuva e árvores ao fundo. Texto: Você já leu a mesma página três vezes e não lembra de uma linha? Três passos simples para acalmar a cabeça e voltar a entrar na história.",
+        "Mão retirando um livro de uma estante de madeira sob luz quente. Texto: 1. Pare por dois minutos antes de insistir. Feche o livro, respire fundo e deixe o barulho do dia baixar. Forçar a leitura com a mente agitada só cansa mais.",
+        "Estante de madeira com livros clássicos, calendário pequeno e faixa de sol dourado. Texto: 2. Leia o próximo parágrafo um pouco mais devagar. Acompanhar cada frase sem pressa ajuda a cabeça a sair do piloto automático e voltar para a cena.",
+        "Estantes escuras de madeira com livros clássicos, bustos e miniaturas sob luz suave. Texto: 3. Anote uma frase curta sobre o que acabou de ler. Resumir em poucas palavras fixa o trecho na memória e deixa muito mais fácil continuar amanhã.",
+        "Captura real da tela Diário do aplicativo Nookly em fundo escuro, exibindo abas Memórias e Coleções, barra de busca, uma memória salva do livro O Homem que Calculava e o botão Nova memória. Texto acima: Guarde o que te marcou no fim da leitura. No Diário do Nookly, você reúne reflexões, trechos e memórias de cada livro para não perder o fio da história. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "ler-sozinho-em-um-cafe",
+      "title": "Você já quis levar seu livro para um café, mas ficou com vergonha de ir sozinho?",
+      "description": "Três jeitos simples de aproveitar a leitura sozinho em um café sem se sentir estranho, com captura real da Central de Atividade do Nookly no último slide.",
+      "createdAt": "2026-12-05",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "ler-sozinho-em-um-cafe/v1/slide-01.png",
+      "viewer": "ler-sozinho-em-um-cafe/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 16h",
+          "href": "ler-sozinho-em-um-cafe/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Muita gente tem vontade de levar o livro para um café, mas trava só de pensar em sentar sozinho no meio do movimento.\n\nEscolher uma mesa perto da janela, começar por quinze minutos tranquilos e levar uma história fácil de retomar deixa a saída leve e gostosa.\n\nNa Central de Atividade do Nookly, você registra o que leu no fim da tarde, acompanha suas páginas e guarda suas impressões. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa lendo com o rosto coberto pelo livro em um café com luz lateral do sol e parede escura. Texto: Você já quis levar seu livro para um café, mas ficou com vergonha de ir sozinho? Três jeitos simples de aproveitar esse momento sem se sentir estranho.",
+        "Livro aberto ao lado de um croissant e um latte em uma mesa de madeira de café sob luz natural. Texto: 1. Escolha uma mesa perto da janela ou no canto. Ficar de frente para a rua ou voltado para a parede deixa o ambiente mais calmo e ajuda você a esquecer quem está em volta.",
+        "Pessoa lendo com o livro aberto diante do rosto à janela de um café, com croissant e xícara verde sobre a mesa. Texto: 2. Comece sem pressa, com um café e poucos minutos. Você não precisa ficar duas horas nem terminar um capítulo enorme. Quinze minutos tranquilos já mudam o ritmo da tarde.",
+        "Livros abertos com anotações à mão ao lado de xícaras de bebidas quentes e vaso sobre mesa de madeira. Texto: 3. Leve um livro fácil de retomar e anote uma frase. Histórias que prendem rápido combinam melhor com o movimento do café. Guardar uma linha marcante faz o momento render mais.",
+        "Captura real da tela Atividade do aplicativo Nookly em fundo escuro, exibindo abas Geral e Minha Atividade, um registro intitulado Fim de tarde com páginas lidas e nota curta, além de livros finalizados com avaliação em estrelas. Texto acima: Veja cada pausa de leitura virar história. Na Central de Atividade do Nookly, você registra o que leu no fim da tarde, acompanha suas páginas e guarda suas impressões. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "so-mais-um-capitulo-meia-noite",
+      "title": "Você diz “só mais um capítulo” e quando vê já passou da meia-noite?",
+      "description": "Três jeitos simples de aproveitar a leitura à noite sem acordar acabado no dia seguinte, com captura real da tela Room 3D do Nookly no último slide.",
+      "createdAt": "2026-12-05",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "so-mais-um-capitulo-meia-noite/v1/slide-01.png",
+      "viewer": "so-mais-um-capitulo-meia-noite/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 19h",
+          "href": "so-mais-um-capitulo-meia-noite/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Quem nunca falou que ia ler só mais um capítulo e só foi perceber a hora quando já tinha passado da meia-noite?\n\nComeçar vinte minutos antes da hora de dormir, parar no meio do capítulo quando o gancho é forte demais e deixar histórias mais calmas para a noite ajuda a aproveitar o livro sem acordar acabado no dia seguinte.\n\nNo Room 3D do Nookly, você monta sua sala noturna, inicia a sessão em um toque e registra até onde leu antes de apagar a luz. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa lendo um livro na cama à noite com luminária presa às páginas e cordão de luzes ao fundo. Texto: Você diz só mais um capítulo e quando vê já passou da meia-noite? Três jeitos simples de aproveitar a leitura à noite sem acordar acabado no dia seguinte.",
+        "Mesa de cabeceira à noite com xícara de chá, abajur aceso, relógio e leitor digital em luz quente. Texto: 1. Comece vinte minutos antes da hora de dormir. Quando você só abre o livro já morrendo de sono, ou dorme na segunda página ou entra na madrugada sem perceber.",
+        "Pessoa de perfil lendo um livro aberto sob luz quente em ambiente escuro. Texto: 2. Pare no meio do capítulo se o gancho for forte demais. Todo autor termina o capítulo no melhor momento. Fechar o livro numa cena calma ajuda a soltar a história sem perder o sono.",
+        "Livro aberto no colo junto à janela de um trem sob luz azul noturna. Texto: 3. Troque livros tensos por histórias mais calmas à noite. Deixe o suspense que acelera o coração para a tarde ou o trajeto. À noite, um ritmo mais tranquilo relaxa de verdade.",
+        "Captura real da tela Room 3D do aplicativo Nookly em fundo escuro, exibindo uma sala isométrica noturna com paredes estreladas, abajur aceso, escrivaninha com livro aberto, gato dormindo, estante e card inferior para iniciar a sessão do livro atual. Texto acima: Feche o dia no seu cantinho de leitura. No Room 3D do Nookly, você monta sua sala noturna, inicia a sessão em um toque e registra até onde leu antes de apagar a luz. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "esperando-o-momento-perfeito-para-ler",
+      "title": "Você guarda os livros que mais quer ler esperando o momento perfeito?",
+      "description": "Três passos simples para tirar hoje da pilha aquela história que você adia há meses, com captura real da tela Biblioteca do Nookly no último slide.",
+      "createdAt": "2026-12-06",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "esperando-o-momento-perfeito-para-ler/v1/slide-01.png",
+      "viewer": "esperando-o-momento-perfeito-para-ler/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 09h",
+          "href": "esperando-o-momento-perfeito-para-ler/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Você também guarda os livros que mais quer ler esperando o momento perfeito e acaba adiando a primeira página por meses?\n\nParar de esperar um fim de semana inteiro livre, tirar o livro escolhido do fundo da pilha para deixar à vista e começar sem cobrar uma experiência inesquecível ajuda a finalmente abrir a história hoje.\n\nNa Biblioteca do Nookly, você organiza os títulos que já tem, destaca o que vai ler agora e vê sua estante real em um só lugar. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Mão com manga de tricô segurando cinco livros empilhados diante de parede bege. Texto: Você guarda os livros que mais quer ler esperando o momento perfeito? Três passos simples para tirar hoje da pilha aquela história que você adia há meses.",
+        "Pilha de livros com óculos apoiados no topo sobre tapete geométrico e parede cinza. Texto: 1. Pare de esperar um fim de semana inteiro livre. O momento perfeito quase nunca chega sem aviso. Abrir o livro por quinze minutos hoje já quebra a barreira de começar.",
+        "Pilha vertical de livros clássicos encadernados junto à parede clara. Texto: 2. Tire o livro do fundo da pilha e deixe à vista. Livro guardado no alto da estante vira decoração. Colocar o próximo escolhido na mesa ou na bolsa faz você lembrar dele durante o dia.",
+        "Pilha de livros antigos sob luz quente junto à parede bege. Texto: 3. Leia sem cobrar uma experiência inesquecível. Colocar expectativa demais no livro trava a primeira página. Deixe a história começar devagar, como qualquer outra leitura.",
+        "Captura real da tela Biblioteca do aplicativo Nookly em fundo escuro, exibindo o título My books, prateleiras iluminadas com capas de livros, vela acesa, gatinho dormindo e espaço com sinal de mais para adicionar novos títulos. Texto acima: Deixe seus próximos livros sempre à vista. Na Biblioteca do Nookly, você organiza os títulos que já tem, destaca o que vai ler agora e vê sua estante real em um só lugar. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "comprar-livros-e-nao-ler-o-que-ja-tem",
+      "title": "Você sai da livraria com mais um livro mesmo tendo dezenas esperando em casa?",
+      "description": "Três sinais para entender por que compramos novos livros com a estante cheia e voltar a se empolgar com o próprio acervo, com captura real da tela Biblioteca do Nookly no último slide.",
+      "createdAt": "2026-12-06",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "comprar-livros-e-nao-ler-o-que-ja-tem/v1/slide-01.png",
+      "viewer": "comprar-livros-e-nao-ler-o-que-ja-tem/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 12h",
+          "href": "comprar-livros-e-nao-ler-o-que-ja-tem/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Você também sai da livraria com mais um livro mesmo tendo dezenas esperando na sua estante?\n\nQuando o que você já comprou fica escondido, a novidade sempre chama mais atenção. Destacar um título de frente na prateleira e separar só três livros que combinam com a sua semana ajuda a voltar a se empolgar com o próprio acervo.\n\nNa Biblioteca do Nookly, você reúne seus livros com capa visível, vê o que está parado e escolhe sua próxima leitura no próprio acervo. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Vista alta de uma livraria iluminada pelo sol com estantes de madeira e pessoa de costas folheando um livro. Texto: Você sai da livraria com mais um livro mesmo tendo dezenas esperando em casa? Três sinais para entender por que isso acontece e voltar a se empolgar com a própria estante.",
+        "Estante alta de madeira cheia de livros recebendo luz solar diagonal ao lado de uma cadeira escura. Texto: 1. Você lembra da novidade, mas esquece o que já comprou. Quando os livros ficam escondidos em fileiras duplas ou espalhados pela casa, sua estante some da memória. O título novo parece melhor só porque está na sua frente agora.",
+        "Estante branca iluminada por luz natural com planta verde e um livro de Agatha Christie apoiado com a capa virada para frente. Texto: 2. Comprar dá a sensação de que você já começou a ler. Escolher a capa e levar para casa traz um alívio imediato. Puxar um único livro da prateleira e deixá-lo de frente, como vitrine, devolve essa curiosidade ao que você já tem.",
+        "Estante branca com livros de lombadas escuras ao lado de uma luminária dourada acesa sobre uma pilha de livros. Texto: 3. Sua fase mudou, mas a pilha continuou igual. Um livro comprado no impulso do ano passado talvez não combine com esta semana. Separe só três títulos da sua estante que chamam sua atenção hoje e deixe o resto descansar.",
+        "Captura real da tela Biblioteca do aplicativo Nookly em fundo escuro, exibindo o título My books, prateleiras iluminadas com capas de livros, vela acesa, gatinho dormindo e espaço com sinal de mais para adicionar novos títulos. Texto acima: Enxergue a estante que você já tem antes da próxima compra. Na Biblioteca do Nookly, você reúne seus livros com capa visível, vê o que está parado e escolhe sua próxima leitura no próprio acervo. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "ler-com-a-cabeca-cheia-de-problemas",
+      "title": "Você abre o livro para descansar, mas sua cabeça continua no modo trabalho?",
+      "description": "Três passos simples para desacelerar antes da primeira página quando a mente ainda está agitada, com captura real da tela Room 3D do Nookly no último slide.",
+      "createdAt": "2026-12-06",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "ler-com-a-cabeca-cheia-de-problemas/v1/slide-01.png",
+      "viewer": "ler-com-a-cabeca-cheia-de-problemas/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 16h",
+          "href": "ler-com-a-cabeca-cheia-de-problemas/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Você também abre o livro para descansar, mas sua cabeça continua presa no modo trabalho?\n\nAntes de forçar a leitura, vale tirar as pendências da mente em um papel, começar por dez minutos sem pressa e criar um sinal físico de pausa, como um chá quente ou deixar o celular longe.\n\nNo Room 3D do Nookly, você abre seu espaço pessoal, inicia a sessão de leitura e acompanha seu progresso com tranquilidade. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa sentada encostada em uma árvore no parque lendo um livro aberto sob luz natural. Texto: Você abre o livro para descansar, mas sua cabeça continua no modo trabalho? Três passos simples para desacelerar antes da primeira página e finalmente entrar na história.",
+        "Livro aberto apoiado no colo dentro de um carro em dia de chuva, com gotas de água na janela. Texto: 1. Tire o que está pendente da cabeça antes de ler. Anote em um papel as duas ou três tarefas que ficam voltando na sua mente. Quando elas saem da cabeça, o livro ganha espaço.",
+        "Pessoa sentada em poltrona segurando um livro aberto diante de estantes iluminadas por luz quente. Texto: 2. Comece por dez minutos sem pressa de avançar. Em vez de cobrar um capítulo inteiro, leia devagar as primeiras páginas. O ritmo desacelera sozinho quando você para de olhar quantas faltam.",
+        "Livro aberto com mão apoiada sobre a página e xícara transparente de chá sob luz quente. Texto: 3. Crie um sinal físico de que a pausa começou. Um chá quente, uma luz mais baixa ou o celular em outro cômodo avisa seu cérebro que agora é hora de ler com calma.",
+        "Captura real da tela Room 3D do aplicativo Nookly em tema escuro, exibindo uma sala de leitura isométrica com parede estrelada, mesa com livro, luminária acesa, estante, gatinho dormindo no tapete e cartão inferior com progresso de 2 de 10 livros e botão de iniciar sessão de leitura. Texto acima: Tenha um cantinho calmo para iniciar cada leitura. No Room 3D do Nookly, você abre seu espaço pessoal, inicia a sessão de leitura e acompanha seu progresso com tranquilidade. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "esquecer-quais-livros-leu-no-ano",
+      "title": "Se alguém perguntar agora quais livros você leu este ano, você lembra da metade?",
+      "description": "Três hábitos simples para não deixar suas leituras se misturarem na memória, com captura real da tela Wrapped Mensal do Nookly no último slide.",
+      "createdAt": "2026-12-06",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "esquecer-quais-livros-leu-no-ano/v1/slide-01.png",
+      "viewer": "esquecer-quais-livros-leu-no-ano/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 19h",
+          "href": "esquecer-quais-livros-leu-no-ano/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Se alguém perguntar agora quais livros você leu este ano, você lembra da metade?\n\nAssociar cada livro ao lugar ou fase em que você leu, fechar o mês olhando as capas que passaram por você e guardar uma sensação curta de cada história ajuda suas leituras a não se misturarem na memória.\n\nNo Wrapped Mensal do Nookly, suas capas, páginas, tempo de leitura e livros concluídos viram uma retrospectiva pronta para revisitar. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa de suéter verde segurando uma pilha de livros junto a uma janela com luz dourada. Texto: Se alguém perguntar agora quais livros você leu este ano, você lembra da metade? Três hábitos simples para não deixar suas leituras se misturarem na memória.",
+        "Pessoa deitada na grama à beira de um lago lendo um livro sob luz do pôr do sol. Texto: 1. Associe cada livro ao lugar ou fase em que você leu. Anotar onde você estava ou o que vivia naquela semana prende a história na memória muito melhor do que só o título.",
+        "Livro aberto apoiado no colo em uma varanda voltada para um jardim verde sob chuva. Texto: 2. Feche o mês olhando as capas que passaram por você. Rever em dois minutos o que você leu nos últimos trinta dias fixa os detalhes antes que o próximo livro ocupe espaço.",
+        "Livro aberto ao lado de uma xícara de café, vela acesa e manta dobrada sob luz do sol. Texto: 3. Guarde uma sensação curta de cada história. Em vez de tentar lembrar a sinopse inteira, uma frase sobre o clima do livro já traz tudo de volta meses depois.",
+        "Captura real da tela Wrapped Mensal do aplicativo Nookly em tema escuro, exibindo Novembro 2026, Caderno de leitura de Jean, três capas de livros lidos no mês, contagem de páginas, tempo e livros concluídos, e botão Compartilhar Story. Texto acima: Veja o caderno visual de cada mês que você leu. No Wrapped Mensal do Nookly, suas capas, páginas, tempo de leitura e livros concluídos viram uma retrospectiva pronta para revisitar. Comenta Nookly que te envio o link."
+      ]
+    },
+    {
+      "id": "fases-diferentes-de-leitura",
+      "title": "Você passa semanas devorando livros e depois fica um mês sem abrir nenhum?",
+      "description": "Três jeitos de lidar com fases diferentes de leitura sem achar que perdeu o hábito, com captura real da tela Perfil Pessoal do Nookly no último slide.",
+      "createdAt": "2026-12-07",
+      "slideCount": 5,
+      "status": "Produzido · para avaliação · não publicado",
+      "formatLabel": "SLIDESHOW",
+      "dimensions": "1080 × 1920",
+      "aspectRatio": "9/16",
+      "cover": "fases-diferentes-de-leitura/v1/slide-01.png",
+      "viewer": "fases-diferentes-de-leitura/v1/ver-carrossel.html",
+      "versions": [
+        {
+          "label": "v1 · rodada 09h",
+          "href": "fases-diferentes-de-leitura/v1/ver-carrossel.html"
+        }
+      ],
+      "caption": "Você passa semanas devorando livros e depois fica um mês sem abrir nenhum?\n\nOscilar entre fases intensas e semanas mais paradas não apaga o hábito de leitura. Aceitar que o ritmo acompanha a rotina, trocar por livros mais leves quando a energia cai e olhar para tudo o que você já construiu tira o peso das pausas.\n\nNo Perfil Pessoal do Nookly, você reúne sua frase favorita, páginas lidas, retrospectivas e stickers conforme avança no seu ritmo. Comenta “Nookly” que te envio o link.",
+      "hashtags": [],
+      "platforms": [
+        "Instagram",
+        "TikTok"
+      ],
+      "altTexts": [
+        "Pessoa em corredor de biblioteca olhando para prateleiras de livros sob luz suave. Texto: Você passa semanas devorando livros e depois fica um mês sem abrir nenhum? Três jeitos de lidar com fases diferentes de leitura sem achar que perdeu o hábito.",
+        "Prateleiras brancas com livros clássicos e romances, planta pendente e luz solar diagonal. Texto: 1. Aceite que sua leitura acompanha o ritmo da vida. Meses mais calmos pedem histórias longas. Semanas pesadas pedem pausa ou poucos minutos. Oscilar não apaga o leitor que você é.",
+        "Pilha de livros antigos ao lado de uma xícara azul junto à janela sob luz dourada do sol. Texto: 2. Mude o tipo de livro quando a energia mudar. Quando uma história densa trava, trocar por contos, crônicas ou um romance mais leve mantém o prazer sem virar peso.",
+        "Estante branca cheia de romances coloridos com folhagens e luz natural quente. Texto: 3. Olhe para o que já construiu, não só para esta semana. Uma pausa de quinze dias parece enorme de perto, mas vira só um respiro quando você enxerga todo o caminho que já leu.",
+        "Captura real da tela Perfil Pessoal do aplicativo Nookly em tema escuro, exibindo conjuntos de stickers liberados, Wrappeds mensais salvos, perfil do leitor com citação favorita e resumo de páginas lidas. Texto acima: Veja sua história como leitor no mesmo lugar. No Perfil Pessoal do Nookly, você reúne sua frase favorita, páginas lidas, retrospectivas e stickers conforme avança no seu ritmo. Comenta Nookly que te envio o link."
+      ]
+    }
+  ]
+}
