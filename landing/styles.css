@@ -1325,6 +1325,76 @@ details[open] summary::after {
   margin-top: 20px;
 }
 
+.android-beta-invite-picker {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ab-border-subtle);
+}
+
+.android-beta-invite-picker > p:first-child {
+  color: var(--ab-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.android-beta-channel-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.android-beta-channel-option {
+  min-height: 44px;
+  padding: 9px 6px;
+  border: 1px solid var(--ab-input-border);
+  border-radius: 12px;
+  background: var(--ab-input-bg);
+  color: var(--ab-text);
+  font: 500 13px system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+
+.android-beta-channel-option[aria-pressed="true"] {
+  border-color: var(--ab-accent);
+  background: var(--ab-art-sage);
+}
+
+.android-beta-channel-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.android-beta-channel-panel[hidden] {
+  display: none;
+}
+
+.android-beta-channel-panel .android-beta-hint {
+  margin-top: -6px;
+}
+
+.android-beta-channel-panel .android-beta-submit {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.android-beta-preference-status {
+  min-height: 22px;
+  margin-top: 10px;
+  color: var(--ab-accent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.android-beta-preference-status[data-state="pending"] {
+  color: var(--ab-subtle);
+}
+
+.android-beta-preference-status[data-state="error"] {
+  color: var(--ab-danger);
+}
+
 .android-beta-group-cta {
   display: inline-flex;
   align-items: center;
