@@ -1,27 +1,36 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useContext, useState, type Ref } from 'react';
-import { Platform, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { FormFocusContext } from '@/src/components/form-scroll-view';
-import { controls, radii, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 
 export const useFormFieldStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
-  field: { ...controls.input, borderRadius: radii.medium, borderColor: colors.inputBorder, backgroundColor: colors.softFill },
-  night: { borderColor: darkTheme.inputBorder, backgroundColor: darkTheme.inputBg },
+  field: { ...controls.input, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  night: { borderColor: darkTheme.border, backgroundColor: darkTheme.inputBg },
 }));
 
 export function AppTextInput({
   invalid = false, ref, style, onFocus, onBlur, editable = true, accessibilityState,
   keyboardAppearance, selectionColor, placeholderTextColor, multiline, textAlignVertical, ...props
 }: TextInputProps & { ref?: Ref<TextInput>; invalid?: boolean }) {
-  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const { palette, colors, darkTheme, isNight: appNight } = useAppTheme();
   const revealFocus = useContext(FormFocusContext);
   const [focused, setFocused] = useState(false);
   const isNight = keyboardAppearance === 'dark' ||
     (keyboardAppearance !== 'light' && appNight);
-  const accent = selectionColor ?? (isNight ? darkTheme.selectionText : colors.sageDark);
+  const accent = selectionColor ?? (isNight ? darkTheme.accent : colors.terracottaDark);
+  const danger = isNight ? darkTheme.danger : colors.danger;
   const frame = StyleSheet.flatten(style);
   const hasBorder = Boolean(frame?.borderWidth || frame?.borderBottomWidth);
+  const focusHalo = invalid
+    ? '0 0 0 3px rgba(164, 52, 42, 0.14)'
+    : isNight
+      ? '0 0 0 3px rgba(233, 174, 124, 0.16)'
+      : palette
+        ? `0 0 0 3px ${colors.terracottaSoft}`
+        : '0 0 0 3px rgba(182, 90, 61, 0.11)';
 
   return (
     <TextInput
@@ -41,7 +50,10 @@ export function AppTextInput({
         multiline ? styles.multiline : styles.singleLine,
         textAlignVertical && { textAlignVertical },
         hasBorder && styles.frame,
-        hasBorder && (invalid || (focused && editable)) && { borderColor: invalid ? (isNight ? darkTheme.danger : colors.danger) : accent },
+        hasBorder && (invalid || (focused && editable)) && {
+          borderColor: invalid ? danger : accent,
+          boxShadow: focusHalo,
+        },
         !editable && styles.readOnly,
       ]}
     />
@@ -51,11 +63,14 @@ export function AppTextInput({
 export function FieldError({ message, isNight }: { message?: string; isNight: boolean }) {
   const { colors, darkTheme } = useAppTheme();
   if (!message) return null;
+  const danger = isNight ? darkTheme.danger : colors.danger;
   return (
-    <Text accessibilityRole="alert" accessibilityLiveRegion="polite"
-      style={[styles.error, { color: isNight ? darkTheme.danger : colors.danger }]}>
-      {message}
-    </Text>
+    <View style={styles.errorRow}>
+      <Ionicons name="alert-circle-outline" size={14} color={danger} accessible={false} />
+      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { color: danger }]}>
+        {message}
+      </Text>
+    </View>
   );
 }
 
@@ -67,7 +82,8 @@ const styles = StyleSheet.create({
     ...Platform.select({ ios: { paddingVertical: 0, paddingTop: 0, paddingBottom: 0 } }),
   },
   multiline: { textAlignVertical: 'top' },
-  error: { fontSize: 13, marginTop: 4 },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  error: { fontSize: 13, flexShrink: 1 },
   frame: { borderCurve: 'continuous' },
   readOnly: { opacity: 0.65 },
 });

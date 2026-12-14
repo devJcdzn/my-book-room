@@ -509,7 +509,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const isLampOn = savedLampOn || Boolean(timer);
   const [glSnapshotImage, setGlSnapshotImage] = useState<SkImage | null>(null);
   const snapshotCanvas = useCanvasRef();
-  const [snapshotMode, setSnapshotMode] = useState(false);
+  const [snapshotMode, setSnapshotMode] = useState<false | 'square' | 'portrait'>(false);
   const [ambienceOverride, setAmbienceOverride] = useState<SceneAmbience | null>(null);
   const renderLampOn = isLampOn || (snapshotMode && ambienceOverride === 'night');
 
@@ -695,8 +695,11 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     originY + cameraY.get() + focusOffset.get() + layoutOffset.get(),
     tile * framingRoomSize * cameraZoom.get() * focusScale.get() * layoutScale.get(),
   ));
-  const captureTransform = useMemo(() => gardenTransformAt(width / 2, captureOriginY, captureTile * framingRoomSize),
-    [width, captureOriginY, captureTile, framingRoomSize]);
+  // Extend only the garden. Keep GL, lighting and sprites in the same square coordinate space.
+  const snapshotHeight = snapshotMode === 'portrait' ? width * 16 / 9 : renderHeight;
+  const snapshotTop = (snapshotHeight - renderHeight) / 2;
+  const captureTransform = useMemo(() => gardenTransformAt(width / 2, captureOriginY + snapshotTop, captureTile * framingRoomSize),
+    [width, captureOriginY, snapshotTop, captureTile, framingRoomSize]);
   const pieces = layout.pieces;
   const latest = useRef<SceneState | null>(null);
   const [roomModelCache] = useState<RoomModelCache>(() => new Map());
@@ -1024,7 +1027,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
         const generation = surfaceGeneration.current;
         captureNikoClock.set(nikoClock.get());
         await waitForSnapshotCommit(() => {
-          setSnapshotMode(true);
+          setSnapshotMode(options?.portrait ? 'portrait' : 'square');
           setAmbienceOverride(options?.ambience ?? null);
         });
         if (!isScreenFocused.current || generation !== surfaceGeneration.current || AppState.currentState !== 'active') return null;
@@ -1179,11 +1182,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       </View>
       </GestureDetector>
       {snapshotMode && (
-        <Canvas pointerEvents="none" ref={snapshotCanvas} style={{ position: 'absolute', width, height: renderHeight, opacity: 0 }}>
-            {glSnapshotImage ? <>
-              <RoomGarden width={width} height={renderHeight} phase={ambienceOverride ?? scene} rotation={0} transform={captureTransform} reduced />
-              <SkiaImage image={glSnapshotImage} x={0} y={0} width={width} height={renderHeight} fit="fill" />
-            </> : null}
+        <Canvas pointerEvents="none" ref={snapshotCanvas} style={{ position: 'absolute', width, height: snapshotHeight, opacity: 0 }}>
+          <RoomGarden width={width} height={snapshotHeight} phase={ambienceOverride ?? scene} rotation={0} transform={captureTransform} reduced />
+          <Group transform={[{ translateY: snapshotTop }]}>
+            {glSnapshotImage ? <SkiaImage image={glSnapshotImage} x={0} y={0} width={width} height={renderHeight} fit="fill" /> : null}
             {snapshotMode && exportFrame !== undefined && (
               <Rect x={0} y={0} width={width} height={renderHeight} opacity={0.035 * (1 - Math.cos(exportFrame / ROOM_STORY_FRAME_COUNT * Math.PI * 2)) / 2}>
                 <RadialGradient c={vec(width * 0.5, renderHeight * 0.43)} r={width * 0.45}
@@ -1191,16 +1193,15 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
               </Rect>
             )}
             {lampPiece && captureState.isLampOn ? <LampAtmosphere piece={lampPiece} state={captureState} night={captureNight} animate={false} /> : null}
-            <Group>
-              {cat ? <>
-                <Group opacity={captureSleeping}>
-                  <CatSprite piece={cat} state={captureState} catVariant={catId} night={captureNight} exportPhase={snapshotMode && exportFrame !== undefined ? exportFrame / ROOM_STORY_FRAME_COUNT : undefined} animate={false} atlas={catAtlas} fallback={catFallback} />
-                </Group>
-                <Group opacity={captureMoving}>
-                  <NikoMotion walkAtlas={walkAtlas} descentAtlas={descentAtlas} jumpAtlas={jumpAtlas} atlas={motionAtlas} route={nikoRoute.length ? nikoRoute : [{ x: cat.position[0], y: 0.09, z: cat.position[2] }]} clock={captureNikoClock} state={captureState} night={captureNight} variant={catId} exportPhase={snapshotMode && exportFrame !== undefined ? exportFrame / ROOM_STORY_FRAME_COUNT : undefined} />
-                </Group>
-              </> : null}
-            </Group>
+            {cat ? <>
+              <Group opacity={captureSleeping}>
+                <CatSprite piece={cat} state={captureState} catVariant={catId} night={captureNight} exportPhase={snapshotMode && exportFrame !== undefined ? exportFrame / ROOM_STORY_FRAME_COUNT : undefined} animate={false} atlas={catAtlas} fallback={catFallback} />
+              </Group>
+              <Group opacity={captureMoving}>
+                <NikoMotion walkAtlas={walkAtlas} descentAtlas={descentAtlas} jumpAtlas={jumpAtlas} atlas={motionAtlas} route={nikoRoute.length ? nikoRoute : [{ x: cat.position[0], y: 0.09, z: cat.position[2] }]} clock={captureNikoClock} state={captureState} night={captureNight} variant={catId} exportPhase={snapshotMode && exportFrame !== undefined ? exportFrame / ROOM_STORY_FRAME_COUNT : undefined} />
+              </Group>
+            </> : null}
+          </Group>
         </Canvas>
       )}
       {!panelOpen && !timer ? (

@@ -80,7 +80,8 @@ final class RoomStoryEncoder {
           green: CGFloat((background >> 8) & 255) / 255, blue: CGFloat(background & 255) / 255, alpha: 1)
         context.fill(bounds)
         context.interpolationQuality = .high
-        context.draw(room, in: CGRect(x: 0, y: (Self.height - Self.width) / 2, width: Self.width, height: Self.width))
+        let square = CGRect(x: 0, y: (Self.height - Self.width) / 2, width: Self.width, height: Self.width)
+        context.draw(room, in: room.height > room.width ? bounds : square)
         context.draw(chrome, in: bounds)
       }
       guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(frameIndex), timescale: Self.fps))

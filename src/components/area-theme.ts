@@ -12,6 +12,7 @@ export function surfaceTheme(p: Surface): AppTheme {
     ...base.colors, paper: p.surface, cream: p.background, softFill: p.mutedSurface,
     line: p.border, lineSubtle: p.border, ink: p.text, muted: p.mutedText,
     sageDark: p.accent, sageSoft: p.mutedSurface, inputBorder: p.mutedText,
+    terracotta: p.accent, terracottaDark: p.accent, terracottaSoft: p.mutedSurface,
   };
   const dark = !p.isDarkSurface ? base.darkTheme : {
     ...base.darkTheme, bg: p.background, surface: p.surface, surfaceElevated: p.mutedSurface,

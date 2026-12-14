@@ -970,9 +970,9 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
 
       <ShareLibraryModal
         key={collection ?? 'main'}
+        activeCollection={collection}
         layout={layout}
         placements={propPlacements}
-        collectionName={collection && displayLibraryName}
         visible={shareVisible}
         onClose={() => setShareVisible(false)}
       />

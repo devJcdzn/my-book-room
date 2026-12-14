@@ -6,6 +6,7 @@ export type SnapshotOptions = {
   ambience?: SceneAmbience;
   fresh?: boolean;
   widget?: boolean;
+  portrait?: boolean;
   animation?: {
     signal: AbortSignal;
     appendFrame: (uri: string, frame: number) => Promise<void>;
@@ -47,7 +48,7 @@ export const clearRoomSnapshotCache = () => {
 };
 
 const performCapture = async (options?: SnapshotOptions): Promise<string | null> => {
-  if (options?.animation || options?.widget) return activeSnapshotFn?.(options) ?? null;
+  if (options?.animation || options?.widget || options?.portrait) return activeSnapshotFn?.(options) ?? null;
   if (!options?.fresh && options?.ambience && cachedAmbienceUris[options.ambience]) {
     return cachedAmbienceUris[options.ambience]!;
   }

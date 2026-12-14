@@ -1,4 +1,4 @@
-import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -35,28 +35,43 @@ export function SegmentedTabs<T extends string>({
   borderColor?: string;
 }) {
   const { colors, darkTheme } = useAppTheme();
-  const styles = useStyles();
   const width = useSharedValue(0);
   const index = items.findIndex(item => item.id === selected);
   const count = items.length;
   const position = useDerivedValue(() => withTiming(Math.max(0, index), {
-    duration: 120, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System,
+    duration: 170, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System,
   }));
   const indicatorStyle = useAnimatedStyle(() => {
     const segmentWidth = width.get() / Math.max(1, count);
-    const markerWidth = Math.min(32, segmentWidth);
-    return { width: markerWidth, transform: [{ translateX: (position.get() + 0.5) * segmentWidth - markerWidth / 2 }] };
+    return {
+      width: segmentWidth,
+      opacity: segmentWidth > 0 ? 1 : 0,
+      transform: [{ translateX: position.get() * segmentWidth }],
+    };
   });
 
   if (!count) return null;
 
+  const trayBg = isNight ? darkTheme.surfaceElevated : colors.softFill;
+  const pillBg = isNight ? darkTheme.surface : colors.paper;
+  const line = borderColor ?? (isNight ? darkTheme.border : colors.line);
+  const accent = accentColor ?? (isNight ? darkTheme.accent : colors.terracottaDark);
   const muted = mutedColor ?? (isNight ? darkTheme.textMuted : colors.muted);
-  const accent = accentColor ?? (isNight ? darkTheme.selectionText : colors.sageDark);
+  const pillShadow = isNight ? '0 2px 8px rgba(0, 0, 0, 0.34)' : '0 2px 6px rgba(32, 20, 14, 0.08)';
 
   return (
-    <View accessibilityRole="tablist" style={[styles.track, isNight && styles.trackNight, borderColor ? { borderColor } : undefined, style]}>
+    <View accessibilityRole="tablist" style={[styles.track, { backgroundColor: trayBg, borderColor: line }, style]}>
       <View style={styles.row} onLayout={event => width.set(event.nativeEvent.layout.width)}>
-        {index >= 0 && <Animated.View pointerEvents="none" style={[styles.indicator, { backgroundColor: accent }, indicatorStyle]} />}
+        {index >= 0 && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.indicator,
+              { backgroundColor: pillBg, borderColor: line, boxShadow: pillShadow },
+              indicatorStyle,
+            ]}
+          />
+        )}
         {items.map(item => {
           const active = item.id === selected;
           return (
@@ -72,7 +87,9 @@ export function SegmentedTabs<T extends string>({
               style={({ pressed }) => [styles.segment, stacked && styles.stacked, pressed && controls.buttonPressed]}
             >
               {item.icon && <Ionicons name={item.icon} size={17} color={active ? accent : muted} accessible={false} />}
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.label, { color: active ? accent : muted }, active && styles.activeLabel]}>{item.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.label, { color: active ? accent : muted }]}>
+                {item.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -81,14 +98,50 @@ export function SegmentedTabs<T extends string>({
   );
 }
 
-const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
-  track: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  trackNight: { borderColor: darkTheme.border },
-  row: { flexDirection: 'row' },
-  indicator: { position: 'absolute', bottom: 0, left: 0, height: 2, borderRadius: 1, backgroundColor: colors.sageDark },
-  indicatorNight: { backgroundColor: darkTheme.selectionText },
-  segment: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 8, gap: 5 },
-  stacked: { flexDirection: "column", minHeight: 54, paddingHorizontal: 2, gap: 4 },
-  label: { flexShrink: 1, fontFamily: typography.ui, fontSize: 13, fontWeight: '500', textAlign: 'center' },
-  activeLabel: { fontWeight: '600' },
-}));
+const styles = StyleSheet.create({
+  track: {
+    borderRadius: 18,
+    borderCurve: 'continuous',
+    padding: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  row: {
+    flexDirection: 'row',
+    position: 'relative',
+  },
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  segment: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    gap: 5,
+  },
+  stacked: {
+    flexDirection: 'column',
+    minHeight: 52,
+    paddingHorizontal: 3,
+    paddingVertical: 6,
+    gap: 3,
+  },
+  label: {
+    flexShrink: 1,
+    fontFamily: typography.ui,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+    textAlign: 'center',
+  },
+});

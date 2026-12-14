@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
 import { isHexDark } from '@/src/library-palette';
-import { controls, radii, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 
 export function LibrarySheet({
   children,
@@ -48,12 +48,22 @@ export function LibrarySheet({
   const insets = useSafeAreaInsets();
   const darkSurface = backgroundColor === darkTheme.surface || isHexDark(backgroundColor);
   const resolvedBorderColor = borderColor ?? (darkSurface ? darkTheme.borderSubtle : colors.lineSubtle);
-  const grabberColor = darkSurface ? 'rgba(255, 255, 255, 0.26)' : 'rgba(50, 37, 31, 0.22)';
+  const grabberColor = darkSurface ? darkTheme.accent : colors.terracotta;
+  const closeBg = darkSurface ? darkTheme.surfaceElevated : colors.softFill;
 
   const closeButton = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose}
-      style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-      <Ionicons name="close" color={mutedColor} size={22} accessible={false} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Fechar"
+      hitSlop={6}
+      onPress={onClose}
+      style={({ pressed }) => [
+        styles.close,
+        { backgroundColor: closeBg, borderColor: resolvedBorderColor },
+        pressed && styles.pressed,
+      ]}
+    >
+      <Ionicons name="close" color={mutedColor} size={18} accessible={false} />
     </Pressable>
   );
 
@@ -63,7 +73,7 @@ export function LibrarySheet({
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View style={[styles.sheet, { backgroundColor, borderColor: resolvedBorderColor, height, paddingBottom: Math.max(insets.bottom, 20) }]}>
           <View style={[styles.grabber, { backgroundColor: grabberColor }]} />
-          <View style={styles.heading}>
+          <View style={[styles.heading, { borderBottomColor: resolvedBorderColor }]}>
             {headerAction ? (
               <>
                 <View style={styles.side}>{closeButton}</View>
@@ -99,15 +109,30 @@ const styles = StyleSheet.create({
     maxHeight: '88%',
     paddingTop: 10,
     paddingHorizontal: 22,
-    borderTopLeftRadius: radii.large,
-    borderTopRightRadius: radii.large,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 0,
     borderCurve: 'continuous',
   },
-  grabber: { width: 44, height: 5, alignSelf: 'center', marginBottom: 14, borderRadius: 3, backgroundColor: 'rgba(120, 108, 98, 0.36)' },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 5 },
-  close: controls.iconButton,
+  grabber: { width: 40, height: 4, alignSelf: 'center', marginBottom: 14, borderRadius: 99, opacity: 0.48 },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  close: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pressed: controls.buttonPressed,
   title: { flex: 1, fontFamily: typography.editorial, fontSize: 25, fontWeight: '600', lineHeight: 32 },
   side: { flex: 1, minWidth: 64, alignItems: 'flex-start' },

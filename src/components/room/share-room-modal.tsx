@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
   type ViewProps,
 } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import { showAlert } from '@/src/components/app-dialog';
@@ -30,10 +31,12 @@ import {
   useSharedRoomLinkController,
 } from '@/src/components/room/share-room-link-panel';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
+import { HUB_3D_LINK_SHARE_ENABLED, ROOM_VIDEO_SHARE_ENABLED } from '@/src/config/features';
 import { ROOM_STORY_FRAME_COUNT, type SnapshotOptions } from '@/src/services/room-snapshot-service';
 import { captureShareImage, computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { gardenInk, gardenPalettes } from './garden-palette';
+import { radii, typography } from '@/src/theme';
 import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
 
 const encoder = Platform.OS === 'ios' ? requireOptionalNativeModule<{
@@ -67,13 +70,15 @@ const FORMAT_OPTIONS: readonly { id: FormatId; label: string; icon: keyof typeof
   { id: 'link', label: 'Link 3D', icon: 'link-outline' },
 ];
 
+const switchTiming = { duration: 190, easing: Easing.out(Easing.cubic) };
+
 const THEME_OPTIONS: readonly { id: SceneAmbience; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'day', label: 'Claro', icon: 'sunny-outline' },
   { id: 'sunset', label: 'Ocaso', icon: 'partly-sunny-outline' },
   { id: 'night', label: 'Noturno', icon: 'moon-outline' },
 ];
 
-function deleteVideo(uri: string) {
+function deleteTemporaryFile(uri: string) {
   const file = new File(uri);
   if (file.exists) file.delete();
 }
@@ -87,10 +92,12 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const roomTheme = resolveSceneAmbience(ambienceMode);
   const { darkTheme: surface, isNight: night } = useAppTheme();
 
+  const [showSummary, setShowSummary] = useState(true);
   const [selectedTheme, setSelectedTheme] = useState<SceneAmbience>();
   const theme = selectedTheme ?? roomTheme;
   const [format, setFormat] = useState<'story' | 'feed'>('story');
   const [medium, setMedium] = useState<'image' | 'video' | 'link'>('image');
+  const portraitFiles = useRef(new Set<string>());
   const [snapshots, setSnapshots] = useState<Partial<Record<SceneAmbience, string>>>({});
   const [loadedUris, setLoadedUris] = useState<Record<string, true>>({});
   const [snapshotError, setSnapshotError] = useState(false);
@@ -106,17 +113,22 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const cardRef = useRef<View>(null);
   const chromeRef = useRef<View>(null);
 
-  const isLinkMode = medium === 'link';
-  const isVideo = !isLinkMode && format === 'story' && medium === 'video' && Boolean(encoder);
+  const isLinkMode = HUB_3D_LINK_SHARE_ENABLED && medium === 'link';
+  const isVideo = ROOM_VIDEO_SHARE_ENABLED && !isLinkMode && format === 'story' && medium === 'video' && Boolean(encoder);
   const formatId: FormatId = isLinkMode ? 'link' : format === 'feed' ? 'feed' : isVideo ? 'story-video' : 'story-image';
   const availableFormats = useMemo(
-    () => FORMAT_OPTIONS.filter(option => option.id !== 'story-video' || StoryPreview),
+    () =>
+      FORMAT_OPTIONS.filter(option => {
+        if (option.id === 'story-video') return ROOM_VIDEO_SHARE_ENABLED && Boolean(StoryPreview);
+        if (option.id === 'link') return HUB_3D_LINK_SHARE_ENABLED;
+        return true;
+      }),
     [],
   );
 
   const exportHeight = format === 'story' ? 1920 : 1350;
   const sheetHeight = Math.round(height * 0.88);
-  const maxPreviewHeight = Math.max(220, sheetHeight - 340);
+  const maxPreviewHeight = Math.max(220, sheetHeight - 400);
   const cardWidth = Math.min(316, width - 48, maxPreviewHeight * 1080 / exportHeight);
   const cardHeight = cardWidth * exportHeight / 1080;
 
@@ -124,32 +136,54 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const hasSnapshot = Boolean(uri);
   const ready = sceneReady && Boolean(uri && loadedUris[uri] && !snapshotError);
 
-  const cardNight = theme === 'night';
-  const cardSunset = theme === 'sunset';
-  const background = cardNight ? darkTheme.bg : cardSunset ? colors.sunsetBackdrop : colors.cream;
-  const cardSurface = cardNight ? darkTheme.surface : colors.paper;
-  const cardText = cardNight ? darkTheme.text : colors.ink;
-  const cardMuted = cardNight ? darkTheme.textMuted : cardSunset ? colors.inkSoft : colors.muted;
-  const cardAccent = cardNight ? darkTheme.selectionText : cardSunset ? colors.ink : colors.sageDark;
-  const cardBorder = cardNight ? darkTheme.borderSubtle : 'rgba(50, 37, 31, 0.08)';
+  const palette = gardenPalettes[theme];
+  const background = palette.surface;
+  const feed = format === 'feed';
+  const unit = cardWidth / 100;
 
   const text = surface.text;
   const muted = surface.textMuted;
   const accent = surface.selectionText;
-  const selection = surface.selection;
+
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: withTiming(showSummary ? accent : surface.surfaceElevated, switchTiming),
+  }));
+  const thumbStyle = useAnimatedStyle(() => ({
+    backgroundColor: withTiming(showSummary ? surface.surface : muted, switchTiming),
+    transform: [{ translateX: withTiming(showSummary ? 20 : 0, switchTiming) }],
+  }));
+
   const linkPalette = useMemo(() => defaultLinkPalette(night, surface), [night, surface]);
 
-  const stats = computeReadingStats(books, name, activeBookId);
+  const stats = useMemo(() => computeReadingStats(books, name, activeBookId), [books, name, activeBookId]);
+  const metrics = [
+    [stats.totalPagesRead.toLocaleString('pt-BR'), stats.totalPagesRead === 1 ? 'página lida' : 'páginas lidas'],
+    [stats.completedCount, stats.completedCount === 1 ? 'concluído' : 'concluídos'],
+    [stats.totalBooks, 'no acervo'],
+  ];
   const roomTitle = name.trim() ? `Quarto de ${name.trim()}` : 'Meu refúgio';
+
+  useEffect(() => {
+    if (!visible) return;
+    const files = portraitFiles.current;
+    return () => {
+      files.forEach(deleteTemporaryFile);
+      files.clear();
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || !sceneReady || !onCaptureSnapshot || hasSnapshot) return;
 
     let active = true;
-    void onCaptureSnapshot({ ambience: theme, fresh: true })
+    void onCaptureSnapshot({ ambience: theme, portrait: true })
       .then(result => {
-        if (!active) return;
+        if (!active) {
+          if (result) deleteTemporaryFile(result);
+          return;
+        }
         if (result) {
+          portraitFiles.current.add(result);
           setSnapshots(prev => ({ ...prev, [theme]: result }));
           setSnapshotError(false);
         } else {
@@ -169,12 +203,12 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     return () => {
       subscription.remove();
       generation.current?.abort();
-      if (videoFile.current) deleteVideo(videoFile.current);
+      if (videoFile.current) deleteTemporaryFile(videoFile.current);
     };
   }, []);
 
   const discardVideo = () => {
-    if (videoFile.current) deleteVideo(videoFile.current);
+    if (videoFile.current) deleteTemporaryFile(videoFile.current);
     videoFile.current = undefined;
     setVideoUri(undefined);
     setError(false);
@@ -185,6 +219,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     discardVideo();
     setSnapshots({});
     setLoadedUris({});
+    setShowSummary(true);
     setSelectedTheme(undefined);
     setSnapshotError(false);
     setRetry(0);
@@ -203,7 +238,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     try {
       if (!await shareToInstagramOrSystem(item)) showAlert('Não foi possível compartilhar', 'Tente novamente em instantes.');
     } finally {
-      if (item.mimeType === 'video/mp4') deleteVideo(item.imageUri);
+      if (item.mimeType === 'video/mp4') deleteTemporaryFile(item.imageUri);
       else releaseCapture(item.imageUri);
     }
   };
@@ -223,7 +258,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
           }));
       pendingShare.current = {
         imageUri,
-        message: formatReadingStatsSummary(stats),
+        message: showSummary ? formatReadingStatsSummary(stats) : 'Meu refúgio no Nookly',
         mimeType: isVideo ? 'video/mp4' : 'image/png',
       };
       if (isVideo) videoFile.current = undefined;
@@ -253,6 +288,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       let frames = 0;
       await onCaptureSnapshot({
         ambience: theme,
+        portrait: true,
         animation: {
           signal: job.signal,
           appendFrame: async (frameUri, frame) => {
@@ -267,7 +303,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       if (frames !== ROOM_STORY_FRAME_COUNT) throw new Error('Cena indisponível.');
       const output = await encoder.finish();
       started = false;
-      if (job.signal.aborted) deleteVideo(output);
+      if (job.signal.aborted) deleteTemporaryFile(output);
       else {
         videoFile.current = output;
         setVideoUri(output);
@@ -312,9 +348,11 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
               if (generating || busy) return;
               discardVideo();
               if (id === 'link') {
+                if (!HUB_3D_LINK_SHARE_ENABLED) return;
                 setMedium('link');
                 return;
               }
+              if (id === 'story-video' && !ROOM_VIDEO_SHARE_ENABLED) return;
               setFormat(id === 'feed' ? 'feed' : 'story');
               setMedium(id === 'story-video' ? 'video' : 'image');
             }}
@@ -340,11 +378,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                     style={({ pressed }) => [
                       styles.themePill,
                       {
-                        backgroundColor: selected
-                          ? selection
-                          : night
-                            ? surface.surfaceElevated
-                            : colors.softFill,
+                        backgroundColor: selected ? accent : surface.surfaceElevated,
                       },
                       pressed && styles.pressed,
                     ]}
@@ -352,10 +386,10 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                     <Ionicons
                       name={option.icon}
                       size={15}
-                      color={selected ? accent : muted}
+                      color={selected ? surface.surface : muted}
                       accessible={false}
                     />
-                    <Text style={[styles.themePillText, { color: selected ? accent : muted }]}>
+                    <Text style={[styles.themePillText, { color: selected ? surface.surface : muted }]}>
                       {option.label}
                     </Text>
                   </Pressable>
@@ -372,6 +406,22 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
           </View>
         ) : (
         <View style={styles.footer}>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Mostrar resumo de leitura no card"
+            accessibilityState={{ checked: showSummary, disabled: generating || busy }}
+            disabled={generating || busy}
+            onPress={() => {
+              discardVideo();
+              setShowSummary(value => !value);
+            }}
+            style={({ pressed }) => [styles.summaryToggle, pressed && styles.pressed]}
+          >
+            <Text style={{ color: text, fontWeight: '500', flexShrink: 1 }}>Resumo de leitura</Text>
+            <Animated.View style={[styles.track, trackStyle]}>
+              <Animated.View style={[styles.thumb, thumbStyle]} />
+            </Animated.View>
+          </Pressable>
           {error ? (
             <Text accessibilityRole="alert" style={[styles.errorText, { color: surface.danger }]}>
               {isVideo ? 'Não foi possível gerar o vídeo.' : 'Não foi possível preparar o compartilhamento.'}
@@ -448,217 +498,74 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       ) : (
       <View style={styles.content}>
         <View style={[styles.preview, { width: cardWidth, height: cardHeight, borderRadius: Math.round(cardWidth * 0.088) }]}>
-          <View
-            ref={cardRef}
-            collapsable={false}
-            style={{
-              width: cardWidth,
-              height: cardHeight,
-              backgroundColor: 'transparent',
-            }}
-          >
-            <View
-              style={[
-                styles.card,
-                {
-                  width: cardWidth,
-                  height: cardHeight,
-                  backgroundColor: background,
-                  borderRadius: Math.round(cardWidth * 0.088),
-                  borderColor: cardBorder,
-                },
-              ]}
-            >
+          <View ref={cardRef} collapsable={false} style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
             {uri ? (
               <Image
                 key={uri}
                 accessibilityLabel="Prévia da sala"
-                contentFit="contain"
+                contentFit="cover"
                 transition={0}
                 onLoad={() => setLoadedUris(prev => (prev[uri] ? prev : { ...prev, [uri]: true }))}
                 onError={() => setSnapshotError(true)}
                 source={{ uri }}
-                style={styles.room}
+                style={{
+                  position: 'absolute', width: cardWidth, height: cardWidth * 16 / 9,
+                  top: (cardHeight - cardWidth * 16 / 9) * (feed && showSummary ? 0.64 : 0.5),
+                }}
               />
             ) : null}
 
             <View ref={chromeRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {format === 'story' ? (
-                <>
-                  {/* Story Top Editorial Header */}
-                  <View style={[styles.storyHeader, { top: cardHeight * 0.055 }]}>
-                    <Text
-                      allowFontScaling={false}
-                      style={[
-                        styles.storyEyebrow,
-                        { color: cardAccent, fontSize: cardWidth * 0.032 },
-                      ]}
-                    >
-                      MEU REFÚGIO
-                    </Text>
-                    <Text
-                      allowFontScaling={false}
-                      numberOfLines={1}
-                      style={[
-                        styles.storyTitle,
-                        {
-                          color: cardText,
-                          fontSize: cardWidth * 0.076,
-                          lineHeight: cardWidth * 0.092,
-                        },
-                      ]}
-                    >
-                      {roomTitle}
-                    </Text>
-                  </View>
-
-                  {/* Story Bottom Stats Card + Wordmark */}
-                  <View style={[styles.storyBottom, { bottom: cardHeight * 0.045, paddingHorizontal: cardWidth * 0.065 }]}>
-                    <View
-                      style={[
-                        styles.storyStatsCard,
-                        {
-                          backgroundColor: cardSurface,
-                          borderColor: cardBorder,
-                          borderRadius: cardWidth * 0.055,
-                          paddingVertical: cardWidth * 0.038,
-                          paddingHorizontal: cardWidth * 0.042,
-                          gap: cardWidth * 0.028,
-                        },
-                      ]}
-                    >
-                      <View style={styles.storyMetricsRow}>
-                        <View style={styles.storyMetricItem}>
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[
-                              styles.storyMetricValue,
-                              { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
-                            ]}
-                          >
-                            {stats.totalPagesRead.toLocaleString('pt-BR')}
-                          </Text>
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[styles.storyMetricLabel, { color: cardMuted, fontSize: cardWidth * 0.03 }]}
-                          >
-                            {stats.totalPagesRead === 1 ? 'página lida' : 'páginas lidas'}
-                          </Text>
-                        </View>
-
-                        <View style={[styles.storyMetricDivider, { backgroundColor: cardBorder }]} />
-
-                        <View style={styles.storyMetricItem}>
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[
-                              styles.storyMetricValue,
-                              { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
-                            ]}
-                          >
-                            {stats.completedCount}
-                          </Text>
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[styles.storyMetricLabel, { color: cardMuted, fontSize: cardWidth * 0.03 }]}
-                          >
-                            {stats.completedCount === 1 ? 'concluído' : 'concluídos'}
-                          </Text>
-                        </View>
-
-                        <View style={[styles.storyMetricDivider, { backgroundColor: cardBorder }]} />
-
-                        <View style={styles.storyMetricItem}>
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[
-                              styles.storyMetricValue,
-                              { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
-                            ]}
-                          >
-                            {stats.totalBooks}
-                          </Text>
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[styles.storyMetricLabel, { color: cardMuted, fontSize: cardWidth * 0.03 }]}
-                          >
-                            no acervo
-                          </Text>
-                        </View>
+              <View style={[styles.signature, {
+                top: unit * (feed ? 4 : 18),
+                backgroundColor: background + 'ED',
+                paddingHorizontal: unit * 4,
+                paddingVertical: unit * 1.4,
+                gap: unit * 3,
+              }]}>
+                {showSummary && (
+                  <Text allowFontScaling={false} numberOfLines={1} style={[styles.title, { fontSize: unit * (feed ? 4.7 : 5.6) }]}>
+                    {roomTitle}
+                  </Text>
+                )}
+                <NooklyWatermark color={palette.accent} size={unit * 4.6} opacity={1} />
+              </View>
+              {showSummary && (
+                <View style={[styles.summary, {
+                  bottom: unit * (feed ? 3 : 18),
+                  borderRadius: unit * 5,
+                  backgroundColor: background + 'F5',
+                  borderColor: palette.line,
+                  paddingVertical: unit * (feed ? 2 : 3.6),
+                }]}>
+                  <View style={styles.metrics}>
+                    {metrics.map(([value, label], index) => (
+                      <View key={label} style={[styles.metric, index > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: palette.line }]}>
+                        <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit
+                          style={{ fontFamily: typography.editorial, color: palette.accent, fontSize: unit * (feed ? 5.3 : 6.5) }}>
+                          {value}
+                        </Text>
+                        <Text allowFontScaling={false} numberOfLines={1} style={{ color: gardenInk.text, fontSize: unit * 3.1 }}>
+                          {label}
+                        </Text>
                       </View>
-
-                      {stats.activeBook ? (
-                        <View style={[styles.storyActiveBookRow, { borderTopColor: cardBorder, paddingTop: cardWidth * 0.025 }]}>
-                          <Ionicons name="book-outline" size={cardWidth * 0.034} color={cardAccent} />
-                          <Text
-                            allowFontScaling={false}
-                            numberOfLines={1}
-                            style={[styles.storyActiveBookText, { color: cardMuted, fontSize: cardWidth * 0.031 }]}
-                          >
-                            Lendo: <Text style={{ color: cardText, fontWeight: '600' }}>{stats.activeBook.title}</Text>
-                            {stats.activeBookProgress > 0 ? ` · ${stats.activeBookProgress}%` : ''}
-                          </Text>
-                        </View>
-                      ) : null}
+                    ))}
+                  </View>
+                  {stats.activeBook && (
+                    <View style={[styles.reading, {
+                      borderColor: palette.line, marginTop: unit * (feed ? 1.5 : 3),
+                      paddingTop: unit * (feed ? 1.5 : 3), gap: unit * 2,
+                    }]}>
+                      <Ionicons name="book-outline" size={unit * 4} color={palette.accent} />
+                      <Text allowFontScaling={false} numberOfLines={1} style={{ flex: 1, color: gardenInk.text, fontSize: unit * 3.5 }}>
+                        {stats.activeBook.title}
+                      </Text>
+                      <Text allowFontScaling={false} style={{ color: palette.accent, fontSize: unit * 3.5, fontWeight: '600' }}>
+                        {stats.activeBookProgress}%
+                      </Text>
                     </View>
-
-                    <NooklyWatermark
-                      color={cardText}
-                      size={Math.max(12, Math.round(cardWidth * 0.048))}
-                      opacity={0.86}
-                    />
-                  </View>
-                </>
-              ) : (
-                <>
-                  {/* Feed (4:5) Compact Top Bar */}
-                  <View style={[styles.feedTopBar, { top: cardHeight * 0.04, paddingHorizontal: cardWidth * 0.065 }]}>
-                    <Text
-                      allowFontScaling={false}
-                      numberOfLines={1}
-                      style={[
-                        styles.feedTitle,
-                        { color: cardText, fontSize: cardWidth * 0.056, lineHeight: cardWidth * 0.066 },
-                      ]}
-                    >
-                      {roomTitle}
-                    </Text>
-                    <NooklyWatermark
-                      color={cardText}
-                      size={Math.max(12, Math.round(cardWidth * 0.045))}
-                      opacity={0.86}
-                    />
-                  </View>
-
-                  {/* Feed (4:5) Compact Bottom Stats Pill */}
-                  <View
-                    style={[
-                      styles.feedStatsPill,
-                      {
-                        bottom: cardHeight * 0.042,
-                        backgroundColor: cardSurface,
-                        borderColor: cardBorder,
-                        paddingHorizontal: cardWidth * 0.045,
-                        paddingVertical: cardWidth * 0.024,
-                      },
-                    ]}
-                  >
-                    <Text allowFontScaling={false} numberOfLines={1} style={{ color: cardMuted, fontSize: cardWidth * 0.034 }}>
-                      <Text style={{ color: cardText, fontWeight: '700' }}>{stats.totalPagesRead.toLocaleString('pt-BR')}</Text>
-                      {stats.totalPagesRead === 1 ? ' página' : ' páginas'} ·{' '}
-                      <Text style={{ color: cardText, fontWeight: '700' }}>{stats.completedCount}</Text>
-                      {stats.completedCount === 1 ? ' concluído' : ' concluídos'} ·{' '}
-                      <Text style={{ color: cardText, fontWeight: '700' }}>{stats.totalBooks}</Text>
-                      {' no acervo'}
-                    </Text>
-                  </View>
-                </>
+                  )}
+                </View>
               )}
             </View>
 
@@ -676,16 +583,15 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                 }}
                 style={[StyleSheet.absoluteFill, styles.loading]}
               >
-                <Ionicons name="refresh-outline" size={22} color={cardAccent} />
-                <Text style={[styles.retryLabel, { color: cardText }]}>Tentar carregar a sala</Text>
+                <Ionicons name="refresh-outline" size={22} color={palette.accent} />
+                <Text style={[styles.retryLabel, { color: gardenInk.text }]}>Tentar carregar a sala</Text>
               </Pressable>
             ) : (
               <ActivityIndicator
                 style={[StyleSheet.absoluteFill, styles.loading]}
-                color={cardNight ? darkTheme.selectionText : colors.sageDark}
+                color={palette.accent}
               />
             ))}
-            </View>
           </View>
 
           {isVideo && videoUri && StoryPreview ? (
@@ -735,16 +641,6 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
-  card: {
-    justifyContent: 'center',
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  room: {
-    width: '100%',
-    aspectRatio: 1,
-  },
   loading: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -754,81 +650,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  storyHeader: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 2,
+  signature: {
+    position: 'absolute', alignSelf: 'center', maxWidth: '90%',
+    flexDirection: 'row', alignItems: 'center', borderRadius: radii.full,
   },
-  storyEyebrow: {
-    fontWeight: '700',
-    letterSpacing: 1.4,
+  title: { flexShrink: 1, color: gardenInk.text, fontFamily: typography.editorial },
+  summary: {
+    position: 'absolute', left: '5%', right: '5%',
+    borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: '3%',
   },
-  storyTitle: {
-    fontFamily: typography.editorial,
-    textAlign: 'center',
+  metrics: { flexDirection: 'row' },
+  metric: { flex: 1, alignItems: 'center' },
+  reading: {
+    flexDirection: 'row', alignItems: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth, marginHorizontal: '3%',
   },
-  storyBottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    gap: 10,
+  summaryToggle: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48,
   },
-  storyStatsCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  storyMetricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  storyMetricItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 1,
-  },
-  storyMetricValue: {
-    fontFamily: typography.editorial,
-    fontVariant: ['tabular-nums'],
-  },
-  storyMetricLabel: {
-    fontWeight: '500',
-  },
-  storyMetricDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: '72%',
-  },
-  storyActiveBookRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  storyActiveBookText: {
-    flexShrink: 1,
-  },
-  feedTopBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  feedTitle: {
-    flex: 1,
-    fontFamily: typography.editorial,
-  },
-  feedStatsPill: {
-    position: 'absolute',
-    alignSelf: 'center',
-    maxWidth: '90%',
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  track: { width: 48, height: 28, padding: 3, borderRadius: radii.full },
+  thumb: { width: 22, height: 22, borderRadius: radii.full },
   footer: {
     paddingTop: 10,
     gap: 6,

@@ -1,4 +1,5 @@
 import { useShareExport } from '@/src/hooks/use-share-export';
+import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
 import {
@@ -27,21 +29,26 @@ import {
   type ShareRoomLinkPalette,
 } from '@/src/components/room/share-room-link-panel';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
-import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
-import { getLibrarySheetContrast } from '@/src/library-palette';
-import type {
-  LibraryShareFilter,
-  LibraryShareFormat,
-} from '@/src/services/share-library';
+import { HUB_3D_LINK_SHARE_ENABLED } from '@/src/config/features';
+import { resolveLibraryAppearanceSettings } from '@/src/hooks/use-library-appearance';
+import { getLibrarySheetContrast, type LibraryAppearance } from '@/src/library-palette';
+import type { LibraryShareFormat } from '@/src/services/share-library';
 import {
   computeReadingStats,
   formatReadingStatsSummary,
 } from '@/src/services/share-room';
-import { useLibraryStore, type ShelfBooks, type ShelfEdits } from '@/src/store/library-store';
+import {
+  collectionShelves,
+  useLibraryStore,
+  type CollectionId,
+  type ShelfBooks,
+  type ShelfEdits,
+} from '@/src/store/library-store';
 import { colors, darkTheme, radii } from '@/src/theme';
 import { resolveAmbience } from '@/src/types/ambience';
 
 type LibraryShareTab = LibraryShareFormat | 'link';
+type ShareLibraryId = 'main' | CollectionId;
 
 const FORMAT_TABS: readonly {
   id: LibraryShareTab;
@@ -53,45 +60,150 @@ const FORMAT_TABS: readonly {
   { id: 'link', label: 'Link 3D', icon: 'link-outline' },
 ];
 
-const FILTER_OPTIONS: readonly {
-  id: LibraryShareFilter;
-  label: string;
-}[] = [
-  { id: 'all', label: 'Completa' },
-  { id: 'reading', label: 'Lendo' },
-  { id: 'completed', label: 'Lidos' },
-  { id: 'want-to-read', label: 'Quero ler' },
-];
-
 export function ShareLibraryModal({
   visible,
   onClose,
+  activeCollection,
   layout,
   placements,
-  collectionName,
 }: {
+  activeCollection?: CollectionId;
   layout: ShelfBooks;
   placements: ShelfEdits['placements'];
-  collectionName?: string;
   visible: boolean;
   onClose: () => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const { books } = layout;
+  const insets = useSafeAreaInsets();
+  const storedBooks = useLibraryStore((state) => state.books);
+  const readingShelves = useLibraryStore((state) => state.readingShelves);
+  const completedShelves = useLibraryStore((state) => state.completedShelves);
+  const wantToReadShelves = useLibraryStore((state) => state.wantToReadShelves);
+  const libraryPropPlacements = useLibraryStore((state) => state.libraryPropPlacements);
+  const collections = useLibraryStore((state) => state.collections);
   const favoriteBookIds = useLibraryStore((state) => state.favoriteBookIds);
   const activeBookId = useLibraryStore((state) => state.activeBookId);
   const readerName = useLibraryStore((state) => state.profile.name);
   const libraryName = useLibraryStore((state) => state.libraryName);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const appearance = useLibraryAppearance();
+
+  const backgroundId = useLibraryStore((state) => state.libraryBackgroundId);
+  const shelfStyleId = useLibraryStore((state) => state.libraryShelfStyleId);
+  const wallpaperId = useLibraryStore((state) => state.libraryWallpaperId);
+  const lightingMode = useLibraryStore((state) => state.libraryLightingMode);
+  const adaptMode = useLibraryStore((state) => state.libraryPaletteAdaptMode);
+  const lightsOn = useLibraryStore((state) => state.libraryLightsOn);
+  const fairyLights = useLibraryStore((state) => state.libraryFairyLights);
+  const shelfProps = useLibraryStore((state) => state.libraryShelfProps);
+  const themePresetId = useLibraryStore((state) => state.libraryThemePresetId);
+
+  const mainAppearance = useMemo<LibraryAppearance>(() => ({
+    backgroundId,
+    shelfStyleId,
+    wallpaperId,
+    lightingMode,
+    adaptMode,
+    lightsOn,
+    fairyLights,
+    shelfProps,
+    themePresetId,
+  }), [
+    backgroundId,
+    shelfStyleId,
+    wallpaperId,
+    lightingMode,
+    adaptMode,
+    lightsOn,
+    fairyLights,
+    shelfProps,
+    themePresetId,
+  ]);
+
+  const mainName = libraryName?.trim() || 'Biblioteca';
+  const libraryOptions = useMemo(() => {
+    const mainCount = storedBooks.length;
+    const favoritesCount = storedBooks.filter((book) => book.isFavorite).length;
+    const wantToReadCount = storedBooks.filter((book) => book.status === 'want-to-read').length;
+    const options: { id: ShareLibraryId; label: string; count: number }[] = [];
+
+    if (mainCount > 0) options.push({ id: 'main', label: mainName, count: mainCount });
+    if (favoritesCount > 0) options.push({ id: 'favorites', label: 'Favoritos', count: favoritesCount });
+    if (wantToReadCount > 0) options.push({ id: 'want-to-read', label: 'Quero ler', count: wantToReadCount });
+
+    if (options.length === 0) {
+      const fallbackId: ShareLibraryId = activeCollection ?? 'main';
+      const fallbackLabel = fallbackId === 'favorites'
+        ? 'Favoritos'
+        : fallbackId === 'want-to-read'
+          ? 'Quero ler'
+          : mainName;
+      options.push({ id: fallbackId, label: fallbackLabel, count: 0 });
+    }
+    return options;
+  }, [activeCollection, mainName, storedBooks]);
+
+  const [selectedLibrary, setSelectedLibrary] = useState<ShareLibraryId>(activeCollection ?? 'main');
+  const effectiveLibrary: ShareLibraryId = libraryOptions.some((opt) => opt.id === selectedLibrary)
+    ? selectedLibrary
+    : libraryOptions[0].id;
 
   const globalAmbience = resolveAmbience(ambienceMode);
-  const isDark = appearance.isDarkSurface;
+  const selectedData = useMemo(() => {
+    const isInitialLibrary = effectiveLibrary === (activeCollection ?? 'main');
+    const resolvedLayout: ShelfBooks = isInitialLibrary
+      ? layout
+      : effectiveLibrary === 'main'
+        ? { books: storedBooks, readingShelves, completedShelves, wantToReadShelves }
+        : collectionShelves(effectiveLibrary, storedBooks, collections?.[effectiveLibrary]?.rows);
+    const resolvedPlacements = isInitialLibrary
+      ? placements
+      : effectiveLibrary === 'main'
+        ? libraryPropPlacements
+        : collections?.[effectiveLibrary]?.placements ?? libraryPropPlacements;
+    const rawAppearance = effectiveLibrary === 'main'
+      ? mainAppearance
+      : collections?.[effectiveLibrary]?.appearance ?? mainAppearance;
+    const resolvedAppearance = resolveLibraryAppearanceSettings(rawAppearance, globalAmbience);
+    const title = effectiveLibrary === 'favorites'
+      ? 'Favoritos'
+      : effectiveLibrary === 'want-to-read'
+        ? 'Quero ler'
+        : mainName;
+    const subtitle = effectiveLibrary === 'favorites'
+      ? 'Livros favoritos'
+      : effectiveLibrary === 'want-to-read'
+        ? 'Lista de leitura'
+        : 'Estante completa';
+
+    return {
+      layout: resolvedLayout,
+      placements: resolvedPlacements,
+      appearance: resolvedAppearance,
+      title,
+      subtitle,
+    };
+  }, [
+    activeCollection,
+    collections,
+    completedShelves,
+    effectiveLibrary,
+    globalAmbience,
+    layout,
+    libraryPropPlacements,
+    mainAppearance,
+    mainName,
+    placements,
+    readingShelves,
+    storedBooks,
+    wantToReadShelves,
+  ]);
+
+  const selectedAppearance = selectedData.appearance;
+  const isDark = selectedAppearance.isDarkSurface;
 
   const [activeTab, setActiveTab] = useState<LibraryShareTab>('story');
   const format: LibraryShareFormat = activeTab === 'feed' ? 'feed' : 'story';
-  const isLinkMode = activeTab === 'link';
-  const [filter, setFilter] = useState<LibraryShareFilter>('all');
+  const isLinkMode = HUB_3D_LINK_SHARE_ENABLED && activeTab === 'link';
   const [showStats, setShowStats] = useState(true);
   const [shareLightsOverride, setShareLightsOverride] = useState<boolean | null>(null);
   const [cardReady, setCardReady] = useState(false);
@@ -100,8 +212,8 @@ export function ShareLibraryModal({
   const { busy, error, setError } = sharing;
 
   const cardRef = useRef<View>(null);
-  const shareLightsOn = shareLightsOverride ?? appearance.lightsOn;
-  const readinessKey = `${format}:${filter}`;
+  const shareLightsOn = shareLightsOverride ?? selectedAppearance.lightsOn;
+  const readinessKey = `${format}:${effectiveLibrary}`;
   const forceReady = timedOutKey === readinessKey;
 
   useEffect(() => {
@@ -112,22 +224,24 @@ export function ShareLibraryModal({
 
   const handleClose = () => {
     setActiveTab('story');
+    setSelectedLibrary(activeCollection ?? 'main');
     setShareLightsOverride(null);
+    setCardReady(false);
     setError('');
     onClose();
   };
 
   const linkController = useSharedRoomLinkController(visible && isLinkMode, handleClose);
 
-  // Harmonize sheet seamlessly with the active library theme palette
-  const sheetBg = appearance.palette.surface;
-  const sheetText = appearance.palette.text;
-  const sheetMuted = appearance.palette.mutedText;
-  const sheetAccent = appearance.palette.accent;
-  const sheetBorder = appearance.palette.border;
-  const sheetContrast = useMemo(() => getLibrarySheetContrast(appearance.palette), [appearance.palette]);
-  const pillIdleBg = appearance.palette.background;
-  const pillActiveBg = appearance.palette.mutedSurface;
+  // Harmonize sheet seamlessly with the currently selected library's independent theme palette
+  const sheetBg = selectedAppearance.palette.surface;
+  const sheetText = selectedAppearance.palette.text;
+  const sheetMuted = selectedAppearance.palette.mutedText;
+  const sheetAccent = selectedAppearance.palette.accent;
+  const sheetBorder = selectedAppearance.palette.border;
+  const sheetContrast = useMemo(() => getLibrarySheetContrast(selectedAppearance.palette), [selectedAppearance.palette]);
+  const pillIdleBg = selectedAppearance.palette.background;
+  const pillActiveBg = selectedAppearance.palette.mutedSurface;
   const linkPalette = useMemo<ShareRoomLinkPalette>(() => ({
     isDark,
     surface: pillIdleBg,
@@ -143,21 +257,49 @@ export function ShareLibraryModal({
 
   const sheetHeight = Math.min(Math.round(height * 0.88), 720);
   const cardHeight = SHARE_CARD_HEIGHT[format];
-  const availablePreviewHeight = Math.max(200, sheetHeight - 318);
+  const chromeHeight = (libraryOptions.length > 1 ? 384 : 334) + Math.max(0, insets.bottom - 20);
+  const availablePreviewHeight = Math.max(180, sheetHeight - chromeHeight);
   const scale = Math.min(1, (width - 64) / SHARE_CARD_WIDTH, availablePreviewHeight / cardHeight);
   const scaledWidth = Math.round(SHARE_CARD_WIDTH * scale);
   const scaledHeight = Math.round(cardHeight * scale);
 
   const readyToCapture = cardReady || forceReady;
 
+  const libraryMenuActions: MenuAction[] = useMemo(
+    () =>
+      libraryOptions.map((option) => ({
+        id: option.id,
+        title: option.label,
+        subtitle: option.count === 1 ? '1 livro' : `${option.count} livros`,
+        state: option.id === effectiveLibrary ? 'on' : 'off',
+        image:
+          option.id === 'main'
+            ? (process.env.EXPO_OS === 'android' ? require('@/assets/menu/books.xml') : 'books.vertical')
+            : option.id === 'favorites'
+              ? (process.env.EXPO_OS === 'android' ? require('@/assets/menu/heart.xml') : 'heart')
+              : (process.env.EXPO_OS === 'android' ? require('@/assets/menu/bookmark.xml') : 'bookmark'),
+      })),
+    [effectiveLibrary, libraryOptions],
+  );
+
+  const selectedOption = libraryOptions.find((option) => option.id === effectiveLibrary) ?? libraryOptions[0];
+  const selectedIcon: keyof typeof Ionicons.glyphMap = effectiveLibrary === 'favorites'
+    ? 'heart-outline'
+    : effectiveLibrary === 'want-to-read'
+      ? 'bookmark-outline'
+      : 'library-outline';
+
   const stats = useMemo(
-    () => computeReadingStats(books, readerName, activeBookId),
-    [books, readerName, activeBookId],
+    () => computeReadingStats(selectedData.layout.books, readerName, activeBookId),
+    [selectedData.layout.books, readerName, activeBookId],
   );
 
   const handleShare = async () => {
     if (!cardRef.current || !readyToCapture || busy) return;
-    await sharing.share(() => captureRef(cardRef, { format: 'png', result: 'tmpfile', width: 1080, height: format === 'story' ? 1920 : 1350 }), { message: formatReadingStatsSummary(stats), dialogTitle: 'Compartilhar biblioteca' });
+    await sharing.share(
+      () => captureRef(cardRef, { format: 'png', result: 'tmpfile', width: 1080, height: format === 'story' ? 1920 : 1350 }),
+      { message: formatReadingStatsSummary(stats), dialogTitle: 'Compartilhar biblioteca' },
+    );
   };
 
   return (
@@ -174,57 +316,53 @@ export function ShareLibraryModal({
       header={(
         <View style={styles.controlsHeader}>
           <SegmentedTabs
-            items={collectionName ? FORMAT_TABS.filter(tab => tab.id !== 'link') : FORMAT_TABS}
+            items={HUB_3D_LINK_SHARE_ENABLED ? FORMAT_TABS : FORMAT_TABS.filter((tab) => tab.id !== 'link')}
             selected={activeTab}
             isNight={isDark}
             accentColor={sheetAccent}
             mutedColor={sheetMuted}
             borderColor={sheetBorder}
             onSelect={(next) => {
+              if (next === 'link' && !HUB_3D_LINK_SHARE_ENABLED) return;
               if (next !== activeTab && !busy) {
                 if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                 setActiveTab(next);
               }
             }}
           />
-          {!collectionName && !isLinkMode ? (
-            <View accessibilityRole="tablist" accessibilityLabel="Filtro da estante" style={styles.filterRow}>
-              {FILTER_OPTIONS.map((option) => {
-                const selected = option.id === filter;
-                return (
-                  <Pressable
-                    key={option.id}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                    disabled={busy}
-                    onPress={() => {
-                      if (selected) return;
-                      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                      setFilter(option.id);
-                    }}
-                    style={({ pressed }) => [
-                      styles.softPill,
-                      {
-                        backgroundColor: selected ? sheetAccent : pillIdleBg,
-                        borderColor: selected ? sheetAccent : sheetBorder,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.softPillText,
-                        { color: selected ? sheetContrast.onAccent : sheetText },
-                        selected && styles.softPillTextActive,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+          {libraryOptions.length > 1 && !isLinkMode ? (
+            <MenuView
+              colorScheme={isDark ? 'dark' : 'light'}
+              actions={libraryMenuActions}
+              onPressAction={({ nativeEvent }) => {
+                const next = nativeEvent.event as ShareLibraryId;
+                if (next === effectiveLibrary || busy) return;
+                if (!libraryOptions.some((opt) => opt.id === next)) return;
+                if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                setShareLightsOverride(null);
+                setCardReady(false);
+                setSelectedLibrary(next);
+              }}
+            >
+              <View
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={`Biblioteca para compartilhar: ${selectedData.title}`}
+                style={[
+                  styles.librarySelector,
+                  { backgroundColor: pillIdleBg, borderColor: sheetBorder },
+                ]}
+              >
+                <Ionicons name={selectedIcon} size={15} color={sheetAccent} accessible={false} />
+                <Text numberOfLines={1} style={[styles.librarySelectorLabel, { color: sheetText }]}>
+                  {selectedData.title}
+                </Text>
+                <Text style={[styles.librarySelectorCount, { color: sheetMuted }]}>
+                  {selectedOption.count === 1 ? '1 livro' : `${selectedOption.count} livros`}
+                </Text>
+                <Ionicons name="chevron-down" size={15} color={sheetMuted} accessible={false} />
+              </View>
+            </MenuView>
           ) : null}
         </View>
       )}
@@ -254,121 +392,123 @@ export function ShareLibraryModal({
         {isLinkMode ? (
           <ShareRoomLinkBody controller={linkController} palette={linkPalette} />
         ) : (
-        <>
-        {/* Scaled Card Preview */}
-        <View style={styles.previewArea}>
-          <View
-            style={[
-              styles.previewFrame,
-              {
-                width: scaledWidth,
-                height: scaledHeight,
-                borderRadius: Math.round(SHARE_CARD_RADIUS * scale),
-              },
-            ]}
-          >
-            <View
-              style={{
-                width: SHARE_CARD_WIDTH,
-                height: cardHeight,
-                transform: [{ scale }],
-                transformOrigin: 'top left',
-              }}
-            >
-              <LibraryShareCard
-                ref={cardRef}
-                books={books}
-                favoriteBookIds={favoriteBookIds}
-                activeBookId={activeBookId}
-                readerName={readerName}
-                libraryName={collectionName ?? libraryName}
-                layout={layout}
-                placements={placements}
-                format={format}
-                filter={filter}
-                displayMode="mixed"
-                showStats={showStats}
-                backgroundId={appearance.backgroundId}
-                shelfStyleId={appearance.shelfStyleId}
-                wallpaperId={appearance.wallpaperId}
-                lightingMode={appearance.lightingMode}
-                adaptMode={appearance.adaptMode}
-                globalAmbience={globalAmbience}
-                lightsOn={shareLightsOn}
-                fairyLightsActive={appearance.fairyLightsActive}
-                shelfProps={appearance.shelfProps}
-                onReadyChange={setCardReady}
-              />
-            </View>
-            {!readyToCapture ? (
-              <View style={styles.loadingBadge}>
-                <ActivityIndicator size="small" color="#FFF9E6" />
+          <>
+            <View style={styles.previewArea}>
+              <View
+                style={[
+                  styles.previewFrame,
+                  {
+                    width: scaledWidth,
+                    height: scaledHeight,
+                    borderRadius: Math.round(SHARE_CARD_RADIUS * scale),
+                  },
+                ]}
+              >
+                <View
+                  style={{
+                    width: SHARE_CARD_WIDTH,
+                    height: cardHeight,
+                    transform: [{ scale }],
+                    transformOrigin: 'top left',
+                  }}
+                >
+                  <LibraryShareCard
+                    key={effectiveLibrary}
+                    ref={cardRef}
+                    books={selectedData.layout.books}
+                    favoriteBookIds={favoriteBookIds}
+                    activeBookId={activeBookId}
+                    readerName={readerName}
+                    libraryName={selectedData.title}
+                    subtitle={selectedData.subtitle}
+                    layout={selectedData.layout}
+                    placements={selectedData.placements}
+                    format={format}
+                    filter="all"
+                    displayMode="mixed"
+                    showStats={showStats}
+                    backgroundId={selectedAppearance.backgroundId}
+                    shelfStyleId={selectedAppearance.shelfStyleId}
+                    wallpaperId={selectedAppearance.wallpaperId}
+                    lightingMode={selectedAppearance.lightingMode}
+                    adaptMode={selectedAppearance.adaptMode}
+                    globalAmbience={globalAmbience}
+                    lightsOn={shareLightsOn}
+                    fairyLightsActive={selectedAppearance.fairyLightsActive}
+                    shelfProps={selectedAppearance.shelfProps}
+                    onReadyChange={setCardReady}
+                  />
+                </View>
+                {!readyToCapture ? (
+                  <View style={styles.loadingBadge}>
+                    <ActivityIndicator size="small" color="#FFF9E6" />
+                  </View>
+                ) : null}
               </View>
-            ) : null}
-          </View>
-        </View>
+            </View>
 
-        {/* Soft tonal toggles matching ShareRoomModal */}
-        <View style={styles.togglesRow}>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: shareLightsOn }}
-            accessibilityLabel="Alternar luzes na imagem"
-            disabled={busy}
-            onPress={() => {
-              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-              setShareLightsOverride(!shareLightsOn);
-            }}
-            style={({ pressed }) => [
-              styles.togglePill,
-              {
-                backgroundColor: shareLightsOn ? pillActiveBg : pillIdleBg,
-                borderColor: shareLightsOn ? sheetAccent : sheetBorder,
-              },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name={shareLightsOn ? 'bulb' : 'bulb-outline'}
-              size={15}
-              color={shareLightsOn ? sheetAccent : sheetMuted}
-              accessible={false}
-            />
-            <Text style={[styles.togglePillText, { color: shareLightsOn ? sheetText : sheetMuted }]}>
-              {shareLightsOn ? 'Luzes acesas' : 'Luzes apagadas'}
-            </Text>
-          </Pressable>
+            <View style={styles.togglesRow}>
+              {selectedAppearance.hasActivatableLights ? (
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: shareLightsOn }}
+                  accessibilityLabel="Alternar luzes na imagem"
+                  disabled={busy}
+                  onPress={() => {
+                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                    setShareLightsOverride(!shareLightsOn);
+                  }}
+                  style={({ pressed }) => [
+                    styles.togglePill,
+                    {
+                      backgroundColor: shareLightsOn ? pillActiveBg : pillIdleBg,
+                      borderColor: shareLightsOn ? sheetAccent : sheetBorder,
+                    },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={shareLightsOn ? 'bulb' : 'bulb-outline'}
+                    size={15}
+                    color={shareLightsOn ? sheetAccent : sheetMuted}
+                    accessible={false}
+                  />
+                  <Text style={[styles.togglePillText, { color: shareLightsOn ? sheetText : sheetMuted }]}>
+                    {shareLightsOn ? 'Luzes acesas' : 'Luzes apagadas'}
+                  </Text>
+                </Pressable>
+              ) : null}
 
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: showStats }}
-            accessibilityLabel="Alternar métricas na imagem"
-            disabled={busy}
-            onPress={() => {
-              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-              setShowStats((prev) => !prev);
-            }}
-            style={({ pressed }) => [
-              styles.togglePill,
-              {
-                backgroundColor: showStats ? pillActiveBg : pillIdleBg,
-                borderColor: showStats ? sheetAccent : sheetBorder,
-              },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name={showStats ? 'stats-chart' : 'stats-chart-outline'}
-              size={15}
-              color={showStats ? sheetAccent : sheetMuted}
-              accessible={false}
-            />
-            <Text style={[styles.togglePillText, { color: showStats ? sheetText : sheetMuted }]}>
-              {showStats ? 'Com métricas' : 'Sem métricas'}
-            </Text>
-          </Pressable>
-        </View>
-        </>
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: showStats }}
+                accessibilityLabel="Alternar métricas na imagem"
+                disabled={busy}
+                onPress={() => {
+                  if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                  setShowStats((prev) => !prev);
+                }}
+                style={({ pressed }) => [
+                  styles.togglePill,
+                  {
+                    backgroundColor: showStats ? pillActiveBg : pillIdleBg,
+                    borderColor: showStats ? sheetAccent : sheetBorder,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={showStats ? 'stats-chart' : 'stats-chart-outline'}
+                  size={15}
+                  color={showStats ? sheetAccent : sheetMuted}
+                  accessible={false}
+                />
+                <Text style={[styles.togglePillText, { color: showStats ? sheetText : sheetMuted }]}>
+                  {showStats ? 'Com métricas' : 'Sem métricas'}
+                </Text>
+              </Pressable>
+            </View>
+          </>
         )}
       </View>
     </LibrarySheet>
@@ -381,25 +521,23 @@ const styles = StyleSheet.create({
     paddingTop: 2,
     paddingBottom: 12,
   },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  softPill: {
-    flex: 1,
-    minHeight: 34,
-    paddingHorizontal: 8,
+  librarySelector: {
+    minHeight: 40,
+    paddingHorizontal: 14,
     borderRadius: radii.full,
     borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
   },
-  softPillText: {
-    fontSize: 12,
+  librarySelectorLabel: {
+    flex: 1,
+    fontSize: 13,
     fontWeight: '600',
   },
-  softPillTextActive: {
-    fontWeight: '700',
+  librarySelectorCount: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   body: {
     gap: 14,
@@ -449,5 +587,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
   },
-  pressed: { opacity: 0.78 },
+  pressed: {
+    opacity: 0.72,
+  },
 });

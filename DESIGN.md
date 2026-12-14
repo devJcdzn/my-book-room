@@ -154,28 +154,29 @@ Shared radii are 10px for inputs, 16px for buttons and common cards, and 22px fo
 ## Components
 
 ### Buttons
-- **Shape:** 16px corners, 56px minimum height, 20px horizontal padding.
-- **Primary:** terracotta fill with white text; use for the main action in a task.
-- **Secondary:** pale sage fill with cocoa text.
-- **State:** disabled and loading states stay legible; pressed feedback is brief and restrained.
+- **Shape:** 15px continuous corners, 48px minimum height, 16px horizontal padding, tactile bottom bevel (`borderBottomWidth: 2`) and subtle top light sheen on primary fills.
+- **Primary:** follows the active `useAppTheme()` palette (cocoa ink in Default day, theme accent on custom themes, warm primary in night mode) with crisp high-contrast ink.
+- **Secondary:** paper fill with translucent theme tint (`terracottaSoft`) and warm hairline border in day mode; night selection fill in night mode.
+- **State:** disabled and loading states stay legible (exact size preserved); pressed feedback shifts down subtly (`translateY: 1.5`) with restrained opacity.
 
 ### Chips
 - **Style:** compact rounded filters with cocoa text on paper or soft fill.
 - **Selected:** terracotta fill with white text; night mode uses the night accent surface.
 
 ### Cards / Containers
-- **Corner Style:** shared card radius is 16px.
+- **Corner Style:** shared card radius is 16px; bottom sheets (`LibrarySheet`) and dialogs (`AppDialog`) use 24px continuous corners, accent-tinted grabber/editorial hairline dividers beneath the Playfair heading, and tactile rounded-square close controls.
 - **Background:** paper on cream; night surfaces follow the same warm tonal layering.
-- **Shadow Strategy:** reserve the subtle book-card shadow for book content; don't stack decorative shadow and border treatments.
+- **Shadow Strategy:** reserve the subtle book-card shadow for book content and floating dialogs/active tab pills; don't stack decorative shadow and border treatments.
 
 ### Inputs / Fields
-- **Style:** 50px minimum height, 10px corners, paper fill, warm line border, and 14px horizontal padding.
+- **Style:** 50px minimum height, 14px continuous corners, paper fill, warm hairline border, and 14px horizontal padding.
+- **Focus & Error:** active focus and validation error states apply a soft 3px tinted halo matching the theme accent or semantic danger color; `FieldError` pairs an inline alert icon with the message.
 - **Text:** platform sans-serif; muted placeholders retain readable contrast.
 - **Error:** use the semantic danger color for messages.
 
 ### Navigation
 
-Keep the four current destinations and their platform-native navigation affordances. The selected state uses the terracotta family in day mode and the warm accent in night mode.
+Keep the four current destinations and their platform-native navigation affordances (`NooklyTabBar` preserved). Sub-navigation (`SegmentedTabs`) uses the **Bandeja de Papel** pattern: a recessed `18px` tray (`softFill` / `surfaceElevated`) with a sliding elevated `14px` paper card pill and constant semibold weight to prevent layout shift, reacting automatically to `useAppTheme()`. Screen headers (`ScreenHeader`) pair a tactile `14px` squircle back button with a centered hairline-and-dot editorial rule under the Playfair title.
 
 ### Virtual Reading Room
 
@@ -258,3 +259,4 @@ Niko pergunta o nome opcional e usa o primeiro nome para oferecer três caminhos
 - 2026-12-13 · Criada a subpage do **Beta Android (`/android`)** em `landing/android.html` com rewrite em `landing/vercel.json`, integrada ao Supabase via tabela `android_beta_waitlist` (RLS fechada para chaves públicas) e Edge Function `android-beta-waitlist` (lista aberta, idempotente para e-mails já cadastrados e encerrável via `ANDROID_BETA_CLOSED=true`). Segue a linguagem editorial da LP (`--ink` + cartão `--paper` com botão primário `--terra` de 56px, passos `01`–`03` sobre `--cream`, prévia 3D sobre `--paper`, FAQ e fechamento em `--sage` com Niko) e conecta os selos Google Play e o rodapé da página principal (`landing/index.html`) diretamente a `/android`.
 - 2026-12-13 · Refinamento de `/android` alinhado ao novo design do app (`src/theme.ts` + `.impeccable/design.json`) e regras Impeccable: alternância interativa **Dia / Noite** em toda a página (`#191717` / `#292523` / `#E9AE7C` / `#F8EFE0` na noite e `#F6EFE5` / `#FAF5EE` / `#8C3F2B` / `#32251F` no dia), hero em grade assimétrica com palco 3D da sala de leitura + pilha de livros + Niko e coreografia de entrada `cubic-bezier(0.16, 1, 0.3, 1)` (respeitando `prefers-reduced-motion`), sem eyebrow/kicker acima do `h1`, sem numeração `01/02/03` e sem grade de 3 cartões iguais (substituídos por trilha editorial e pilares assimétricos separados por filetes).
 - 2026-12-13 · `/android` fixada no **modo claro atual do app** (`PrimaryButton` em tinta cacau `#32251F` com texto branco, campo em `#EFE6D8`, superfícies creme `#F6EFE5` e papel `#FAF5EE`, destaques/links/foco em sálvia escuro `#536149`), removendo completamente o terracota e o seletor Dia/Noite.
+- 2026-12-14 · Aprovada e aplicada a **Opção A · Bandeja de Papel & Lacre** no pacote base compartilhado de interface (`SegmentedTabs`, `PrimaryButton`, `ScreenHeader`/`ScreenBackButton`, `AppTextInput`/`FieldError`, `LibrarySheet` e `AppDialog`, além do alinhamento de `terracotta` em `surfaceTheme` de `src/components/area-theme.ts` e margem lateral nas telas `app/sticker-rewards.tsx` e `app/community.tsx`), preservando `NooklyTabBar` intacta. Todos os controles base agora respondem ao tema ativo em `useAppTheme()` com camadas táteis de papel, relevo sutil de lacre e fios editoriais.

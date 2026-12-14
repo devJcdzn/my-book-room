@@ -41,6 +41,7 @@ import { resolveAmbience, type AmbienceMode } from '@/src/types/ambience';
 import { ScreenHeader, ScreenBackButton } from '@/src/components/screen-header';
 import { type Person, social, useCommunity, syncCommunity } from '@/src/services/community';
 import { sanitizePublicCoverUrl, type CommunityLibrary, type PublicSharedLibraryAppearance } from '@/src/services/shared-room-hub';
+import { HUB_3D_LINK_SHARE_ENABLED } from '@/src/config/features';
 
 import { visitorArtwork, type PublicBook } from '@/src/utils/community';
 import { radii, typography } from '@/src/theme';
@@ -332,6 +333,7 @@ export default function CommunityScreen() {
           selected={noticeTab}
           onSelect={(value) => setNoticeTab(value as 'notifications' | 'wrappeds')}
           isNight={p.night}
+          style={{ marginHorizontal: 20, marginBottom: 8 }}
         />
       )}
       <ScrollView
@@ -535,7 +537,9 @@ function CommunitySettings() {
         {
           icon: 'home-outline' as const,
           title: 'Cantinho e perfil',
-          detail: 'Seu cantinho aparece no Hub com o total de páginas lidas e fotos dos quadros.',
+          detail: HUB_3D_LINK_SHARE_ENABLED
+            ? 'Seu cantinho aparece no Hub com o total de páginas lidas e fotos dos quadros.'
+            : 'Seu cantinho e perfil ficam visíveis na comunidade com o total de páginas lidas e fotos dos quadros.',
         },
       ]
     : [

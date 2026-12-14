@@ -555,6 +555,7 @@ export default function StickerRewardsScreen() {
         selected={tab}
         onSelect={(value) => setTab(value as ScreenTab)}
         isNight={night}
+        style={{ marginHorizontal: 20, marginBottom: 8 }}
       />
 
       <ScrollView

@@ -194,3 +194,13 @@ test('captura para compartilhar termina em sucesso, falha ou prazo excedido sem 
   await assert.rejects(captureShareImage(() => new Promise(() => {}), 5), /demorou/);
   assert.equal(await captureShareImage(async () => '/tmp/retry.png', 100), '/tmp/retry.png');
 });
+
+test('card vertical não reutiliza nem substitui a captura quadrada da sala', async t => {
+  clearRoomSnapshotCache();
+  t.after(clearRoomSnapshotCache);
+  setLastCapturedRoomUri('square.png', 'day');
+  t.after(registerRoomSnapshotHandler(async options => options?.portrait ? 'story.png' : null));
+  assert.equal(await captureRoomSnapshot({ ambience: 'day', portrait: true }), 'story.png');
+  assert.equal(getLastCapturedRoomUri('day'), 'square.png');
+  assert.equal(getLastCapturedRoomUri(), 'square.png');
+});

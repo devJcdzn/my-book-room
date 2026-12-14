@@ -14,6 +14,25 @@ export type ResolvedLibraryAppearance = LibraryAppearance & {
   palette: LibraryPaletteTokens;
 };
 
+/** Resolves full palette tokens, ambience, and lighting flags for a saved library appearance. */
+export function resolveLibraryAppearanceSettings(
+  settings: LibraryAppearance,
+  globalAmbience: SceneAmbience,
+): ResolvedLibraryAppearance {
+  const resolved = resolveActiveLibraryPalette(settings.backgroundId, globalAmbience, settings);
+  const fairyLightsActive = settings.fairyLights || settings.wallpaperId === 'fairylights';
+  const hasLightProp = settings.shelfProps.includes('candle') || settings.shelfProps.includes('lamp');
+  const hasActivatableLights = fairyLightsActive || settings.wallpaperId === 'vignette' || hasLightProp;
+  return {
+    ...settings,
+    fairyLightsActive,
+    hasActivatableLights,
+    sceneAmbience: resolved.sceneAmbience,
+    isDarkSurface: resolved.isDarkSurface,
+    palette: resolved.tokens,
+  };
+}
+
 export function useLibraryAppearance(): ResolvedLibraryAppearance {
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const backgroundId = useLibraryStore((state) => state.libraryBackgroundId);
@@ -33,16 +52,5 @@ export function useLibraryAppearance(): ResolvedLibraryAppearance {
     backgroundId, shelfStyleId, wallpaperId, lightingMode, adaptMode,
     lightsOn, fairyLights, shelfProps, themePresetId,
   };
-  const resolved = resolveActiveLibraryPalette(settings.backgroundId, resolveAmbience(ambienceMode), settings);
-  const fairyLightsActive = settings.fairyLights || settings.wallpaperId === 'fairylights';
-  const hasLightProp = settings.shelfProps.includes('candle') || settings.shelfProps.includes('lamp');
-  const hasActivatableLights = fairyLightsActive || settings.wallpaperId === 'vignette' || hasLightProp;
-  return {
-    ...settings,
-    fairyLightsActive,
-    hasActivatableLights,
-    sceneAmbience: resolved.sceneAmbience,
-    isDarkSurface: resolved.isDarkSurface,
-    palette: resolved.tokens,
-  };
+  return resolveLibraryAppearanceSettings(settings, resolveAmbience(ambienceMode));
 }
