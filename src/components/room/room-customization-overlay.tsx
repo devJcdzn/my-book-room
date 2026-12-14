@@ -1,7 +1,8 @@
 import { useAppTheme } from '@/src/app-theme';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
 import { openCollectionPaywall } from '@/src/services/collection-purchases';
-import { colors, radii, typography } from "@/src/theme";
+import { radii, typography } from "@/src/theme";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   ActivityIndicator,
@@ -22,9 +23,10 @@ import {
 
 export function RoomColorCategories({ selected, onSelect, isNight }: { selected: string; onSelect: (id: string) => void; isNight: boolean }) {
   const owned = useCollectionPurchases(state => state.owned);
-  const { darkTheme } = useAppTheme();
+  const { colors, darkTheme } = useAppTheme();
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
+  const border = isNight ? darkTheme.border : colors.lineSubtle;
   return <ScrollView accessibilityRole="tablist" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>
     {ROOM_COLOR_CATEGORIES.map(category => {
       const active = selected === category.id;
@@ -33,11 +35,13 @@ export function RoomColorCategories({ selected, onSelect, isNight }: { selected:
       return <Pressable key={category.id} accessibilityRole="tab"
         accessibilityLabel={locked ? `${category.name}, coleção bloqueada` : category.name}
         accessibilityState={{ selected: active }} onPress={() => onSelect(category.id)}
-        style={({ pressed }) => [styles.category, {
-          backgroundColor: active ? (isNight ? darkTheme.selection : colors.paper) : (isNight ? darkTheme.surface : colors.softFill),
-          borderColor: isNight ? darkTheme.border : colors.line,
-        }, pressed && styles.pressed]}>
-        {locked || active ? <Ionicons name={locked ? "lock-closed-outline" : "checkmark"} size={15} color={color} accessible={false} /> : null}
+        style={({ pressed }) => [
+          styles.category,
+          { backgroundColor: active ? (isNight ? darkTheme.selection : colors.sageSoft) : (isNight ? darkTheme.surface : colors.paper) },
+          tactileReliefStyle(isNight, { borderColor: active ? accent : border, compact: true }),
+          pressed && styles.pressed,
+        ]}>
+        {locked || active ? <Ionicons name={locked ? "lock-closed-outline" : "checkmark"} size={14} color={color} accessible={false} /> : null}
         <Text style={[styles.categoryLabel, { color }]}>{category.name}</Text>
       </Pressable>;
     })}
@@ -47,21 +51,24 @@ export function RoomColorCategories({ selected, onSelect, isNight }: { selected:
 export function RoomColorSwatch({ label, color, selected, locked, isNight, onPress }: {
   label: string; color: string; selected: boolean; locked: boolean; isNight: boolean; onPress: () => void;
 }) {
-  const { darkTheme } = useAppTheme();
+  const { colors, darkTheme } = useAppTheme();
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const border = isNight ? darkTheme.border : colors.lineSubtle;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={locked ? `${label}, coleção bloqueada` : label}
       accessibilityState={{ selected }} onPress={onPress}
-      style={({ pressed }) => [styles.colorOption, {
-        backgroundColor: isNight ? darkTheme.surface : colors.paper,
-        borderColor: selected ? accent : (isNight ? darkTheme.border : colors.line),
-      }, pressed && styles.pressed]}>
+      style={({ pressed }) => [
+        styles.colorOption,
+        { backgroundColor: isNight ? darkTheme.surface : colors.paper },
+        tactileReliefStyle(isNight, { borderColor: selected ? accent : border, compact: true, allowOverflow: true }),
+        pressed && styles.pressed,
+      ]}>
       <View style={[styles.swatch, { backgroundColor: color }]} />
       {locked || selected ? <View style={[styles.swatchMark, {
-        backgroundColor: isNight ? darkTheme.surfaceElevated : colors.paper,
-        borderColor: accent,
+        backgroundColor: locked ? (isNight ? darkTheme.surfaceElevated : colors.paper) : accent,
+        borderColor: isNight ? darkTheme.surface : colors.paper,
       }]}>
-        <Ionicons name={locked ? "lock-closed" : "checkmark"} size={11} color={accent} accessible={false} />
+        <Ionicons name={locked ? "lock-closed" : "checkmark"} size={11} color={locked ? accent : (isNight ? darkTheme.bg : colors.paper)} accessible={false} />
       </View> : null}
     </Pressable>
   );
@@ -79,7 +86,7 @@ export function RoomAppearanceOptions({
   const owned = useCollectionPurchases(state => state.owned);
   const appearance = useRoomEditor((state) => state.appearance);
   const setAppearance = useRoomEditor((state) => state.setAppearance);
-  const { darkTheme } = useAppTheme();
+  const { colors, darkTheme } = useAppTheme();
   if (!appearance) return null;
   const groups =
     category === "environment"
@@ -127,6 +134,8 @@ export function RoomAppearanceOptions({
             },
           ];
   const color = isNight ? darkTheme.text : colors.ink;
+  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const border = isNight ? darkTheme.border : colors.lineSubtle;
   return (
     <View style={styles.groups}>
       {groups.map((group) => (
@@ -156,25 +165,24 @@ export function RoomAppearanceOptions({
                   accessibilityLabel={option.name}
                   accessibilityState={{ selected }}
                   onPress={choose}
-                  style={[
+                  style={({ pressed }) => [
                     styles.option,
-                    { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill },
-                    selected && { borderColor: isNight ? darkTheme.selectionText : colors.sageDark },
+                    { backgroundColor: selected ? (isNight ? darkTheme.selection : colors.sageSoft) : (isNight ? darkTheme.surface : colors.paper) },
+                    tactileReliefStyle(isNight, { borderColor: selected ? accent : border, compact: true }),
+                    pressed && styles.pressed,
                   ]}
                 >
                   <View
                     style={[styles.swatch, { backgroundColor: option.color }]}
                   >
-                    {category === "cat" ? (
-                      <Ionicons name="paw" size={22} color={colors.paper} />
-                    ) : null}
+                    <Ionicons name="paw" size={20} color={colors.paper} accessible={false} />
                   </View>
-                  {category === "cat" ? <Text style={[styles.label, { color }]}>{option.name}</Text> : null}
-                  {locked ? <Ionicons name="lock-closed" size={16} color={color} style={{ position: 'absolute' }} /> : null}
+                  <Text style={[styles.label, { color }]}>{option.name}</Text>
+                  {locked ? <Ionicons name="lock-closed" size={16} color={color} accessible={false} /> : null}
                   {loadingCatId === option.id ? (
                     <ActivityIndicator color={color} />
                   ) : selected ? (
-                    <Ionicons name="checkmark" size={20} color={color}  />
+                    <Ionicons name="checkmark" size={18} color={accent} accessible={false} />
                   ) : null}
                 </Pressable>
               );
@@ -187,29 +195,28 @@ export function RoomAppearanceOptions({
 }
 
 const styles = StyleSheet.create({
-  categories: { gap: 8, paddingVertical: 2 },
-  category: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: radii.small, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth },
+  categories: { gap: 8, paddingVertical: 5, paddingHorizontal: 2 },
+  category: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, borderRadius: 12, borderCurve: 'continuous' },
   categoryLabel: { fontSize: 13, fontWeight: '600' },
-  pressed: { opacity: 0.7 },
-  groups: { gap: 14 },
+  pressed: { opacity: 0.72 },
+  groups: { gap: 12 },
   title: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 24 },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   option: {
     width: "48%",
     minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
     padding: 10,
     borderRadius: 16,
-    borderWidth: 2,
-    borderColor: "transparent",
+    borderCurve: "continuous",
   },
   colorOption: {
-    width: 48, height: 48, borderRadius: radii.full, borderWidth: 1,
+    width: 48, height: 48, borderRadius: radii.full,
     alignItems: "center", justifyContent: "center",
   },
-  swatchMark: { position: "absolute", right: 0, bottom: 0, width: 18, height: 18, borderRadius: 9, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
+  swatchMark: { position: "absolute", right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   swatch: {
     width: 32,
     height: 32,
@@ -217,5 +224,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  label: { flex: 1, fontSize: 14, fontWeight: "500" },
+  label: { flex: 1, fontSize: 14, fontWeight: "600" },
 });

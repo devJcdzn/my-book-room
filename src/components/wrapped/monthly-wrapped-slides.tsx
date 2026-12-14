@@ -1,3 +1,4 @@
+import { useAdaptiveCover } from '@/src/components/use-book-cover-uri';
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInUp, ReduceMotion, ZoomIn } from 'react-native-reanimated';
@@ -291,7 +292,7 @@ function resolveClubIdentity(wrapped: MonthlyWrappedData): {
 
 function PosterBookCover({
   book,
-  uri,
+  uri: original,
   width,
   height,
   borderRadius = 4,
@@ -302,7 +303,8 @@ function PosterBookCover({
   height: number;
   borderRadius?: number;
 }) {
-  const hasScanned = Boolean(book.artwork?.faces.cover && uri && uri !== book.coverUrl);
+  const uri = useAdaptiveCover(original, width >= 180 ? 'detail' : 'shelf');
+  const hasScanned = Boolean(book.artwork?.faces.cover && original && original !== book.coverUrl);
   return (
     <View
       style={[

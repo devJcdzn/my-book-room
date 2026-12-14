@@ -6,6 +6,8 @@ export type NotificationPreferences = {
   hour: number;
   minute: number;
   monthlyEnabled: boolean;
+  likesEnabled: boolean;
+  followsEnabled: boolean;
 };
 export const defaultNotificationPreferences = (): NotificationPreferences => ({
   readingEnabled: false,
@@ -13,6 +15,8 @@ export const defaultNotificationPreferences = (): NotificationPreferences => ({
   hour: 20,
   minute: 0,
   monthlyEnabled: false,
+  likesEnabled: true,
+  followsEnabled: true,
 });
 export function reminderDates(
   preferences: NotificationPreferences,

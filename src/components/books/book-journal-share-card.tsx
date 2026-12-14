@@ -1,3 +1,4 @@
+import { resolveCatalogCover } from '@/src/services/cover-quality';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { forwardRef, useEffect, useMemo, useState } from 'react';
@@ -108,8 +109,13 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
   const [coverSettledUri, setCoverSettledUri] = useState<string>();
 
   useEffect(() => {
-    if (!coverPhoto) return;
     let live = true;
+    if (!coverPhoto) {
+      void resolveCatalogCover(book.coverUrl, 'detail', () => !live).then(uri => {
+        if (live) setResolvedCover({ key: coverKey, uri });
+      });
+      return () => { live = false; };
+    }
     void resolveBookTexture(supabase, scope, coverPhoto)
       .then((uri) => {
         if (live) setResolvedCover({ key: coverKey, uri: uri ?? coverPhoto.localUri ?? book.coverUrl });
@@ -120,10 +126,8 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
     return () => { live = false; };
   }, [coverKey, coverPhoto, book.coverUrl, scope]);
 
-  const coverResolved = !coverPhoto || resolvedCover?.key === coverKey;
-  const coverUri = coverPhoto
-    ? (resolvedCover?.key === coverKey ? resolvedCover.uri : undefined)
-    : book.coverUrl;
+  const coverResolved = resolvedCover?.key === coverKey;
+  const coverUri = coverResolved ? resolvedCover.uri : undefined;
   const isReady = coverResolved && (!coverUri || coverSettledUri === coverUri);
 
   useEffect(() => {

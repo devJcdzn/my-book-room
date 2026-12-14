@@ -3,6 +3,7 @@ import { fitProfileBook, isGoldTheme, profileIsDark, profilePalette, profileThem
 import { syncCommunity, useCommunity } from '@/src/services/community';
 import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import { StickerRewardsLink } from '@/src/components/sticker-picker';
+import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { PROFILE_METRIC_TONES, ProfileShareSheet } from '@/src/components/profile-share-sheet';
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { useOpenPlus } from '@/src/components/plus-cta';
@@ -446,7 +447,7 @@ export default function ProfileScreen() {
   );
 }
 
-type DisplayBook = Pick<Book, 'id' | 'title' | 'totalPages' | 'coverUrl' | 'coverColor' | 'dominantCoverColor' | 'artwork'>;
+type DisplayBook = Pick<Book, 'id' | 'isbn' | 'title' | 'totalPages' | 'coverUrl' | 'coverColor' | 'dominantCoverColor' | 'artwork'>;
 
 function ThemePreview({ edition, current, isNight, busy, failed, onChange, onClose, onApply, children }: {
   edition: ProfileTheme;
@@ -787,7 +788,8 @@ export function ProfilePage({ edition = 'default', editing = false, isNight, her
             <EditionStats edition={edition} palette={palette} stats={stats} large={fontScale > 1.2 || width < 355} />
           ) : <View style={styles.journeySection}>
             <View style={styles.journeyCard}>
-              <View style={[styles.pagesCard, { backgroundColor: selection }]}>
+              <View style={[styles.pagesCard, { backgroundColor: selection }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
+                <TactileTopSheen isNight={isNight} subtle />
                 <View style={[styles.pagesIcon, { backgroundColor: surface }]}>
                   <Ionicons color={accent} name="book-outline" size={20} />
                 </View>
@@ -1041,15 +1043,14 @@ function FavoriteShelfSlot({
                 <BookCover
                   color={book.coverColor}
                   coverUrl={book.coverUrl}
+                  isbn={book.isbn}
                   artwork={book.artwork}
                   onImageAspect={ratio => setCoverAspect({ key: coverKey, ratio })}
                   style={[styles.favoriteCover, { width: coverWidth, height }]}
                 >
-                  {!coverUri && (
-                    <Text numberOfLines={3} style={styles.favoriteFallbackTitle}>
-                      {book.title}
-                    </Text>
-                  )}
+                  <Text numberOfLines={3} style={styles.favoriteFallbackTitle}>
+                    {book.title}
+                  </Text>
                 </BookCover>
                 <View pointerEvents="none" style={styles.favoriteBookRim} />
               </View>
@@ -1175,10 +1176,11 @@ function Metric({
         styles.metric,
         {
           backgroundColor: colorsForTone.bg,
-          borderColor: colorsForTone.border,
         },
+        tactileReliefStyle(isNight, { borderColor: colorsForTone.border, compact: true }),
       ]}
     >
+      <TactileTopSheen isNight={isNight} subtle />
       <View style={styles.metricHeading}>
         <View style={[styles.metricIconChip, { backgroundColor: colorsForTone.iconBg }]}>
           <Ionicons color={colorsForTone.accent} name={icon} size={15} accessible={false} />

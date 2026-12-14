@@ -39,6 +39,7 @@ function check(error: unknown) {
   if (error) throw error;
 }
 type Delivery = {
+  kind: string;
   id: string;
   user_id: string;
   period: string;
@@ -54,7 +55,7 @@ async function record(
   receipt = false,
 ) {
   let status = deliveryOutcome(result, receipt);
-  if (status === "retry" && delivery.attempts >= 3) status = "failed";
+  if (status === "retry" && (delivery.attempts >= 3 || delivery.kind !== "monthly-retrospective")) status = "failed";
   const errorCode = result?.details?.error;
   check(
     (
@@ -131,7 +132,16 @@ async function sendBatch(rows: Delivery[]) {
   try {
     const response = await expo(
       "send",
-      rows.map((row) => ({
+      rows.map((row) => row.kind !== "monthly-retrospective" ? {
+        to: row.token,
+        title: "Comunidade Nookly",
+        body: row.kind === "follow" ? "Você tem um novo seguidor."
+          : row.kind === "room" ? "Alguém curtiu seu cantinho." : "Alguém curtiu sua publicação.",
+        channelId: "community",
+        sound: "default",
+        ttl: 3600,
+        data: { kind: "community", ownerId: row.user_id },
+      } : ({
         to: row.token,
         title: "Seu Wrapped de leitura chegou",
         body: "Reveja sua evolução e os livros que marcaram o mês passado.",
@@ -254,6 +264,7 @@ async function dispatch() {
   const { data: retries, error: retryError } = await db
     .from("notification_deliveries")
     .select("*")
+    .eq("kind", "monthly-retrospective")
     .eq("status", "retry")
     .lte("next_attempt_at", new Date().toISOString())
     .limit(100);
@@ -283,7 +294,8 @@ async function dispatch() {
             .from("notification_deliveries")
             .update({ status: "skipped" })
             .eq("id", row.id)
-            .eq("status", "retry")
+            .eq("kind", "monthly-retrospective")
+    .eq("status", "retry")
         ).error,
       );
       continue;
@@ -296,7 +308,8 @@ async function dispatch() {
         updated_at: new Date().toISOString(),
       })
       .eq("id", row.id)
-      .eq("status", "retry")
+      .eq("kind", "monthly-retrospective")
+    .eq("status", "retry")
       .select()
       .maybeSingle();
     check(claimError);
@@ -310,6 +323,15 @@ Deno.serve(async (request) => {
     return json({ error: "Method not allowed" }, 405);
   try {
     const body = await request.json();
+    if (body.action === "community") {
+      if (!uuid.test(body.job)) return json({ error: "Invalid job" }, 403);
+      const { data, error } = await db.rpc("claim_community_push", { job: body.job });
+      if (error?.code === "P0001") return json({ error: "Invalid job" }, 403);
+      check(error);
+      await sendBatch(data);
+      await receipts();
+      return json({ ok: true });
+    }
     if (body.action === "dispatch") {
       const secret = Deno.env.get("NOTIFICATION_CRON_SECRET");
       if (
@@ -337,6 +359,9 @@ Deno.serve(async (request) => {
             .update({
               user_id: null,
               monthly_enabled: false,
+              likes_enabled: false,
+              follows_enabled: false,
+              social_since: null,
               expo_token: null,
               updated_at: new Date().toISOString(),
             })
@@ -369,7 +394,10 @@ Deno.serve(async (request) => {
     } catch {
       return json({ error: "Invalid timezone" }, 400);
     }
-    const { error } = await db.rpc("register_push_installation", {
+    const { error } = await db.rpc("register_community_installation", {
+      p_monthly: body.monthlyEnabled !== false,
+      p_likes: body.likesEnabled === true,
+      p_follows: body.followsEnabled === true,
       p_id: body.installationId,
       p_hash: secretHash,
       p_user: user.id,

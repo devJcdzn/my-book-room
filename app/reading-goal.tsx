@@ -5,9 +5,11 @@ import { GoalSlider } from '@/src/components/goal-slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { SegmentedTabs } from '@/src/components/segmented-tabs';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppTextInput } from '@/src/components/app-text-input';
@@ -25,7 +27,15 @@ const GOAL_OPTIONS = {
   annual: { label: 'Livros no ano', singular: 'livro', plural: 'livros', max: 999, presets: [6, 12, 24, 36, 52] },
 } as const;
 type DailyGoalUnit = Exclude<HabitUnit, 'sessions'> | 'annual';
-const goalIcons = { minutes: 'time-outline', pages: 'book-outline', sessions: 'timer-outline', annual: 'calendar-outline' } as const;
+const FREQUENCY_OPTIONS = [
+  { days: 3 as const, label: '3 dias', note: 'Leve' },
+  { days: 5 as const, label: '5 dias', note: 'Constante' },
+  { days: 7 as const, label: '7 dias', note: 'Diário' },
+];
+const HABIT_UNIT_TABS = [
+  { id: 'minutes' as const, label: 'Minutos', icon: 'time-outline' as const },
+  { id: 'pages' as const, label: 'Páginas', icon: 'book-outline' as const },
+];
 
 export default function ReadingGoalScreen() {
   const { colors, darkTheme, isNight } = useAppTheme();
@@ -109,8 +119,9 @@ export default function ReadingGoalScreen() {
     disabled: boolean,
     onPress: () => void,
     icon: 'remove' | 'add' | 'chevron-back' | 'chevron-forward',
-    buttonBg = surface,
-    size = 44,
+    buttonBg = softSurface,
+    size = 48,
+    radius = 16,
   ) => (
     <Pressable
       accessibilityRole="button"
@@ -122,8 +133,9 @@ export default function ReadingGoalScreen() {
         onPress();
       }}
       style={({ pressed }) => [
-        controls.iconButton,
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: buttonBg },
+        styles.stepSquircle,
+        { width: size, height: size, borderRadius: radius, backgroundColor: buttonBg },
+        tactileReliefStyle(isNight, { borderColor: border, compact: true }),
         disabled && controls.buttonDisabled,
         pressed && styles.pressed,
       ]}
@@ -133,9 +145,15 @@ export default function ReadingGoalScreen() {
   );
 
   const unitLabel = (goalValue || 1) === 1 ? goalOption.singular : goalOption.plural;
-  const summaryText = annual
-    ? `Concluir ${validGoal ? goalValue : '—'} ${unitLabel} em ${year}`
-    : `Ler ${validGoal ? goalValue : '—'} ${unitLabel} por dia · ${days} dias/sem`;
+  const paceSummary = annual
+    ? validGoal
+      ? goalValue >= 12
+        ? `~${(goalValue / 12).toFixed(goalValue % 12 === 0 ? 0 : 1)} ${goalValue / 12 === 1 ? 'livro' : 'livros'} por mês`
+        : `${goalValue} ${unitLabel} em ${year}`
+      : `Informe a quantidade para ${year}`
+    : validGoal
+      ? `${goalValue * days} ${goalOption.plural} por semana`
+      : 'Informe sua meta diária';
 
   return (
     <KeyboardAvoidingView
@@ -153,8 +171,9 @@ export default function ReadingGoalScreen() {
             accessibilityLabel="Remover meta"
             accessibilityRole="button"
             style={({ pressed }) => [
-              controls.iconButton,
-              { backgroundColor: surface, borderWidth: StyleSheet.hairlineWidth, borderColor: divider },
+              styles.headerActionButton,
+              { backgroundColor: surface },
+              tactileReliefStyle(isNight, { borderColor: border, compact: true }),
               pressed && styles.pressed,
             ]}
             onPress={confirmRemove}
@@ -165,174 +184,144 @@ export default function ReadingGoalScreen() {
       />
 
       <FormScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.mainCard, { backgroundColor: surface, borderColor: border }]}>
+        {!annual && (
+          <SegmentedTabs
+            items={HABIT_UNIT_TABS}
+            selected={goalUnit === 'pages' ? 'pages' : 'minutes'}
+            onSelect={unit => {
+              setGoalUnit(unit);
+              setGoalDraft(String(savedGoalUnit === unit ? Math.max(1, savedGoalValue) : unit === 'minutes' ? 20 : 10));
+            }}
+            isNight={isNight}
+          />
+        )}
+
+        <TactileCard isNight={isNight} backgroundColor={surface} borderColor={border} style={styles.sectionCard}>
           <View style={styles.cardHeader}>
             <View style={[styles.iconBadge, { backgroundColor: selection }]}>
-              <Ionicons name={annual ? 'calendar-outline' : 'time-outline'} size={19} color={accent} accessible={false} />
+              <Ionicons name={annual ? 'book-outline' : (goalUnit === 'pages' ? 'book-outline' : 'time-outline')} size={18} color={accent} accessible={false} />
             </View>
             <View style={styles.headerCopy}>
               <Text accessibilityRole="header" style={[styles.cardTitle, { color: ink }]}>
-                {annual ? 'Seu objetivo anual' : 'Sua rotina semanal'}
+                {annual ? 'Livros a concluir' : 'Meta diária'}
               </Text>
-              <Text style={[styles.cardSubtitle, { color: accent }]}>{summaryText}</Text>
+              <Text style={[styles.cardSubtitle, { color: muted }]}>
+                {annual ? `Objetivo para ${year}` : `Em ${goalOption.plural} por dia`}
+              </Text>
             </View>
-          </View>
-
-          {!annual && (
-            <>
-              <View style={[styles.divider, { backgroundColor: divider }]} />
-              <View style={styles.sectionBlock}>
-                <Text style={[styles.sectionLabel, { color: ink }]}>Como você quer medir sua leitura?</Text>
-                <View style={[styles.segmentedTrack, { backgroundColor: softSurface }, fontScale > 1.25 && styles.frequencyStack]}>
-                  {(['minutes', 'pages'] as const).map(unit => {
-                    const selected = goalUnit === unit;
-                    return (
-                      <Pressable
-                        key={unit}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        onPress={() => {
-                          if (selected) return;
-                          haptic();
-                          setGoalUnit(unit);
-                          setGoalDraft(String(savedGoalUnit === unit ? Math.max(1, savedGoalValue) : unit === 'minutes' ? 20 : 10));
-                        }}
-                        style={({ pressed }) => [
-                          styles.segmentOption,
-                          {
-                            backgroundColor: selected ? surface : 'transparent',
-                            borderColor: selected ? divider : 'transparent',
-                          },
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Ionicons name={goalIcons[unit]} size={17} color={selected ? accent : muted} />
-                        <Text style={[styles.segmentLabel, { color: selected ? ink : muted }, selected && styles.segmentLabelSelected]}>
-                          {GOAL_OPTIONS[unit].label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            </>
-          )}
-
-          <View style={[styles.divider, { backgroundColor: divider }]} />
-
-          <View style={styles.sectionBlock}>
-            <View style={styles.labelRow}>
-              <Text style={[styles.sectionLabel, { color: ink }]}>
-                {annual ? 'Livros a concluir' : 'Quantidade por dia'}
-              </Text>
-              {annual && completedThisYear > 0 && (
+            {annual && completedThisYear > 0 && (
+              <View style={[styles.completionPill, { backgroundColor: selection }]}>
                 <Text style={[styles.progressHint, { color: accent }]}>
-                  {completedThisYear} {completedThisYear === 1 ? 'concluído' : 'concluídos'} em {year}
+                  {completedThisYear} {completedThisYear === 1 ? 'lido' : 'lidos'}
                 </Text>
-              )}
-            </View>
-
-            <View style={[styles.heroQuantity, { backgroundColor: selection }]}>
-              <View style={styles.quantityStepper}>
-                {stepButton(
-                  annual ? 'Diminuir quantidade de livros' : 'Diminuir quantidade diária',
-                  sliderValue <= 1,
-                  () => setGoalDraft(String(sliderValue - 1)),
-                  'remove',
-                  surface,
-                )}
-                <View style={styles.numberWrap}>
-                  <AppTextInput
-                    accessibilityLabel={annual ? 'Livros a concluir' : 'Quantidade por dia'}
-                    placeholder="1"
-                    keyboardType="number-pad"
-                    keyboardAppearance={isNight ? 'dark' : 'light'}
-                    selectionColor={accent}
-                    value={goalDraft}
-                    maxLength={4}
-                    selectTextOnFocus
-                    textAlign="center"
-                    onChangeText={value => setGoalDraft(value.replace(/[^0-9]/g, ''))}
-                    style={[styles.goalNumber, { color: ink }]}
-                  />
-                  <Text style={[styles.unitSubtitle, { color: accent }]}>
-                    {unitLabel}{annual ? ` em ${year}` : ' por dia'}
-                  </Text>
-                </View>
-                {stepButton(
-                  annual ? 'Aumentar quantidade de livros' : 'Aumentar quantidade diária',
-                  sliderValue >= goalLimit,
-                  () => setGoalDraft(String(sliderValue + 1)),
-                  'add',
-                  surface,
-                )}
               </View>
-
-              {!annual && (
-                <View style={styles.sliderWrap}>
-                  <GoalSlider
-                    value={sliderValue}
-                    maximum={goalLimit}
-                    isNight={isNight}
-                    onChange={value => setGoalDraft(String(value))}
-                  />
-                </View>
-              )}
-            </View>
-
-            <View style={styles.presetRow}>
-              {goalOption.presets.map(preset => {
-                const active = validGoal && goalValue === preset;
-                return (
-                  <Pressable
-                    key={preset}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${preset} ${goalOption.plural}`}
-                    accessibilityState={{ selected: active }}
-                    onPress={() => {
-                      haptic();
-                      setGoalDraft(String(preset));
-                    }}
-                    style={({ pressed }) => [
-                      styles.presetChip,
-                      {
-                        backgroundColor: active ? selection : softSurface,
-                        borderColor: active ? accent : 'transparent',
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={[styles.presetText, { color: active ? accent : muted }, active && styles.presetTextActive]}>
-                      {preset} {annual ? 'livros' : goalUnit === 'minutes' ? 'min' : 'pág'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {!validGoal && goalDraft !== '' && (
-              <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: danger }]}>
-                Informe uma quantidade entre 1 e {goalLimit}.
-              </Text>
             )}
           </View>
 
           <View style={[styles.divider, { backgroundColor: divider }]} />
 
+          <View style={styles.quantityStepper}>
+            {stepButton(
+              annual ? 'Diminuir quantidade de livros' : 'Diminuir quantidade diária',
+              sliderValue <= 1,
+              () => setGoalDraft(String(sliderValue - 1)),
+              'remove',
+            )}
+            <View style={styles.numberWrap}>
+              <AppTextInput
+                accessibilityLabel={annual ? 'Livros a concluir' : 'Quantidade por dia'}
+                placeholder="1"
+                keyboardType="number-pad"
+                keyboardAppearance={isNight ? 'dark' : 'light'}
+                selectionColor={accent}
+                value={goalDraft}
+                maxLength={4}
+                selectTextOnFocus
+                textAlign="center"
+                onChangeText={value => setGoalDraft(value.replace(/[^0-9]/g, ''))}
+                style={[styles.goalNumber, { color: ink }]}
+              />
+              <Text style={[styles.unitSubtitle, { color: accent }]}>
+                {unitLabel}{annual ? ` em ${year}` : ' por dia'}
+              </Text>
+              <Text style={[styles.paceSubtitle, { color: muted }]}>{paceSummary}</Text>
+            </View>
+            {stepButton(
+              annual ? 'Aumentar quantidade de livros' : 'Aumentar quantidade diária',
+              sliderValue >= goalLimit,
+              () => setGoalDraft(String(sliderValue + 1)),
+              'add',
+            )}
+          </View>
+
+          {!annual && (
+            <View style={styles.sliderWrap}>
+              <GoalSlider
+                value={sliderValue}
+                maximum={goalLimit}
+                isNight={isNight}
+                onChange={value => setGoalDraft(String(value))}
+              />
+            </View>
+          )}
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.presetStrip}
+          >
+            {goalOption.presets.map(preset => {
+              const active = validGoal && goalValue === preset;
+              return (
+                <Pressable
+                  key={preset}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${preset} ${goalOption.plural}`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    haptic();
+                    setGoalDraft(String(preset));
+                  }}
+                  style={({ pressed }) => [
+                    styles.presetChip,
+                    {
+                      backgroundColor: active ? selection : softSurface,
+                    },
+                    tactileReliefStyle(isNight, { borderColor: active ? accent : border, compact: true }),
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={[styles.presetText, { color: active ? accent : muted }, active && styles.presetTextActive]}>
+                    {preset} {annual ? 'livros' : goalUnit === 'minutes' ? 'min' : 'pág'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {!validGoal && goalDraft !== '' && (
+            <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: danger }]}>
+              Informe uma quantidade entre 1 e {goalLimit}.
+            </Text>
+          )}
+        </TactileCard>
+
+        <TactileCard isNight={isNight} backgroundColor={surface} borderColor={border} style={styles.sectionCard}>
           {annual ? (
             <View style={styles.inlineRow}>
               <View style={styles.inlineCopy}>
-                <Text style={[styles.sectionLabel, { color: ink }]}>Ano da meta</Text>
+                <Text accessibilityRole="header" style={[styles.cardTitle, { color: ink }]}>Ano da meta</Text>
                 <Text style={[styles.inlineHint, { color: muted }]}>Ciclo de leitura</Text>
               </View>
-              <View style={[styles.yearStepper, { backgroundColor: softSurface }]}>
+              <View style={styles.yearStepper}>
                 {stepButton(
                   'Ano anterior',
                   year <= minimumYear,
                   () => setYear(value => Math.max(minimumYear, value - 1)),
                   'chevron-back',
-                  surface,
-                  36,
+                  softSurface,
+                  40,
+                  13,
                 )}
                 <Text accessibilityLiveRegion="polite" style={[styles.yearValue, { color: ink }]}>{year}</Text>
                 {stepButton(
@@ -340,48 +329,48 @@ export default function ReadingGoalScreen() {
                   year >= 9999,
                   () => setYear(value => Math.min(9999, value + 1)),
                   'chevron-forward',
-                  surface,
-                  36,
+                  softSurface,
+                  40,
+                  13,
                 )}
               </View>
             </View>
           ) : (
-            <View style={styles.sectionBlock}>
-              <View style={styles.labelRow}>
-                <Text style={[styles.sectionLabel, { color: ink }]}>Frequência semanal</Text>
+            <>
+              <View style={styles.inlineCopy}>
+                <Text accessibilityRole="header" style={[styles.cardTitle, { color: ink }]}>Frequência semanal</Text>
                 <Text style={[styles.inlineHint, { color: muted }]}>Dias com meta na semana</Text>
               </View>
-              <View style={[styles.segmentedTrack, { backgroundColor: softSurface }, fontScale > 1.25 && styles.frequencyStack]}>
-                {([3, 5, 7] as const).map(value => {
-                  const selected = days === value;
+              <View style={[styles.frequencyRow, fontScale > 1.25 && styles.frequencyStack]}>
+                {FREQUENCY_OPTIONS.map(option => {
+                  const selected = days === option.days;
                   return (
                     <Pressable
-                      key={value}
+                      key={option.days}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                       onPress={() => {
                         haptic();
-                        setDays(value);
+                        setDays(option.days);
                       }}
                       style={({ pressed }) => [
-                        styles.segmentOption,
+                        styles.frequencyOption,
                         {
-                          backgroundColor: selected ? surface : 'transparent',
-                          borderColor: selected ? divider : 'transparent',
+                          backgroundColor: selected ? selection : softSurface,
                         },
+                        tactileReliefStyle(isNight, { borderColor: selected ? accent : border, compact: true }),
                         pressed && styles.pressed,
                       ]}
                     >
-                      <Text style={[styles.segmentLabel, { color: selected ? ink : muted }, selected && styles.segmentLabelSelected]}>
-                        {value} dias
-                      </Text>
+                      <Text style={[styles.frequencyValue, { color: selected ? accent : ink }]}>{option.label}</Text>
+                      <Text style={[styles.frequencyNote, { color: selected ? accent : muted }]}>{option.note}</Text>
                     </Pressable>
                   );
                 })}
               </View>
-            </View>
+            </>
           )}
-        </View>
+        </TactileCard>
 
         <Text style={[styles.footnote, { color: muted }]}>
           {annual
@@ -409,15 +398,20 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: 14,
     paddingHorizontal: 18,
-    paddingTop: 4,
+    paddingTop: 6,
     paddingBottom: 24,
   },
-  mainCard: {
+  headerActionButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionCard: {
     gap: 16,
     padding: 20,
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    borderWidth: 1,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -444,119 +438,81 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontFamily: typography.ui,
     fontSize: 13,
-    fontWeight: '600',
     lineHeight: 18,
   },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-  },
-  sectionBlock: {
-    gap: 12,
-  },
-  labelRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  sectionLabel: {
-    fontSize: 15,
-    fontWeight: '600',
+  completionPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
   },
   progressHint: {
     fontSize: 12,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
-  heroQuantity: {
-    paddingVertical: 18,
-    paddingHorizontal: 16,
-    borderRadius: radii.medium,
+  divider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  stepSquircle: {
     borderCurve: 'continuous',
-    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quantityStepper: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    paddingVertical: 6,
   },
   numberWrap: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
   goalNumber: {
-    minWidth: 96,
-    minHeight: 56,
+    minWidth: 112,
+    minHeight: 62,
+    height: 62,
     paddingHorizontal: 8,
     paddingVertical: 0,
     backgroundColor: 'transparent',
     fontFamily: typography.editorial,
-    fontSize: 48,
-    lineHeight: 56,
+    fontSize: 54,
+    lineHeight: 60,
     fontVariant: ['tabular-nums'],
   },
   unitSubtitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
   },
-  sliderWrap: {
-    marginTop: 4,
+  paceSubtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
   },
-  presetRow: {
+  sliderWrap: {
+    marginTop: -2,
+  },
+  presetStrip: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
+    paddingVertical: 2,
   },
   presetChip: {
-    flexGrow: 1,
-    minHeight: 36,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    height: 36,
+    paddingHorizontal: 14,
     borderRadius: radii.full,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   presetText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   presetTextActive: {
     fontWeight: '700',
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    padding: 4,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    gap: 4,
-  },
-  frequencyStack: {
-    flexDirection: 'column',
-  },
-  segmentOption: {
-    flex: 1,
-    minHeight: 40,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-  segmentLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  segmentLabelSelected: {
-    fontWeight: '600',
   },
   inlineRow: {
     flexDirection: 'row',
@@ -569,22 +525,47 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   inlineHint: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
   },
   yearStepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 4,
-    borderRadius: radii.full,
+    gap: 10,
   },
   yearValue: {
-    minWidth: 52,
+    minWidth: 56,
     textAlign: 'center',
     fontFamily: typography.editorial,
-    fontSize: 20,
+    fontSize: 22,
     fontVariant: ['tabular-nums'],
+  },
+  frequencyRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  frequencyStack: {
+    flexDirection: 'column',
+  },
+  frequencyOption: {
+    flex: 1,
+    minHeight: 58,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 15,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  frequencyValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  frequencyNote: {
+    fontSize: 12,
+    fontWeight: '500',
   },
   errorText: {
     fontSize: 13,

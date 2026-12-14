@@ -50,7 +50,7 @@ export function CommunityRoom({ room, target }: { room: CommunitySnapshot; targe
       coverUrl: sanitizePublicCoverUrl(b.coverUrl),
       status: b.status === 'finished' ? 'completed' : b.status === 'reading' ? 'reading' : 'want-to-read',
     }));
-    return { room: { ...room, layout }, books, onBack: () => router.back() };
+    return { room: { ...room, layout }, books, onBack: () => (router.canGoBack() ? router.back() : router.replace('/(tabs)')) };
   }, [room, target]);
   const visible = room.libraryVisible !== false;
   const appearance = room.libraryAppearance;

@@ -43,7 +43,8 @@
       "environment": "preview",
       "env": {
         "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
-        "EXPO_PUBLIC_ENABLE_ANALYTICS": "false",
+        "EXPO_PUBLIC_ENABLE_ANALYTICS": "true",
+        "EXPO_PUBLIC_RELEASE_TRACK": "closed",
         "EXPO_PUBLIC_ENABLE_IAP": "false"
       },
       "android": {
@@ -57,7 +58,8 @@
       "environment": "preview",
       "env": {
         "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
-        "EXPO_PUBLIC_ENABLE_ANALYTICS": "false",
+        "EXPO_PUBLIC_ENABLE_ANALYTICS": "true",
+        "EXPO_PUBLIC_RELEASE_TRACK": "internal",
         "EXPO_PUBLIC_ENABLE_IAP": "true"
       },
       "android": {
@@ -70,6 +72,7 @@
       "env": {
         "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
         "EXPO_PUBLIC_ENABLE_ANALYTICS": "true",
+        "EXPO_PUBLIC_RELEASE_TRACK": "production",
         "EXPO_PUBLIC_ENABLE_IAP": "true"
       },
       "environment": "production"

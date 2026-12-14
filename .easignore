@@ -42,7 +42,7 @@ yarn-error.*
 /android
 
 # Files used for development, documentation and backend deployment
-/.git/
+.git
 /.vscode/
 /landing/
 /supabase/
@@ -65,7 +65,23 @@ yarn-error.*
 /docs/
 /videos/
 /carrosseis/
-/output/app-store-1206x2622/
-/output/iap-promotional/
+output/app-store-1206x2622
+output/iap-promotional
+output/google-play-assets
 /output/room-3d-prototype/glb-approved/
-/output/sprites-references/
+output/sprites-references
+/nookly-store/
+/App Stores Templates-assets/
+/App Stores Templates.pen
+/assets/library-mimos/pilot
+
+# The app only renders the cat atlas and not the authoring previews.
+output/sprites-v2/preview-light.jpg
+output/sprites-v2/preview-dark.jpg
+output/sprites-v2/preview.html
+output/sprites-v2/README.md
+output/sprites-v2/manifest.json
+output/sprites-v2/export.py
+output/sprites-v2/png/
+output/sprites-v2/source/*.png
+!output/sprites-v2/source/gato.png

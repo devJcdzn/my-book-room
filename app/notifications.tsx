@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton } from "@/src/components/primary-button";
 import { ScreenHeader } from "@/src/components/screen-header";
+import { tactileReliefStyle } from "@/src/components/tactile-card";
 import { useAuth } from "@/src/providers/auth-provider";
 import { ACCOUNT_SYNC_ENABLED } from "@/src/config/features";
 import { controls, radii, typography } from "@/src/theme";
@@ -53,7 +54,11 @@ export default function NotificationsScreen() {
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   const finish = () => {
     if (invited) {
-      useNotifications.setState({ invitation: "resolved" });
+      useNotifications.setState({
+        invitation: "resolved",
+        remindAfter: useNotifications.getState().permission === "granted"
+          ? undefined : Date.now() + 86400000,
+      });
       router.replace({ pathname: "/plus", params: { from: "onboarding" } });
     } else router.back();
   };
@@ -73,28 +78,28 @@ export default function NotificationsScreen() {
     setMessage("");
     try {
       const scope = notificationScope();
-      if (value.readingEnabled || value.monthlyEnabled) {
-        const status = await notificationPermission(true);
-        if (status !== "granted") {
-          if (status === "denied" && invited) {
-            finish();
-            return;
-          }
-          setMessage(
-            status === "unavailable"
-              ? "As notificações precisam da nova versão instalada do Nookly."
-              : "As notificações estão desativadas no sistema. Você pode autorizá-las nos ajustes.",
-          );
+      const wantsNotifications = value.readingEnabled || value.monthlyEnabled ||
+        (user && ACCOUNT_SYNC_ENABLED && (value.likesEnabled || value.followsEnabled));
+      const status = await notificationPermission(Boolean(wantsNotifications));
+      if (scope !== notificationScope()) return;
+      useNotifications.setState((state) => ({
+        remindAfter: undefined,
+        scopes: { ...state.scopes, [scope]: value },
+      }));
+      if (wantsNotifications && status !== "granted" && !invited) {
+        setMessage(status === "unavailable"
+          ? "As notificações precisam da nova versão instalada do Nookly."
+          : "Preferências salvas. Autorize as notificações nos ajustes do aparelho.");
+        return;
+      }
+      try {
+        await reconcileNotifications(user?.id, ACCOUNT_SYNC_ENABLED, true);
+      } catch {
+        if (!invited) {
+          setMessage("Preferências salvas. Vamos tentar sincronizar ao reabrir o app.");
           return;
         }
       }
-      if (scope !== notificationScope()) return;
-      useNotifications.setState((state) => ({
-        scopes: { ...state.scopes, [scope]: value },
-      }));
-      await reconcileNotifications(user?.id, ACCOUNT_SYNC_ENABLED, true).catch(
-        () => undefined,
-      );
       finish();
     } catch {
       setMessage(
@@ -105,7 +110,8 @@ export default function NotificationsScreen() {
     }
   };
   const surface = night ? darkTheme.surface : colors.paper;
-  const border = night ? darkTheme.borderSubtle : colors.lineSubtle;
+  const border = night ? darkTheme.border : colors.line;
+  const dividerColor = night ? darkTheme.borderSubtle : colors.lineSubtle;
   const selection = night ? darkTheme.selection : colors.sageSoft;
   const time = `${String(preferences.hour).padStart(2, "0")}:${String(preferences.minute).padStart(2, "0")}`;
   const selectedTime = new Date();
@@ -155,7 +161,7 @@ export default function NotificationsScreen() {
             </Text>
             <Text style={[styles.body, { color: muted }]}>
               Escolha quando receber um lembrete. Se você já registrou uma
-              leitura no dia, deixamos esse momento passar.
+              leitura no dia, deixamos esse momento passar. Com uma conta, você também pode receber avisos de curtidas e novos seguidores.
             </Text>
             <PrimaryButton
               label="Configurar notificações"
@@ -174,7 +180,8 @@ export default function NotificationsScreen() {
             <View
               style={[
                 styles.group,
-                { backgroundColor: surface, borderColor: border },
+                { backgroundColor: surface },
+                tactileReliefStyle(night, { borderColor: border }),
               ]}
             >
               <View style={styles.sectionHeading}>
@@ -252,7 +259,8 @@ export default function NotificationsScreen() {
                               styles.day,
                               {
                                 backgroundColor: selected ? selection : surface,
-                                borderColor: selected ? accent : border,
+                                borderColor: selected ? accent : dividerColor,
+                                borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
                               },
                               pressed && controls.buttonPressed,
                             ]}
@@ -281,7 +289,7 @@ export default function NotificationsScreen() {
                       Selecione ao menos um dia.
                     </Text>
                   )}
-                  <View style={[styles.divider, { backgroundColor: border }]} />
+                  <View style={[styles.divider, { backgroundColor: dividerColor }]} />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Horário do lembrete, ${time}`}
@@ -369,10 +377,36 @@ export default function NotificationsScreen() {
             <Text style={[styles.footnote, { color: muted }]}>
               Grátis, mesmo sem conta.
             </Text>
+            {user && ACCOUNT_SYNC_ENABLED && (
+              <View style={[styles.group, { backgroundColor: surface }, tactileReliefStyle(night, { borderColor: border })]}>
+                <View style={styles.sectionHeading}>
+                  <View style={[styles.sectionIcon, { backgroundColor: selection }]}>
+                    <Ionicons name="people-outline" size={19} color={accent} accessible={false} />
+                  </View>
+                  <Text accessibilityRole="header" style={[styles.sectionTitle, { color: text }]}>Comunidade</Text>
+                </View>
+                <View style={[styles.divider, { backgroundColor: dividerColor, marginTop: 14 }]} />
+                {([["likesEnabled", "Curtidas em posts e no cantinho"], ["followsEnabled", "Novos seguidores"]] as const).map(([key, label], index) => (
+                  <View key={key}>
+                    {index > 0 ? <View style={[styles.divider, { backgroundColor: dividerColor }]} /> : null}
+                    <View style={styles.toggleRow}>
+                      <Text style={[styles.toggleLabel, { color: text }]}>{label}</Text>
+                      <Switch
+                        accessibilityLabel={label}
+                        value={preferences[key]}
+                        onValueChange={enabled => setPreferences(p => ({ ...p, [key]: enabled }))}
+                        trackColor={{ true: colors.sageDark }}
+                      />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
             <View
               style={[
                 styles.group,
-                { backgroundColor: surface, borderColor: border },
+                { backgroundColor: surface },
+                tactileReliefStyle(night, { borderColor: border }),
               ]}
             >
               <View style={styles.sectionHeading}>
@@ -438,7 +472,8 @@ export default function NotificationsScreen() {
               <View
                 style={[
                   styles.group,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(night, { borderColor: border }),
                 ]}
               >
                 <Pressable
@@ -545,8 +580,9 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 640,
     alignSelf: "center",
+    gap: 16,
   },
-  intro: { fontSize: 15, lineHeight: 22, marginBottom: 20 },
+  intro: { fontSize: 15, lineHeight: 22 },
   group: {
     borderRadius: radii.large,
     borderCurve: "continuous",
@@ -563,11 +599,22 @@ const styles = StyleSheet.create({
   sectionIcon: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 12,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },
   sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: "600", flex: 1 },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 12,
+    minHeight: 56,
+  },
+  toggleLabel: { fontSize: 15, lineHeight: 20, flex: 1 },
   description: {
     fontSize: 14,
     lineHeight: 21,
@@ -589,12 +636,11 @@ const styles = StyleSheet.create({
   days: {
     flexDirection: "row",
     flexWrap: "wrap",
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
     paddingBottom: 16,
   },
   day: {
-    minHeight: 48,
-    borderWidth: 1,
+    minHeight: 44,
     borderRadius: 12,
     borderCurve: "continuous",
     alignItems: "center",
@@ -624,9 +670,9 @@ const styles = StyleSheet.create({
   footnote: {
     fontSize: 13,
     lineHeight: 19,
-    marginHorizontal: 18,
-    marginTop: 10,
-    marginBottom: 24,
+    marginHorizontal: 6,
+    marginTop: -6,
+    marginBottom: 0,
   },
   accountLink: {
     flexDirection: "row",
@@ -636,7 +682,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     minHeight: 44,
   },
-  systemSection: { marginTop: 24 },
+  systemSection: { marginTop: 4 },
   systemTitle: {
     fontSize: 15,
     fontWeight: "600",
@@ -651,9 +697,10 @@ const styles = StyleSheet.create({
     minHeight: 78,
   },
   systemIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },

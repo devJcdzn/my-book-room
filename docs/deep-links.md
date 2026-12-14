@@ -6,6 +6,9 @@ Os links HTTPS usam `/app/` para não capturar as páginas da landing:
 - `https://nooklyapp.site/app/book-progress?bookId=ID`
 - `https://nooklyapp.site/app/reading-insights`
 - `https://nooklyapp.site/app/reading-timer?sessionId=ID`
+- `https://nooklyapp.site/app/@usuario` (perfil público ou privado encontrado pelo `@`)
+- `https://nooklyapp.site/app/@usuario/room` (cantinho 3D)
+- `https://nooklyapp.site/app/@usuario/library` (biblioteca pública; aceita `?bookTitle=...`)
 
 `www.nooklyapp.site` também é aceito. O esquema legado `mybookroom://` continua disponível, inclusive no retorno OAuth e nos controles nativos de leitura. IDs de livros/sessões precisam existir na biblioteca da conta; links não compartilham nem importam dados de outra conta.
 

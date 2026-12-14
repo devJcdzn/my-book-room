@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type BoxShadowValue,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -51,12 +52,12 @@ import { ShelfProp } from './shelf-props';
 
 type CategoryId = 'themes' | 'wall' | 'shelf' | 'props' | 'lights';
 
-const CATEGORIES: readonly { id: CategoryId; label: string }[] = [
-  { id: 'themes', label: 'Temas' },
-  { id: 'wall', label: 'Parede' },
-  { id: 'shelf', label: 'Estante' },
-  { id: 'props', label: 'Mimos' },
-  { id: 'lights', label: 'Luzes' },
+const CATEGORIES: readonly { id: CategoryId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'themes', label: 'Temas', icon: 'albums-outline' },
+  { id: 'wall', label: 'Parede', icon: 'color-fill-outline' },
+  { id: 'shelf', label: 'Estante', icon: 'layers-outline' },
+  { id: 'props', label: 'Mimos', icon: 'leaf-outline' },
+  { id: 'lights', label: 'Luzes', icon: 'bulb-outline' },
 ];
 
 const LIGHTING_MODES: readonly {
@@ -222,6 +223,34 @@ export function AppearanceDock({
     );
   };
 
+  const pillShadows = useCallback(
+    (active: boolean): BoxShadowValue[] => [
+      {
+        offsetX: 0,
+        offsetY: 1,
+        blurRadius: 0,
+        color: active
+          ? 'rgba(255, 255, 255, 0.22)'
+          : isDarkSurface
+            ? 'rgba(255, 255, 255, 0.10)'
+            : 'rgba(255, 255, 255, 0.56)',
+        inset: true,
+      },
+      {
+        offsetX: 0,
+        offsetY: -1.5,
+        blurRadius: 0,
+        color: active
+          ? 'rgba(0, 0, 0, 0.24)'
+          : isDarkSurface
+            ? 'rgba(0, 0, 0, 0.34)'
+            : 'rgba(50, 37, 31, 0.12)',
+        inset: true,
+      },
+    ],
+    [isDarkSurface],
+  );
+
   const renderTile = ({
     keyId,
     label,
@@ -257,6 +286,22 @@ export function AppearanceDock({
             backgroundColor: ui.elevated,
             borderColor: selected ? ui.accent : ui.border,
             borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+            boxShadow: [
+              {
+                offsetX: 0,
+                offsetY: 1,
+                blurRadius: 0,
+                color: isDarkSurface ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.45)',
+                inset: true,
+              },
+              {
+                offsetX: 0,
+                offsetY: -1.5,
+                blurRadius: 0,
+                color: isDarkSurface ? 'rgba(0, 0, 0, 0.30)' : 'rgba(50, 37, 31, 0.10)',
+                inset: true,
+              },
+            ],
           },
         ]}
       >
@@ -277,20 +322,44 @@ export function AppearanceDock({
 
   const sheetContent = (
     <>
-      {/* Minimal swipeable top bar: subtle grabber + 5 quiet underline tabs */}
+      {/* Swipeable top bar: grabber + collapse toggle + roomy tactile category pills */}
       <GestureDetector gesture={sheetSwipe}>
         <View style={[styles.topChrome, { borderBottomColor: ui.border }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={collapsed ? 'Expandir painel de aparência' : 'Recolher painel de aparência'}
-            onPress={() => setCollapsedWithFeedback(!collapsed)}
-            hitSlop={10}
-            style={styles.grabberRow}
-          >
-            <View style={[styles.grabber, { backgroundColor: ui.grabber }]} />
-          </Pressable>
+          <View style={styles.grabberBar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={collapsed ? 'Expandir painel de aparência' : 'Recolher painel de aparência'}
+              onPress={() => setCollapsedWithFeedback(!collapsed)}
+              hitSlop={10}
+              style={styles.grabberRow}
+            >
+              <View style={[styles.grabber, { backgroundColor: ui.grabber }]} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={collapsed ? 'Expandir painel' : 'Recolher painel'}
+              onPress={() => setCollapsedWithFeedback(!collapsed)}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.collapseButton,
+                { backgroundColor: ui.elevated, borderColor: ui.border },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={collapsed ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={ui.muted}
+                accessible={false}
+              />
+            </Pressable>
+          </View>
 
-          <View style={styles.tabRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryStrip}
+          >
             {CATEGORIES.map((item) => {
               const selected = !collapsed && category === item.id;
               return (
@@ -299,31 +368,39 @@ export function AppearanceDock({
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
                   onPress={() => handleCategoryPress(item.id)}
-                  style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.categoryPill,
+                    {
+                      backgroundColor: selected ? ui.accent : ui.elevated,
+                      borderColor: selected ? 'rgba(255, 255, 255, 0.16)' : ui.border,
+                      boxShadow: pillShadows(selected),
+                    },
+                    pressed && styles.pillPressed,
+                  ]}
                 >
+                  <Ionicons
+                    name={item.icon}
+                    size={15}
+                    color={selected ? ui.onAccent : ui.muted}
+                    accessible={false}
+                  />
                   <Text
                     numberOfLines={1}
                     style={[
-                      styles.tabLabel,
-                      { color: selected ? ui.text : ui.muted, fontWeight: selected ? '600' : '500' },
+                      styles.categoryPillLabel,
+                      { color: selected ? ui.onAccent : ui.text, fontWeight: selected ? '600' : '500' },
                     ]}
                   >
                     {item.label}
                   </Text>
-                  <View
-                    style={[
-                      styles.tabIndicator,
-                      { backgroundColor: selected ? ui.accent : 'transparent' },
-                    ]}
-                  />
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         </View>
       </GestureDetector>
 
-      {/* Compact single-row panel per category */}
+      {/* Spacious single-row panel per category */}
       {!collapsed ? (
         <Animated.View
           key={category === 'wall' ? `wall-${wallTab}` : category}
@@ -345,8 +422,8 @@ export function AppearanceDock({
                   label: theme.label,
                   selected: theme.id === appearance.themePresetId,
                   onPress: () => update({ ...theme, themePresetId: theme.id }),
-                  tileWidth: 112,
-                  artHeight: 64,
+                  tileWidth: 132,
+                  artHeight: 82,
                   art: (
                     <View style={[styles.scenePreview, { backgroundColor: preview.tokens.background }]}>
                       <LibraryWallpaper
@@ -364,9 +441,9 @@ export function AppearanceDock({
                             key={bookColor}
                             style={{
                               backgroundColor: bookColor,
-                              height: [24, 31, 27][index],
+                              height: [26, 34, 30][index],
                               borderRadius: 2,
-                              width: 8,
+                              width: 9,
                             }}
                           />
                         ))}
@@ -392,11 +469,11 @@ export function AppearanceDock({
             </ScrollView>
           ) : null}
 
-          {/* WALL — Clean inline Cor/Textura switch + single compact strip */}
+          {/* WALL — Segmented Cor/Textura control + night toggle + roomy swatches/tiles */}
           {category === 'wall' ? (
             <View style={styles.compactStack}>
               <View style={styles.inlineHeader}>
-                <View style={styles.inlineSwitchGroup}>
+                <View style={[styles.inlineSegmented, { backgroundColor: ui.elevated, borderColor: ui.border }]}>
                   {(
                     [
                       ['color', 'Cor'],
@@ -413,12 +490,16 @@ export function AppearanceDock({
                           triggerHaptic();
                           setWallTab(id);
                         }}
-                        style={({ pressed }) => [styles.inlineSwitchBtn, pressed && styles.pressed]}
+                        style={({ pressed }) => [
+                          styles.inlineSegmentBtn,
+                          active && { backgroundColor: ui.accent },
+                          pressed && styles.pressed,
+                        ]}
                       >
                         <Text
                           style={[
                             styles.inlineSwitchText,
-                            { color: active ? ui.accent : ui.muted, fontWeight: active ? '600' : '500' },
+                            { color: active ? ui.onAccent : ui.muted, fontWeight: active ? '600' : '500' },
                           ]}
                         >
                           {label}
@@ -435,11 +516,18 @@ export function AppearanceDock({
                   onPress={() =>
                     update({ adaptMode: appearance.adaptMode === 'auto' ? 'fixed' : 'auto' })
                   }
-                  style={({ pressed }) => [styles.inlineToggle, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.inlineTogglePill,
+                    {
+                      backgroundColor: appearance.adaptMode === 'auto' ? ui.accentSoft : ui.elevated,
+                      borderColor: appearance.adaptMode === 'auto' ? ui.accent : ui.border,
+                    },
+                    pressed && styles.pressed,
+                  ]}
                 >
                   <Ionicons
                     name={appearance.adaptMode === 'auto' ? 'moon' : 'moon-outline'}
-                    size={13}
+                    size={14}
                     color={appearance.adaptMode === 'auto' ? ui.accent : ui.muted}
                     accessible={false}
                   />
@@ -510,8 +598,8 @@ export function AppearanceDock({
                       label: getWallpaperEffectLabel(effect.id, sceneAmbience),
                       selected: effect.id === appearance.wallpaperId,
                       onPress: () => update({ wallpaperId: effect.id }),
-                      tileWidth: 78,
-                      artHeight: 48,
+                      tileWidth: 96,
+                      artHeight: 62,
                       art: (
                         <View
                           style={[
@@ -551,8 +639,8 @@ export function AppearanceDock({
                   label: style.label,
                   selected: style.id === appearance.shelfStyleId,
                   onPress: () => update({ shelfStyleId: style.id }),
-                  tileWidth: 96,
-                  artHeight: 54,
+                  tileWidth: 118,
+                  artHeight: 68,
                   art: (
                     <BookshelfPlank
                       backgroundId={appearance.backgroundId}
@@ -577,9 +665,11 @@ export function AppearanceDock({
                 <Text style={[styles.inlineCaption, { color: ui.muted }]}>
                   Toque para adicionar · segure na estante para mover
                 </Text>
-                <Text style={[styles.propsCount, { color: ui.accent }]}>
-                  {shelfProps.length}/{MAX_SHELF_PROPS}
-                </Text>
+                <View style={[styles.propsCountBadge, { backgroundColor: ui.accentSoft }]}>
+                  <Text style={[styles.propsCount, { color: ui.accent }]}>
+                    {shelfProps.length}/{MAX_SHELF_PROPS}
+                  </Text>
+                </View>
               </View>
               <ScrollView
                 ref={stripRef}
@@ -595,8 +685,8 @@ export function AppearanceDock({
                     label: prop.label,
                     selected: active,
                     locked,
-                    tileWidth: 68,
-                    artHeight: 52,
+                    tileWidth: 84,
+                    artHeight: 66,
                     onPress: () => {
                       if (locked) {
                         setGiftOpen(true);
@@ -626,7 +716,7 @@ export function AppearanceDock({
           {/* AMBIENT LIGHTS */}
           {category === 'lights' ? (
             <View style={styles.lightsPanel}>
-              <View style={[styles.lightingBar, { backgroundColor: ui.elevated }]}>
+              <View style={[styles.lightingBar, { backgroundColor: ui.elevated, borderColor: ui.border }]}>
                 {LIGHTING_MODES.map((mode) => {
                   const selected = appearance.lightingMode === mode.id;
                   return (
@@ -637,13 +727,13 @@ export function AppearanceDock({
                       onPress={() => update({ lightingMode: mode.id })}
                       style={({ pressed }) => [
                         styles.lightingOption,
-                        selected && { backgroundColor: ui.accent },
+                        selected && { backgroundColor: ui.accent, boxShadow: pillShadows(true) },
                         pressed && styles.pressed,
                       ]}
                     >
                       <Ionicons
                         name={mode.icon}
-                        size={14}
+                        size={15}
                         color={selected ? ui.onAccent : ui.muted}
                         accessible={false}
                       />
@@ -672,25 +762,48 @@ export function AppearanceDock({
                     {
                       backgroundColor: lightsOn ? ui.warmActiveBg : ui.elevated,
                       borderColor: lightsOn ? ui.warmActiveText : ui.border,
+                      boxShadow: pillShadows(false),
                     },
-                    pressed && styles.pressed,
+                    pressed && styles.pillPressed,
                   ]}
                 >
-                  <Ionicons
-                    name={lightsOn ? 'bulb' : 'bulb-outline'}
-                    size={15}
-                    color={lightsOn ? ui.warmActiveText : ui.muted}
-                    accessible={false}
-                  />
-                  <Text
-                    numberOfLines={1}
+                  <View
                     style={[
-                      styles.lightToggleText,
-                      { color: lightsOn ? ui.warmActiveText : ui.muted },
+                      styles.lightToggleBadge,
+                      {
+                        backgroundColor: lightsOn
+                          ? (isDarkSurface ? 'rgba(255, 217, 142, 0.16)' : 'rgba(140, 92, 20, 0.14)')
+                          : ui.surfaceBg,
+                      },
                     ]}
                   >
-                    Luzes {lightsOn ? 'acesas' : 'apagadas'}
-                  </Text>
+                    <Ionicons
+                      name={lightsOn ? 'bulb' : 'bulb-outline'}
+                      size={17}
+                      color={lightsOn ? ui.warmActiveText : ui.muted}
+                      accessible={false}
+                    />
+                  </View>
+                  <View style={styles.lightToggleCopy}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.lightToggleTitle,
+                        { color: lightsOn ? ui.warmActiveText : ui.text },
+                      ]}
+                    >
+                      Luzes
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.lightToggleSub,
+                        { color: lightsOn ? ui.warmActiveText : ui.muted },
+                      ]}
+                    >
+                      {lightsOn ? 'Acesas' : 'Apagadas'}
+                    </Text>
+                  </View>
                 </Pressable>
 
                 <Pressable
@@ -711,25 +824,44 @@ export function AppearanceDock({
                     {
                       backgroundColor: fairyLightsActive ? ui.accentSoft : ui.elevated,
                       borderColor: fairyLightsActive ? ui.accent : ui.border,
+                      boxShadow: pillShadows(false),
                     },
-                    pressed && styles.pressed,
+                    pressed && styles.pillPressed,
                   ]}
                 >
-                  <Ionicons
-                    name={fairyLightsActive ? 'sparkles' : 'sparkles-outline'}
-                    size={15}
-                    color={fairyLightsActive ? ui.accent : ui.muted}
-                    accessible={false}
-                  />
-                  <Text
-                    numberOfLines={1}
+                  <View
                     style={[
-                      styles.lightToggleText,
-                      { color: fairyLightsActive ? ui.accent : ui.muted },
+                      styles.lightToggleBadge,
+                      { backgroundColor: fairyLightsActive ? ui.accent : ui.surfaceBg },
                     ]}
                   >
-                    Pisca-pisca
-                  </Text>
+                    <Ionicons
+                      name={fairyLightsActive ? 'star' : 'star-outline'}
+                      size={16}
+                      color={fairyLightsActive ? ui.onAccent : ui.muted}
+                      accessible={false}
+                    />
+                  </View>
+                  <View style={styles.lightToggleCopy}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.lightToggleTitle,
+                        { color: fairyLightsActive ? ui.accent : ui.text },
+                      ]}
+                    >
+                      Pisca-pisca
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.lightToggleSub,
+                        { color: fairyLightsActive ? ui.accent : ui.muted },
+                      ]}
+                    >
+                      {fairyLightsActive ? 'Ligado' : 'Desligado'}
+                    </Text>
+                  </View>
                 </Pressable>
               </View>
             </View>
@@ -743,7 +875,7 @@ export function AppearanceDock({
     </>
   );
 
-  const containerPaddingBottom = Math.max(insets.bottom, 14) + 6;
+  const containerPaddingBottom = Math.max(insets.bottom, 16) + 8;
 
   return (
     <Animated.View
@@ -804,58 +936,78 @@ const styles = StyleSheet.create({
     boxShadow: '0px -6px 22px rgba(0, 0, 0, 0.2)',
   },
   topChrome: {
-    paddingTop: 6,
+    paddingTop: 8,
+    gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  grabberRow: {
+  grabberBar: {
     width: '100%',
+    minHeight: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+  },
+  grabberRow: {
+    width: '60%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
   },
   grabber: {
-    width: 34,
-    height: 3.5,
+    width: 36,
+    height: 4,
     borderRadius: 2,
   },
-  tabRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 10,
-  },
-  tabItem: {
-    flex: 1,
-    minHeight: 38,
+  collapseButton: {
+    position: 'absolute',
+    right: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 4,
+  },
+  categoryStrip: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  categoryPill: {
+    minHeight: 40,
+    paddingHorizontal: 13,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
   },
-  tabLabel: {
+  categoryPillLabel: {
     fontFamily: typography.ui,
-    fontSize: 13,
+    fontSize: 13.5,
     includeFontPadding: false,
   },
-  tabIndicator: {
-    width: 24,
-    height: 2,
-    borderRadius: 1,
-  },
+  pillPressed: { opacity: 0.88, transform: [{ translateY: 1 }] },
 
   panel: {
-    paddingTop: 12,
-    paddingBottom: 2,
+    paddingTop: 16,
+    paddingBottom: 6,
   },
   strip: {
     paddingHorizontal: 16,
-    gap: 10,
+    gap: 12,
   },
   tile: {
-    gap: 5,
+    gap: 6,
     alignItems: 'center',
   },
   tileArt: {
     width: '100%',
-    borderRadius: radii.medium,
+    borderRadius: 16,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
@@ -863,17 +1015,17 @@ const styles = StyleSheet.create({
   },
   tileLabel: {
     fontFamily: typography.ui,
-    fontSize: 11.5,
+    fontSize: 12.5,
     textAlign: 'center',
     includeFontPadding: false,
   },
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 17,
-    height: 17,
-    borderRadius: 8.5,
+    top: 5,
+    right: 5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -885,18 +1037,18 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     justifyContent: 'flex-end',
-    paddingHorizontal: 8,
-    paddingBottom: 6,
+    paddingHorizontal: 10,
+    paddingBottom: 7,
   },
   sceneObjects: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'flex-end',
-    gap: 2,
+    gap: 3,
   },
 
   compactStack: {
-    gap: 10,
+    gap: 12,
   },
   inlineHeader: {
     flexDirection: 'row',
@@ -905,41 +1057,59 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 10,
   },
-  inlineSwitchGroup: {
+  inlineSegmented: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    padding: 3,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 3,
   },
-  inlineSwitchBtn: {
-    paddingVertical: 2,
+  inlineSegmentBtn: {
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderRadius: 9,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   inlineSwitchText: {
     fontFamily: typography.ui,
     fontSize: 13,
     includeFontPadding: false,
   },
-  inlineToggle: {
+  inlineTogglePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingVertical: 2,
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   inlineToggleText: {
     fontFamily: typography.ui,
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 12.5,
+    fontWeight: '600',
     includeFontPadding: false,
   },
   inlineCaption: {
     flex: 1,
     fontFamily: typography.ui,
-    fontSize: 12,
+    fontSize: 12.5,
     includeFontPadding: false,
+  },
+  propsCountBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.full,
   },
   propsCount: {
     fontFamily: typography.ui,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
     includeFontPadding: false,
   },
@@ -948,74 +1118,96 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   swatchItem: {
-    width: 50,
+    width: 60,
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
   swatchRing: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    padding: 2.5,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    padding: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
   swatchDot: {
     width: '100%',
     height: '100%',
-    borderRadius: 18,
+    borderRadius: 24,
   },
   swatchLabel: {
     fontFamily: typography.ui,
-    fontSize: 11,
+    fontSize: 12,
     textAlign: 'center',
     includeFontPadding: false,
   },
 
   lightsPanel: {
     paddingHorizontal: 16,
-    gap: 10,
+    gap: 12,
   },
   lightingBar: {
     flexDirection: 'row',
-    padding: 3,
-    borderRadius: radii.full,
-    gap: 3,
+    padding: 4,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 4,
   },
   lightingOption: {
     flex: 1,
-    minHeight: 36,
-    borderRadius: radii.full,
+    minHeight: 40,
+    borderRadius: 10,
+    borderCurve: 'continuous',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 4,
+    gap: 5,
+    paddingHorizontal: 6,
   },
   lightingLabel: {
     fontFamily: typography.ui,
-    fontSize: 12,
+    fontSize: 12.5,
     includeFontPadding: false,
   },
   lightTogglesRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 12,
   },
   lightToggleCard: {
     flex: 1,
-    minHeight: 40,
-    borderRadius: radii.full,
+    minHeight: 58,
+    borderRadius: 16,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  lightToggleText: {
+  lightToggleBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightToggleCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  lightToggleTitle: {
     fontFamily: typography.ui,
-    fontSize: 12.5,
+    fontSize: 13.5,
     fontWeight: '600',
+    includeFontPadding: false,
+  },
+  lightToggleSub: {
+    fontFamily: typography.ui,
+    fontSize: 11.5,
+    fontWeight: '500',
     includeFontPadding: false,
   },
   pressed: controls.buttonPressed,

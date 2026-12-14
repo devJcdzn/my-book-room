@@ -7,6 +7,7 @@ type State = {
   scopes: Record<string, NotificationPreferences>;
   scheduled: string[];
   invitation: "unseen" | "pending" | "resolved";
+  remindAfter?: number;
   asked: boolean;
   lastResponse?: string;
   permission: string;

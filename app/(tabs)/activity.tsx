@@ -1,5 +1,5 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
-import { CommunityFeed, CommunityTools } from '@/src/components/community';
+import { CommunityFeed, CommunityTools, type FeedCache } from '@/src/components/community';
 import { useCommunity, withdrawSession } from '@/src/services/community';
 import { RatingStars } from '@/src/components/book-rating';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { BookCover } from '@/src/components/book-cover';
+import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore, type Profile } from '@/src/store/library-store';
 import { typography } from '@/src/theme';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
@@ -80,12 +81,23 @@ const FILTER_OPTIONS: {
 ];
 
 export default function ActivityScreen() {
+  const account = useCommunity(state => state.account);
+  return <ActivityContent key={account} />;
+}
+
+function ActivityContent() {
   const { colors, darkTheme, isNight } = useAppTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [section, setSection] = useState<'general' | 'following' | 'mine'>('mine');
   const chosen = useCommunity(state => state.profile?.chosen);
   const { username } = useAuth();
+  const scope = useCommunity(state => state.account + ':' + state.profile?.period);
+  const [general, setGeneral] = useState<FeedCache>();
+  const [following, setFollowing] = useState<FeedCache>();
+  const cache = section === 'following' ? following : general;
+  const scroll = useRef<ScrollView>(null);
+  const news = cache?.scope === scope && cache.news;
   const feed = useRef<() => Promise<void>>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
@@ -121,6 +133,7 @@ export default function ActivityScreen() {
   return (
     <View style={[styles.screen, isNight && styles.darkScreen]}>
       <ScrollView
+        ref={scroll}
         refreshControl={chosen && section !== 'mine' ? (
           <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={accent} colors={[accent]} />
         ) : undefined}
@@ -156,7 +169,9 @@ export default function ActivityScreen() {
         />
         <Animated.View key={section} entering={tabTransition}>
           {section !== 'mine' ? (
-            <CommunityFeed ref={feed} following={section === 'following'} />
+            <CommunityFeed key={scope} ref={feed} following={section === 'following'}
+              scope={scope} cache={cache?.scope === scope ? cache : undefined}
+              onChange={section === 'following' ? setFollowing : setGeneral} />
           ) : activities.length === 0 ? (
             <ReadingEmptyState
               isNight={isNight}
@@ -245,6 +260,20 @@ export default function ActivityScreen() {
           )}
         </Animated.View>
       </ScrollView>
+      {chosen && news && section !== 'mine' && !refreshing && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ver novas publicações e voltar ao topo"
+          onPress={() => {
+            scroll.current?.scrollTo({ y: 0, animated: true });
+            void refresh();
+          }}
+          style={({ pressed }) => [styles.news, { backgroundColor: accent, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Ionicons name="arrow-up" size={17} color={isNight ? darkTheme.bg : colors.paper} />
+          <Text style={{ fontWeight: '600', color: isNight ? darkTheme.bg : colors.paper }}>Novas publicações</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -408,7 +437,8 @@ function CompletionPost({
               Concluiu a leitura
             </Text>
           )}
-          <View style={[styles.bookEmbed, { backgroundColor: surface, borderColor: border }]}>
+          <View style={[styles.bookEmbed, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
+            <TactileTopSheen isNight={isNight} subtle />
             <View style={styles.coverShadow}>
               <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
                 {!book.coverUrl && <Ionicons name="book-outline" size={16} color={colors.paper} accessible={false} />}
@@ -421,11 +451,19 @@ function CompletionPost({
               ) : null}
               <View style={styles.embedMetaRow}>
                 {completion.rating ? (
-                  <RatingStars rating={completion.rating} size={13} color={accent} />
+                  <View style={styles.statInline}>
+                    <RatingStars rating={completion.rating} size={13} color={isNight ? '#E9C478' : '#BE8328'} />
+                    {book.isFavorite ? (
+                      <Ionicons name="heart" size={12} color={isNight ? '#E87363' : '#B65A3D'} accessible={false} />
+                    ) : null}
+                  </View>
                 ) : (
                   <View style={styles.statInline}>
                     <Ionicons name="checkmark-circle" size={13} color={accent} accessible={false} />
                     <Text style={[styles.metaAccent, { color: accent }]}>Concluído</Text>
+                    {book.isFavorite ? (
+                      <Ionicons name="heart" size={12} color={isNight ? '#E87363' : '#B65A3D'} accessible={false} />
+                    ) : null}
                   </View>
                 )}
               </View>
@@ -526,7 +564,8 @@ function SessionPost({
               {isCustomSessionName ? `Sessão de leitura · ${rawTitle}` : 'Registrou uma sessão de leitura'}
             </Text>
           )}
-          <View style={[styles.bookEmbed, { backgroundColor: surface, borderColor: border }]}>
+          <View style={[styles.bookEmbed, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
+            <TactileTopSheen isNight={isNight} subtle />
             <View style={styles.coverShadow}>
               <BookCover
                 bookId={session.bookId}
@@ -646,6 +685,11 @@ const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   headerFilterIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   filterDot: { position: 'absolute', top: 9, right: 8, width: 6, height: 6, borderRadius: 3 },
   title: { fontFamily: typography.editorial, fontSize: 30, lineHeight: 40, color: colors.ink },
+  news: {
+    position: 'absolute', top: 12, alignSelf: 'center', minHeight: 44, paddingHorizontal: 18,
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 24, elevation: 4,
+    boxShadow: '0 3px 10px rgba(0,0,0,0.14)',
+  },
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24 },

@@ -12,7 +12,7 @@ import {
   type CommunityLibrary,
   prioritizePublicBooks,
   MAX_PUBLIC_PIECES,
-  sanitizePublicCoverUrl,
+  catalogCover,
 } from './shared-room-hub';
 import { supabase } from './supabase';
 
@@ -38,8 +38,9 @@ export type Post = {
   id: string;
   person: Person;
   created: string;
-  kind: 'session' | 'completion' | 'start' | 'room';
-  body: { book?: PublicBook; pages?: number; seconds?: number; rating?: number; review?: string };
+  kind: 'session' | 'completion' | 'start' | 'room' | 'welcome';
+  profileTheme?: ProfileTheme;
+  body: { legacy?: boolean; book?: PublicBook; pages?: number; seconds?: number; rating?: number; review?: string };
   likes: number;
   liked: boolean;
 };
@@ -58,7 +59,9 @@ export async function social<T = unknown>(
   account = useCommunity.getState().account,
 ): Promise<T> {
   if (!supabase || !account) throw Error('offline');
-  const rpc = ['profile', 'sync', 'settings', 'room'].includes(action) ? 'community_profile' : 'community';
+  const rpc = action === 'feed_check' ? 'community_feed_check'
+    : ['profile', 'search'].includes(action) ? 'community_directory'
+    : ['sync', 'settings', 'room'].includes(action) ? 'community_profile' : 'community';
   const { data, error } = await supabase.rpc(rpc, { action, args: { ...args, account } });
   if (error) throw Error(error.message);
   if (useCommunity.getState().account !== account) throw Error('account');
@@ -74,7 +77,7 @@ function sharedBook(b: Book, progress = false): PublicBook {
     totalPages: b.totalPages,
     openLibraryWorkKey: b.openLibraryWorkKey,
     isbn: b.catalogIsbn || b.isbn,
-    coverUrl: sanitizePublicCoverUrl(b.coverUrl, b.coverId),
+    coverUrl: catalogCover(b),
     ...(progress ? { status: b.status, currentPage: b.currentPage } : {}),
   };
 }
@@ -96,7 +99,7 @@ export async function connectCommunity(account: string) {
     );
     const retrySync = useCommunity.getState().failed && useCommunity.getState().ready;
     await remember(profile);
-    if (retrySync && profile.chosen) await syncCommunity();
+    if (retrySync) await syncCommunity();
     await flush(account);
   } catch {
     if (useCommunity.getState().account === account) useCommunity.setState({ failed: true });
@@ -107,9 +110,20 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
   if (!profile || !account || !ready || !isLibraryStorageScope(`user:${account}`)) throw Error('unavailable');
   const { visible, progress, library_visible: libraryVisible = true } = { ...profile, ...settings };
   const state = useLibraryStore.getState();
+  const { name, bio, avatar } = state.profile;
+  const identity = {
+    period: profile.period,
+    name: name.trim().slice(0, 50) || 'Leitor(a)',
+    bio: bio.slice(0, 280),
+    avatar: avatar?.providerUrl || avatar?.storagePath || null,
+  };
+  if (!profile.chosen && !settings) {
+    const result = await social<Profile>('sync', identity, account);
+    await remember(result);
+    return result;
+  }
   const selection = settings?.library_selection ?? profile.library_selection ?? 'main';
   const library = communityLibrarySource(state, selection, visible && libraryVisible);
-  const { name, bio, avatar } = state.profile;
   const roomIds = new Map(
     visible && libraryVisible
       ? prioritizePublicBooks(library).map((book, index) => [book.id, `book-${index + 1}`] as const)
@@ -125,7 +139,7 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
   const result = await social<Profile>(
     settings ? 'settings' : 'sync',
     {
-      period: profile.period,
+      ...identity,
       enabled: visible,
       listed: visible,
       frames,
@@ -134,13 +148,10 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
       publishedLibrary: selection,
       pagesRead: state.books.reduce((sum, book) => sum + book.currentPage, 0),
       progress,
-      name: name.trim().slice(0, 50) || 'Leitor(a)',
-      bio: bio.slice(0, 280),
       profileTheme: profileTheme ?? state.profile.profileTheme ?? 'default',
       banner: state.profile.banner?.storagePath,
       attribution: state.profile.bioAttribution,
       featured: library.favoriteBookIds?.slice(0, 3) ?? [],
-      avatar: avatar?.providerUrl || avatar?.storagePath || null,
       ...(visible
         ? {
             room: buildPublicSharedRoomPayload(

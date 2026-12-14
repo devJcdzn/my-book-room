@@ -15,6 +15,7 @@ import {
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { DECOR_PREVIEWS } from '@/src/components/room/room-decor-assets';
 import { STICKER_ASSETS } from '@/src/components/sticker-assets';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -292,6 +293,7 @@ export function StickerPicker({
   limit = 1,
   isNight: nightOverride,
   inline = false,
+  bare = false,
   onBeforeNavigate,
 }: {
   value: string[];
@@ -299,6 +301,7 @@ export function StickerPicker({
   limit?: number;
   isNight?: boolean;
   inline?: boolean;
+  bare?: boolean;
   onBeforeNavigate?: () => void;
 }) {
   const { colors, darkTheme, isNight: appNight } = useAppTheme();
@@ -326,15 +329,21 @@ export function StickerPicker({
         onPress={() => setOpen((current) => !current)}
         style={({ pressed }) => [
           styles.compactTrigger,
-          { backgroundColor: bg, borderColor: border },
+          bare ? styles.compactTriggerBare : { backgroundColor: bg, borderColor: border },
           pressed && styles.pressed,
         ]}
       >
-        <View style={[styles.triggerThumb, { backgroundColor: isNight ? darkTheme.surface : colors.paper }]}>
+        <View
+          style={[
+            styles.triggerThumb,
+            bare && styles.triggerThumbBare,
+            { backgroundColor: bare ? bg : (isNight ? darkTheme.surface : colors.paper) },
+          ]}
+        >
           {firstId && STICKER_ASSETS[firstId] ? (
             <Image source={STICKER_ASSETS[firstId]} style={styles.triggerThumbImage} contentFit="contain" />
           ) : (
-            <Ionicons name="sparkles-outline" size={18} color={accent} accessible={false} />
+            <Ionicons name="shapes-outline" size={18} color={accent} accessible={false} />
           )}
         </View>
         <View style={styles.triggerCopy}>
@@ -354,7 +363,7 @@ export function StickerPicker({
       </Pressable>
 
       {inline && open ? (
-        <View style={styles.inlinePanel}>
+        <View style={[styles.inlinePanel, bare && styles.inlinePanelBare]}>
           <StickerPickerContent
             value={value}
             onChange={onChange}
@@ -423,7 +432,8 @@ export function StickerOnboardingCard({
   const border = tintedBorder ?? (isNight ? darkTheme.border : colors.line);
 
   return (
-    <View style={[styles.onboardingCard, { backgroundColor: surface, borderColor: border }]}>
+    <View style={[styles.onboardingCard, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
+      <TactileTopSheen isNight={isNight} subtle />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}. ${description}`}
@@ -460,7 +470,7 @@ export function StickerOnboardingCard({
 
 /** Compact editorial card for Profile: Marcos e mimos */
 export function StickerRewardsLink({ isNight: nightOverride, palette }: { isNight?: boolean; palette?: ReturnType<typeof profilePalette> }) {
-  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const { colors, darkTheme, reading, isNight: appNight } = useAppTheme();
   const isNight = nightOverride ?? appNight;
   const books = useLibraryStore((state) => state.books);
   const readingSessions = useLibraryStore((state) => state.readingSessions);
@@ -504,7 +514,7 @@ export function StickerRewardsLink({ isNight: nightOverride, palette }: { isNigh
   const muted = palette?.muted ?? (isNight ? darkTheme.textMuted : colors.muted);
   const accent = palette?.accent ?? (isNight ? darkTheme.selectionText : colors.sageDark);
   const surface = palette?.surface ?? (isNight ? darkTheme.surface : colors.paper);
-  const border = palette?.line ?? (isNight ? darkTheme.border : colors.line);
+  const border = reading.border;
   const dotColor = palette?.accent ?? (isNight ? darkTheme.accent : colors.terracotta);
 
   return (
@@ -514,10 +524,12 @@ export function StickerRewardsLink({ isNight: nightOverride, palette }: { isNigh
       onPress={() => router.push('/sticker-rewards')}
       style={({ pressed }) => [
         styles.profileCard,
-        { backgroundColor: surface, borderColor: border },
+        { backgroundColor: surface },
+        tactileReliefStyle(isNight, { borderColor: border, compact: true }),
         pressed && styles.pressed,
       ]}
     >
+      <TactileTopSheen isNight={isNight} subtle />
       <View style={styles.profileCopy}>
         <View style={styles.profileTitleRow}>
           <Text style={[styles.profileTitle, { color: ink }]}>Marcos e mimos</Text>
@@ -653,6 +665,7 @@ const styles = StyleSheet.create({
   moreText: { flex: 1, fontSize: 14, fontWeight: '600' },
   pickerContainer: { gap: 10 },
   inlinePanel: { gap: 10, paddingTop: 4 },
+  inlinePanelBare: { paddingHorizontal: 14, paddingBottom: 14 },
   compactTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -663,6 +676,13 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
   },
+  compactTriggerBare: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderRadius: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
   triggerThumb: {
     width: 36,
     height: 36,
@@ -670,6 +690,11 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  triggerThumbBare: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
   },
   triggerThumbImage: { width: 28, height: 28 },
   triggerCopy: { flex: 1, gap: 2 },
@@ -681,9 +706,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 18,
   },
   profileCopy: { flex: 1, gap: 2 },
   profileTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

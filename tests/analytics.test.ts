@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { parseCampaignUrl, parseInstallReferrer } from '../src/services/acquisition';
 import { connectAnalytics, flushAnalytics, identifyAnalytics, retryAnalyticsIdentity, setAnalyticsAttribution, trackAnalyticsScreen, trackEvent } from '../src/services/analytics';
 
@@ -123,4 +124,27 @@ test('analytics: an old identify response finishes before resetting and identify
     await second;
     assert.deepEqual(calls, ['start:A', 'end:A', 'reset', 'start:B', 'end:B']);
   } finally { release(); disconnect(); }
+});
+
+test('analytics: Android store profiles distinguish release track and native build on app_opened', async () => {
+  const { build } = JSON.parse(readFileSync('eas.json', 'utf8'));
+  assert.notEqual(build.development.env.EXPO_PUBLIC_ENABLE_ANALYTICS, 'true');
+  for (const [profile, track] of Object.entries({
+    'closed-android-beta': 'closed', 'internal-android': 'internal', production: 'production',
+  })) {
+    const { env } = build[profile];
+    assert.equal(env.EXPO_PUBLIC_ENABLE_ANALYTICS, 'true');
+    assert.equal(env.EXPO_PUBLIC_RELEASE_TRACK, track);
+    const context = { platform: 'android', app_version: '1.2.2', build_number: '5', release_track: env.EXPO_PUBLIC_RELEASE_TRACK };
+    const calls: unknown[] = [];
+    const disconnect = connectAnalytics({
+      track: (event, data) => { calls.push([event, data]); },
+      trackScreen: () => {}, flush: async () => {}, reset: async () => {}, identify: async () => {},
+    }, context, Promise.resolve(null), async () => {});
+    try {
+      trackEvent('app_opened');
+      await flushAnalytics();
+      assert.deepEqual(calls, [['app_opened', { ...context, user_type: 'guest' }]]);
+    } finally { disconnect(); }
+  }
 });

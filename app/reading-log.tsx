@@ -27,6 +27,8 @@ import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { ScreenHeader } from '@/src/components/screen-header';
+import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { BookCover } from '@/src/components/book-cover';
 import { getBookDetailsPalette } from '@/src/utils/book-details-palette';
 import {
@@ -226,6 +228,7 @@ export default function EditReadingSessionScreen() {
                 style={({ pressed }) => [
                   styles.pageStep,
                   { backgroundColor: palette.surfaceAlt },
+                  tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
                   disabled && styles.disabled,
                   pressed && styles.pressed,
                 ]}
@@ -253,9 +256,9 @@ export default function EditReadingSessionScreen() {
       style={({ pressed }) => [
         styles.choice,
         {
-          backgroundColor: selected ? palette.selection : palette.surface,
-          borderColor: selected ? palette.accent : palette.border,
+          backgroundColor: selected ? palette.selection : palette.surfaceAlt,
         },
+        tactileReliefStyle(isNight, { borderColor: selected ? palette.accent : palette.border, compact: true }),
         pressed && styles.pressed,
       ]}
     >
@@ -285,9 +288,14 @@ export default function EditReadingSessionScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Ocultar teclado"
                   onPress={Keyboard.dismiss}
-                  style={styles.keyboardButton}
+                  style={({ pressed }) => [
+                    styles.keyboardButton,
+                    { backgroundColor: palette.surface },
+                    tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <Ionicons name="checkmark" size={22} color={palette.accent} />
+                  <Ionicons name="checkmark" size={20} color={palette.accent} />
                 </Pressable>
               ) : undefined}
             />
@@ -302,81 +310,90 @@ export default function EditReadingSessionScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <View style={styles.bookHero}>
-          <BookCover bookId={book?.id ?? session?.bookId} color={coverColor} coverUrl={coverUrl} artwork={book?.artwork} style={styles.cover}>
-            <View style={styles.coverFallback}>
-              <View style={[styles.coverSpine, { backgroundColor: coverInk, opacity: 0.15 }]} />
-              <Text
-                allowFontScaling={false}
-                numberOfLines={4}
-                style={[styles.coverTitle, { color: coverInk }]}
-              >
-                {title}
-              </Text>
-              <Text
-                allowFontScaling={false}
-                numberOfLines={2}
-                style={[styles.coverAuthor, { color: coverInk }]}
-              >
-                {author}
-              </Text>
+        <TactileCard isNight={isNight} compact backgroundColor={palette.surface} borderColor={palette.border} style={styles.bookHeroCard}>
+          <View style={styles.bookHero}>
+            <BookCover bookId={book?.id ?? session?.bookId} color={coverColor} coverUrl={coverUrl} artwork={book?.artwork} style={styles.cover}>
+              <View style={styles.coverFallback}>
+                <View style={[styles.coverSpine, { backgroundColor: coverInk, opacity: 0.15 }]} />
+                <Text
+                  allowFontScaling={false}
+                  numberOfLines={4}
+                  style={[styles.coverTitle, { color: coverInk }]}
+                >
+                  {title}
+                </Text>
+                <Text
+                  allowFontScaling={false}
+                  numberOfLines={2}
+                  style={[styles.coverAuthor, { color: coverInk }]}
+                >
+                  {author}
+                </Text>
+              </View>
+            </BookCover>
+            <View style={styles.bookCopy}>
+              <Text numberOfLines={2} style={[styles.bookTitle, { color: palette.text }]}>{title}</Text>
+              {author ? <Text numberOfLines={1} style={[styles.bookAuthor, { color: palette.muted }]}>{author}</Text> : null}
+              {book ? (
+                <View style={[styles.bookmarkPill, { backgroundColor: palette.selection }]}>
+                  <Ionicons name="bookmark-outline" size={13} color={palette.accent} accessible={false} />
+                  <Text style={[styles.bookPage, { color: palette.accent }]}>
+                    Pág. {book.currentPage} de {totalPages}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          </BookCover>
-          <View style={styles.bookCopy}>
-            <Text style={[styles.bookTitle, { color: palette.text }]}>{title}</Text>
-            <Text style={[styles.bookAuthor, { color: palette.muted }]}>{author}</Text>
-            {book ? (
-              <Text style={[styles.bookPage, { color: palette.muted }]}>
-                Marcador na página {book.currentPage} de {totalPages}
-              </Text>
-            ) : null}
           </View>
-        </View>
+        </TactileCard>
         {timerBlocked ? (
-          <View style={styles.section}>
-            <Ionicons name="timer-outline" size={30} color={palette.accent} />
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>
-              Sua leitura já está em andamento
-            </Text>
+          <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardBadge, { backgroundColor: palette.selection }]}>
+                <Ionicons name="timer-outline" size={20} color={palette.accent} accessible={false} />
+              </View>
+              <View style={styles.cardHeaderCopy}>
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                  Sua leitura já está em andamento
+                </Text>
+              </View>
+            </View>
             <Text style={[styles.body, { color: palette.muted }]}>
               Retome ou finalize o cronômetro deste livro antes de registrar outra leitura.
             </Text>
-            <Pressable
-              accessibilityRole="button"
+            <PrimaryButton
+              label="Retomar sessão"
+              isNight={isNight}
               onPress={() => router.replace('/reading-timer')}
-              style={[styles.saveButton, { backgroundColor: palette.action }]}
-            >
-              <Text style={[styles.saveButtonText, { color: palette.actionText }]}>Retomar sessão</Text>
-            </Pressable>
-          </View>
+            />
+          </TactileCard>
         ) : session || book ? (
           <>
             {mode !== 'completion' ? (
-              <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: palette.text }]}>Até onde você leu?</Text>
-                <View style={[styles.pagePanel, { backgroundColor: palette.surface }]}>
-                  <View style={[styles.pageSelectors, stackPages && styles.stackedSelectors]}>
-                    {pageSelector(true)}
-                    <View
-                      style={[
-                        styles.pageDivider,
-                        stackPages && styles.stackedDivider,
-                        { backgroundColor: palette.border },
-                      ]}
-                    />
-                    {pageSelector(false)}
-                  </View>
-                  <View style={[styles.pageSummary, { borderTopColor: palette.border }]}>
-                    <Ionicons name="book-outline" size={17} color={palette.accent} />
-                    <Text style={[styles.pageSummaryText, { color: palette.text }]}>
-                      {pages} {pages === 1 ? 'página nesta leitura' : 'páginas nesta leitura'}
-                    </Text>
-                    <Text style={[styles.totalPages, { color: palette.muted }]}>de {totalPages}</Text>
-                  </View>
+              <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.pageCard}>
+                <View style={styles.pageCardHead}>
+                  <Text style={[styles.sectionTitle, { color: palette.text }]}>Até onde você leu?</Text>
                 </View>
-              </View>
+                <View style={[styles.pageSelectors, stackPages && styles.stackedSelectors]}>
+                  {pageSelector(true)}
+                  <View
+                    style={[
+                      styles.pageDivider,
+                      stackPages && styles.stackedDivider,
+                      { backgroundColor: palette.border },
+                    ]}
+                  />
+                  {pageSelector(false)}
+                </View>
+                <View style={[styles.pageSummary, { borderTopColor: palette.border }]}>
+                  <Ionicons name="book-outline" size={16} color={palette.accent} accessible={false} />
+                  <Text style={[styles.pageSummaryText, { color: palette.text }]}>
+                    {pages} {pages === 1 ? 'página nesta leitura' : 'páginas nesta leitura'}
+                  </Text>
+                  <Text style={[styles.totalPages, { color: palette.muted }]}>de {totalPages}</Text>
+                </View>
+              </TactileCard>
             ) : null}
-            <View style={styles.section}>
+            <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>
                 {mode === 'completion' ? 'Quando você terminou?' : 'Quando você leu?'}
               </Text>
@@ -399,10 +416,10 @@ export default function EditReadingSessionScreen() {
                 <View
                   style={[
                     styles.dateField,
-                    { backgroundColor: palette.surface, borderColor: error && errorField === 'date' ? palette.danger : palette.inputBorder },
+                    { backgroundColor: palette.surfaceAlt, borderColor: error && errorField === 'date' ? palette.danger : palette.border },
                   ]}
                 >
-                  <Ionicons name="calendar-outline" color={palette.accent} size={20} />
+                  <Ionicons name="calendar-outline" color={palette.accent} size={19} accessible={false} />
                   <AppTextInput
                     accessibilityLabel="Data da leitura"
                     value={date}
@@ -422,24 +439,23 @@ export default function EditReadingSessionScreen() {
                 </View>
               ) : null}
               <FieldError isNight={isNight} message={errorField === 'date' ? error : undefined} />
-            </View>
+            </TactileCard>
             {mode !== 'completion' ? (
               <>
                 <View
-                  style={styles.section}
                   onLayout={(event) => {
                     durationTop.current = event.nativeEvent.layout.y;
                   }}
                 >
-                  <View style={styles.sectionHeading}>
-                    <Text style={[styles.sectionTitle, { color: palette.text }]}>Tempo de leitura</Text>
+                  <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
+                    <View style={styles.sectionHeading}>
+                      <Text style={[styles.sectionTitle, { color: palette.text }]}>Tempo de leitura</Text>
+                      {manual ? (
+                        <Text style={[styles.optional, { color: palette.muted }]}>Opcional</Text>
+                      ) : null}
+                    </View>
                     {manual ? (
-                      <Text style={[styles.optional, { color: palette.muted }]}>Opcional</Text>
-                    ) : null}
-                  </View>
-                  {manual ? (
-                    <>
-                      <View style={[styles.durationPanel, { backgroundColor: palette.surface }]}>
+                      <>
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel="Escolher duração da leitura"
@@ -448,9 +464,11 @@ export default function EditReadingSessionScreen() {
                             Keyboard.dismiss();
                             setDurationOpen(!durationOpen);
                           }}
-                          style={styles.durationHeading}
+                          style={({ pressed }) => [styles.durationHeading, pressed && styles.pressed]}
                         >
-                          <Ionicons name="timer-outline" size={25} color={palette.accent} />
+                          <View style={[styles.cardBadge, { backgroundColor: palette.selection }]}>
+                            <Ionicons name="timer-outline" size={20} color={palette.accent} accessible={false} />
+                          </View>
                           <View style={styles.durationCopy}>
                             <Text style={[styles.durationValue, { color: palette.text }]}>
                               {minutes
@@ -522,52 +540,57 @@ export default function EditReadingSessionScreen() {
                             ),
                           )}
                         </View>
+                        {minutes ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              setMinutes('');
+                              setDurationOpen(false);
+                              setError('');
+                            }}
+                            accessibilityLabel="Não informar tempo"
+                            style={({ pressed }) => [styles.clearDuration, pressed && styles.pressed]}
+                          >
+                            <Ionicons name="close-circle-outline" size={16} color={palette.muted} />
+                            <Text style={[styles.optional, { color: palette.muted }]}>Não informar tempo</Text>
+                          </Pressable>
+                        ) : null}
+                      </>
+                    ) : (
+                      <View style={styles.timerReadOnly}>
+                        <View style={[styles.cardBadge, { backgroundColor: palette.selection }]}>
+                          <Ionicons name="timer-outline" size={20} color={palette.accent} accessible={false} />
+                        </View>
+                        <Text style={[styles.durationValue, { color: palette.text }]}>
+                          {formatReadingDuration(session?.durationSeconds)}
+                        </Text>
+                        <Text style={[styles.optional, { color: palette.muted }]}>
+                          {session && readingTimeLabel(session)}
+                        </Text>
                       </View>
-                      {minutes ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => {
-                            setMinutes('');
-                            setDurationOpen(false);
-                            setError('');
-                          }}
-                          accessibilityLabel="Não informar tempo"
-                          style={styles.clearDuration}
-                        >
-                          <Ionicons name="close-circle-outline" size={17} color={palette.muted} />
-                          <Text style={[styles.optional, { color: palette.muted }]}>Não informar tempo</Text>
-                        </Pressable>
-                      ) : null}
-                    </>
-                  ) : (
-                    <View style={[styles.timerReadOnly, { backgroundColor: palette.surface }]}>
-                      <Ionicons name="timer-outline" size={24} color={palette.accent} />
-                      <Text style={[styles.durationValue, { color: palette.text }]}>
-                        {formatReadingDuration(session?.durationSeconds)}
-                      </Text>
-                      <Text style={[styles.optional, { color: palette.muted }]}>
-                        {session && readingTimeLabel(session)}
-                      </Text>
-                    </View>
-                  )}
+                    )}
+                    <FieldError isNight={isNight} message={errorField === 'duration' ? error : undefined} />
+                  </TactileCard>
                 </View>
-                <FieldError isNight={isNight} message={errorField === 'duration' ? error : undefined} />
-                <View style={styles.section}>
+
+                <TactileCard isNight={isNight} compact backgroundColor={palette.surface} borderColor={palette.border} style={styles.detailsCard}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={detailsOpen ? 'Detalhes da leitura' : 'Adicionar nome e observações'}
                     accessibilityState={{ expanded: detailsOpen }}
                     onPress={() => setDetailsOpen(!detailsOpen)}
-                    style={styles.detailsToggle}
+                    style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
                   >
-                    <Ionicons name="create-outline" size={20} color={palette.muted} />
+                    <View style={[styles.cardBadge, { backgroundColor: palette.selection }]}>
+                      <Ionicons name="create-outline" size={18} color={palette.accent} accessible={false} />
+                    </View>
                     <Text style={[styles.detailsLabel, { color: palette.text }]}>
                       {detailsOpen ? 'Detalhes da leitura' : 'Adicionar nome e observações'}
                     </Text>
-                    <Ionicons name={detailsOpen ? 'chevron-up' : 'add'} size={19} color={palette.muted} />
+                    <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={palette.muted} />
                   </Pressable>
                   {detailsOpen ? (
-                    <>
+                    <View style={[styles.detailsFields, { borderTopColor: palette.border }]}>
                       <View style={styles.field}>
                         <Text style={[styles.fieldLabel, { color: palette.muted }]}>Nome da leitura</Text>
                         <AppTextInput
@@ -581,10 +604,10 @@ export default function EditReadingSessionScreen() {
                           selectionColor={palette.accent}
                           returnKeyType="done"
                           style={[
-                            styles.input,
+                            styles.singleInput,
                             {
-                              backgroundColor: palette.surface,
-                              borderColor: palette.inputBorder,
+                              backgroundColor: palette.surfaceAlt,
+                              borderColor: palette.border,
                               color: palette.text,
                             },
                           ]}
@@ -609,16 +632,16 @@ export default function EditReadingSessionScreen() {
                             styles.input,
                             styles.descriptionInput,
                             {
-                              backgroundColor: palette.surface,
-                              borderColor: palette.inputBorder,
+                              backgroundColor: palette.surfaceAlt,
+                              borderColor: palette.border,
                               color: palette.text,
                             },
                           ]}
                         />
                       </View>
-                    </>
+                    </View>
                   ) : null}
-                </View>
+                </TactileCard>
               </>
             ) : null}
           </>
@@ -634,29 +657,16 @@ export default function EditReadingSessionScreen() {
             styles.footer,
             {
               backgroundColor: palette.background,
-              borderTopColor: palette.border,
               paddingBottom: Math.max(insets.bottom, 12),
             },
           ]}
         >
           <FieldError isNight={isNight} message={errorField === 'form' ? error : undefined} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              mode === 'completion' ? 'Salvar data' : session ? 'Salvar alterações' : 'Registrar leitura'
-            }
+          <PrimaryButton
+            label={mode === 'completion' ? 'Salvar data' : session ? 'Salvar alterações' : 'Registrar leitura'}
+            isNight={isNight}
             onPress={save}
-            style={({ pressed }) => [
-              styles.saveButton,
-              { backgroundColor: palette.action },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="checkmark" size={21} color={palette.actionText} />
-            <Text style={[styles.saveButtonText, { color: palette.actionText }]}>
-              {mode === 'completion' ? 'Salvar data' : session ? 'Salvar alterações' : 'Registrar leitura'}
-            </Text>
-          </Pressable>
+          />
         </View>
       ) : null}
     </KeyboardAvoidingView>
@@ -665,107 +675,163 @@ export default function EditReadingSessionScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { gap: 28, paddingHorizontal: 22, paddingTop: 16, paddingBottom: 28 },
-  bookHero: { flexDirection: 'row', gap: 20, alignItems: 'center', paddingBottom: 4 },
-  cover: { width: 96, height: 144, borderRadius: radii.small, borderCurve: 'continuous' },
-  coverFallback: { flex: 1, padding: 12, justifyContent: 'space-between' },
-  coverSpine: { position: 'absolute', left: 6, top: 0, bottom: 0, width: 1 },
-  coverTitle: { fontFamily: typography.editorial, fontSize: 12, lineHeight: 15 },
-  coverAuthor: { fontSize: 8, lineHeight: 11 },
-  bookCopy: { flex: 1, gap: 5 },
-  bookTitle: { fontFamily: typography.editorial, fontSize: 25, lineHeight: 30 },
-  bookAuthor: { fontSize: 14, lineHeight: 20 },
-  bookPage: { fontSize: 12, lineHeight: 18, marginTop: 5 },
-  section: { gap: 12 },
+  content: { width: '100%', maxWidth: 600, alignSelf: 'center', gap: 14, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 24 },
+  bookHeroCard: { padding: 14 },
+  bookHero: { flexDirection: 'row', gap: 14, alignItems: 'center' },
+  cover: { width: 68, height: 102, borderRadius: 8, borderCurve: 'continuous', overflow: 'hidden' },
+  coverFallback: { flex: 1, padding: 8, justifyContent: 'space-between' },
+  coverSpine: { position: 'absolute', left: 5, top: 0, bottom: 0, width: 1 },
+  coverTitle: { fontFamily: typography.editorial, fontSize: 10, lineHeight: 13 },
+  coverAuthor: { fontSize: 7, lineHeight: 10 },
+  bookCopy: { flex: 1, gap: 4 },
+  bookTitle: { fontFamily: typography.editorial, fontSize: 21, lineHeight: 26 },
+  bookAuthor: { fontSize: 13.5, lineHeight: 18 },
+  bookmarkPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    marginTop: 4,
+  },
+  bookPage: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  card: { padding: 18, gap: 12 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardHeaderCopy: { flex: 1 },
+  cardBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageCard: { padding: 0, overflow: 'hidden' },
+  pageCardHead: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 4 },
   sectionHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
-  sectionTitle: { fontSize: 18, fontWeight: '600', lineHeight: 25 },
-  body: { fontSize: 16, lineHeight: 24 },
+  sectionTitle: { fontFamily: typography.editorial, fontSize: 20, lineHeight: 25 },
+  body: { fontSize: 15, lineHeight: 22 },
   controlLabel: { fontSize: 13, fontWeight: '500', textAlign: 'center' },
-  pagePanel: { borderRadius: 18, borderCurve: 'continuous' },
-  pageSelectors: { flexDirection: 'row', paddingVertical: 17 },
-  stackedSelectors: { flexDirection: 'column', gap: 16 },
+  pageSelectors: { flexDirection: 'row', paddingVertical: 14 },
+  stackedSelectors: { flexDirection: 'column', gap: 14 },
   stackedDivider: { width: '100%', height: StyleSheet.hairlineWidth, marginVertical: 0 },
-  fieldLabel: { fontSize: 13, fontWeight: '500' },
+  fieldLabel: { fontSize: 13, fontWeight: '600' },
   pageColumn: { flex: 1, alignItems: 'center', gap: 4 },
   pageNumber: {
     fontSize: 38,
     fontFamily: typography.editorial,
     textAlign: 'center',
     minWidth: 80,
-    minHeight: 56,
-    paddingVertical: 2,
+    minHeight: 54,
+    height: 54,
+    paddingVertical: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
     fontVariant: ['tabular-nums'],
   },
-  pageSteps: { flexDirection: 'row', gap: 20, marginTop: 5 },
-  pageStep: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  pageSteps: { flexDirection: 'row', gap: 16, marginTop: 4 },
+  pageStep: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pageDivider: { width: StyleSheet.hairlineWidth, marginVertical: 10 },
   pageSummary: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 7,
-    padding: 15,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  pageSummaryText: { fontSize: 13, fontWeight: '500' },
-  totalPages: { fontSize: 12, marginLeft: 'auto' },
+  pageSummaryText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  totalPages: { fontSize: 12, marginLeft: 'auto', fontVariant: ['tabular-nums'] },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     flexGrow: 1,
-    minHeight: 44,
+    minHeight: 42,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 13,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderCurve: 'continuous',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
   },
-  choiceText: { fontSize: 14, fontWeight: '500' },
+  choiceText: { fontSize: 14, fontWeight: '600' },
   dateField: {
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 13,
-    paddingHorizontal: 15,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    paddingHorizontal: 14,
   },
-  dateInput: { flex: 1, minHeight: 50, fontSize: 17, paddingVertical: 12, fontVariant: ['tabular-nums'] },
+  dateInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: 16,
+    paddingVertical: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    fontVariant: ['tabular-nums'],
+  },
   optional: { fontSize: 12, lineHeight: 18 },
-  durationPanel: { padding: 16, borderRadius: 18, gap: 15 },
-  durationHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
-  durationCopy: { flex: 1, gap: 4 },
-  durationValue: { fontFamily: typography.editorial, fontSize: 22 },
-  durationHint: { fontSize: 12, lineHeight: 18 },
-  durationPresets: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  durationHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46 },
+  durationCopy: { flex: 1, gap: 2 },
+  durationValue: { fontFamily: typography.editorial, fontSize: 21 },
+  durationHint: { fontSize: 12, lineHeight: 17 },
+  durationPresets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   wheels: { flexDirection: 'row', gap: 8 },
   wheelColumn: { flex: 1, gap: 0 },
   wheel: { width: '100%', height: 144 },
   clearDuration: {
-    minHeight: 44,
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 6,
   },
   timerReadOnly: {
-    padding: 18,
-    borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 12,
   },
-  detailsToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  detailsLabel: { flex: 1, fontSize: 14, fontWeight: '500' },
-  field: { gap: 8 },
-  input: { ...controls.input },
+  detailsCard: { padding: 0, overflow: 'hidden' },
+  detailsToggle: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10 },
+  detailsLabel: { flex: 1, fontSize: 15, fontWeight: '600' },
+  detailsFields: { borderTopWidth: StyleSheet.hairlineWidth, padding: 16, gap: 14 },
+  field: { gap: 6 },
+  singleInput: {
+    ...controls.input,
+    height: 48,
+    minHeight: 48,
+    borderRadius: 12,
+    paddingVertical: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  input: { ...controls.input, borderRadius: 12 },
   descriptionInput: { minHeight: 110, lineHeight: 22 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingHorizontal: 22, gap: 10 },
-  saveButton: { ...controls.button, flexDirection: 'row', gap: 8 },
-  saveButtonText: { ...controls.buttonText, flexShrink: 1, textAlign: 'center' },
-  keyboardButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  footer: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingTop: 8, paddingHorizontal: 18, gap: 10 },
+  keyboardButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
 });

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HimetricaProvider, useHimetrica } from '@himetrica/tracker-react-native/react';
+import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
 import Constants from 'expo-constants';
 import { useSegments } from 'expo-router';
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
@@ -12,7 +13,13 @@ import { useLibraryStore } from '../store/library-store';
 
 const apiKey = process.env.EXPO_PUBLIC_HIMETRICA_API_KEY;
 const enabled = !__DEV__ && process.env.EXPO_PUBLIC_ENABLE_ANALYTICS === 'true' && Boolean(apiKey);
-const appVersion = Constants.expoConfig?.version ?? Constants.nativeAppVersion ?? 'unknown';
+const appVersion = nativeApplicationVersion ?? Constants.expoConfig?.version ?? 'unknown';
+const analyticsContext = {
+  platform: Platform.OS,
+  app_version: appVersion,
+  build_number: nativeBuildVersion ?? 'unknown',
+  release_track: process.env.EXPO_PUBLIC_RELEASE_TRACK ?? 'unknown',
+};
 const accountKey = 'nookly_analytics_account';
 
 function AnalyticsBridge() {
@@ -26,7 +33,7 @@ function AnalyticsBridge() {
   const [newAttribution, setNewAttribution] = useState<Awaited<ReturnType<typeof loadAcquisitionAttribution>>['value']>(null);
 
   useEffect(() => {
-    const disconnect = connectAnalytics(client, { platform: Platform.OS, app_version: appVersion },
+    const disconnect = connectAnalytics(client, analyticsContext,
       initializeAnalytics(client).then(() => AsyncStorage.getItem(accountKey)),
       (id) => id ? AsyncStorage.setItem(accountKey, id) : AsyncStorage.removeItem(accountKey));
     void loadAcquisitionAttribution().then((attribution) => {

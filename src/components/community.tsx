@@ -1,5 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
-import { profileIsDark, profilePalette, type ProfileTheme } from '@/src/profile-theme';
+import { profileIsDark, profilePalette, visibleTheme, type ProfileTheme } from '@/src/profile-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
@@ -14,18 +14,20 @@ import Animated, {
 } from 'react-native-reanimated';
 import { hasPlusAccess } from '@/src/config/features';
 import { ProfileCard, profileBadges } from './profile-avatar';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLibraryStore } from '@/src/store/library-store';
 import { type Person, type Post, social, useCommunity, postRoom } from '@/src/services/community';
+import { catalogCover } from '@/src/services/shared-room-hub';
 import { supabase } from '@/src/services/supabase';
 import { radii, typography } from '@/src/theme';
 import { formatReadingDuration } from '@/src/utils/reading-session';
-import { hasCommonBook, type PublicBook } from '@/src/utils/community';
+import { hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
 import { ReadingEmptyState } from './reading-empty-state';
 import { CommunityAccess } from './community-access';
 import { showAlert, showMenu } from './app-dialog';
 import { BookCover } from './book-cover';
 import { RatingStars } from './book-rating';
+import { TactileCard, tactileReliefStyle } from './tactile-card';
 
 export function useCommunityPalette() {
   const { isNight: night, reading } = useAppTheme();
@@ -58,42 +60,40 @@ export function Action({
     </Pressable>
   );
 }
-// Reuse in-flight signatures and expire them before the storage token does.
-const portraits = new Map<string, { expires: number; url: Promise<string | undefined> }>();
-function portrait(path: string, account: string) {
-  const key = account + ':' + path;
-  const cached = portraits.get(key);
-  if (cached && cached.expires > Date.now()) return cached.url;
-  const url = Image.getCachePathAsync(key)
-    .then(async (file) => {
-      if (file) return file.startsWith('file:') ? file : 'file://' + file;
-      const result = await supabase?.storage.from('profile-avatars').createSignedUrl(path, 300);
-      return result?.data?.signedUrl;
-    })
-    .catch(() => undefined);
-  if (portraits.size >= 100) portraits.delete(portraits.keys().next().value!);
-  portraits.set(key, { expires: Date.now() + 270000, url });
-  void url.then((value) => {
-    if (!value) portraits.delete(key);
-  });
-  return url;
-}
+// Let the native image cache serve hits. Only Storage receives session headers.
 export function useCommunityImage(id: string, path?: string) {
-  const account = useCommunity((state) => state.account);
-  const [signed, setSigned] = useState<{ key: string; url: string }>();
+  const account = useCommunity(state => state.account);
   const key = account + ':' + path;
-  const uri = path?.startsWith('https://') ? path : signed?.key === key ? signed.url : undefined;
+  const [image, setImage] = useState<{ cacheKey: string; uri: string; headers?: Record<string, string> }>();
+  const [retryKey, setRetryKey] = useState<string>();
+  const retrying = retryKey === key;
   useEffect(() => {
-    if (!account || !supabase || !path?.startsWith(id + '/')) return;
+    if (!account || !supabase || !path || !path.startsWith(id + '/') ||
+        !/^[a-f0-9-]{36}\/[a-zA-Z0-9_-]+\.jpg$/.test(path)) return;
     let live = true;
-    void portrait(path, account).then((url) => {
-      if (live && url) setSigned({ key, url });
-    });
-    return () => {
-      live = false;
+    const client = supabase;
+    const load = async () => {
+      const base = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+      const apikey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+      if (!retrying && base && apikey) {
+        const { data: { session } } = await client.auth.getSession();
+        if (!live || session?.user.id !== account) return;
+        setImage({
+          cacheKey: key,
+          uri: `${base}/storage/v1/object/authenticated/profile-avatars/${path}`,
+          headers: { apikey, Authorization: 'Bearer ' + session.access_token },
+        });
+        return;
+      }
+      const { data } = await client.storage.from('profile-avatars').createSignedUrl(path, 300);
+      if (live && data) setImage({ cacheKey: key, uri: data.signedUrl });
     };
-  }, [account, path, key, id]);
-  return { uri, key };
+    void load().catch(() => { if (live && !retrying) setRetryKey(key); });
+    return () => { live = false; };
+  }, [account, id, key, path, retrying]);
+  const source = path?.startsWith('https://') ? { uri: path, cacheKey: key }
+    : image?.cacheKey === key ? image : undefined;
+  return { source, key, retry: () => setRetryKey(key) };
 }
 
 export function Identity({
@@ -110,8 +110,8 @@ export function Identity({
   attribution?: string;
 }) {
   const p = useCommunityPalette();
-  const showPlus = hasPlusAccess(person.isPlus === true);
-  const { uri, key } = useCommunityImage(person.id, person.avatar);
+  const showPlus = person.visible !== false && hasPlusAccess(person.isPlus === true);
+  const { source, key, retry } = useCommunityImage(person.id, person.avatar);
   const palette = heading && edition ? profilePalette(edition) : undefined;
   const portraitView = (
     <View
@@ -122,9 +122,10 @@ export function Identity({
       ]}
     >
       <Text style={{ color: palette?.accent ?? p.accent, fontSize: heading ? 28 : 18 }}>{person.name.slice(0, 1)}</Text>
-      {uri && (
+      {source && (
         <Image
-          source={{ uri, cacheKey: key }}
+          source={source}
+          onError={retry}
           cachePolicy="memory-disk"
           recyclingKey={key}
           style={StyleSheet.absoluteFill}
@@ -150,11 +151,7 @@ export function Identity({
   return (
     <Pressable
       style={styles.identity}
-      onPress={() =>
-        person.visible
-          ? openCommunity('profile', person.id)
-          : showAlert('Perfil privado', 'Este cantinho é privado.')
-      }
+      onPress={() => openCommunity('profile', person.id)}
     >
       {avatar}
       <View style={{ flex: 1, gap: 3 }}>
@@ -166,7 +163,7 @@ export function Identity({
           {person.name}{badge}
         </Text>
         <Text style={{ color: p.muted, fontSize: 13 }}>
-          {[person.handle ? '@' + person.handle : 'Perfil privado', detail].filter(Boolean).join(' · ')}
+          {[person.handle ? '@' + person.handle : 'Perfil privado', person.handle && !person.visible && 'Privado', detail].filter(Boolean).join(' · ')}
         </Text>
       </View>
     </Pressable>
@@ -202,7 +199,9 @@ export function BookRow({ book }: { book: PublicBook }) {
       <BookCover
         instant
         artwork={book.artwork}
-        coverUrl={book.coverUrl?.replace(/^(https:\/\/covers\.openlibrary\.org\/b\/[^?]+)-L\.jpg/, '$1-M.jpg')}
+        isbn={book.isbn}
+        quality="thumbnail"
+        coverUrl={catalogCover(book)}
         color={book.coverColor || colors.sage}
         style={{ width: 64, height: 94, borderRadius: 5, justifyContent: 'center' }}
       >
@@ -246,25 +245,45 @@ export function failure() {
   showAlert('Não foi possível concluir', 'Verifique a conexão e tente de novo.');
 }
 
-function RoomAttachment({ person }: { person: Person }) {
+function ProfileAttachment({ post }: { post: Post }) {
+  const { person } = post;
+  const welcome = post.kind === 'welcome';
+  const edition = welcome ? visibleTheme(post.profileTheme, person.isPlus === true) : 'default';
+  const palette = profilePalette(edition);
+  const title = welcome
+    ? post.body.legacy ? `Boas-vindas, ${person.name}!` : `${person.name} entrou na comunidade!`
+    : 'Ver cantinho';
   const p = useCommunityPalette();
+  const dark = profileIsDark(edition, p.night);
+  const accent = palette?.accent ?? p.accent;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Ver cantinho de ${person.name} no perfil`}
+      accessibilityLabel={welcome ? `${title} Abrir perfil` : `Ver cantinho de ${person.name} no perfil`}
       onPress={() => openCommunity('profile', person.id)}
-      style={({ pressed }) => [styles.attachment, { backgroundColor: p.selection, opacity: pressed ? 0.78 : 1 }]}
+      style={({ pressed }) => [
+        styles.attachment,
+        { backgroundColor: palette?.surface ?? p.selection, opacity: pressed ? 0.78 : 1 },
+        tactileReliefStyle(dark, { borderColor: palette?.line ?? p.border, compact: true }),
+      ]}
     >
       <Image
-        source={require('@/assets/images/profile-share-art.webp')}
+        source={welcome ? require('@/assets/onboarding/niko-welcome.webp') : require('@/assets/images/profile-share-art.webp')}
         contentFit="contain"
-        style={{ width: '37%', height: 112 }}
+        style={styles.attachmentArt}
       />
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={{ color: p.text, fontFamily: typography.editorial, fontSize: 23 }}>Ver cantinho</Text>
-        <Text style={{ color: p.accent, fontSize: 13 }}>Abrir perfil</Text>
-      </View>
-      <Ionicons name="arrow-forward" size={21} color={p.accent} />
+      <Text
+        style={{
+          flex: 1,
+          color: palette?.ink ?? p.text,
+          fontFamily: typography.editorial,
+          fontSize: welcome ? 19 : 21,
+          lineHeight: welcome ? 24 : 26,
+        }}
+      >
+        {title}
+      </Text>
+      <Ionicons name="arrow-forward" size={20} color={accent} accessible={false} />
     </Pressable>
   );
 }
@@ -488,51 +507,97 @@ export function CommunityTools({ onRefresh }: { onRefresh: () => void }) {
   );
 }
 
-export function CommunityFeed({ following, ref }: { following: boolean; ref: Ref<() => Promise<void>> }) {
+export type FeedCache = { scope: string; posts: Post[]; more: boolean; news: boolean };
+
+export function CommunityFeed({ following, ref, scope, cache, onChange }: {
+  following: boolean;
+  ref: Ref<() => Promise<void>>;
+  scope: string;
+  cache?: FeedCache;
+  onChange: (next: FeedCache) => void;
+}) {
   const p = useCommunityPalette();
   const { profile, account, pending } = useCommunity();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(false),
-    [more, setMore] = useState(false);
+  const posts = cache?.posts ?? [];
+  const latestCache = useRef(cache);
+  const update = useCallback((next: FeedCache) => {
+    latestCache.current = next;
+    onChange(next);
+  }, [onChange]);
+  const [busy, setBusy] = useState(!cache);
+  const [error, setError] = useState(false);
+  const more = cache?.more;
   const request = useRef(0);
-  const load = useCallback(
-    async (last?: Post) => {
-      if (!profile?.chosen || !account) return;
-      const current = ++request.current;
-      setBusy(true);
-      setError(false);
-      if (!last) setPosts([]);
-      try {
-        const rows = await social<Post[]>(
-          'feed',
-          {
-            following,
-            before: last?.created,
-            cursor: last?.id,
-          },
-          account,
-        );
-        if (current === request.current) {
-          setPosts((old) => (last ? [...old, ...rows] : rows));
-          setMore(rows.length === 20);
-        }
-      } catch {
-        if (current === request.current) setError(true);
-      } finally {
-        if (current === request.current) setBusy(false);
+  const loading = useRef(false);
+
+  const load = useCallback(async (last?: Post) => {
+    if (!profile?.chosen || !account) return;
+    const current = ++request.current;
+    loading.current = true;
+    setBusy(!latestCache.current || !!last);
+    setError(false);
+    try {
+      const rows = await social<Post[]>('feed', {
+        following, welcomes: true, before: last?.created, cursor: last?.id,
+      }, account);
+      if (current !== request.current) return;
+      const previous = latestCache.current;
+      update({
+        scope,
+        posts: last && previous ? [...previous.posts, ...rows] : rows,
+        more: rows.length === 20,
+        news: !!last && !!previous?.news,
+      });
+    } catch {
+      if (current === request.current) setError(true);
+    } finally {
+      if (current === request.current) {
+        loading.current = false;
+        setBusy(false);
       }
-    },
-    [following, profile?.chosen, account],
-  );
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-      return () => {
-        request.current++;
-      };
-    }, [load]),
-  );
+    }
+  }, [following, profile?.chosen, account, scope, update]);
+
+  useFocusEffect(useCallback(() => {
+    if (!profile?.chosen || !account) return;
+    let checking = false;
+    const check = async () => {
+      if (AppState.currentState !== 'active' || checking || loading.current) return;
+      const page = latestCache.current;
+      if (!page) return load();
+      const current = request.current;
+      checking = true;
+      try {
+        const ids = page.posts.map(post => post.id);
+        const { latest, hidden } = await social<{ latest: string | null; hidden: string[] }>(
+          'feed_check', { following, ids }, account,
+        );
+        if (current !== request.current) return;
+        const existing = latestCache.current;
+        if (!existing) return;
+        const next = reconcileFeed(existing.posts, latest, hidden);
+        if (!hidden.length && next.news === existing.news) return;
+        update({ ...existing, ...next, more: !!latest && existing.more });
+        if (!next.posts.length && latest) return load();
+      } catch {
+        // A failed background check should not interrupt reading.
+      } finally {
+        checking = false;
+      }
+    };
+    setBusy(false);
+    void check();
+    const timer = setInterval(check, 45000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void check();
+    });
+    return () => {
+      request.current++;
+      loading.current = false;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [account, following, load, update, profile?.chosen]));
   useImperativeHandle(ref, () => () => load(), [load]);
   const refresh = () => void load();
   if (!account)
@@ -591,11 +656,11 @@ export function CommunityFeed({ following, ref }: { following: boolean; ref: Ref
             ]}
           >
             <View style={[styles.row, { flexWrap: 'nowrap' }]}>
-              <Identity person={person} detail={new Date(post.created).toLocaleDateString('pt-BR')} />
+              <Identity person={person} detail={post.kind === 'welcome' && body.legacy ? undefined : new Date(post.created).toLocaleDateString('pt-BR')} />
               <PostOptions own={own} post={post} refresh={refresh} />
             </View>
-            {post.kind === 'room' ? (
-              <RoomAttachment person={person} />
+            {post.kind === 'room' || post.kind === 'welcome' ? (
+              <ProfileAttachment post={post} />
             ) : (
               <Text style={{ fontFamily: typography.editorial, fontSize: 21, color: p.text }}>
                 {
@@ -605,7 +670,18 @@ export function CommunityFeed({ following, ref }: { following: boolean; ref: Ref
                 }
               </Text>
             )}
-            {body.book && <BookRow book={body.book} />}
+            {body.book && (
+              <TactileCard
+                compact
+                isNight={p.night}
+                backgroundColor={p.surface}
+                borderColor={p.border}
+                radius={16}
+                style={styles.bookCard}
+              >
+                <BookRow book={body.book} />
+              </TactileCard>
+            )}
             {!!body.rating && <RatingStars rating={body.rating} size={18} color={p.accent} />}
             {!!body.review && <Text style={{ color: p.text, lineHeight: 22 }}>{body.review}</Text>}
             {body.pages != null && (
@@ -619,16 +695,17 @@ export function CommunityFeed({ following, ref }: { following: boolean; ref: Ref
                 count={post.likes}
                 save={async (enabled) => {
                   await social('like', { post: post.id, enabled });
-                  setPosts((list) =>
-                    list.map((v) =>
-                      v.id === post.id && v.liked !== enabled
-                        ? { ...v, liked: enabled, likes: v.likes + (enabled ? 1 : -1) }
-                        : v,
-                    ),
-                  );
+                  const page = latestCache.current;
+                  if (!page) return;
+                  update({
+                    ...page,
+                    posts: page.posts.map(v => v.id === post.id && v.liked !== enabled
+                      ? { ...v, liked: enabled, likes: v.likes + (enabled ? 1 : -1) }
+                      : v),
+                  });
                 }}
               />
-              {post.kind !== 'room' && (
+              {post.kind !== 'room' && post.kind !== 'welcome' && (
                 <Action
                   label="Ver cantinho"
                   icon="home-outline"
@@ -653,11 +730,21 @@ const styles = StyleSheet.create({
   attachment: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingLeft: 8,
+    gap: 12,
+    paddingLeft: 10,
     paddingRight: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  attachmentArt: {
+    width: '30%',
+    minWidth: 76,
+    maxWidth: 96,
+    height: 82,
+  },
+  bookCard: {
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: radii.large,
   },
   section: { gap: 8 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

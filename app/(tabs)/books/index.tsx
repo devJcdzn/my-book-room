@@ -32,11 +32,14 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type BoxShadowValue,
 } from 'react-native';
 
 import { MenuView } from '@expo/ui/community/menu';
 import { showAlert } from '@/src/components/app-dialog';
 import { AppTextInput, useFormFieldStyles } from '@/src/components/app-text-input';
+import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard } from '@/src/components/tactile-card';
 import { BookModelPreview } from '@/src/components/book-model-preview';
 import type { PreviewLighting } from '@/src/utils/book-details-palette';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
@@ -62,7 +65,7 @@ import {
   type ShelfRowItem,
 } from '@/src/services/shelf-order';
 import {
-  arrangeShelves, collectionShelves, saveCollection,
+  arrangeShelves, collectionShelves, mainLibraryBooks, saveCollection,
   type ShelfEdits,
   DEFAULT_LIBRARY_NAME,
   LIBRARY_NAME_MAX_LENGTH,
@@ -121,7 +124,6 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
   const shelfInnerWidth = Math.max(268, Math.min(windowWidth, 680) - 52);
   const storedBooks = useLibraryStore(state => state.books);
   const activeBookId = useLibraryStore(state => state.activeBookId);
-  const want = useLibraryStore(state => state.wantToReadShelves);
   const reading = useLibraryStore(state => state.readingShelves);
   const completed = useLibraryStore(state => state.completedShelves);
   const collection = useAppearanceEditor(state => state.collection);
@@ -131,10 +133,11 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
   const [edits, setEdits] = useState<ShelfEdits>();
   const propPlacements = edits?.placements ?? saved?.placements ?? storedPlacements;
   const layout = useMemo(() => arrangeShelves(
-    collection ? collectionShelves(collection, storedBooks, saved?.rows)
-      : { books: storedBooks, readingShelves: reading, completedShelves: completed, wantToReadShelves: want },
+    collection
+      ? collectionShelves(collection, storedBooks, saved?.rows)
+      : { books: mainLibraryBooks(storedBooks), readingShelves: reading, completedShelves: completed, wantToReadShelves: [] },
     edits?.moves ?? [],
-  ), [collection, saved?.rows, storedBooks, reading, completed, want, edits?.moves]);
+  ), [collection, saved?.rows, storedBooks, reading, completed, edits?.moves]);
   const { books, wantToReadShelves, readingShelves, completedShelves } = layout;
   const libraryName = useLibraryStore((state) => state.libraryName);
   const setLibraryName = useLibraryStore((state) => state.setLibraryName);
@@ -183,6 +186,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
   const [previewBookId, setPreviewBookId] = useState<string | null>(null);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
+  const [candleLit, setCandleLit] = useState(true);
   const [propReactions, setPropReactions] = useState<Partial<Record<ShelfPropId, number>>>({});
   const [dragging, setDragging] = useState<DraggingItem | null>(null);
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
@@ -622,16 +626,72 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       setPreviewBookId(entry.book.id);
       setPreviewVisible(true);
     } else {
-      if (entry.propId === 'candle' || entry.propId === 'lamp') {
+      if (entry.propId === 'candle') {
+        setCandleLit((prev) => !prev);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      } else if (entry.propId === 'lamp') {
         toggleLibraryLights();
+        void Haptics.selectionAsync().catch(() => undefined);
       } else {
         setPropReactions((prev) => ({ ...prev, [entry.propId]: (prev[entry.propId] ?? 0) + 1 }));
+        void Haptics.selectionAsync().catch(() => undefined);
       }
-      void Haptics.selectionAsync().catch(() => undefined);
     }
   }, [editing, cancelDrag, guidedLibrary, toggleLibraryLights]);
 
   const closeSheet = () => setActiveSheet(null);
+
+  const surfaceTactileShadow = useCallback(
+    (pressed: boolean): BoxShadowValue[] => [
+      {
+        offsetX: 0,
+        offsetY: 1,
+        blurRadius: 0,
+        color: isDarkSurface ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.58)',
+        inset: true,
+      },
+      {
+        offsetX: 0,
+        offsetY: pressed ? -0.5 : -2,
+        blurRadius: 0,
+        color: isDarkSurface ? 'rgba(0, 0, 0, 0.36)' : 'rgba(50, 37, 31, 0.14)',
+        inset: true,
+      },
+      {
+        offsetX: 0,
+        offsetY: pressed ? 1 : 3,
+        blurRadius: pressed ? 4 : 8,
+        color: isDarkSurface ? 'rgba(0, 0, 0, 0.22)' : 'rgba(32, 20, 14, 0.06)',
+      },
+    ],
+    [isDarkSurface],
+  );
+
+  const accentTactileShadow = useCallback(
+    (pressed: boolean, lift = 8): BoxShadowValue[] => [
+      {
+        offsetX: 0,
+        offsetY: 1,
+        blurRadius: 0,
+        color: 'rgba(255, 255, 255, 0.24)',
+        inset: true,
+      },
+      {
+        offsetX: 0,
+        offsetY: pressed ? -0.5 : -2.5,
+        blurRadius: 0,
+        color: 'rgba(0, 0, 0, 0.28)',
+        inset: true,
+      },
+      {
+        offsetX: 0,
+        offsetY: pressed ? Math.max(2, lift / 2) : lift,
+        blurRadius: lift * 2.4,
+        color: 'rgba(10, 8, 6, 0.26)',
+      },
+    ],
+    [],
+  );
 
   return (
     <View ref={screenRef} collapsable={false} style={[styles.screen, { backgroundColor: palette.background }]}>
@@ -648,19 +708,27 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
             accessibilityLabel="Descartar alterações"
             onPress={closeEditor}
             style={({ pressed }) => [
-              styles.editorPill,
+              styles.headerActionButton,
               {
                 backgroundColor: palette.surface,
                 borderColor: palette.border,
+                boxShadow: surfaceTactileShadow(pressed),
               },
-              pressed && styles.pressed,
+              pressed && styles.tactilePressed,
             ]}
           >
-            <Text style={[styles.editorPillText, { color: palette.text }]}>Cancelar</Text>
+            <Ionicons name="close" size={21} color={palette.text} accessible={false} />
           </Pressable>
-          <Text accessibilityRole="header" style={[styles.editorTitle, { color: palette.text }]}>
-            Aparência
-          </Text>
+          <View style={styles.editorTitleWrap}>
+            <Text accessibilityRole="header" style={[styles.editorTitle, { color: palette.text }]}>
+              Aparência
+            </Text>
+            <View style={styles.editorOrnament} accessible={false}>
+              <View style={[styles.editorOrnamentLine, { backgroundColor: palette.border }]} />
+              <View style={[styles.editorOrnamentDot, { backgroundColor: palette.accent }]} />
+              <View style={[styles.editorOrnamentLine, { backgroundColor: palette.border }]} />
+            </View>
+          </View>
           <Pressable
             accessibilityRole="button"
             disabled={!!dragging}
@@ -671,15 +739,16 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
               closeEditor();
             }}
             style={({ pressed }) => [
-              styles.editorPill,
-              styles.editorSavePill,
-              { backgroundColor: palette.accent, borderColor: 'transparent' },
-              pressed && styles.pressed,
+              styles.headerActionButton,
+              {
+                backgroundColor: palette.accent,
+                borderColor: 'rgba(255, 255, 255, 0.16)',
+                boxShadow: accentTactileShadow(pressed, 4),
+              },
+              pressed && styles.tactilePressed,
             ]}
           >
-            <Text style={[styles.editorPillText, styles.editorSaveText, { color: sheetContrast.onAccent }]}>
-              Salvar
-            </Text>
+            <Ionicons name="checkmark" size={21} color={sheetContrast.onAccent} accessible={false} />
           </Pressable>
         </View>
       )}
@@ -738,13 +807,14 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
             <View accessible accessibilityRole="button" accessibilityLabel={`${displayLibraryName}, opções da biblioteca`}
               style={[styles.headerTitleButton, { maxWidth: Math.min(windowWidth, 680) - (hasActivatableLights ? 176 : 140) }]}>
               <Text numberOfLines={1} style={[styles.headerTitle, { color: palette.text }]}>{displayLibraryName}</Text>
-              <Ionicons name="chevron-down" size={18} color={palette.mutedText} style={styles.headerTitleChevron} accessible={false} />
+              <View style={[styles.headerTitleBadge, { backgroundColor: sheetContrast.iconChipBg }]}>
+                <Ionicons name="chevron-down" size={14} color={palette.text} accessible={false} />
+              </View>
             </View>
           </MenuView>
           <View
             style={[
-              styles.controlGroup,
-              { backgroundColor: palette.surface, borderColor: palette.border },
+              styles.headerActions,
               hasActivatableLights && styles.controlGroupWithCord,
             ]}
           >
@@ -755,26 +825,33 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
                 if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                 setShareVisible(true);
               }}
-              style={styles.control}
+              style={({ pressed }) => [
+                styles.headerActionButton,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                  boxShadow: surfaceTactileShadow(pressed),
+                },
+                pressed && styles.tactilePressed,
+              ]}
             >
-              {({ pressed }) => (
-                <View style={[styles.controlGlyph, pressed && { backgroundColor: isDarkSurface ? darkTheme.selection : colors.sageSoft }]}>
-                  <Ionicons name="share-outline" size={19} color={palette.text} accessible={false} />
-                </View>
-              )}
+              <Ionicons name="share-outline" size={19} color={palette.text} accessible={false} />
             </Pressable>
-            <View style={[styles.controlDivider, { backgroundColor: palette.border }]} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Personalizar aparência da biblioteca"
               onPress={startEditing}
-              style={styles.control}
+              style={({ pressed }) => [
+                styles.headerActionButton,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                  boxShadow: surfaceTactileShadow(pressed),
+                },
+                pressed && styles.tactilePressed,
+              ]}
             >
-              {({ pressed }) => (
-                <View style={[styles.controlGlyph, pressed && { backgroundColor: isDarkSurface ? darkTheme.selection : colors.sageSoft }]}>
-                  <Ionicons name="color-palette-outline" size={19} color={palette.text} accessible={false} />
-                </View>
-              )}
+              <Ionicons name="color-palette-outline" size={19} color={palette.text} accessible={false} />
             </Pressable>
           </View>
         </View>}
@@ -809,6 +886,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
           isActive={(book) => book.id === activeBookId}
           isNight={isDarkSurface}
           lightsOn={lightsOn}
+          candleLit={candleLit}
           fairyLightsActive={fairyLightsActive}
           dragging={dragging}
           dropPreview={dropPreview}
@@ -869,15 +947,16 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
                 styles.addBookFab,
                 {
                   backgroundColor: palette.accent,
-                  borderColor: palette.border,
+                  borderColor: 'rgba(255, 255, 255, 0.16)',
+                  boxShadow: accentTactileShadow(pressed, 8),
                 },
                 guidedLibrary && tourTargetStyle(isDarkSurface),
-                pressed && styles.pressed,
+                pressed && styles.fabPressed,
               ]}
             >
               <Ionicons
                 name="add"
-                size={25}
+                size={26}
                 color={sheetContrast.onAccent}
                 accessible={false}
               />
@@ -962,7 +1041,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
                 label={dragging.book.title}
               />
             ) : (
-              <ShelfProp propId={dragging.propId} size="regular" lightsOn={lightsOn} animated={false} disableInternalPress />
+              <ShelfProp propId={dragging.propId} size="regular" lightsOn={lightsOn} candleLit={candleLit} animated={false} disableInternalPress />
             )}
           </View>
         </Animated.View>
@@ -977,7 +1056,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
         onClose={() => setShareVisible(false)}
       />
       <LibrarySheet
-        backgroundColor={palette.surface}
+        backgroundColor={isDarkSurface ? palette.background : palette.mutedSurface}
         borderColor={palette.border}
         hasForm={activeSheet?.type === 'rename-library'}
         mutedColor={palette.mutedText}
@@ -987,90 +1066,110 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
         visible={activeSheet !== null}
       >
         {activeSheet?.type === 'add-book' ? (
-          <View style={styles.addBookInset}>
-            <View style={[styles.addBookOptions, { borderColor: palette.border }]}>
-              <SheetAction
-                icon="search-outline"
-                iconChipBg={sheetContrast.iconChipBg}
-                palette={palette}
-                title="Buscar no catálogo"
-                onPress={() => {
-                  const { shelfId, status } = activeSheet;
-                  closeSheet();
-                  router.navigate({ pathname: '/books/catalog', params: { ...(shelfId ? { shelfId } : {}), status, from: guidedLibrary ? 'onboarding' : undefined } });
-                }}
-              />
-              <View style={[styles.addBookDivider, { backgroundColor: palette.border }]} />
-              <SheetAction
-                icon="scan-outline"
-                iconChipBg={sheetContrast.iconChipBg}
-                palette={palette}
-                title="Cadastrar ou escanear"
-                onPress={() => {
-                  const { shelfId, status } = activeSheet;
-                  closeSheet();
-                  router.navigate({ pathname: '/book-scanner', params: { ...(shelfId ? { shelfId } : {}), status, from: guidedLibrary ? 'onboarding' : undefined } });
-                }}
-              />
-              {guidedLibrary && <SheetAction icon="download-outline" iconChipBg={sheetContrast.iconChipBg}
-                palette={palette} title="Importar biblioteca" onPress={() => {
-                  closeSheet();
-                  router.push('/library-import');
-                }} />}
-            </View>
+          <View style={styles.addBookOptions}>
+            <SheetAction
+              icon="search-outline"
+              iconChipBg={sheetContrast.iconChipBg}
+              isNight={isDarkSurface}
+              palette={palette}
+              subtitle="Encontre por título, autor ou ISBN"
+              title="Buscar no catálogo"
+              onPress={() => {
+                const { shelfId, status } = activeSheet;
+                closeSheet();
+                router.navigate({ pathname: '/books/catalog', params: { ...(shelfId ? { shelfId } : {}), status, from: guidedLibrary ? 'onboarding' : undefined } });
+              }}
+            />
+            <SheetAction
+              icon="scan-outline"
+              iconChipBg={sheetContrast.iconChipBg}
+              isNight={isDarkSurface}
+              palette={palette}
+              subtitle="Código de barras, capa física ou manual"
+              title="Escanear ou cadastrar"
+              onPress={() => {
+                const { shelfId, status } = activeSheet;
+                closeSheet();
+                router.navigate({ pathname: '/book-scanner', params: { ...(shelfId ? { shelfId } : {}), status, from: guidedLibrary ? 'onboarding' : undefined } });
+              }}
+            />
+            <SheetAction
+              icon="download-outline"
+              iconChipBg={sheetContrast.iconChipBg}
+              isNight={isDarkSurface}
+              palette={palette}
+              subtitle="Kindle, Skoob ou arquivo CSV"
+              title="Importar biblioteca"
+              onPress={() => {
+                closeSheet();
+                router.push('/library-import');
+              }}
+            />
           </View>
         ) : activeSheet?.type === 'rename-library' ? (
           <View style={styles.renameForm}>
-            <AppTextInput
-              accessibilityLabel="Nome da biblioteca"
-              autoFocus
-              clearButtonMode="while-editing"
-              keyboardAppearance={isDarkSurface ? 'dark' : 'light'}
-              maxLength={LIBRARY_NAME_MAX_LENGTH}
-              onChangeText={setRenameDraft}
-              onSubmitEditing={saveLibraryName}
-              placeholder={DEFAULT_LIBRARY_NAME}
-              placeholderTextColor={palette.mutedText}
-              returnKeyType="done"
-              selectionColor={palette.accent}
-              selectTextOnFocus
-              style={[
-                formFieldStyles.field,
-                isDarkSurface && formFieldStyles.night,
-                styles.renameInput,
-                { borderColor: palette.border, backgroundColor: sheetContrast.inputBg, color: palette.text },
-              ]}
-              value={renameDraft}
-            />
+            <TactileCard
+              compact
+              isNight={isDarkSurface}
+              backgroundColor={palette.surface}
+              borderColor={palette.border}
+              radius={18}
+              style={styles.renameCard}
+            >
+              <View style={styles.renameCardHeader}>
+                <Text style={[styles.renameCardLabel, { color: palette.mutedText }]}>
+                  Nome da estante
+                </Text>
+                {renameDraft.length >= 16 ? (
+                  <Text style={[styles.renameCardCount, { color: palette.mutedText }]}>
+                    {renameDraft.length}/{LIBRARY_NAME_MAX_LENGTH}
+                  </Text>
+                ) : null}
+              </View>
+              <AppTextInput
+                accessibilityLabel="Nome da biblioteca"
+                autoFocus
+                clearButtonMode="while-editing"
+                keyboardAppearance={isDarkSurface ? 'dark' : 'light'}
+                maxLength={LIBRARY_NAME_MAX_LENGTH}
+                onChangeText={setRenameDraft}
+                onSubmitEditing={saveLibraryName}
+                placeholder={DEFAULT_LIBRARY_NAME}
+                placeholderTextColor={palette.mutedText}
+                returnKeyType="done"
+                selectionColor={palette.accent}
+                selectTextOnFocus
+                style={[
+                  formFieldStyles.field,
+                  isDarkSurface && formFieldStyles.night,
+                  styles.renameInput,
+                  { borderColor: palette.border, backgroundColor: sheetContrast.inputBg, color: palette.text },
+                ]}
+                value={renameDraft}
+              />
+            </TactileCard>
             <View style={styles.renameActions}>
               {libraryName ? (
-                <Pressable
-                  accessibilityRole="button"
+                <PrimaryButton
+                  tone="secondary"
+                  isNight={isDarkSurface}
+                  label="Restaurar padrão"
                   onPress={() => {
                     setLibraryName('');
                     setActiveSheet(null);
                     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                   }}
-                  style={({ pressed }) => [
-                    styles.renameSecondaryButton,
-                    { borderColor: palette.border, backgroundColor: sheetContrast.secondaryBg },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={[styles.renameSecondaryLabel, { color: sheetContrast.secondaryText }]}>Restaurar padrão</Text>
-                </Pressable>
+                  style={styles.renameActionFlex}
+                />
               ) : null}
-              <Pressable
-                accessibilityRole="button"
+              <PrimaryButton
+                isNight={isDarkSurface}
+                backgroundColor={palette.accent}
+                textColor={sheetContrast.onAccent}
+                label="Salvar"
                 onPress={saveLibraryName}
-                style={({ pressed }) => [
-                  styles.renamePrimaryButton,
-                  { backgroundColor: palette.accent },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.renamePrimaryLabel, { color: sheetContrast.onAccent }]}>Salvar</Text>
-              </Pressable>
+                style={styles.renameActionFlex}
+              />
             </View>
           </View>
         ) : null}
@@ -1175,26 +1274,47 @@ function PreviewActionDock({
 function SheetAction({
   icon,
   iconChipBg,
+  isNight,
   onPress,
   palette,
+  subtitle,
   title,
 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
   iconChipBg: string;
+  isNight: boolean;
   onPress: () => void;
   palette: LibraryPaletteTokens;
+  subtitle: string;
   title: string;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.sheetAction, { backgroundColor: palette.mutedSurface }, pressed && styles.pressed]}>
-      <View style={[styles.sheetActionIcon, { backgroundColor: iconChipBg }]}>
-        <Ionicons color={palette.accent} name={icon} size={21} accessible={false} />
-      </View>
-      <View style={styles.sheetActionCopy}>
-        <Text style={[styles.sheetActionTitle, { color: palette.text }]}>{title}</Text>
-      </View>
-      <Ionicons color={palette.mutedText} name="chevron-forward" size={18} accessible={false} />
-    </Pressable>
+    <TactileCard
+      compact
+      isNight={isNight}
+      backgroundColor={palette.surface}
+      borderColor={palette.border}
+      radius={18}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. ${subtitle}`}
+        onPress={() => {
+          if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+          onPress();
+        }}
+        style={({ pressed }) => [styles.sheetAction, pressed && styles.pressed]}
+      >
+        <View style={[styles.sheetActionIcon, { backgroundColor: iconChipBg }]}>
+          <Ionicons color={palette.accent} name={icon} size={21} accessible={false} />
+        </View>
+        <View style={styles.sheetActionCopy}>
+          <Text style={[styles.sheetActionTitle, { color: palette.text }]}>{title}</Text>
+          <Text style={[styles.sheetActionSubtitle, { color: palette.mutedText }]}>{subtitle}</Text>
+        </View>
+        <Ionicons color={palette.mutedText} name="chevron-forward" size={17} accessible={false} />
+      </Pressable>
+    </TactileCard>
   );
 }
 
@@ -1210,6 +1330,7 @@ export function Shelf({
   isActive,
   isNight,
   lightsOn,
+  candleLit = true,
   fairyLightsActive,
   dragging,
   dropPreview,
@@ -1238,6 +1359,7 @@ export function Shelf({
   isActive: (book: Book) => boolean;
   isNight: boolean;
   lightsOn: boolean;
+  candleLit?: boolean;
   fairyLightsActive: boolean;
   dragging: DraggingItem | null;
   dropPreview: DropPreview | null;
@@ -1351,6 +1473,7 @@ export function Shelf({
                   viewportSignal={viewportSignal}
                   size="regular"
                   lightsOn={lightsOn}
+                  candleLit={candleLit}
                   disableInternalPress
                   reactionTrigger={propReactions[item.propId] ?? 0}
                 />
@@ -1554,8 +1677,8 @@ const ShelfBookFace = memo(function ShelfBookFace({ book, lean, label }: {
             style={[styles.shelfSpine, { width: spineWidth, height: spineHeight }]}
           />
         ) : (
-          <BookCover instant color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
-            {!book.coverUrl && <Text numberOfLines={4} style={styles.coverTitle}>{book.title}</Text>}
+          <BookCover instant isbn={book.isbn} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
+            <Text numberOfLines={4} style={styles.coverTitle}>{book.title}</Text>
           </BookCover>
         )}
         <View pointerEvents="none" style={[styles.bookRim, showingSpine && styles.spineRim]} />
@@ -1580,41 +1703,40 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  editorTitleWrap: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 3,
+  },
   editorTitle: {
     fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 24,
+    lineHeight: 30,
     textAlign: 'center',
   },
-  editorPill: {
-    minHeight: 36,
-    minWidth: 78,
-    paddingHorizontal: 14,
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
+  editorOrnament: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
   },
-  editorSavePill: {
-    paddingHorizontal: 16,
+  editorOrnamentLine: {
+    width: 18,
+    height: StyleSheet.hairlineWidth,
   },
-  editorPillText: {
-    fontFamily: typography.ui,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  editorSaveText: {
-    fontWeight: '600',
+  editorOrnamentDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
   },
   header: { minHeight: 52, marginHorizontal: 18, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  headerTitleButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 4 },
+  headerTitleButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 4 },
   headerTitle: { flexShrink: 1, textAlign: 'left', fontFamily: typography.editorial, fontSize: 30, lineHeight: 38 },
-  headerTitleChevron: { marginTop: 4 },
+  headerTitleBadge: { width: 24, height: 24, borderRadius: 8, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', marginTop: 3 },
   tourHintInset: { marginHorizontal: 18 },
-  controlGroup: { flexDirection: 'row', alignItems: 'center', borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
-  controlDivider: { width: StyleSheet.hairlineWidth, height: 20, alignSelf: 'center' },
-  control: { width: 44, height: 44, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
-  controlGlyph: { width: 32, height: 32, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerActionButton: { width: 42, height: 42, borderRadius: 14, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  tactilePressed: { opacity: 0.88, transform: [{ translateY: 1 }] },
+  fabPressed: { opacity: 0.9, transform: [{ translateY: 1.5 }] },
   controlGroupWithCord: {
     marginRight: 36,
   },
@@ -1625,19 +1747,19 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   addBookFab: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 8,
-    boxShadow: '0px 8px 20px rgba(10, 8, 6, 0.26)',
   },
   shelfSection: { gap: 6 },
   shelfFooter: { alignItems: 'center', gap: 10, marginTop: 8 },
   singleShelf: { marginHorizontal: 12 },
-  bookRowViewport: { height: spineHeight + 14, zIndex: 2, overflow: 'hidden' },
+  bookRowViewport: { height: spineHeight + 14, zIndex: 2, overflow: 'visible' },
   shelfBoard: { marginTop: -5, zIndex: 1 },
   shelfBoardReceiving: { transform: [{ scaleX: 1.006 }] },
   bookRow: { height: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: SHELF_ITEM_GAP, paddingHorizontal: 14 },
@@ -1670,43 +1792,40 @@ const styles = StyleSheet.create({
   previewDockLabel: { flexShrink: 1, maxWidth: '100%', color: colors.cream, fontSize: 11.5, fontWeight: '500' },
   previewDockPrimaryLabel: { color: colors.sageDark, fontSize: 14.5, fontWeight: '600' },
   renameForm: {
-    paddingTop: 10,
+    paddingTop: 6,
     paddingBottom: 4,
     gap: 14,
   },
+  renameCard: {
+    padding: 14,
+    gap: 10,
+  },
+  renameCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  renameCardLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  renameCardCount: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
   renameInput: {
     fontSize: 16,
+    minHeight: 46,
+    borderRadius: 12,
   },
   renameActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
     gap: 10,
   },
-  renameSecondaryButton: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  renameSecondaryLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  renamePrimaryButton: {
-    minHeight: 44,
-    minWidth: 104,
-    paddingHorizontal: 20,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  renamePrimaryLabel: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '600',
+  renameActionFlex: {
+    flex: 1,
   },
   draggedSourceHidden: {
     position: 'absolute',
@@ -1769,13 +1888,12 @@ const styles = StyleSheet.create({
   cover: { width: SHELF_COVER_WIDTH, height: bookHeight, borderRadius: 5, borderCurve: 'continuous', justifyContent: 'center', padding: 8 },
   coverTitle: { color: colors.ink, backgroundColor: colors.paper, borderRadius: 4, overflow: 'hidden', padding: 5, fontFamily: typography.editorial, fontSize: 12, textAlign: 'center' },
   bookCount: { textAlign: 'center', fontSize: 12 },
-  addBookInset: { paddingTop: 10, paddingBottom: 4 },
-  addBookOptions: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous', overflow: 'hidden' },
-  addBookDivider: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
-  sheetAction: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  sheetActionIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  sheetActionCopy: { flex: 1, gap: 3 },
-  sheetActionTitle: { fontSize: 14, fontWeight: '600' },
+  addBookOptions: { paddingTop: 6, paddingBottom: 4, gap: 10 },
+  sheetAction: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 14, paddingVertical: 12 },
+  sheetActionIcon: { width: 44, height: 44, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  sheetActionCopy: { flex: 1, gap: 2 },
+  sheetActionTitle: { fontSize: 15.5, fontWeight: '600' },
+  sheetActionSubtitle: { fontSize: 12.5, lineHeight: 17 },
   pressed: controls.buttonPressed,
 });
 

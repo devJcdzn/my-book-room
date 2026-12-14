@@ -1,3 +1,4 @@
+import { resolveCatalogCover } from '@/src/services/cover-quality';
 import { extractCoverPalette } from '@/src/services/cover-color';
 import { AlphaType, ColorType, matchFont, PaintStyle, Skia } from '@shopify/react-native-skia';
 import { Image as ExpoImage } from 'expo-image';
@@ -105,7 +106,7 @@ async function decodeTextureWithSkia(uri: string): Promise<THREE.Texture | undef
   }
 }
 
-async function loadTextureReliable(rawUri: string): Promise<THREE.Texture | undefined> {
+export async function loadTextureReliable(rawUri: string): Promise<THREE.Texture | undefined> {
   const localUri = await resolveLocalCachedUri(rawUri);
   // Prefer Skia decode for local/cached files (handles WebP, HEIC, JPEG, PNG and extensionless cache files consistently)
   const skiaTexture = await decodeTextureWithSkia(localUri);
@@ -128,13 +129,17 @@ async function loadTextureReliable(rawUri: string): Promise<THREE.Texture | unde
   }
 }
 
-function acquireTexture(pool: BookTexturePool, key: string, resolve: () => Promise<string | undefined>) {
+function acquireTexture(pool: BookTexturePool, key: string, resolve: () => Promise<string | undefined>, fallback?: string) {
   const existing = pool.get(key);
   if (existing) { existing.count++; return { key, entry: existing }; }
   const entry: Entry = { count: 1, promise: Promise.resolve(undefined) };
   pool.set(key, entry);
   entry.promise = resolve()
-    .then(uri => (uri ? loadTextureReliable(uri) : undefined))
+    .then(async uri => {
+      const texture = uri && await loadTextureReliable(uri);
+      if (texture) return texture;
+      return fallback && fallback !== uri ? loadTextureReliable(fallback) : undefined;
+    })
     .then(texture => {
       if (!texture) return undefined;
       if (!entry.count) { texture.dispose(); return undefined; }
@@ -410,9 +415,10 @@ export function createTexturedBook(book: TexturedBook, pool: BookTexturePool, on
   applyBinding(baseColor);
   const scope = useLibraryStore.persist.getOptions().name?.split('user:')[1] ?? 'guest';
   const coverPhoto = book.artwork?.faces.cover;
+  const catalogSource = () => resolveCatalogCover(catalogCoverUrl, preview ? 'detail' : 'thumbnail', () => disposed);
   const coverSource = coverPhoto
-    ? resolveBookTexture(supabase, scope, coverPhoto).catch(() => catalogCoverUrl)
-    : Promise.resolve(catalogCoverUrl);
+    ? resolveBookTexture(supabase, scope, coverPhoto).catch(() => undefined).then(uri => uri ?? catalogSource())
+    : catalogSource();
   if (coverPhoto || catalogCoverUrl) {
     void coverSource.then(extractCoverPalette).then(palette => {
       if (!palette || disposed) return;
@@ -427,8 +433,8 @@ export function createTexturedBook(book: TexturedBook, pool: BookTexturePool, on
       const photo = book.artwork?.faces[face];
       const catalog = face === 'cover' ? catalogCoverUrl : undefined;
       const texture = photo
-        ? acquireTexture(pool, `${scope}:${photo.version}`, () => face === 'cover' ? coverSource.then(uri => uri ?? catalog) : resolveBookTexture(supabase, scope, photo))
-        : catalog ? acquireTexture(pool, catalog, async () => catalog) : undefined;
+        ? acquireTexture(pool, `${scope}:${photo.version}`, () => face === 'cover' ? coverSource.then(uri => uri ?? catalog) : resolveBookTexture(supabase, scope, photo), catalog)
+        : catalog ? acquireTexture(pool, catalog, () => coverSource, catalog) : undefined;
       if (!texture) continue;
       acquired.push(texture);
       const facePromise = texture.entry.promise.then(map => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   commonBooks,
+  reconcileFeed,
   hasCommonBook,
   visitorPhoto,
   visitorArtwork,
@@ -51,4 +52,18 @@ test('publica apenas versões sincronizadas do dono e reconstrói capas sem cami
   assert.equal(scan?.faces.cover?.storagePath, photo.storagePath);
   assert.equal(scan?.faces.cover?.localUri, undefined);
   assert.equal(scan?.faces.spine, undefined);
+});
+
+test('novidades preservam as páginas carregadas e as curtidas até atualizar', () => {
+  const posts = Array.from({ length: 40 }, (_, i) => ({ id: String(i), liked: i === 1 }));
+  const next = reconcileFeed(posts, 'novo', []);
+  assert.equal(next.posts, posts);
+  assert.equal(next.news, true);
+  assert.equal(reconcileFeed(posts, '0', []).news, false);
+  const moderated = reconcileFeed(posts, '1', ['0', '35']);
+  assert.equal(moderated.news, false);
+  assert.equal(moderated.posts.length, 38);
+  assert.equal(moderated.posts[0].liked, true);
+  assert.equal(moderated.posts.at(-1)?.id, '39');
+  assert.deepEqual(reconcileFeed(posts, null, posts.map(p => p.id)), { posts: [], news: false });
 });

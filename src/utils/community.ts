@@ -83,3 +83,12 @@ export function commonBooks(local: Work[], remote: PublicBook[]) {
     return true;
   });
 }
+
+// Keep the reader's position and local reactions until they request the new page.
+export function reconcileFeed<T extends { id: string }>(posts: T[], latest: string | null, hidden: string[]) {
+  const removed = new Set(hidden);
+  return {
+    posts: removed.size ? posts.filter(post => !removed.has(post.id)) : posts,
+    news: !!latest && !posts.some(post => post.id === latest),
+  };
+}

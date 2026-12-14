@@ -3,12 +3,11 @@ import { MenuView } from '@expo/ui/community/menu';
 import { libraryStyles as lib } from './(tabs)/books';
 import { router, Stack, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { CommunityRoom, type CommunitySnapshot } from '@/src/components/room/community-room';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
-  Action,
   BookRow,
   Identity,
   Like,
@@ -18,9 +17,19 @@ import {
   useCommunityPalette,
   useCommunityImage,
 } from '@/src/components/community';
+import {
+  OwnHandleShareCard,
+  ReaderDirectoryCard,
+  ReaderSearchBar,
+  RecentReadersStrip,
+  clearRecentReaders,
+  loadRecentReaders,
+  rememberRecentReader,
+} from '@/src/components/community-readers';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { BookCover } from '@/src/components/book-cover';
 import { CommunityAccess, chooseProfile } from '@/src/components/community-access';
+import { PrimaryButton } from '@/src/components/primary-button';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { MonthlyWrappedBanner } from '@/src/components/wrapped/monthly-wrapped-banner';
@@ -39,11 +48,14 @@ import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { resolveActiveLibraryPalette } from '@/src/library-palette';
 import { resolveAmbience, type AmbienceMode } from '@/src/types/ambience';
 import { ScreenHeader, ScreenBackButton } from '@/src/components/screen-header';
+import { TactileCard, TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { useAuth } from '@/src/providers/auth-provider';
 import { type Person, social, useCommunity, syncCommunity } from '@/src/services/community';
-import { sanitizePublicCoverUrl, type CommunityLibrary, type PublicSharedLibraryAppearance } from '@/src/services/shared-room-hub';
+import { catalogCover, type CommunityLibrary, type PublicSharedLibraryAppearance } from '@/src/services/shared-room-hub';
 import { HUB_3D_LINK_SHARE_ENABLED } from '@/src/config/features';
 
 import { visitorArtwork, type PublicBook } from '@/src/utils/community';
+import { normalizeCommunityHandle } from '@/src/utils/deep-links';
 import { radii, typography } from '@/src/theme';
 
 type Reader = Person & {
@@ -78,53 +90,127 @@ export default function CommunityScreen() {
   const {
     view = 'search',
     target,
+    handle,
     bookTitle,
     tab: initialTab,
-  } = useLocalSearchParams<{ view: string; target?: string; bookTitle?: string; tab?: string }>();
+  } = useLocalSearchParams<{ view: string; target?: string; handle?: string; bookTitle?: string; tab?: string }>();
   const p = useCommunityPalette(),
     insets = useSafeAreaInsets();
   const { profile, account } = useCommunity();
+  const { username } = useAuth();
   const [noticeTab, setNoticeTab] = useState<'notifications' | 'wrappeds'>(
     initialTab === 'wrappeds' ? 'wrappeds' : 'notifications',
   );
+  const [resolvedTarget, setResolvedTarget] = useState<string | undefined>(target);
+  const [notFound, setNotFound] = useState(false);
+  const effectiveTarget = target ?? resolvedTarget;
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  }, []);
   const [room, setRoom] = useState<CommunitySnapshot>();
   const [reader, setReader] = useState<Reader>();
   const [people, setPeople] = useState<Person[]>([]);
+  const [recentCache, setRecentCache] = useState<{ account: string; items: Person[] }>({ account: '', items: [] });
+  const recentReaders = view === 'search' && account && recentCache.account === account ? recentCache.items : [];
   const [notices, setNotices] = useState<Notice[]>([]);
   const [initialBook, setInitialBook] = useState<PublicBook>();
   const [books, setBooks] = useState<PublicBook[]>([]);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(true),
+    [slow, setSlow] = useState(false),
     [error, setError] = useState(false),
     [more, setMore] = useState(false);
   const request = useRef(0);
+  useEffect(() => {
+    if (view !== 'search' || !account) return;
+    let active = true;
+    void loadRecentReaders(account).then((items) => {
+      if (active) setRecentCache({ account, items });
+    });
+    return () => {
+      active = false;
+    };
+  }, [view, account]);
+  useEffect(() => {
+    if (view !== 'search' || !busy) return;
+    const timer = setTimeout(() => setSlow(true), 2000);
+    return () => clearTimeout(timer);
+  }, [view, busy]);
   const load = useCallback(
     async (offset = 0) => {
       const n = ++request.current;
       setBusy(true);
+      setSlow(false);
       setError(false);
+      setNotFound(false);
       try {
         if (view === 'settings') return;
-        if (!account) throw Error('account');
+        if (!account) {
+          if (['search', 'profile', 'room', 'library', 'notifications'].includes(view)) return;
+          throw Error('account');
+        }
         if (!['profile', 'room', 'library', 'search', 'notifications', 'visitors', 'blocked'].includes(view))
           throw Error();
-        const args = { target, query: query.trim().replace(/^@/, ''), offset };
+
+        let resolvedId = target;
+        if (['profile', 'room', 'library'].includes(view)) {
+          if (!resolvedId && handle) {
+            const cleanHandle = normalizeCommunityHandle(handle);
+            if (!cleanHandle) {
+              if (n === request.current) {
+                setReader(undefined);
+                setRoom(undefined);
+                setBooks([]);
+                setNotFound(true);
+              }
+              return;
+            }
+            if (username && cleanHandle === normalizeCommunityHandle(username)) {
+              resolvedId = account;
+            } else {
+              const matches = await social<Person[]>('search', { query: cleanHandle, offset: 0 }, account);
+              if (n !== request.current) return;
+              const match = matches.find((item) => item.handle?.toLowerCase() === cleanHandle);
+              if (!match) {
+                setReader(undefined);
+                setRoom(undefined);
+                setBooks([]);
+                setNotFound(true);
+                return;
+              }
+              resolvedId = match.id;
+            }
+          }
+          if (!resolvedId) {
+            if (n === request.current) {
+              setReader(undefined);
+              setRoom(undefined);
+              setBooks([]);
+              setNotFound(true);
+            }
+            return;
+          }
+          if (n === request.current) setResolvedTarget(resolvedId);
+        }
+
+        const args = { target: resolvedId, query: query.trim().replace(/^@/, ''), offset };
         if (view === 'room') {
-          const snapshot = await social<CommunitySnapshot>('room', { target }, account);
+          const snapshot = await social<CommunitySnapshot>('room', { target: resolvedId }, account);
           if (n === request.current) setRoom(snapshot);
           return;
         }
         if (view === 'profile' || view === 'library') {
-          const person = await social<Reader>('profile', { target });
+          const person = await social<Reader>('profile', { target: resolvedId });
           if (n !== request.current) return;
           const withArtwork = (book: PublicBook) => ({
             ...book,
-            coverUrl: sanitizePublicCoverUrl(book.coverUrl),
+            coverUrl: catalogCover(book),
             currentPage: book.reading?.currentPage ?? book.currentPage,
             status: book.reading?.status ?? book.status,
             artwork: visitorArtwork(person.id, book.scan),
           });
-          setReader({ ...person, featured: person.featured.map(withArtwork) });
+          setReader({ ...person, featured: person.featured?.map(withArtwork) ?? [] });
           if (view === 'profile') return;
           if (!person.libraryVisible) throw Error('unavailable');
           const rows = await social<PublicBook[]>('books', args);
@@ -133,7 +219,7 @@ export default function CommunityScreen() {
           if (!offset && bookTitle) {
             const selected =
               page.find((b) => b.title === bookTitle) ??
-              (await social<PublicBook[]>('books', { target, query: bookTitle })).find(
+              (await social<PublicBook[]>('books', { target: resolvedId, query: bookTitle })).find(
                 (b) => b.title === bookTitle,
               );
             if (n !== request.current) return;
@@ -165,7 +251,7 @@ export default function CommunityScreen() {
         if (n === request.current) setBusy(false);
       }
     },
-    [query, view, target, account, bookTitle],
+    [query, view, target, handle, username, account, bookTitle],
   );
   useFocusEffect(
     useCallback(() => {
@@ -177,7 +263,7 @@ export default function CommunityScreen() {
     }, [load, query]),
   );
   const refresh = () => void load();
-  const act = (action: string, enabled: boolean, id = target) =>
+  const act = (action: string, enabled: boolean, id = effectiveTarget) =>
     void social(action, { enabled, target: id }).then(refresh).catch(failure);
   const edition = visibleTheme(reader?.profileTheme, reader?.isPlus === true);
   const profileNight = profileIsDark(edition, p.night);
@@ -194,6 +280,18 @@ export default function CommunityScreen() {
           appearance,
         )
       : undefined;
+  if (view === 'profile' && reader && !reader.visible)
+    return (
+      <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 12, gap: 24 }}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <ScreenBackButton isNight={p.night} onPress={goBack} />
+          <Text style={{ color: p.muted }}>Perfil privado</Text>
+          {effectiveTarget !== account && <ReaderOptions night={p.night} id={reader.id} tint={p.accent} />}
+        </View>
+        <Identity person={reader} heading />
+      </ScrollView>
+    );
   if (view === 'profile' && reader)
     return (
       <>
@@ -208,16 +306,20 @@ export default function CommunityScreen() {
           favorites={reader.libraryVisible ? reader.featured : []}
           hero={
             <>
-              {banner.uri && (
+              {banner.source && (
                 <Image
-                  source={{ uri: banner.uri, cacheKey: banner.key }}
+                  source={banner.source}
+                  priority="high"
+                  cachePolicy="memory-disk"
+                  recyclingKey={banner.key}
+                  onError={banner.retry}
                   style={{ position: 'absolute', inset: 0 }}
                   contentFit="cover"
                 />
               )}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <ScreenBackButton isNight={profileNight} palette={profileColors} onPress={() => router.back()} />
-                {target !== account && (
+                <ScreenBackButton isNight={profileNight} palette={profileColors} onPress={goBack} />
+                {effectiveTarget !== account && (
                   <View style={{ backgroundColor: profileColors?.surface ?? p.surface, borderRadius: 24 }}>
                     <ReaderOptions night={profileNight} id={reader.id} tint={profileAccent} />
                   </View>
@@ -231,7 +333,7 @@ export default function CommunityScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>
-                  target === account ? openCommunity('visitors', target) : act('follow', !reader.following)
+                  effectiveTarget === account ? openCommunity('visitors', effectiveTarget) : act('follow', !reader.following)
                 }
                 style={({ pressed }) => ({
                   flex: 1,
@@ -240,7 +342,7 @@ export default function CommunityScreen() {
                   marginRight: 20,
                   borderWidth: 1,
                   borderColor: profileAccent,
-                  backgroundColor: target === account || reader.following ? 'transparent' : profileAccent,
+                  backgroundColor: effectiveTarget === account || reader.following ? 'transparent' : profileAccent,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -250,19 +352,19 @@ export default function CommunityScreen() {
               >
                 <Ionicons
                   name={
-                    target === account ? 'people-outline' : reader.following ? 'checkmark' : 'person-add-outline'
+                    effectiveTarget === account ? 'people-outline' : reader.following ? 'checkmark' : 'person-add-outline'
                   }
                   size={19}
-                  color={target === account || reader.following ? profileAccent : profileBackground}
+                  color={effectiveTarget === account || reader.following ? profileAccent : profileBackground}
                 />
                 <Text
                   style={{
                     fontWeight: '600',
                     fontSize: 16,
-                    color: target === account || reader.following ? profileAccent : profileBackground,
+                    color: effectiveTarget === account || reader.following ? profileAccent : profileBackground,
                   }}
                 >
-                  {target === account ? 'Ver seguidores' : reader.following ? 'Seguindo' : 'Seguir'}
+                  {effectiveTarget === account ? 'Ver seguidores' : reader.following ? 'Seguindo' : 'Seguir'}
                 </Text>
               </Pressable>
               <Like
@@ -270,9 +372,9 @@ export default function CommunityScreen() {
                 liked={reader.liked}
                 count={reader.likes}
                 save={async (enabled) => {
-                  await social('room_like', { target, enabled });
+                  await social('room_like', { target: effectiveTarget, enabled });
                   setReader((old) =>
-                    old && old.id === target && old.liked !== enabled
+                    old && old.id === effectiveTarget && old.liked !== enabled
                       ? { ...old, liked: enabled, likes: old.likes + (enabled ? 1 : -1) }
                       : old,
                   );
@@ -290,14 +392,26 @@ export default function CommunityScreen() {
         />
       </>
     );
-  if (room && target)
+  if (room && effectiveTarget)
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
-        <CommunityRoom room={room} target={target} />
+        <CommunityRoom room={room} target={effectiveTarget} />
       </>
     );
   const count = books.length + people.length + notices.length;
+  const trimmedQuery = query.trim();
+  const handleOpenReader = (person: Person) => {
+    if (view === 'search' && account) {
+      void rememberRecentReader(account, person).then((items) => setRecentCache({ account, items }));
+    }
+    openCommunity('profile', person.id);
+  };
+  const handleClearRecent = () => {
+    if (!account) return;
+    setRecentCache({ account, items: [] });
+    void clearRecentReaders(account);
+  };
   return (
     <View style={{ flex: 1, backgroundColor: theme?.tokens.background ?? p.background }}>
       {appearance && theme && (
@@ -312,7 +426,7 @@ export default function CommunityScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       {theme && appearance && reader ? (
         <View style={[lib.header, { marginTop: insets.top + 14, marginBottom: 14 }]}>
-          <ScreenBackButton isNight={theme.isDarkSurface} onPress={() => router.back()} />
+          <ScreenBackButton isNight={theme.isDarkSurface} onPress={goBack} />
           <Text numberOfLines={1} style={[lib.headerTitle, { flex: 1, color: theme.tokens.text }]}>
             {appearance.libraryName || 'Biblioteca'}
           </Text>
@@ -321,7 +435,51 @@ export default function CommunityScreen() {
         <ScreenHeader
           title={titles[view] || 'Comunidade'}
           isNight={theme?.isDarkSurface ?? p.night}
-          onBack={() => router.back()}
+          onBack={goBack}
+          right={
+            view === 'notifications' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Configurar notificações"
+                onPress={() => {
+                  if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                  router.push({ pathname: '/notifications', params: { from: 'settings' } });
+                }}
+                style={({ pressed }) => [
+                  {
+                    width: 44,
+                    height: 44,
+                    borderRadius: 14,
+                    borderCurve: 'continuous',
+                    backgroundColor: p.surface,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: p.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: [
+                      {
+                        offsetX: 0,
+                        offsetY: 1,
+                        blurRadius: 0,
+                        color: p.night ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.55)',
+                        inset: true,
+                      },
+                      {
+                        offsetX: 0,
+                        offsetY: pressed ? -0.5 : -2,
+                        blurRadius: 0,
+                        color: p.night ? 'rgba(0, 0, 0, 0.36)' : 'rgba(50, 37, 31, 0.14)',
+                        inset: true,
+                      },
+                    ],
+                  },
+                  pressed && { opacity: 0.78, transform: [{ translateY: 1 }] },
+                ]}
+              >
+                <Ionicons name="settings-outline" size={20} color={p.text} accessible={false} />
+              </Pressable>
+            ) : undefined
+          }
         />
       )}
       {view === 'notifications' && (
@@ -336,11 +494,27 @@ export default function CommunityScreen() {
           style={{ marginHorizontal: 20, marginBottom: 8 }}
         />
       )}
+      {view === 'search' && Boolean(account) && (
+        <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, gap: 6 }}>
+          <ReaderSearchBar
+            value={query}
+            onChangeText={setQuery}
+            onSubmit={() => void load()}
+            loading={busy && (Boolean(trimmedQuery) || people.length > 0)}
+          />
+          {busy && slow && (
+            <Text style={{ color: p.muted, fontSize: 12, paddingLeft: 4 }}>
+              Buscando leitores...
+            </Text>
+          )}
+        </View>
+      )}
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={{
           ...(theme ? lib.content : { paddingHorizontal: 20 }),
-          paddingTop: view === 'notifications' ? 14 : 0,
+          paddingTop: view === 'notifications' ? 14 : view === 'search' ? 4 : 0,
           paddingBottom: insets.bottom + 40,
           gap: 14,
         }}
@@ -362,21 +536,49 @@ export default function CommunityScreen() {
             icon="person-outline"
             onPress={() => router.push('/account')}
           />
+        ) : view === 'search' && !account ? (
+          <ReadingEmptyState
+            isNight={p.night}
+            emblemIcon="people-outline"
+            title="Entre para encontrar leitores"
+            description="Conecte sua conta para buscar amigos pelo nome ou @ e explorar bibliotecas públicas."
+            label="Entrar na conta"
+            icon="person-outline"
+            onPress={() => router.push('/account')}
+          />
+        ) : ['profile', 'room', 'library'].includes(view) && !account ? (
+          <ReadingEmptyState
+            isNight={p.night}
+            emblemIcon={view === 'room' ? 'home-outline' : view === 'library' ? 'library-outline' : 'person-outline'}
+            title={
+              view === 'room'
+                ? 'Entre para visitar este cantinho'
+                : view === 'library'
+                  ? 'Entre para ver esta biblioteca'
+                  : 'Entre para ver este perfil'
+            }
+            description="Conecte sua conta para abrir links compartilhados da comunidade."
+            label="Entrar na conta"
+            icon="person-outline"
+            onPress={() => router.push('/account')}
+          />
+        ) : notFound ? (
+          <ReadingEmptyState
+            isNight={p.night}
+            emblemIcon="person-outline"
+            title="Leitor não encontrado"
+            description="Confira o link ou procure pelo @ do leitor na comunidade."
+            label="Explorar leitores"
+            icon="search-outline"
+            onPress={() => router.replace({ pathname: '/community', params: { view: 'search' } })}
+          />
         ) : (
           <>
-            {view === 'search' && (
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                autoCapitalize="none"
-                placeholder="Nome ou @usuário"
-                placeholderTextColor={p.muted}
-                style={{
-                  backgroundColor: p.surface,
-                  color: p.text,
-                  padding: 14,
-                  borderRadius: radii.medium,
-                }}
+            {view === 'search' && !trimmedQuery && recentReaders.length > 0 && (
+              <RecentReadersStrip
+                readers={recentReaders}
+                onSelect={handleOpenReader}
+                onClear={handleClearRecent}
               />
             )}
             {appearance && theme && books.length > 0 ? (
@@ -391,37 +593,73 @@ export default function CommunityScreen() {
             ) : (
               books.map((book) => <BookRow key={book.id} book={book} />)
             )}
+            {view === 'search' && people.length > 0 && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ color: p.muted, fontSize: 13, fontWeight: '600' }}>
+                  {trimmedQuery ? 'Resultados' : 'Leitores na comunidade'}
+                </Text>
+                <Text style={{ color: p.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>
+                  {people.length} {people.length === 1 ? 'leitor' : 'leitores'}
+                </Text>
+              </View>
+            )}
             {people.map((person) =>
               view === 'blocked' ? (
-                <Action
+                <ReaderDirectoryCard
                   key={person.id}
-                  label={'Desbloquear ' + person.name}
-                  onPress={() => act('block', false, person.id)}
+                  person={person}
+                  actionLabel="Desbloquear"
+                  onAction={() => act('block', false, person.id)}
                 />
               ) : (
-                <Identity key={person.id} person={person} />
+                <ReaderDirectoryCard
+                  key={person.id}
+                  person={person}
+                  onPress={() => handleOpenReader(person)}
+                />
               ),
             )}
-            {notices.map((n) => (
-              <Identity
-                key={n.kind + n.person.id + n.post}
-                person={n.person}
-                detail={
-                  { follow: 'começou a seguir você', room: 'curtiu seu cantinho', like: 'curtiu sua publicação' }[
-                    n.kind
-                  ]
-                }
-              />
+            {notices.map((n, index) => (
+              <View key={n.kind + n.person.id + (n.post ?? '')}>
+                {index > 0 ? (
+                  <View
+                    style={{
+                      height: StyleSheet.hairlineWidth,
+                      backgroundColor: p.night ? 'rgba(255, 246, 232, 0.08)' : 'rgba(50, 37, 31, 0.08)',
+                      marginBottom: 14,
+                    }}
+                  />
+                ) : null}
+                <Identity
+                  person={n.person}
+                  detail={
+                    { follow: 'começou a seguir você', room: 'curtiu seu cantinho', like: 'curtiu sua publicação' }[
+                      n.kind
+                    ]
+                  }
+                />
+              </View>
             ))}
-            {busy ? (
-              <ActivityIndicator color={p.accent} />
+            {busy && count === 0 ? (
+              <ActivityIndicator color={p.accent} style={{ marginVertical: 20 }} />
             ) : error ? (
-              <Action label="Indisponível. Tentar novamente" onPress={refresh} />
+              <TactileCard isNight={p.night} compact style={{ padding: 18, gap: 12, alignItems: 'center' }}>
+                <Ionicons name="alert-circle-outline" size={24} color={p.accent} accessible={false} />
+                <Text style={{ color: p.text, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>
+                  {view === 'search' ? 'Não foi possível buscar leitores.' : 'Indisponível no momento.'}
+                </Text>
+                <PrimaryButton
+                  label="Tentar novamente"
+                  tone="secondary"
+                  isNight={p.night}
+                  onPress={refresh}
+                />
+              </TactileCard>
             ) : !count ? (
               <ReadingEmptyState
                 isNight={p.night}
-                {...emptyState(view, query.trim())}
-                {...(query.trim()
+                {...emptyState(view, trimmedQuery)}
+                {...(trimmedQuery
                   ? {
                       label: 'Limpar busca',
                       icon: 'close-outline' as const,
@@ -432,8 +670,17 @@ export default function CommunityScreen() {
                   : {})}
               />
             ) : more ? (
-              <Action label="Ver mais" onPress={() => void load(count)} />
+              <PrimaryButton
+                label="Ver mais"
+                tone="secondary"
+                isNight={p.night}
+                loading={busy && count > 0}
+                onPress={() => void load(count)}
+              />
             ) : null}
+            {view === 'search' && !trimmedQuery && !error && !(busy && count === 0) && (
+              <OwnHandleShareCard />
+            )}
           </>
         )}
       </ScrollView>
@@ -551,16 +798,13 @@ function CommunitySettings() {
         {
           icon: 'eye-off-outline' as const,
           title: 'Cantinho e perfil',
-          detail: 'Seu cantinho e biblioteca ficam ocultos. Nome e foto só aparecem quando você interage.',
+          detail: 'Na busca, só aparecem foto, nome, @ e bio. Cantinho, biblioteca e métricas ficam ocultos.',
         },
       ];
   const card = {
     backgroundColor: p.surface,
-    borderColor: p.border,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.large,
-    borderCurve: 'continuous' as const,
-    overflow: 'hidden' as const,
+    ...tactileReliefStyle(p.night, { borderColor: p.border }),
   };
   const row = {
     flexDirection: 'row' as const,
@@ -610,6 +854,7 @@ function CommunitySettings() {
       <View style={{ gap: 10 }}>
         <Text accessibilityRole="header" style={sectionTitle}>Visibilidade na comunidade</Text>
         <View style={card}>
+          <TactileTopSheen isNight={p.night} />
           <View style={row}>
             <View style={iconBox}>
               <Ionicons
@@ -658,6 +903,7 @@ function CommunitySettings() {
 
       {profile.visible && (
         <View style={card}>
+          <TactileTopSheen isNight={p.night} />
           <View style={row} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
             <View style={iconBox}>
               <Ionicons name="library-outline" size={19} color={p.accent} accessible={false} />
@@ -712,6 +958,7 @@ function CommunitySettings() {
       <View style={{ gap: 10 }}>
         <Text accessibilityRole="header" style={sectionTitle}>Seu perfil</Text>
         <View style={card}>
+          <TactileTopSheen isNight={p.night} />
           {linkRow('person-outline', 'Ver meu perfil', () => router.navigate('/(tabs)/profile'))}
           {profile.visible && (
             <>
@@ -725,6 +972,7 @@ function CommunitySettings() {
       </View>
 
       <View style={card}>
+        <TactileTopSheen isNight={p.night} />
         {linkRow('ban-outline', 'Leitores bloqueados', () => openCommunity('blocked'))}
       </View>
     </View>
@@ -836,15 +1084,15 @@ function CommunityWrappedsSection() {
           </View>
 
           <View
-            style={{
-              backgroundColor: p.surface,
-              borderColor: p.border,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderRadius: radii.large,
-              borderCurve: 'continuous',
-              overflow: 'hidden',
-            }}
+            style={[
+              {
+                backgroundColor: p.surface,
+                borderRadius: radii.large,
+              },
+              tactileReliefStyle(p.night, { borderColor: p.border }),
+            ]}
           >
+            <TactileTopSheen isNight={p.night} />
             {group.months.map((monthKey, index) => {
               const wrapped = wrappedByMonth.get(monthKey);
               if (!wrapped) return null;

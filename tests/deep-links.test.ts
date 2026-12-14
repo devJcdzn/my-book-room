@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { deepLinkDestination, canResumeDeepLink, widgetNavigationState, widgetContainerState } from '../src/utils/deep-links';
+import {
+  buildAppCommunityLink,
+  buildAppCommunityShareMessage,
+  canResumeDeepLink,
+  deepLinkDestination,
+  normalizeCommunityHandle,
+  widgetContainerState,
+  widgetNavigationState,
+} from '../src/utils/deep-links';
 
 test('HTTPS and legacy links resolve to the same destination with query parameters', () => {
   for (const link of ['https://nooklyapp.site/app/book-progress?bookId=123',
@@ -132,5 +140,55 @@ test('atalho restaura dentro do __root real do Expo, sem deixar open-link preso'
     assert.equal(next.routes[0].key, root.routes[0].key);
     assert.equal(next.routes[0].state.routes[0].name, '(tabs)');
     assert.ok(!next.routes[0].state.routes.some((route: { name: string }) => route.name === 'open-link'));
+  }
+});
+
+test('community handle links resolve to profile, room and library routes and validate handles', () => {
+  assert.equal(normalizeCommunityHandle('  @Maria_Leitora '), 'maria_leitora');
+  assert.equal(normalizeCommunityHandle('a'), undefined);
+  assert.equal(normalizeCommunityHandle('maria/leitora'), undefined);
+
+  assert.equal(buildAppCommunityLink('@Maria_Leitora'), 'https://nooklyapp.site/app/@maria_leitora');
+  assert.equal(buildAppCommunityLink('maria', 'room'), 'https://nooklyapp.site/app/@maria/room');
+  assert.equal(buildAppCommunityLink('maria', 'library'), 'https://nooklyapp.site/app/@maria/library');
+  assert.equal(
+    buildAppCommunityShareMessage('maria', 'room')?.message,
+    'Visite meu cantinho de leitura no Nookly: https://nooklyapp.site/app/@maria/room',
+  );
+
+  for (const link of [
+    'https://nooklyapp.site/app/@Maria_Leitora',
+    'https://www.nooklyapp.site/app/@Maria_Leitora/',
+    'mybookroom:///@maria_leitora',
+    'mybookroom://@maria_leitora',
+  ]) {
+    assert.equal(deepLinkDestination(link), '/community?view=profile&handle=maria_leitora', link);
+  }
+
+  for (const link of [
+    'https://nooklyapp.site/app/@maria/room',
+    'mybookroom://@maria/room',
+    'mybookroom:///@maria/room',
+  ]) {
+    assert.equal(deepLinkDestination(link), '/community?view=room&handle=maria', link);
+  }
+
+  assert.equal(
+    deepLinkDestination('https://nooklyapp.site/app/@maria/library?bookTitle=Dom%20Casmurro'),
+    '/community?view=library&handle=maria&bookTitle=Dom+Casmurro',
+  );
+  assert.equal(
+    deepLinkDestination('https://nooklyapp.site/app/community?view=profile&handle=maria'),
+    '/community?view=profile&handle=maria',
+  );
+
+  for (const invalid of [
+    'https://nooklyapp.site/app/@a',
+    'https://nooklyapp.site/app/@maria/settings',
+    'https://nooklyapp.site/app/community?view=hacked',
+    'https://nooklyapp.site/app/community?view=profile&handle=bad/handle',
+    'https://nooklyapp.site/app/@maria:pass/room',
+  ]) {
+    assert.equal(deepLinkDestination(invalid), undefined, invalid);
   }
 });

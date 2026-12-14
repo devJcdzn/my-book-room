@@ -1218,7 +1218,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
             {props.onShare && roomControl('Compartilhar quarto', 'share-outline', props.onShare)}
           </View>
         </View>
-      ) : panelOpen ? <RoomEditorPanel posterBookId={props.posterBookId} unlockedCollection={props.unlockedCollection} onUnlockTargetHandled={props.onUnlockTargetHandled} isNight onClose={closeEdit} panelHeight={editorPanelHeight} progress={editorPanelProgress} onPanelOpen={handleEditorPanelOpen} /> : null}
+      ) : panelOpen ? <RoomEditorPanel posterBookId={props.posterBookId} unlockedCollection={props.unlockedCollection} onUnlockTargetHandled={props.onUnlockTargetHandled} isNight={isNight} onClose={closeEdit} panelHeight={editorPanelHeight} progress={editorPanelProgress} onPanelOpen={handleEditorPanelOpen} /> : null}
 
     </View>
   );

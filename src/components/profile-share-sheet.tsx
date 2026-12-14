@@ -9,6 +9,7 @@ import {
   Platform,
   useWindowDimensions,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -28,6 +29,7 @@ import { captureShareImage, shareToInstagramOrSystem } from '@/src/services/shar
 import type { Profile } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
+import { buildAppCommunityShareMessage } from '@/src/utils/deep-links';
 
 export const PROFILE_METRIC_TONES = {
   completed: {
@@ -84,7 +86,6 @@ export function ProfileShareSheet({
   const palette = profilePalette(edition);
   const dark = profileIsDark(edition, isNight);
   const surface = palette?.surface ?? (dark ? darkTheme.surface : colors.paper);
-  const softSurface = palette?.bg ?? (dark ? darkTheme.surfaceElevated : colors.softFill);
   const ink = palette?.ink ?? (dark ? darkTheme.text : colors.ink);
   const muted = palette?.muted ?? (dark ? darkTheme.textMuted : colors.muted);
   const line = palette?.line ?? (dark ? darkTheme.border : colors.line);
@@ -130,6 +131,45 @@ export function ProfileShareSheet({
       setBusy(null);
       setFeedback({ kind: 'error', text: 'Não foi possível gerar a imagem agora. Tente novamente.' });
     }
+  };
+
+  const handleShareLink = () => {
+    if (busy) return;
+    if (Platform.OS === 'ios') void Haptics.selectionAsync();
+    setFeedback(null);
+    if (!user) {
+      onClose();
+      router.push('/account');
+      return;
+    }
+    const sharePayload = username ? buildAppCommunityShareMessage(username, 'profile') : undefined;
+    if (!sharePayload) {
+      showAlert(
+        'Escolha seu @',
+        'Defina um @ no perfil para compartilhar o link direto do seu perfil.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Definir @',
+            onPress: () => {
+              onClose();
+              router.push('/edit-profile');
+            },
+          },
+        ],
+      );
+      return;
+    }
+    runAfterDismiss(async () => {
+      try {
+        await Share.share(
+          { message: sharePayload.message, title: sharePayload.title },
+          { subject: sharePayload.title },
+        );
+      } catch {
+        // Cancelado ou indisponível no dispositivo.
+      }
+    });
   };
 
   const handlePostToFeed = () => {
@@ -200,26 +240,45 @@ export function ProfileShareSheet({
             }}
           />
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Publicar perfil no feed da comunidade"
-            disabled={Boolean(busy)}
-            onPress={handlePostToFeed}
-            style={({ pressed }) => [
-              styles.secondaryBtn,
-              { backgroundColor: softSurface, borderColor: line },
-              pressed && styles.pressed,
-            ]}
-          >
-            {busy === 'feed' ? (
-              <ActivityIndicator size="small" color={accent} />
-            ) : (
-              <Ionicons name="paper-plane-outline" size={17} color={accent} accessible={false} />
-            )}
-            <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
-              Postar no feed
-            </Text>
-          </Pressable>
+          <View style={styles.secondaryRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Compartilhar link do perfil"
+              disabled={Boolean(busy)}
+              onPress={handleShareLink}
+              style={({ pressed }) => [
+                styles.secondaryAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="link-outline" size={16} color={accent} accessible={false} />
+              <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
+                Enviar link
+              </Text>
+            </Pressable>
+
+            <View style={[styles.secondaryDivider, { backgroundColor: line }]} accessible={false} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Publicar perfil no feed da comunidade"
+              disabled={Boolean(busy)}
+              onPress={handlePostToFeed}
+              style={({ pressed }) => [
+                styles.secondaryAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              {busy === 'feed' ? (
+                <ActivityIndicator size="small" color={accent} />
+              ) : (
+                <Ionicons name="paper-plane-outline" size={15} color={accent} accessible={false} />
+              )}
+              <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
+                Postar no feed
+              </Text>
+            </Pressable>
+          </View>
         </View>
       )}
       borderColor={palette?.line}
@@ -395,6 +454,7 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
           ]}>
             {favoriteBooks.slice(0, 3).map((book, index) => (
               <BookCover
+                quality="shelf"
                 key={book.id}
                 color={book.coverColor}
                 coverUrl={book.coverUrl}
@@ -600,22 +660,29 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   },
   actionsWrap: {
     paddingTop: 6,
-    gap: 10,
+    gap: 8,
   },
-  secondaryBtn: {
-    minHeight: 48,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
+  secondaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
+  },
+  secondaryAction: {
+    flex: 1,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  secondaryDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 18,
   },
   secondaryBtnText: {
     fontFamily: typography.ui,
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: '600',
     includeFontPadding: false,
   },

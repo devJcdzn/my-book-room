@@ -41,7 +41,7 @@ O caminho curto `/reservar-usuario` é um rewrite da Vercel; no servidor local d
 
 ## Lista do Beta Android
 
-A subpage `/android` (`landing/android.html`) recebe e-mails de contas Google Play para o Beta Android e grava na tabela `android_beta_waitlist` por meio da Edge Function `android-beta-waitlist` (`supabase/functions/android-beta-waitlist/index.ts`). A migration está em `supabase/migrations/20261213000600_android_beta_waitlist.sql`; aplique-a no Supabase e publique a função com:
+A subpage `/android` (`landing/android.html`) recebe e-mails de contas Google Play para o Beta Android e grava na tabela `android_beta_waitlist` por meio da Edge Function `android-beta-waitlist` (`supabase/functions/android-beta-waitlist/index.ts`). A lista mantém WhatsApp, X ou Instagram como preferências opcionais, e o e-mail como contato para o convite. Nenhum email é enviado automaticamente após o cadastro. O recadastro no mesmo navegador recupera a escolha por um token de sessão; em outro navegador, a página confirma com segurança que o email já está inscrito, sem revelar @, emitir token ou enviar mensagem. A migration `20261214000400_android_beta_preference_access.sql` é legado já aplicado e não é usada pelo fluxo atual. Aplique as migrations necessárias e publique a função com:
 
 ```bash
 npx supabase db push
@@ -49,6 +49,10 @@ npx supabase functions deploy android-beta-waitlist
 ```
 
 Para encerrar as inscrições sem alterar código, defina o segredo `ANDROID_BETA_CLOSED=true` nas secrets do Supabase. No servidor local do README, abra `/android.html` diretamente (o caminho curto `/android` é um rewrite da Vercel).
+
+Após a inscrição, a pessoa pode escolher WhatsApp, X ou Instagram; os @ ficam salvos junto à preferência. O webhook `ANDROID_BETA_DISCORD_WEBHOOK_URL` recebe cada nova inscrição e cada preferência alterada, com e-mail, origem, canal e @ quando houver. O aviso de WhatsApp representa uma escolha, não confirma entrada no grupo.
+
+O projeto separado `nookly-android-beta-ops` envia individualmente convites personalizados por MillionSend apenas para endereços explícitos fornecidos no pedido. Antes do envio, o usuário deve adicioná-los aos testadores do Play Console. A prévia mascara os endereços e o envio só acontece com `--send`; não há consulta à lista de espera nem automação acionada pelo cadastro. Configure a chave restrita e o remetente no `.env` privado do utilitário, nunca na landing, na Edge Function ou neste repositório.
 
 ## Atribuição orgânica
 

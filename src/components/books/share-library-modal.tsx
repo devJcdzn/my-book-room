@@ -2,10 +2,13 @@ import { useShareExport } from '@/src/hooks/use-share-export';
 import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -22,6 +25,9 @@ import {
 } from '@/src/components/books/library-share-card';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { showAlert } from '@/src/components/app-dialog';
+import { useAuth } from '@/src/providers/auth-provider';
+import { buildAppCommunityShareMessage } from '@/src/utils/deep-links';
 import {
   ShareRoomLinkBody,
   ShareRoomLinkFooter,
@@ -39,6 +45,7 @@ import {
 } from '@/src/services/share-room';
 import {
   collectionShelves,
+  mainLibraryBooks,
   useLibraryStore,
   type CollectionId,
   type ShelfBooks,
@@ -75,10 +82,11 @@ export function ShareLibraryModal({
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { user, username } = useAuth();
+  const pendingLinkShare = useRef<{ message: string; title: string } | null>(null);
   const storedBooks = useLibraryStore((state) => state.books);
   const readingShelves = useLibraryStore((state) => state.readingShelves);
   const completedShelves = useLibraryStore((state) => state.completedShelves);
-  const wantToReadShelves = useLibraryStore((state) => state.wantToReadShelves);
   const libraryPropPlacements = useLibraryStore((state) => state.libraryPropPlacements);
   const collections = useLibraryStore((state) => state.collections);
   const favoriteBookIds = useLibraryStore((state) => state.favoriteBookIds);
@@ -119,10 +127,11 @@ export function ShareLibraryModal({
     themePresetId,
   ]);
 
+  const mainBooks = useMemo(() => mainLibraryBooks(storedBooks), [storedBooks]);
   const mainName = libraryName?.trim() || 'Biblioteca';
   const libraryOptions = useMemo(() => {
-    const mainCount = storedBooks.length;
-    const favoritesCount = storedBooks.filter((book) => book.isFavorite).length;
+    const mainCount = mainBooks.length;
+    const favoritesCount = storedBooks.filter((book) => book.isFavorite && book.status !== 'want-to-read').length;
     const wantToReadCount = storedBooks.filter((book) => book.status === 'want-to-read').length;
     const options: { id: ShareLibraryId; label: string; count: number }[] = [];
 
@@ -140,7 +149,7 @@ export function ShareLibraryModal({
       options.push({ id: fallbackId, label: fallbackLabel, count: 0 });
     }
     return options;
-  }, [activeCollection, mainName, storedBooks]);
+  }, [activeCollection, mainBooks.length, mainName, storedBooks]);
 
   const [selectedLibrary, setSelectedLibrary] = useState<ShareLibraryId>(activeCollection ?? 'main');
   const effectiveLibrary: ShareLibraryId = libraryOptions.some((opt) => opt.id === selectedLibrary)
@@ -153,7 +162,7 @@ export function ShareLibraryModal({
     const resolvedLayout: ShelfBooks = isInitialLibrary
       ? layout
       : effectiveLibrary === 'main'
-        ? { books: storedBooks, readingShelves, completedShelves, wantToReadShelves }
+        ? { books: mainBooks, readingShelves, completedShelves, wantToReadShelves: [] }
         : collectionShelves(effectiveLibrary, storedBooks, collections?.[effectiveLibrary]?.rows);
     const resolvedPlacements = isInitialLibrary
       ? placements
@@ -191,11 +200,11 @@ export function ShareLibraryModal({
     layout,
     libraryPropPlacements,
     mainAppearance,
+    mainBooks,
     mainName,
     placements,
     readingShelves,
     storedBooks,
-    wantToReadShelves,
   ]);
 
   const selectedAppearance = selectedData.appearance;
@@ -302,9 +311,61 @@ export function ShareLibraryModal({
     );
   };
 
+  const handleShareLibraryLink = () => {
+    if (busy) return;
+    if (Platform.OS === 'ios') void Haptics.selectionAsync();
+    if (!user) {
+      showAlert('Conecte sua conta', 'Entre na sua conta para gerar um link da sua biblioteca.', [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Entrar',
+          onPress: () => {
+            handleClose();
+            router.push('/account');
+          },
+        },
+      ]);
+      return;
+    }
+    const sharePayload = username ? buildAppCommunityShareMessage(username, 'library') : undefined;
+    if (!sharePayload) {
+      showAlert('Escolha seu @', 'Defina um @ no perfil para compartilhar o link da sua biblioteca.', [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Definir @',
+          onPress: () => {
+            handleClose();
+            router.push('/edit-profile');
+          },
+        },
+      ]);
+      return;
+    }
+    if (Platform.OS === 'ios') {
+      pendingLinkShare.current = { message: sharePayload.message, title: sharePayload.title };
+      handleClose();
+      return;
+    }
+    void Share.share(
+      { message: sharePayload.message, title: sharePayload.title },
+      { subject: sharePayload.title },
+    ).catch(() => undefined);
+  };
+
   return (
     <LibrarySheet
-      onDismiss={() => void sharing.onDismiss()}
+      onDismiss={() => {
+        const pendingLink = pendingLinkShare.current;
+        pendingLinkShare.current = null;
+        if (pendingLink) {
+          void Share.share(
+            { message: pendingLink.message, title: pendingLink.title },
+            { subject: pendingLink.title },
+          ).catch(() => undefined);
+          return;
+        }
+        void sharing.onDismiss();
+      }}
       visible={visible && !sharing.hidden}
       height={sheetHeight}
       title="Compartilhar"
@@ -385,6 +446,18 @@ export function ShareLibraryModal({
             textColor={sheetContrast.onAccent}
             onPress={() => { void handleShare(); }}
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Compartilhar link da biblioteca"
+            disabled={busy}
+            onPress={handleShareLibraryLink}
+            style={({ pressed }) => [styles.linkShareBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="link-outline" size={15} color={sheetAccent} accessible={false} />
+            <Text style={[styles.linkShareLabel, { color: sheetText }]}>
+              Enviar link da biblioteca
+            </Text>
+          </Pressable>
         </View>
       )}
     >
@@ -580,8 +653,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   footerWrap: {
-    gap: 8,
+    gap: 6,
     paddingTop: 10,
+  },
+  linkShareBtn: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+  },
+  linkShareLabel: {
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   errorText: {
     fontSize: 12,

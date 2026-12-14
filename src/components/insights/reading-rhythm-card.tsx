@@ -1,4 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
+import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { radii, typography } from '@/src/theme';
@@ -62,7 +63,8 @@ export function ReadingRhythmCard({
       : null;
 
   return (
-    <View style={[styles.card, { backgroundColor: surface }]}>
+    <View style={[styles.card, { backgroundColor: surface }, tactileReliefStyle(night, { borderColor: border })]}>
+      <TactileTopSheen isNight={night} />
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>
           Ritmo e constância

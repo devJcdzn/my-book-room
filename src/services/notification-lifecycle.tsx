@@ -1,12 +1,14 @@
 import { router, usePathname, useRootNavigationState } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { showAlert } from "@/src/components/app-dialog";
 import { useAuth } from "@/src/providers/auth-provider";
 import { ACCOUNT_SYNC_ENABLED } from "@/src/config/features";
 import { useLibraryStore } from "@/src/store/library-store";
 import { receiveDeepLink } from "./deep-links";
 import {
   notificationsModule,
+  notificationPermission,
   notificationScope,
   reconcileNotifications,
   useNotifications,
@@ -22,6 +24,29 @@ export function NotificationLifecycle() {
   const status = useLibraryStore(state => state.onboardingStatus);
   const pathname = usePathname();
   const root = useRootNavigationState();
+  const remindAfter = useNotifications(state => state.remindAfter);
+  useEffect(() => {
+    if (!remindAfter || !root?.key || isLoading || !hydrated || !notificationHydrated ||
+        reward || paywall || status !== "completed" || pathname !== "/") return;
+    let active = true;
+    const suggest = async () => {
+      const state = useNotifications.getState();
+      if (!state.remindAfter || Date.now() < state.remindAfter) return;
+      const permission = await notificationPermission().catch(() => undefined);
+      if (!active || !permission || !useNotifications.getState().remindAfter || AppState.currentState !== "active") return;
+      useNotifications.setState({ remindAfter: undefined });
+      if (permission === "granted" || permission === "unavailable") return;
+      showAlert("Ativar notificações?", "Escolha seus lembretes de leitura e avisos da comunidade.", [
+        { text: "Agora não", style: "cancel" },
+        { text: "Configurar", onPress: () => router.push({ pathname: "/notifications", params: { from: "settings" } }) },
+      ]);
+    };
+    const timer = setTimeout(suggest, 1000);
+    const listener = AppState.addEventListener("change", state => {
+      if (state === "active") suggest();
+    });
+    return () => { active = false; clearTimeout(timer); listener.remove(); };
+  }, [remindAfter, root?.key, isLoading, hydrated, notificationHydrated, reward, paywall, status, pathname]);
   useEffect(() => {
     if (!isLoading && hydrated && notificationHydrated && paywall && !reward
       && invitation !== 'pending' && ['completed', 'skipped'].includes(status) && root?.key
@@ -92,7 +117,7 @@ export function NotificationLifecycle() {
           const request = value.notification.request;
           const data = request.content.data ?? {};
           if (
-            !["reading-reminder", "monthly-retrospective"].includes(
+            !["reading-reminder", "monthly-retrospective", "community"].includes(
               String(data?.kind),
             )
           )
@@ -106,6 +131,10 @@ export function NotificationLifecycle() {
             (data.ownerId && data.ownerId !== user?.id)
           )
             return;
+          if (data.kind === "community" && user?.id && data.ownerId === user.id) {
+            router.push({ pathname: "/community", params: { view: "notifications" } });
+            return;
+          }
           if (typeof data.url === "string") {
             const path = await receiveDeepLink(data.url);
             if (active && path === "/open-link") router.replace("/open-link");

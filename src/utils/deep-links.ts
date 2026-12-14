@@ -1,25 +1,96 @@
+export const APP_DEEP_LINK_BASE = 'https://nooklyapp.site/app';
+export type AppCommunitySection = 'profile' | 'room' | 'library';
+
+const COMMUNITY_HANDLE_PATTERN = /^[a-z0-9._-]{2,32}$/;
+const COMMUNITY_VIEWS = new Set([
+  'profile', 'room', 'library', 'search', 'notifications', 'settings', 'visitors', 'blocked',
+]);
+
+export function normalizeCommunityHandle(input?: string | null): string | undefined {
+  const normalized = input?.trim().replace(/^@+/, '').toLowerCase();
+  if (!normalized || !COMMUNITY_HANDLE_PATTERN.test(normalized)) return undefined;
+  return normalized;
+}
+
+export function buildAppCommunityLink(
+  handle: string,
+  section: AppCommunitySection = 'profile',
+): string | undefined {
+  const clean = normalizeCommunityHandle(handle);
+  if (!clean) return undefined;
+  if (section === 'profile') return `${APP_DEEP_LINK_BASE}/@${clean}`;
+  return `${APP_DEEP_LINK_BASE}/@${clean}/${section}`;
+}
+
+export function buildAppCommunityShareMessage(
+  handle: string,
+  section: AppCommunitySection = 'profile',
+): { url: string; message: string; title: string } | undefined {
+  const url = buildAppCommunityLink(handle, section);
+  if (!url) return undefined;
+  if (section === 'room') {
+    return {
+      url,
+      title: 'Meu cantinho no Nookly',
+      message: `Visite meu cantinho de leitura no Nookly: ${url}`,
+    };
+  }
+  if (section === 'library') {
+    return {
+      url,
+      title: 'Minha biblioteca no Nookly',
+      message: `Veja minha biblioteca no Nookly: ${url}`,
+    };
+  }
+  return {
+    url,
+    title: 'Meu perfil no Nookly',
+    message: `Veja meu perfil de leitura no Nookly: ${url}`,
+  };
+}
+
 const routes = new Set([
   '/', '/books', '/books/catalog', '/books/appearance', '/diary', '/diary/note',
   '/diary/collection', '/profile', '/activity', '/account', '/settings', '/edit-profile',
   '/customize-room', '/book-collection', '/book-journal', '/book-progress',
   '/book-scanner', '/add-book', '/reading-goals', '/reading-goal', '/reading-insights',
   '/monthly-wrapped', '/wrapped-history', '/reading-timer', '/reading-session', '/reading-log',
-  '/book-completion-activity', '/plus',
+  '/book-completion-activity', '/plus', '/community',
 ]);
 
 // Only published app routes are accepted; website pages and OAuth codes aren't queued.
 export function deepLinkDestination(input: string): string | undefined {
   try {
     const url = new URL(input, 'mybookroom://');
+    if (url.username || url.password) return;
     let path: string;
     if (url.protocol === 'https:' && ['nooklyapp.site', 'www.nooklyapp.site'].includes(url.hostname)) {
       if (!url.pathname.startsWith('/app/')) return;
       path = url.pathname.slice(4);
     } else if (url.protocol === 'mybookroom:') {
-      path = url.hostname ? `/${url.hostname}${url.pathname}` : url.pathname;
+      const bareAtHandle = /^mybookroom:\/\/@/i.test(input.trim());
+      path = bareAtHandle
+        ? `/@${url.hostname}${url.pathname}`
+        : url.hostname ? `/${url.hostname}${url.pathname}` : url.pathname;
     } else return;
     path = path.replace(/\/$/, '') || '/';
-    if (!routes.has(path) || url.username || url.password) return;
+    const handleMatch = path.match(/^\/@([a-z0-9._-]{2,32})(?:\/(room|library))?$/i);
+    if (handleMatch) {
+      const handle = normalizeCommunityHandle(handleMatch[1]);
+      if (!handle) return;
+      const section = (handleMatch[2]?.toLowerCase() as AppCommunitySection | undefined) ?? 'profile';
+      const params = new URLSearchParams({ view: section, handle });
+      const bookTitle = url.searchParams.get('bookTitle')?.trim();
+      if (section === 'library' && bookTitle) params.set('bookTitle', bookTitle);
+      return `/community?${params.toString()}`;
+    }
+    if (!routes.has(path)) return;
+    if (path === '/community') {
+      const view = url.searchParams.get('view') ?? 'search';
+      if (!COMMUNITY_VIEWS.has(view)) return;
+      const handle = url.searchParams.get('handle');
+      if (handle !== null && !normalizeCommunityHandle(handle)) return;
+    }
     return path + url.search;
   } catch { return; }
 }

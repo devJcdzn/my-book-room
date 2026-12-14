@@ -16,9 +16,10 @@ export { useNotifications } from "@/src/store/notification-store";
 
 export const notificationScope = () =>
   useLibraryStore.persist.getOptions().name ?? "nookly:guest";
-export const notificationPreferences = () =>
-  useNotifications.getState().scopes[notificationScope()] ??
-  defaultNotificationPreferences();
+export const notificationPreferences = () => ({
+  ...defaultNotificationPreferences(),
+  ...useNotifications.getState().scopes[notificationScope()],
+});
 export function inviteNotifications() {
   if (useNotifications.getState().invitation === "unseen")
     useNotifications.setState({ invitation: "pending" });
@@ -52,6 +53,11 @@ export async function notificationPermission(request = false) {
   if (Platform.OS === "android") {
     await module.setNotificationChannelAsync("reading-reminders", {
       name: "Lembretes de leitura",
+      importance: module.AndroidImportance.DEFAULT,
+      sound: "default",
+    });
+    await module.setNotificationChannelAsync("community", {
+      name: "Comunidade",
       importance: module.AndroidImportance.DEFAULT,
       sound: "default",
     });
@@ -164,7 +170,7 @@ export function reconcileNotifications(
     const enabled = Boolean(
       userId &&
       syncEnabled &&
-      preferences.monthlyEnabled &&
+      (preferences.monthlyEnabled || preferences.likesEnabled || preferences.followsEnabled) &&
       permission === "granted",
     );
     if (installation.owner && (!enabled || installation.owner !== userId)) {
@@ -201,6 +207,9 @@ export function reconcileNotifications(
       headers: { Authorization: `Bearer ${session.access_token}` },
       body: {
         action: "register",
+        monthlyEnabled: preferences.monthlyEnabled,
+        likesEnabled: preferences.likesEnabled,
+        followsEnabled: preferences.followsEnabled,
         installationId: installation.id,
         secret: installation.secret,
         token,

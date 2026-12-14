@@ -1,5 +1,7 @@
 import { useAppTheme } from '@/src/app-theme';
+import { BookCover } from '@/src/components/book-cover';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { hasPlusAccess } from '@/src/config/features';
 import { useOpenPlus } from '@/src/components/plus-cta';
@@ -12,7 +14,7 @@ import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
-import { annualProgress, goalUnits, habitProgress, routineProgress } from '@/src/utils/reading-goal';
+import { annualCompletedBooks, annualProgress, goalUnits, habitProgress, routineProgress } from '@/src/utils/reading-goal';
 
 function buildArcPath(cx: number, cy: number, radius: number, startDeg: number, sweepDeg: number) {
   const path = Skia.Path.Make();
@@ -143,6 +145,20 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
   const annual = annualGoal ? annualProgress(books, annualGoal.year) : 0;
   const habit = habitGoal && habitGoalsEnabled
     ? routineProgress(habitGoal, profile.habitHistory ?? [], sessions, today) : undefined;
+  const completedBooks = useMemo(
+    () => (annualGoal ? annualCompletedBooks(books, annualGoal.year) : []),
+    [annualGoal, books],
+  );
+  const annualRatio = annualGoal ? Math.min(1, annual / Math.max(1, annualGoal.target)) : 0;
+  const annualRingSize = 92;
+  const annualRingStroke = 7;
+  const annualRingCenter = annualRingSize / 2;
+  const annualRingRadius = annualRingCenter - annualRingStroke / 2 - 2;
+  const annualArcPath = useMemo(() => {
+    if (annualRatio <= 0 || annualRatio >= 1) return null;
+    const sweep = Math.min(352, Math.max(12, annualRatio * 360));
+    return buildArcPath(annualRingCenter, annualRingCenter, annualRingRadius, -90, sweep);
+  }, [annualRatio, annualRingCenter, annualRingRadius]);
   const open = (mode: 'annual' | 'habit', cycle?: 'new') =>
     router.push({ pathname: '/reading-goal', params: { mode, ...(cycle ? { cycle } : {}) } });
 
@@ -182,11 +198,20 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
     );
   }
 
-  const annualEnded = annualGoal && annualGoal.year < Number(today.slice(0, 4));
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonth = Number(today.slice(5, 7)) || 1;
+  const annualEnded = annualGoal && annualGoal.year < currentYear;
+  const annualPercent = Math.round(annualRatio * 100);
+  const annualReached = Boolean(annualGoal && annual >= annualGoal.target);
+  const annualRemaining = annualGoal ? Math.max(0, annualGoal.target - annual) : 0;
+  const remainingMonths = annualGoal && annualGoal.year === currentYear ? Math.max(1, 13 - currentMonth) : 12;
+  const suggestedMonthlyPace = annualRemaining > 0 ? Math.max(1, Math.ceil(annualRemaining / remainingMonths)) : 0;
+  const annualTrackColor = night ? 'rgba(246, 239, 229, 0.14)' : 'rgba(83, 97, 73, 0.14)';
+  const annualFillColor = annualReached ? (night ? '#E5B96F' : '#B67725') : accent;
+
   const habitDays = !habitGoalsEnabled ? [] : habit?.reached ?? [...new Set((profile.habitHistory ?? []).flatMap(cycle =>
     habitProgress(cycle, sessions.filter(session => session.readingDate < cycle.endedOn), today).reached,
   ))].sort();
-  const panel = [styles.card, { backgroundColor: surface, borderColor: border }];
 
   const heading = (
     title: string,
@@ -206,24 +231,30 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
       </View>
       {onEdit ? (
         <Pressable accessibilityRole="button" accessibilityLabel={editLabel}
-          style={({ pressed }) => [styles.editButton, { backgroundColor: softSurface }, pressed && controls.buttonPressed]}
+          style={({ pressed }) => [
+            styles.editButton,
+            { backgroundColor: softSurface },
+            tactileReliefStyle(night, { borderColor: border, compact: true }),
+            pressed && controls.buttonPressed,
+          ]}
           onPress={onEdit}>
-          <Ionicons name="pencil-outline" size={18} color={accent} />
+          <Ionicons name="pencil-outline" size={17} color={accent} />
         </Pressable>
       ) : badge ? (
         <View style={[styles.badge, { backgroundColor: tint }]}>
-          <Ionicons name="sparkles" size={11} color={accent} accessible={false} />
+          <Ionicons name="star" size={11} color={accent} accessible={false} />
           <Text style={[styles.badgeText, { color: accent }]}>{badge}</Text>
         </View>
       ) : null}
     </View>
   );
 
-  const annualRemaining = annualGoal ? Math.max(0, annualGoal.target - annual) : 0;
   const annualSubtitle = annualGoal
-    ? annual >= annualGoal.target
-      ? 'Meta anual alcançada'
-      : annualRemaining === 1 ? 'Falta 1 livro para a meta' : `Faltam ${annualRemaining} livros para a meta`
+    ? annualReached
+      ? `Meta de ${annualGoal.year} alcançada`
+      : annualEnded
+        ? `Ciclo de ${annualGoal.year} encerrado`
+        : `${annualPercent}% concluído em ${annualGoal.year}`
     : undefined;
 
   const habitUnitLabel = habitGoal ? goalUnits[habitGoal.unit][habitGoal.target === 1 ? 0 : 1] : '';
@@ -232,10 +263,12 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
     : undefined;
   const habitWeekRemaining = habitGoal && habit ? Math.max(0, habitGoal.days - habit.week) : 0;
   const habitDailyRemaining = habitGoal && habit ? Math.max(0, habitGoal.target - habit.value) : 0;
+  const shownCovers = completedBooks.slice(0, 6);
+  const overflowCovers = Math.max(0, completedBooks.length - shownCovers.length);
 
   return (
     <>
-      <View style={panel}>
+      <TactileCard isNight={night} backgroundColor={surface} borderColor={border} style={styles.card}>
         {heading(
           'Meta anual',
           'calendar-outline',
@@ -245,20 +278,111 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
         )}
         {annualGoal ? (
           <>
-            <View style={[styles.heroPanel, { backgroundColor: tint }]}>
-              <View style={[styles.heroIcon, { backgroundColor: surface }]}>
-                <Ionicons name="book-outline" size={20} color={accent} accessible={false} />
+            <View style={styles.annualHeroRow}>
+              <View style={styles.annualRingWrap}>
+                <Canvas pointerEvents="none" style={{ width: annualRingSize, height: annualRingSize }}>
+                  <Circle
+                    cx={annualRingCenter}
+                    cy={annualRingCenter}
+                    r={annualRingRadius}
+                    style="stroke"
+                    strokeWidth={annualRingStroke}
+                    color={annualTrackColor}
+                  />
+                  {annualReached ? (
+                    <Circle
+                      cx={annualRingCenter}
+                      cy={annualRingCenter}
+                      r={annualRingRadius}
+                      style="stroke"
+                      strokeWidth={annualRingStroke}
+                      color={annualFillColor}
+                    />
+                  ) : annualArcPath ? (
+                    <Path
+                      path={annualArcPath}
+                      style="stroke"
+                      strokeWidth={annualRingStroke}
+                      strokeCap="round"
+                      color={annualFillColor}
+                    />
+                  ) : null}
+                </Canvas>
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ringCenterIcon]}>
+                  {annualReached ? (
+                    <Ionicons name="trophy" size={24} color={annualFillColor} accessible={false} />
+                  ) : (
+                    <Text style={[styles.ringPercent, { color: ink }]}>{annualPercent}%</Text>
+                  )}
+                </View>
               </View>
-              <View style={styles.heroCopy}>
-                <Text style={[styles.heroLabel, { color: muted }]}>
-                  {annual === 1 ? 'Livro concluído' : 'Livros concluídos'} em {annualGoal.year}
+
+              <View style={styles.annualHeroCopy}>
+                <Text selectable style={[styles.annualValue, { color: ink }]}>
+                  {annual}<Text style={[styles.annualTarget, { color: muted }]}> / {annualGoal.target}</Text>
                 </Text>
-                <Text selectable style={[styles.value, { color: ink }]}>
-                  {annual}<Text style={[styles.target, { color: muted }]}> / {annualGoal.target}</Text>
+                <Text style={[styles.heroCaption, { color: muted }]}>
+                  {annual === 1 ? 'livro concluído' : 'livros concluídos'} em {annualGoal.year}
                 </Text>
               </View>
             </View>
-            {progress(annual, annualGoal.target, 'Meta anual', softSurface)}
+
+            <View style={[styles.metricsRow, { borderColor: divider }]}>
+              <View style={styles.metricCell}>
+                <Text style={[styles.metricLabel, { color: muted }]}>Restante</Text>
+                <Text style={[styles.metricValue, { color: annualReached ? annualFillColor : ink }]}>
+                  {annualReached
+                    ? 'Meta batida'
+                    : annualRemaining === 1 ? '1 livro' : `${annualRemaining} livros`}
+                </Text>
+              </View>
+              <View style={[styles.metricDivider, { backgroundColor: divider }]} />
+              <View style={styles.metricCell}>
+                <Text style={[styles.metricLabel, { color: muted }]}>Ritmo sugerido</Text>
+                <Text style={[styles.metricValue, { color: ink }]}>
+                  {annualReached
+                    ? 'Concluída'
+                    : annualEnded
+                      ? 'Encerrada'
+                      : `${suggestedMonthlyPace} ${suggestedMonthlyPace === 1 ? 'livro' : 'livros'}/mês`}
+                </Text>
+              </View>
+            </View>
+
+            {shownCovers.length > 0 && (
+              <View style={[styles.coversSection, { borderTopColor: divider }]}>
+                <Text style={[styles.coversCaption, { color: muted }]}>
+                  Lidos em {annualGoal.year}
+                </Text>
+                <View style={styles.coversRow}>
+                  {shownCovers.map(book => (
+                    <Pressable
+                      key={book.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Abrir ${book.title}`}
+                      onPress={() => router.push({ pathname: '/book-progress', params: { bookId: book.id } })}
+                      style={({ pressed }) => [styles.coverThumb, { borderColor: border }, pressed && controls.buttonPressed]}
+                    >
+                      <BookCover
+                        instant
+                        bookId={book.id}
+                        color={book.coverColor}
+                        coverUrl={book.coverUrl}
+                        isbn={book.isbn}
+                        artwork={book.artwork}
+                        style={styles.coverThumbImage}
+                      />
+                    </Pressable>
+                  ))}
+                  {overflowCovers > 0 && (
+                    <View style={[styles.coverOverflow, { backgroundColor: softSurface, borderColor: border }]}>
+                      <Text style={[styles.coverOverflowText, { color: ink }]}>+{overflowCovers}</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            )}
+
             {annualEnded && (
               <PrimaryButton label="Configurar novo ano" onPress={() => open('annual', 'new')} isNight={night} tone="secondary" />
             )}
@@ -266,14 +390,14 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
         ) : (
           <>
             <Text style={[styles.description, { color: muted }]}>
-              Escolha quantos livros quer concluir no ano. Cada livro concluído atualiza seu progresso.
+              Escolha quantos livros quer concluir no ano. Cada livro concluído atualiza seu progresso automaticamente.
             </Text>
             <PrimaryButton label="Definir meta anual" onPress={() => open('annual')} isNight={night} tone="secondary" />
           </>
         )}
-      </View>
+      </TactileCard>
 
-      <View style={panel}>
+      <TactileCard isNight={night} backgroundColor={surface} borderColor={border} style={styles.card}>
         {heading(
           'Rotina de leitura',
           'time-outline',
@@ -284,23 +408,21 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
         )}
         {habitGoal && habit ? (
           <>
-            <View style={[styles.heroPanel, { backgroundColor: tint }]}>
-              <View style={[styles.heroCopy, styles.weekHeroRow]}>
-                <View style={styles.heroCopy}>
-                  <Text style={[styles.heroLabel, { color: muted }]}>Dias nesta semana</Text>
-                  <Text selectable style={[styles.value, { color: ink }]}>
-                    {habit.week}<Text style={[styles.target, { color: muted }]}> / {habitGoal.days}</Text>
-                  </Text>
-                </View>
-                <View style={[styles.statusPill, { backgroundColor: surface }]}>
-                  <Text style={[styles.statusPillText, { color: accent }]}>
-                    {habit.week >= habitGoal.days
-                      ? 'Meta semanal alcançada'
-                      : habitWeekRemaining === 1
-                        ? 'Falta 1 dia para a meta semanal'
-                        : `Faltam ${habitWeekRemaining} dias para a meta semanal`}
-                  </Text>
-                </View>
+            <View style={styles.weekHeroRow}>
+              <View style={styles.heroCopy}>
+                <Text selectable style={[styles.annualValue, { color: ink }]}>
+                  {habit.week}<Text style={[styles.annualTarget, { color: muted }]}> / {habitGoal.days}</Text>
+                </Text>
+                <Text style={[styles.heroCaption, { color: muted }]}>dias na semana</Text>
+              </View>
+              <View style={[styles.statusPill, { backgroundColor: habit.week >= habitGoal.days ? tint : softSurface }]}>
+                <Text style={[styles.statusPillText, { color: habit.week >= habitGoal.days ? accent : muted }]}>
+                  {habit.week >= habitGoal.days
+                    ? 'Semana completa'
+                    : habitWeekRemaining === 1
+                      ? 'Falta 1 dia'
+                      : `Faltam ${habitWeekRemaining} dias`}
+                </Text>
               </View>
             </View>
 
@@ -316,20 +438,29 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
                     key={label}
                     accessible
                     accessibilityLabel={`${label}, ${reached ? 'meta atingida' : 'meta ainda não atingida'}`}
-                    style={styles.dayCol}
+                    style={[
+                      styles.dayPill,
+                      {
+                        backgroundColor: reached ? tint : softSurface,
+                      },
+                      tactileReliefStyle(night, {
+                        borderColor: isToday ? accent : border,
+                        compact: true,
+                      }),
+                    ]}
                   >
-                    <Text style={[styles.dayLabel, { color: isToday ? ink : muted }, isToday && styles.dayLabelToday]}>
+                    <Text style={[styles.dayLabel, { color: reached ? accent : isToday ? ink : muted }, isToday && styles.dayLabelToday]}>
                       {label}
                     </Text>
                     <View style={[
-                      styles.dayCircle,
+                      styles.dayIndicator,
                       {
-                        backgroundColor: reached ? tint : softSurface,
-                        borderColor: isToday ? accent : 'transparent',
+                        backgroundColor: reached ? accent : 'transparent',
+                        borderColor: reached ? accent : isToday ? accent : divider,
                       },
                     ]}>
                       {reached ? (
-                        <Ionicons name="checkmark" color={accent} size={15} accessible={false} />
+                        <Ionicons name="checkmark" color={night ? darkTheme.bg : colors.paper} size={13} accessible={false} />
                       ) : (
                         <View style={[styles.dayDot, { backgroundColor: isToday ? accent : muted }]} />
                       )}
@@ -339,18 +470,18 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
               })}
             </View>
 
-            <View style={[styles.dailyCard, { backgroundColor: softSurface }]}>
+            <View style={[styles.dailySection, { borderTopColor: divider }]}>
               <View style={styles.dailyHeader}>
                 <Text accessibilityRole="header" style={[styles.label, { color: ink }]}>Meta de hoje</Text>
                 <Text style={[styles.dailyCount, { color: ink }]}>
                   {habit.value} de {habitGoal.target} {habitUnitLabel}
                 </Text>
               </View>
-              {progress(habit.value, habitGoal.target, 'Meta de hoje', tint)}
+              {progress(habit.value, habitGoal.target, 'Meta de hoje', softSurface)}
               <Text style={[styles.dailyStatus, { color: habit.value >= habitGoal.target ? accent : muted }]}>
                 {habit.value >= habitGoal.target
                   ? 'Meta diária alcançada'
-                  : `${habitDailyRemaining === 1 ? 'Falta' : 'Faltam'} ${habitDailyRemaining} ${goalUnits[habitGoal.unit][habitDailyRemaining === 1 ? 0 : 1]}`}
+                  : `${habitDailyRemaining === 1 ? 'Falta' : 'Faltam'} ${habitDailyRemaining} ${goalUnits[habitGoal.unit][habitDailyRemaining === 1 ? 0 : 1]} hoje`}
               </Text>
             </View>
           </>
@@ -359,17 +490,31 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
             <Text style={[styles.description, { color: muted }]}>
               Defina quanto quer ler por dia, em minutos ou páginas, e escolha sua frequência semanal.
             </Text>
-            <View style={[styles.previewStrip, { backgroundColor: softSurface }]}>
+            <View style={styles.week}>
               {WEEK_LABELS.map((label, index) => {
                 const active = index === 0 || index === 2 || index === 4;
                 return (
-                  <View key={label} accessible={false} style={styles.dayCol}>
+                  <View
+                    key={label}
+                    accessible={false}
+                    style={[
+                      styles.dayPill,
+                      { backgroundColor: active ? tint : softSurface },
+                      tactileReliefStyle(night, { borderColor: border, compact: true }),
+                    ]}
+                  >
                     <Text style={[styles.dayLabel, { color: active ? accent : muted }]}>{label}</Text>
-                    <View style={[styles.previewCircle, { backgroundColor: active ? tint : surface }]}>
+                    <View style={[
+                      styles.dayIndicator,
+                      {
+                        backgroundColor: active ? accent : 'transparent',
+                        borderColor: active ? accent : divider,
+                      },
+                    ]}>
                       {active ? (
-                        <Ionicons name="checkmark" size={13} color={accent} />
+                        <Ionicons name="checkmark" size={13} color={night ? darkTheme.bg : colors.paper} />
                       ) : (
-                        <View style={[styles.dayDot, { backgroundColor: divider }]} />
+                        <View style={[styles.dayDot, { backgroundColor: muted }]} />
                       )}
                     </View>
                   </View>
@@ -383,10 +528,10 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
             )}
           </>
         )}
-      </View>
+      </TactileCard>
 
       {((profile.annualHistory?.length ?? 0) > 0 || habitDays.length > 0) && (
-        <View style={panel}>
+        <TactileCard isNight={night} compact backgroundColor={surface} borderColor={border} style={styles.card}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: historyOpen }}
@@ -419,7 +564,7 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
               ))}
             </View>
           )}
-        </View>
+        </TactileCard>
       )}
     </>
   );
@@ -427,11 +572,8 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
 
 const styles = StyleSheet.create({
   card: {
-    gap: 14,
+    gap: 16,
     padding: 20,
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    borderWidth: 1,
   },
   ringButton: {
     alignItems: 'center',
@@ -441,6 +583,12 @@ const styles = StyleSheet.create({
   ringCenterIcon: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ringPercent: {
+    fontFamily: typography.editorial,
+    fontSize: 21,
+    lineHeight: 24,
+    fontVariant: ['tabular-nums'],
   },
   compact: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 5 },
   compactMetrics: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -461,7 +609,8 @@ const styles = StyleSheet.create({
     ...controls.iconButton,
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 13,
+    borderCurve: 'continuous',
   },
   badge: {
     flexDirection: 'row',
@@ -475,71 +624,146 @@ const styles = StyleSheet.create({
   title: { fontFamily: typography.editorial, fontSize: 22, lineHeight: 28 },
   subtitle: { fontFamily: typography.ui, fontSize: 13, lineHeight: 18 },
   description: { fontSize: 14, lineHeight: 21 },
-  heroPanel: {
+  annualHeroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 16,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
+    gap: 18,
+    paddingVertical: 4,
   },
-  heroIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+  annualRingWrap: {
+    width: 92,
+    height: 92,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroCopy: { flex: 1, gap: 2 },
-  weekHeroRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  heroLabel: { fontFamily: typography.ui, fontSize: 13, fontWeight: '600' },
-  value: {
+  annualHeroCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  annualValue: {
     fontFamily: typography.editorial,
-    fontSize: 34,
-    lineHeight: 42,
-    letterSpacing: -0.6,
+    fontSize: 42,
+    lineHeight: 46,
+    letterSpacing: -0.9,
     fontVariant: ['tabular-nums'],
   },
-  target: { fontFamily: typography.ui, fontSize: 17, fontWeight: '500', letterSpacing: 0 },
+  annualTarget: {
+    fontFamily: typography.ui,
+    fontSize: 19,
+    fontWeight: '500',
+    letterSpacing: 0,
+  },
+  heroCaption: {
+    fontFamily: typography.ui,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 14,
+  },
+  metricCell: {
+    flex: 1,
+    gap: 3,
+  },
+  metricDivider: {
+    width: StyleSheet.hairlineWidth,
+    marginHorizontal: 14,
+  },
+  metricLabel: {
+    fontFamily: typography.ui,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  metricValue: {
+    fontFamily: typography.ui,
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+  },
+  coversSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 14,
+    gap: 10,
+  },
+  coversCaption: {
+    fontFamily: typography.ui,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  coversRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  coverThumb: {
+    width: 38,
+    height: 54,
+    borderRadius: 6,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  coverThumbImage: {
+    width: '100%',
+    height: '100%',
+  },
+  coverOverflow: {
+    width: 38,
+    height: 54,
+    borderRadius: 6,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coverOverflowText: {
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  heroCopy: { flex: 1, gap: 2 },
+  weekHeroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
   statusPill: {
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: radii.full,
   },
   statusPillText: { fontSize: 12, fontWeight: '600' },
-  week: { flexDirection: 'row', justifyContent: 'space-between', gap: 6, paddingVertical: 2 },
-  dayCol: { flex: 1, alignItems: 'center', gap: 6 },
-  dayLabel: { fontSize: 11, fontWeight: '500' },
+  week: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  dayPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+  },
+  dayLabel: { fontSize: 11, fontWeight: '600' },
   dayLabelToday: { fontWeight: '700' },
-  dayCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1.5,
+  dayIndicator: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayDot: { width: 4, height: 4, borderRadius: 2, opacity: 0.45 },
-  previewStrip: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-  },
-  previewCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dailyCard: {
-    padding: 14,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
+  dailySection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 14,
     gap: 8,
   },
   dailyHeader: {
@@ -552,7 +776,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '600' },
   dailyCount: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   dailyStatus: { fontSize: 12, fontWeight: '500' },
-  track: { height: 6, borderRadius: radii.full, overflow: 'hidden' },
+  track: { height: 7, borderRadius: radii.full, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radii.full },
   historyToggle: { minHeight: 44 },
   historyList: {

@@ -1,6 +1,6 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
+import { useAdaptiveCover, useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { useState } from 'react';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -96,7 +96,7 @@ function CoverDay({ day, sessions, completed, library, night, today, onPress }: 
 function CalendarCover({ title, book, fallback, skew }: { title: string; book?: Book; fallback?: string; skew: boolean }) {
   const styles = useStyles();
   const official = book?.coverUrl ?? fallback;
-  const preferred = useBookCoverUri({ artwork: book?.artwork, coverUrl: official });
+  const preferred = useAdaptiveCover(useBookCoverUri({ artwork: book?.artwork, coverUrl: official }), 'thumbnail');
   const [failed, setFailed] = useState<string>();
   const uri = preferred && preferred !== failed ? preferred : official === failed ? undefined : official;
   return uri ? <Image source={uri} contentFit="cover" recyclingKey={uri}

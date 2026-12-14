@@ -1,6 +1,5 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { StickerRow } from '@/src/components/sticker-picker';
-import { getStickerProgress } from '@/src/utils/sticker-rewards';
 import { localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
@@ -15,6 +14,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimen
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
+import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import type { ReadingEntry } from '@/src/types/book';
@@ -47,11 +47,7 @@ export default function DiaryScreen() {
   const columnCount = width < 360 || fontScale > 1.2 ? 1 : 2;
   const books = useLibraryStore((state) => state.books);
   const readingFolders = useLibraryStore((state) => state.readingFolders);
-  const stickerRewards = useLibraryStore((state) => state.stickerRewards);
-  const stickerRedemptions = useLibraryStore((state) => state.stickerRedemptions);
   const toggleFavorite = useLibraryStore((state) => state.toggleReadingEntryFavorite);
-  const { creditBalance } = useMemo(() => getStickerProgress(stickerRewards, stickerRedemptions), [stickerRewards, stickerRedemptions]);
-  const availableStickerChoices = creditBalance.total;
   const [showSearchFilters, setShowSearchFilters] = useState(false);
   const [search, setSearch] = useState<NoteSearch>(emptyNoteSearch);
   const [draft, setDraft] = useState<NoteSearch>(emptyNoteSearch);
@@ -172,7 +168,8 @@ export default function DiaryScreen() {
     const { noteColor } = item;
     const notePalette = getReadingNotePalette(noteColor);
     return (
-      <View key={item.entry.id} style={[styles.entryCard, { backgroundColor: notePalette.surface, borderColor: notePalette.border }]}>
+      <View key={item.entry.id} style={[styles.entryCard, { backgroundColor: notePalette.surface }, tactileReliefStyle(false, { borderColor: notePalette.border, compact: true })]}>
+        <TactileTopSheen isNight={false} subtle />
         <Pressable
           accessibilityHint="Abre esta memória para editar"
           accessibilityLabel={`${item.folderLabel ? `${item.folderLabel}. ` : ''}${item.content}. Livro: ${item.title}${item.entry.page ? `, página ${item.entry.page}` : ''}. ${fullNoteDate.format(new Date(item.entry.createdAt))}`}
@@ -226,71 +223,6 @@ export default function DiaryScreen() {
         >
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[styles.title, isNight && styles.darkTitle]}>Diário</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                availableStickerChoices > 0
-                  ? availableStickerChoices === 1
-                    ? 'Stickers, 1 crédito disponível'
-                    : `Stickers, ${availableStickerChoices} créditos disponíveis`
-                  : 'Stickers'
-              }
-              onPress={() => {
-                router.push('/sticker-rewards');
-              }}
-              style={({ pressed }) => [
-                styles.stickerHeaderButton,
-                {
-                  backgroundColor: availableStickerChoices > 0
-                    ? (isNight ? darkTheme.selection : colors.sageSoft)
-                    : (isNight ? darkTheme.surface : colors.paper),
-                  borderColor: availableStickerChoices > 0
-                    ? (isNight ? darkTheme.selectionText : colors.sageDark)
-                    : (isNight ? darkTheme.border : colors.line),
-                },
-                pressed && styles.entryCardPressed,
-              ]}
-            >
-              <Ionicons
-                name={availableStickerChoices > 0 ? 'sparkles' : 'sparkles-outline'}
-                size={15}
-                color={
-                  availableStickerChoices > 0
-                    ? (isNight ? darkTheme.selectionText : colors.sageDark)
-                    : (isNight ? darkTheme.text : colors.ink)
-                }
-                accessible={false}
-              />
-              <Text
-                style={[
-                  styles.stickerHeaderLabel,
-                  {
-                    color: availableStickerChoices > 0
-                      ? (isNight ? darkTheme.selectionText : colors.sageDark)
-                      : (isNight ? darkTheme.text : colors.ink),
-                  },
-                ]}
-              >
-                Stickers
-              </Text>
-              {availableStickerChoices > 0 ? (
-                <View
-                  style={[
-                    styles.stickerHeaderBadge,
-                    { backgroundColor: isNight ? darkTheme.selectionText : colors.sageDark },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.stickerHeaderBadgeText,
-                      { color: isNight ? darkTheme.actionText : colors.paper },
-                    ]}
-                  >
-                    {availableStickerChoices}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
           </View>
 
           <SegmentedTabs
@@ -401,8 +333,36 @@ export default function DiaryScreen() {
         </ScrollView>
         {(activeSection === 'collections' ? readingFolders.length > 0 : visibleEntries.length > 0) && (
           <Pressable accessibilityRole="button" onPress={activeSection === 'notes' ? handleCreateNote : openCreateFolder}
-            style={({ pressed }) => [styles.create, { bottom: Math.max(insets.bottom, 12) + 84,
-              backgroundColor: isNight ? darkTheme.primary : colors.sageDark }, pressed && styles.entryCardPressed]}>
+            style={({ pressed }) => [
+              styles.create,
+              {
+                bottom: Math.max(insets.bottom, 12) + 84,
+                backgroundColor: isNight ? darkTheme.primary : colors.sageDark,
+                boxShadow: [
+                  {
+                    offsetX: 0,
+                    offsetY: 1,
+                    blurRadius: 0,
+                    color: isNight ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.18)',
+                    inset: true,
+                  },
+                  {
+                    offsetX: 0,
+                    offsetY: pressed ? -0.5 : -2,
+                    blurRadius: 0,
+                    color: isNight ? 'rgba(0, 0, 0, 0.34)' : 'rgba(20, 14, 10, 0.24)',
+                    inset: true,
+                  },
+                  {
+                    offsetX: 0,
+                    offsetY: 4,
+                    blurRadius: 12,
+                    color: isNight ? 'rgba(0, 0, 0, 0.28)' : 'rgba(32, 20, 14, 0.14)',
+                  },
+                ],
+              },
+              pressed && styles.entryCardPressed,
+            ]}>
             <Ionicons name="add" size={21} color={isNight ? darkTheme.actionText : colors.paper} />
             <Text style={[styles.createNoteLabel, { color: isNight ? darkTheme.actionText : colors.paper }]}>
               {activeSection === 'notes' ? 'Nova memória' : 'Nova coleção'}
@@ -514,11 +474,7 @@ function FilterChip({ isNight, label, selected, onPress }: {
 const tabTransition = FadeIn.duration(90).reduceMotion(ReduceMotion.System);
 
 const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
-  header: { minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
-  stickerHeaderButton: { position: 'absolute', right: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
-  stickerHeaderLabel: { fontSize: 13, fontWeight: '600' },
-  stickerHeaderBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
-  stickerHeaderBadgeText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  header: { minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
   title: { fontFamily: typography.editorial, fontSize: 30, lineHeight: 40, color: colors.ink },
   entryFolder: { minHeight: 22, color: colors.inkSoft, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.cream },

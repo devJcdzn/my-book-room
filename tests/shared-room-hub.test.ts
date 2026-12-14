@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   buildPublicSharedRoomPayload,
   communityLibrarySource,
+  catalogCover,
   getSharedRoomUrl,
   sanitizePublicCoverUrl,
   type SharedRoomSourceState,
@@ -136,7 +137,19 @@ test('omits reading status and progress when includeProgress is false', () => {
   }
 });
 
-test('sanitizePublicCoverUrl allows only canonical Open Library HTTPS URLs and builds URL from coverId', () => {
+test('community covers survive a cold cache without exposing arbitrary URLs', () => {
+  const coverUrl = 'https://books.google.com/books/content?id=Volume_1&img=1&edge=curl&source=gbs_api';
+  const canonical = 'https://books.google.com/books/content?id=Volume_1&printsec=frontcover&img=1&zoom=1';
+  assert.equal(catalogCover({ coverUrl }), canonical);
+  assert.equal(sanitizePublicCoverUrl(canonical), canonical);
+  assert.equal(catalogCover({ coverUrl: 'file:///local.jpg', coverId: 128 }), 'https://covers.openlibrary.org/b/id/128-L.jpg?default=false');
+  assert.equal(catalogCover({ isbn: '978-0-140-44926-6' }), 'https://covers.openlibrary.org/b/isbn/9780140449266-M.jpg?default=false');
+  assert.equal(catalogCover({ openLibraryEditionKey: '/books/OL123M' }), 'https://covers.openlibrary.org/b/olid/OL123M-M.jpg?default=false');
+  assert.equal(sanitizePublicCoverUrl('https://books.google.com/redirect?id=a'), undefined);
+  assert.equal(sanitizePublicCoverUrl('https://books.google.com.evil.example/books/content?id=a'), undefined);
+});
+
+test('sanitizePublicCoverUrl validates Open Library HTTPS URLs and builds URL from coverId', () => {
   assert.equal(
     sanitizePublicCoverUrl('https://covers.openlibrary.org/b/isbn/9780140449266-L.jpg'),
     'https://covers.openlibrary.org/b/isbn/9780140449266-L.jpg?default=false',
@@ -168,6 +181,23 @@ test('a biblioteca pública usa favoritos reais, sem incluir outros destaques ou
   assert.equal(communityLibrarySource(source, 'favorites', false).books.length, 0);
   source.books[1].isFavorite = false;
   assert.equal(communityLibrarySource(source, 'favorites', true).books.length, 0);
+  const withWant = {
+    ...source,
+    books: [
+      ...source.books,
+      {
+        id: 'local-want',
+        source: 'manual' as const,
+        title: 'Na lista',
+        author: 'Autora',
+        totalPages: 120,
+        currentPage: 0,
+        status: 'want-to-read' as const,
+        coverColor: '#536149',
+      },
+    ],
+  };
+  assert.deepEqual(communityLibrarySource(withWant, 'main', true).books.map((b) => b.id), ['local-1', 'local-2']);
 });
 
 test('Favoritos usa a própria personalização sem alterar a biblioteca padrão', () => {

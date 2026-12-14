@@ -1,6 +1,6 @@
 import { useAppTheme } from '@/src/app-theme';
 import type { ComponentProps } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type BoxShadowValue } from 'react-native';
 
 import { controls, typography } from '@/src/theme';
 
@@ -49,26 +49,43 @@ export function PrimaryButton({
       accessibilityRole="button"
       accessibilityState={{ ...props.accessibilityState, disabled: Boolean(isDisabled), busy: loading }}
       disabled={isDisabled}
-      style={(state) => [
-        styles.base,
-        {
-          backgroundColor,
-          borderColor,
-          borderBottomWidth: isDisabled ? StyleSheet.hairlineWidth : 2,
-        },
-        disabled && !loading && styles.disabled,
-        state.pressed && !isDisabled && styles.pressed,
-        typeof style === 'function' ? style(state) : style,
-      ]}
+      style={(state) => {
+        const shadows: BoxShadowValue[] = [];
+        if (!secondary && !isDisabled) {
+          shadows.push({
+            offsetX: 0,
+            offsetY: 1,
+            blurRadius: 0,
+            color: isNight ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.16)',
+            inset: true,
+          });
+        }
+        if (!isDisabled) {
+          shadows.push({
+            offsetX: 0,
+            offsetY: state.pressed ? -0.5 : -2,
+            blurRadius: 0,
+            color: secondary
+              ? (isNight ? 'rgba(0, 0, 0, 0.34)' : 'rgba(50, 37, 31, 0.14)')
+              : (isNight ? 'rgba(0, 0, 0, 0.28)' : 'rgba(20, 14, 10, 0.26)'),
+            inset: true,
+          });
+        }
+        return [
+          styles.base,
+          {
+            backgroundColor,
+            borderColor,
+            ...(shadows.length > 0 ? { boxShadow: shadows } : {}),
+          },
+          disabled && !loading && styles.disabled,
+          state.pressed && !isDisabled && styles.pressed,
+          typeof style === 'function' ? style(state) : style,
+        ];
+      }}
     >
       {!backgroundColorOverride && secondary && !isNight ? (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.terracottaSoft }]} />
-      ) : null}
-      {!secondary && !isDisabled ? (
-        <View
-          pointerEvents="none"
-          style={[styles.topSheen, { backgroundColor: isNight ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.16)' }]}
-        />
       ) : null}
       {loading && <ActivityIndicator size="small" accessible={false} color={color} />}
       <Text style={[styles.label, { color }]}>{label}</Text>
@@ -85,13 +102,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: 8,
-  },
-  topSheen: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1,
   },
   label: { ...controls.buttonText, fontWeight: '600', flexShrink: 1, textAlign: 'center', fontFamily: typography.ui },
   disabled: controls.buttonDisabled,

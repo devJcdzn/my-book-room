@@ -1,4 +1,5 @@
 import { christmasRedemption } from '../src/utils/christmas-rewards';
+import { resolveLibraryAppearanceSettings } from '../src/hooks/use-library-appearance';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -36,6 +37,7 @@ import {
 import {
   arrangeShelves,
   collectionShelves,
+  mainLibraryBooks,
   saveCollection,
   DEFAULT_LIBRARY_NAME,
   getCurrentLibrarySnapshot,
@@ -502,4 +504,45 @@ test('a edição do perfil mantém seu contraste independentemente da sala', asy
     for (const id of ['goldDark', 'night', 'bound'] as const) assert.equal(profileIsDark(id, night), true);
   }
   assert.notEqual(profilePalette('gold')?.bg, profilePalette('goldDark')?.bg);
+});
+
+test('livros "want-to-read" aparecem apenas na biblioteca personalizada Quero ler', () => {
+  const reading = sampleBook({ id: 'r1', title: 'Lendo', status: 'reading' });
+  const completed = sampleBook({ id: 'c1', title: 'Concluído', status: 'completed', isFavorite: true });
+  const want = sampleBook({ id: 'w1', title: 'Próxima leitura', status: 'want-to-read', isFavorite: true });
+  const all = [reading, completed, want];
+
+  assert.deepEqual(mainLibraryBooks(all).map((book) => book.id), ['r1', 'c1']);
+  assert.deepEqual(collectionShelves('favorites', all).books.map((book) => book.id), ['c1']);
+  assert.deepEqual(collectionShelves('want-to-read', all).books.map((book) => book.id), ['w1']);
+});
+
+test('a vela não ativa iluminação global da biblioteca; apenas abajur, pisca-pisca e vinheta', () => {
+  const base = {
+    backgroundId: 'linen',
+    shelfStyleId: 'oak',
+    wallpaperId: 'solid' as const,
+    lightingMode: 'auto' as const,
+    adaptMode: 'auto' as const,
+    lightsOn: true,
+    fairyLights: false,
+    themePresetId: null,
+  };
+
+  assert.equal(
+    resolveLibraryAppearanceSettings({ ...base, shelfProps: ['candle'] }, 'night').hasActivatableLights,
+    false,
+  );
+  assert.equal(
+    resolveLibraryAppearanceSettings({ ...base, shelfProps: ['lamp'] }, 'night').hasActivatableLights,
+    true,
+  );
+  assert.equal(
+    resolveLibraryAppearanceSettings({ ...base, fairyLights: true, shelfProps: [] }, 'night').hasActivatableLights,
+    true,
+  );
+  assert.equal(
+    resolveLibraryAppearanceSettings({ ...base, wallpaperId: 'vignette', shelfProps: [] }, 'night').hasActivatableLights,
+    true,
+  );
 });

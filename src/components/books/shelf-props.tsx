@@ -1,4 +1,4 @@
-import { Canvas, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Circle, LinearGradient, Path, RadialGradient, Skia, vec } from '@shopify/react-native-skia';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -45,24 +45,35 @@ const sprites = {
 };
 
 const steam = Skia.Path.MakeFromSVGString('M28 22 C17 15 36 10 27 1')!;
+const outerFlamePath = Skia.Path.MakeFromSVGString(
+  'M12 1 C15 6 19.5 11.5 19.5 17.5 C19.5 22 16.2 25 12 25 C7.8 25 4.5 22 4.5 17.5 C4.5 11.5 9 6 12 1 Z',
+)!;
+const innerFlamePath = Skia.Path.MakeFromSVGString(
+  'M12 9 C14 12.2 16 15.2 16 18.6 C16 21.4 14.2 23.2 12 23.2 C9.8 23.2 8 21.4 8 18.6 C8 15.2 10 12.2 12 9 Z',
+)!;
+const smokePath = Skia.Path.MakeFromSVGString('M16 26 C11 20 21 14 14 7 C11 4 13 2 15 0')!;
 
 export function ShelfProp({
   propId,
   lightsOn = true,
+  candleLit = true,
   animated = true,
   size = 'regular',
   displayScale = 1,
   onToggleLights,
+  onToggleCandle,
   viewportSignal,
   disableInternalPress = false,
   reactionTrigger = 0,
 }: {
   propId: ShelfPropId;
   lightsOn?: boolean;
+  candleLit?: boolean;
   animated?: boolean;
   size?: ShelfPropSize;
   displayScale?: number;
   onToggleLights?: () => void;
+  onToggleCandle?: () => void;
   viewportSignal?: string;
   disableInternalPress?: boolean;
   reactionTrigger?: number;
@@ -104,20 +115,28 @@ export function ShelfProp({
     return () => cancelAnimationFrame(id);
   }, [checkVisible, viewportSignal, focused, foreground]);
 
+  const [localCandleLit, setLocalCandleLit] = useState(candleLit);
+  const effectiveCandleLit = propId === 'candle'
+    ? (onToggleCandle || disableInternalPress ? candleLit : localCandleLit)
+    : false;
+  const prevCandleLitRef = useRef(effectiveCandleLit);
+
   const cycle = useSharedValue(0);
   const reaction = useSharedValue(0);
   const light = useSharedValue(lightsOn ? 1 : 0);
+  const candleGlow = useSharedValue(effectiveCandleLit ? 1 : 0);
+  const smoke = useSharedValue(0);
 
   const moving = animated && !reduced && focused && foreground && visible;
   const looping = ['candle', 'mug', 'plant', 'cat', 'hourglass'].includes(propId)
-    && (propId !== 'candle' || lightsOn);
+    && (propId !== 'candle' || effectiveCandleLit);
 
   useEffect(() => {
     cancelAnimation(cycle);
     cycle.set(0);
     if (moving && looping) {
       cycle.set(withRepeat(withTiming(1, {
-        duration: propId === 'candle' ? 1000 : propId === 'cat' ? 4400 : 4000,
+        duration: propId === 'candle' ? 3200 : propId === 'cat' ? 4400 : 4000,
         easing: Easing.linear,
         reduceMotion: ReduceMotion.System,
       }), -1, false));
@@ -127,6 +146,48 @@ export function ShelfProp({
       cancelAnimation(reaction);
     };
   }, [moving, looping, propId, cycle, reaction]);
+
+  useEffect(() => () => {
+    cancelAnimation(candleGlow);
+    cancelAnimation(smoke);
+  }, [candleGlow, smoke]);
+
+  useEffect(() => {
+    if (propId !== 'candle') return;
+    const wasLit = prevCandleLitRef.current;
+    if (wasLit === effectiveCandleLit) return;
+    prevCandleLitRef.current = effectiveCandleLit;
+    cancelAnimation(candleGlow);
+    if (effectiveCandleLit) {
+      candleGlow.set(
+        moving
+          ? withSequence(
+              withTiming(1.14, { duration: 150, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
+              withTiming(1, { duration: 190, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.System }),
+            )
+          : 1,
+      );
+      cancelAnimation(smoke);
+      smoke.set(0);
+    } else {
+      candleGlow.set(
+        moving
+          ? withTiming(0, { duration: 220, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System })
+          : 0,
+      );
+      if (moving) {
+        cancelAnimation(smoke);
+        smoke.set(0);
+        smoke.set(
+          withTiming(1, {
+            duration: 950,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.System,
+          }),
+        );
+      }
+    }
+  }, [propId, effectiveCandleLit, moving, candleGlow, smoke]);
 
   useEffect(() => {
     light.set(withTiming(lightsOn ? 1 : 0, { duration: moving ? 180 : 0, reduceMotion: ReduceMotion.System }));
@@ -161,13 +222,50 @@ export function ShelfProp({
     ],
   }));
 
-  const fire = useAnimatedStyle(() => ({
-    transformOrigin: '50% 100%',
-    transform: [
-      { rotate: `${Math.sin(cycle.get() * Math.PI * 2) * 3}deg` },
-      { scaleY: 1 + Math.sin(cycle.get() * Math.PI * 2) * 0.07 },
-    ],
-  }));
+  const fire = useAnimatedStyle(() => {
+    const t = cycle.get();
+    const g = candleGlow.get();
+    const swayDeg =
+      Math.sin(t * Math.PI * 2) * 2.8 +
+      Math.sin(t * Math.PI * 6 + 1.1) * 1.9 +
+      Math.sin(t * Math.PI * 10 + 2.4) * 1.1;
+    const stretch =
+      Math.sin(t * Math.PI * 2 + 0.5) * 0.05 +
+      Math.sin(t * Math.PI * 8 + 1.7) * 0.06;
+    return {
+      transformOrigin: '50% 92%',
+      opacity: Math.min(1, g * 1.35),
+      transform: [
+        { rotate: `${swayDeg}deg` },
+        { scaleY: Math.max(0.01, (0.97 + stretch) * g) },
+        { scaleX: Math.max(0.01, (1.02 - stretch * 0.7) * Math.min(1, g * 1.15)) },
+      ],
+    };
+  });
+
+  const candleAuraStyle = useAnimatedStyle(() => {
+    const t = cycle.get();
+    const g = candleGlow.get();
+    const flicker =
+      Math.sin(t * Math.PI * 2) * 0.04 +
+      Math.sin(t * Math.PI * 6 + 1.1) * 0.05 +
+      Math.sin(t * Math.PI * 10 + 2.4) * 0.03;
+    return {
+      opacity: Math.max(0, Math.min(1, g * (0.88 + flicker))),
+      transform: [{ scale: 0.94 + g * 0.06 + flicker * 0.8 }],
+    };
+  });
+
+  const smokeStyle = useAnimatedStyle(() => {
+    const p = smoke.get();
+    return {
+      opacity: Math.sin(p * Math.PI) * 0.46,
+      transform: [
+        { translateY: -p * 14 * scale },
+        { translateX: Math.sin(p * Math.PI * 2) * 2.5 * scale },
+      ],
+    };
+  });
 
   const vaporA = useAnimatedStyle(() => ({
     opacity: 0.42 * Math.sin(cycle.get() * Math.PI),
@@ -195,11 +293,22 @@ export function ShelfProp({
     />
   );
 
-  const interactive = !disableInternalPress && animated && (size === 'regular' || Boolean(onToggleLights));
+  const interactive = !disableInternalPress && animated && (size === 'regular' || propId === 'candle' || Boolean(onToggleLights));
   const title = SHELF_PROPS.find((item) => item.id === propId)!.label;
+  const auraSize = Math.round(Math.max(width, height) * 3.1);
+  const flameW = Math.max(10, Math.round(width * 0.34));
+  const flameH = Math.max(14, Math.round(height * 0.42));
+  const flameScaleX = flameW / 24;
+  const flameScaleY = flameH / 26;
 
   const press = () => {
-    if ((propId === 'candle' || propId === 'lamp') && onToggleLights) onToggleLights();
+    if (propId === 'candle') {
+      if (onToggleCandle) onToggleCandle();
+      else setLocalCandleLit((prev) => !prev);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+      return;
+    }
+    if (propId === 'lamp' && onToggleLights) onToggleLights();
     else playReaction();
     void Haptics.selectionAsync().catch(() => undefined);
   };
@@ -239,35 +348,105 @@ export function ShelfProp({
         />
       ) : null}
 
-      {propId === 'candle' && lightsOn ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: 'absolute',
-              top: -height * 0.14,
-              left: width * 0.44,
-              width: width * 0.12,
-              height: height * 0.18,
-              borderRadius: 8,
-              borderTopLeftRadius: 2,
-              backgroundColor: '#E9A94E',
-            },
-            fire,
-          ]}
-        >
-          <View
-            style={{
-              position: 'absolute',
-              bottom: '8%',
-              left: '30%',
-              width: '40%',
-              height: '65%',
-              borderRadius: 5,
-              backgroundColor: '#FFF0C2',
-            }}
-          />
-        </Animated.View>
+      {propId === 'candle' ? (
+        <>
+          {size !== 'thumbnail' ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                {
+                  position: 'absolute',
+                  top: -auraSize * 0.52,
+                  left: width * 0.5 - auraSize * 0.5,
+                  width: auraSize,
+                  height: auraSize,
+                },
+                candleAuraStyle,
+              ]}
+            >
+              <Canvas style={StyleSheet.absoluteFill}>
+                <Circle cx={auraSize / 2} cy={auraSize / 2} r={auraSize / 2}>
+                  <RadialGradient
+                    c={vec(auraSize / 2, auraSize / 2)}
+                    r={auraSize / 2}
+                    colors={[
+                      'rgba(255, 224, 150, 0.36)',
+                      'rgba(255, 178, 86, 0.16)',
+                      'rgba(255, 146, 56, 0.05)',
+                      'rgba(255, 146, 56, 0)',
+                    ]}
+                    positions={[0, 0.34, 0.68, 1]}
+                  />
+                </Circle>
+              </Canvas>
+            </Animated.View>
+          ) : null}
+
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              {
+                position: 'absolute',
+                top: -Math.round(flameH * 0.68),
+                left: Math.round(width * 0.5 - flameW * 0.5),
+                width: flameW,
+                height: flameH,
+              },
+              fire,
+            ]}
+          >
+            <Canvas style={StyleSheet.absoluteFill}>
+              <Circle cx={flameW * 0.5} cy={flameH * 0.66} r={flameW * 0.48} color="rgba(255, 174, 66, 0.32)" />
+              <Path
+                path={outerFlamePath}
+                transform={[{ scaleX: flameScaleX }, { scaleY: flameScaleY }]}
+              >
+                <LinearGradient
+                  start={vec(12, 1)}
+                  end={vec(12, 25)}
+                  colors={['#FFE68A', '#FF9A36', '#DE5F22']}
+                />
+              </Path>
+              <Path
+                path={innerFlamePath}
+                transform={[{ scaleX: flameScaleX }, { scaleY: flameScaleY }]}
+              >
+                <LinearGradient
+                  start={vec(12, 9)}
+                  end={vec(12, 23)}
+                  colors={['#FFFDF2', '#FFE9A3']}
+                />
+              </Path>
+              <Circle cx={flameW * 0.5} cy={flameH * 0.88} r={Math.max(1.2, flameW * 0.14)} color="rgba(116, 184, 255, 0.40)" />
+            </Canvas>
+          </Animated.View>
+
+          {animated ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                {
+                  position: 'absolute',
+                  top: -Math.round(24 * scale),
+                  left: Math.round(width * 0.5 - 14 * scale),
+                  width: Math.max(12, Math.round(28 * scale)),
+                  height: Math.max(14, Math.round(26 * scale)),
+                },
+                smokeStyle,
+              ]}
+            >
+              <Canvas style={StyleSheet.absoluteFill}>
+                <Path
+                  path={smokePath}
+                  color="#B5ACA0"
+                  style="stroke"
+                  strokeWidth={1.3}
+                  transform={[{ scale: scale * 0.82 }]}
+                />
+              </Canvas>
+            </Animated.View>
+          ) : null}
+        </>
       ) : null}
 
       {propId === 'mug' ? (
@@ -340,9 +519,11 @@ export function ShelfProp({
           accessibilityLabel={title}
           accessibilityHint={
             interactive
-              ? propId === 'candle' || propId === 'lamp'
-                ? 'Acende ou apaga as luzes da biblioteca'
-                : 'Toque para interagir com o mimo'
+              ? propId === 'candle'
+                ? 'Acende ou apaga a chama da vela'
+                : propId === 'lamp'
+                  ? 'Acende ou apaga as luzes da biblioteca'
+                  : 'Toque para interagir com o mimo'
               : undefined
           }
           hitSlop={interactive ? 5 : 0}

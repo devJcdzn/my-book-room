@@ -1,9 +1,11 @@
+import { Image } from 'expo-image';
+import { resolveCatalogCover } from '@/src/services/cover-quality';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { Directory, File, Paths } from 'expo-file-system';
 import { LibraryShareCard } from '@/src/components/books/library-share-card';
-import { useLibraryStore } from '@/src/store/library-store';
+import { mainLibraryBooks, useLibraryStore } from '@/src/store/library-store';
 import { resolveActiveLibraryPalette } from '@/src/library-palette';
 import { AMBIENCE_THEMES, resolveAmbience } from '@/src/types/ambience';
 import { widgetFileUri, widgetReadingData, type WidgetSize } from '@/src/utils/home-widgets';
@@ -28,8 +30,9 @@ export function HomeWidgetsLifecycle() {
   const scope = useLibraryStore.persist.getOptions().name ?? 'guest';
   const ready = state._hasHydrated && Platform.OS !== 'web' && Boolean(homeWidgetsNative());
   const ambience = resolveAmbience(state.ambienceMode);
-  const libraryKey = fingerprint(['adaptive-v3', state.books.map(({ id, title, author, totalPages, coverColor, coverUrl, artwork, shelfFace, shelfId, status }) =>
-    ({ id, title, author, totalPages, coverColor, coverUrl, artwork, shelfFace, shelfId, status })), state.readingShelves, state.completedShelves, state.wantToReadShelves,
+  const shelfBooks = mainLibraryBooks(state.books);
+  const libraryKey = fingerprint(['adaptive-v4', shelfBooks.map(({ id, title, author, totalPages, coverColor, coverUrl, artwork, shelfFace, shelfId, status }) =>
+    ({ id, title, author, totalPages, coverColor, coverUrl, artwork, shelfFace, shelfId, status })), state.readingShelves, state.completedShelves,
     state.libraryBackgroundId, state.libraryShelfStyleId, state.libraryWallpaperId, state.libraryLightingMode, state.libraryPaletteAdaptMode,
     state.libraryLightsOn, state.libraryFairyLights, state.libraryShelfProps, state.libraryPropPlacements, ambience]);
   const roomKey = fingerprint([state.roomLayout, state.deskBookIds, state.activeBookId,
@@ -58,13 +61,17 @@ export function HomeWidgetsLifecycle() {
     const photo = book.artwork?.faces.cover;
     void (async () => {
       const scanned = photo ? await resolveBookTexture(supabase, scope.split('user:')[1] ?? 'guest', photo).catch(() => undefined) : undefined;
-      const candidates = [...new Set([scanned, photo?.localUri, book.coverUrl].filter((uri): uri is string => Boolean(uri)))];
+      const catalog = !scanned && !photo?.localUri
+        ? await resolveCatalogCover(book.coverUrl, 'shelf', () => !live)
+        : book.coverUrl;
+      const candidates = [...new Set([scanned, photo?.localUri, catalog, book.coverUrl].filter((uri): uri is string => Boolean(uri)))];
       for (const uri of candidates) {
         if (!live || homeWidgetScope() !== scope) return;
         let temporary: File | undefined;
         try {
-          let local = uri;
-          if (!uri.startsWith('file:')) {
+          const cached = uri.startsWith('https://') ? await Image.getCachePathAsync(uri).catch(() => null) : null;
+          let local = cached ? new File(cached.startsWith('file:') ? cached : 'file://' + cached).uri : uri;
+          if (!local.startsWith('file:')) {
             const directory = new Directory(Paths.cache, 'home-widgets'); directory.create({ intermediates: true, idempotent: true });
             temporary = await File.downloadFileAsync(uri, new File(directory, `cover-${Date.now()}.jpg`), { idempotent: true });
             local = temporary.uri;
@@ -105,6 +112,7 @@ function LibraryWidgetImages({ scope, identity }: { scope: string; identity: str
 
 function LibraryWidgetImage({ scope, size, identity, onComplete }: { scope: string; size: WidgetSize; identity: string; onComplete: () => void }) {
   const state = useLibraryStore();
+  const shelfBooks = mainLibraryBooks(state.books);
   const ref = useRef<View>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -126,7 +134,8 @@ function LibraryWidgetImage({ scope, size, identity, onComplete }: { scope: stri
     }, 300);
     return () => { live = false; clearTimeout(timer); };
   }, [ready, scope, size, identity, onComplete]);
-  return <View style={{ position: 'absolute', left: 0, top: 0 }}><LibraryShareCard ref={ref} widgetSize={size} books={state.books} favoriteBookIds={[]} activeBookId={state.activeBookId}
+  return <View style={{ position: 'absolute', left: 0, top: 0 }}><LibraryShareCard ref={ref} widgetSize={size} books={shelfBooks} favoriteBookIds={[]} activeBookId={state.activeBookId}
+    layout={{ books: shelfBooks, readingShelves: state.readingShelves, completedShelves: state.completedShelves, wantToReadShelves: [] }}
     readerName={state.profile.name} format="story" filter="all" displayMode="mixed" showStats={false}
     backgroundId={state.libraryBackgroundId} shelfStyleId={state.libraryShelfStyleId} wallpaperId={state.libraryWallpaperId}
     lightingMode={state.libraryLightingMode} adaptMode={state.libraryPaletteAdaptMode} globalAmbience={resolveAmbience(state.ambienceMode)}

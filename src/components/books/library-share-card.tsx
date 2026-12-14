@@ -1,3 +1,4 @@
+import { resolveCatalogCover } from '@/src/services/cover-quality';
 import { WIDGET_SIZES, type WidgetSize } from '@/src/utils/home-widgets';
 import { Image } from 'expo-image';
 import { forwardRef, useEffect, useMemo, useState } from 'react';
@@ -186,9 +187,9 @@ export const LibraryShareCard = forwardRef<View, Props>(function LibraryShareCar
     void Promise.all(
       visibleSlots.map(async (slot) => {
         const photo = slot.face === 'spine' ? slot.book.artwork?.faces.spine : slot.book.artwork?.faces.cover;
-        if (!photo) return [`${slot.book.id}:${slot.face}`, slot.face === 'cover' ? slot.book.coverUrl : undefined] as const;
-        const resolved = await resolveBookTexture(supabase, scope, photo).catch(() => undefined) ?? photo.localUri;
-        return [`${slot.book.id}:${slot.face}`, resolved ?? (slot.face === 'cover' ? slot.book.coverUrl : undefined)] as const;
+        const scan = photo && (await resolveBookTexture(supabase, scope, photo).catch(() => undefined) ?? photo.localUri);
+        const uri = scan ?? (slot.face === 'cover' ? await resolveCatalogCover(slot.book.coverUrl, 'shelf', () => !live) : undefined);
+        return [`${slot.book.id}:${slot.face}`, uri] as const;
       }),
     ).then((entries) => {
       if (!live) return;

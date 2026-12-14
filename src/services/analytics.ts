@@ -35,7 +35,7 @@ let sequence = Promise.resolve();
 let generation = 0;
 let accountId: string | null = null;
 let identity: Identity | null = null;
-let context: { platform: string; app_version: string } & Partial<AcquisitionAttribution>;
+let context: { platform: string; app_version: string; build_number?: string; release_track?: string } & Partial<AcquisitionAttribution>;
 let lastScreen: { name: string; path: string } | undefined;
 let saveAccount: (id: string | null) => Promise<void>;
 

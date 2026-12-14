@@ -35,7 +35,7 @@ export function CommunityLifecycle() {
     }
     if (syncStatus !== 'synced') return;
     useCommunity.setState({ ready: true });
-    if (!chosen) return;
+    if (chosen === undefined) return;
     const timer = setTimeout(() => void syncCommunity().catch(() => useCommunity.setState({ failed: true })), 600);
     return () => clearTimeout(timer);
   }, [chosen, id, lastSyncedAt, syncStatus, hasConflict]);
@@ -54,7 +54,7 @@ export function chooseProfile(visible: boolean, after?: () => void) {
     visible ? 'Tornar seu perfil público?' : 'Tornar seu perfil privado?',
     visible
       ? 'Suas atividades de leitura (inícios, sessões, conclusões e resenhas), o total de páginas lidas e seu cantinho ficarão visíveis na comunidade.'
-      : 'Suas próximas leituras ficarão privadas, o link deixará de funcionar e suas publicações sairão do feed. Seus seguidores serão preservados.',
+      : 'Suas próximas leituras ficarão privadas, o link deixará de funcionar e suas publicações sairão do feed. Seus seguidores serão preservados. Foto, nome, @ e bio continuarão na busca.',
     [
       { text: 'Cancelar', style: 'cancel' },
       { text: visible ? 'Tornar público' : 'Tornar privado', onPress: save },
@@ -85,7 +85,7 @@ export function CommunityAccess({ night }: { night: boolean }) {
     <View style={{ gap: 8 }}>
       <Text style={{ color, fontWeight: '600' }}>Como você quer participar?</Text>
       <Text style={{ color }}>
-        No perfil público, suas atividades de leitura, o total de páginas lidas e seu cantinho ficam visíveis na comunidade. No privado, suas leituras ficam apenas com você.
+        No perfil público, suas atividades de leitura, o total de páginas lidas e seu cantinho ficam visíveis na comunidade. No privado ou enquanto você não escolher, a busca mostra apenas foto, nome, @ e bio.
       </Text>
       <View style={{ flexDirection: 'row', gap: 20 }}>
         {[false, true].map((value) => (

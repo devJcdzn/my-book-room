@@ -6,6 +6,7 @@ import { BookReviewPage, FavoriteHeart, type ReviewValues } from '@/src/componen
 import { BookModelPreview } from '@/src/components/book-model-preview';
 import { BookRatingBreakdown, RatingStars } from '@/src/components/book-rating';
 import { FormScrollView } from '@/src/components/form-scroll-view';
+import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import { showAlert } from '@/src/components/app-dialog';
@@ -861,11 +862,12 @@ export default function BookProgressPage() {
               styles.collectionCard,
               {
                 backgroundColor: cardPalette.surface,
-                borderColor: cardPalette.border,
               },
+              tactileReliefStyle(isNight, { borderColor: cardPalette.border, compact: true }),
               pressed && styles.pressed,
             ]}
           >
+            <TactileTopSheen isNight={isNight} subtle />
             <View style={styles.collectionHeaderRow}>
               {resolvedCollection && resolvedCollection.items.length > 0 ? (
                 <View style={styles.collectionMiniCovers} accessible={false}>
@@ -927,7 +929,8 @@ export default function BookProgressPage() {
           </Pressable>
         ) : null}
 
-        <View style={[styles.progressCard, { backgroundColor: cardPalette.surface, borderColor: cardPalette.border }]}>
+        <View style={[styles.progressCard, { backgroundColor: cardPalette.surface }, tactileReliefStyle(isNight, { borderColor: cardPalette.border })]}>
+          <TactileTopSheen isNight={isNight} />
           <View style={styles.progressHeading}>
             {isReading && !isPreview ? (
               editingProgress ? (

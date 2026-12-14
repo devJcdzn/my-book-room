@@ -1,3 +1,5 @@
+import { resolveCatalogCover } from '@/src/services/cover-quality';
+import { coverVariants, type CoverSize } from '@/src/utils/cover-quality';
 import { useEffect, useState } from 'react';
 
 import { resolveBookTexture } from '@/src/services/book-textures';
@@ -49,5 +51,22 @@ export function useBookCoverUri(book?: Pick<Book, 'coverUrl' | 'artwork'>, face:
   const scannedUri = (resolved.key === key ? resolved.uri : undefined) ?? cached ?? photo.localUri;
   if (scannedUri) return scannedUri;
 
+  // Visitors can read the catalog cover while the owner's scan downloads.
+  if (photo.storagePath && !photo.storagePath.startsWith(scope + '/')) return fallbackCover;
   return resolved.key === key && resolved.settled ? fallbackCover : undefined;
+}
+
+// Keep a usable image visible while the native cache warms a larger variant.
+export function useAdaptiveCover(uri: string | undefined, size: CoverSize | undefined) {
+  const [ready, setReady] = useState<{ original: string; size: CoverSize; url: string }>();
+  useEffect(() => {
+    if (!uri || !size || size === 'thumbnail' || !uri.startsWith('https://')) return;
+    let live = true;
+    void resolveCatalogCover(uri, size, () => !live).then(url => {
+      if (live && url && url !== uri) setReady({ original: uri, size, url });
+    });
+    return () => { live = false; };
+  }, [uri, size]);
+  if (uri && size === 'thumbnail') return coverVariants(uri, size)[0] ?? uri;
+  return ready && ready.original === uri && ready.size === size ? ready.url : uri;
 }

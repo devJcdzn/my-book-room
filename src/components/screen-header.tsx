@@ -1,32 +1,35 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type BoxShadowValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { controls, typography } from '@/src/theme';
 
-export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compactTop = false }: {
+export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compactTop = false, backPalette, titleColor, ornamentColor }: {
   title: string;
   isNight: boolean;
   onBack: () => void;
   right?: ReactNode;
   rightWidth?: number;
   compactTop?: boolean;
+  backPalette?: { surface: string; line: string; accent: string };
+  titleColor?: string;
+  ornamentColor?: { line: string; dot: string };
 }) {
   const { colors, darkTheme } = useAppTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const sideWidth = rightWidth ? Math.max(controls.iconButton.width, rightWidth) : undefined;
-  const line = isNight ? darkTheme.border : colors.line;
-  const dot = isNight ? darkTheme.accent : colors.terracotta;
+  const line = ornamentColor?.line ?? (isNight ? darkTheme.border : colors.line);
+  const dot = ornamentColor?.dot ?? (isNight ? darkTheme.accent : colors.terracotta);
   return (
     <View style={[styles.header, { paddingTop: (compactTop ? 0 : insets.top) + 8 }]}>
       <View style={[styles.left, sideWidth ? { width: sideWidth } : undefined]}>
-        <ScreenBackButton isNight={isNight} onPress={onBack} />
+        <ScreenBackButton isNight={isNight} onPress={onBack} palette={backPalette} />
       </View>
       <View style={styles.titleWrap}>
-        <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, isNight && styles.nightText]}>{title}</Text>
+        <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, isNight && styles.nightText, titleColor ? { color: titleColor } : undefined]}>{title}</Text>
         <View style={styles.ornament} accessible={false}>
           <View style={[styles.ornamentLine, { backgroundColor: line }]} />
           <View style={[styles.ornamentDot, { backgroundColor: dot }]} />
@@ -46,13 +49,41 @@ export function ScreenBackButton({ isNight, onPress, palette }: { isNight: boole
       accessibilityLabel="Voltar"
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.back,
-        isNight && styles.nightBack,
-        !isNight && !palette && styles.dayShadow,
-        palette && { backgroundColor: palette.surface, borderColor: palette.line },
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => {
+        const shadows: BoxShadowValue[] = [
+          {
+            offsetX: 0,
+            offsetY: 1,
+            blurRadius: 0,
+            color: isNight ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.55)',
+            inset: true,
+          },
+          {
+            offsetX: 0,
+            offsetY: pressed ? -0.5 : -2,
+            blurRadius: 0,
+            color: isNight ? 'rgba(0, 0, 0, 0.36)' : 'rgba(50, 37, 31, 0.14)',
+            inset: true,
+          },
+          ...(!isNight && !palette
+            ? [
+                {
+                  offsetX: 0,
+                  offsetY: 2,
+                  blurRadius: 6,
+                  color: 'rgba(50, 37, 31, 0.05)',
+                },
+              ]
+            : []),
+        ];
+        return [
+          styles.back,
+          isNight && styles.nightBack,
+          palette && { backgroundColor: palette.surface, borderColor: palette.line },
+          { boxShadow: shadows },
+          pressed && styles.pressed,
+        ];
+      }}
     >
       <Ionicons color={palette?.accent ?? (isNight ? darkTheme.text : colors.ink)} name="chevron-back" size={22} />
     </Pressable>
@@ -70,10 +101,8 @@ const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.paper,
     borderWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: 2,
     borderColor: colors.line,
   },
-  dayShadow: { boxShadow: '0 2px 6px rgba(50, 37, 31, 0.05)' },
   nightBack: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
   titleWrap: { flex: 1, alignItems: 'center', gap: 3 },
   title: { fontFamily: typography.editorial, fontSize: 24, lineHeight: 30, textAlign: 'center', color: colors.ink },

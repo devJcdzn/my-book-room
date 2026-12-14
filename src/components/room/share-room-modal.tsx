@@ -4,6 +4,7 @@ import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import { File } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,6 +12,7 @@ import {
   Clipboard,
   Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -32,12 +34,14 @@ import {
 } from '@/src/components/room/share-room-link-panel';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { HUB_3D_LINK_SHARE_ENABLED, ROOM_VIDEO_SHARE_ENABLED } from '@/src/config/features';
+import { useAuth } from '@/src/providers/auth-provider';
 import { ROOM_STORY_FRAME_COUNT, type SnapshotOptions } from '@/src/services/room-snapshot-service';
 import { captureShareImage, computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
 import { useLibraryStore } from '@/src/store/library-store';
 import { gardenInk, gardenPalettes } from './garden-palette';
 import { radii, typography } from '@/src/theme';
 import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { buildAppCommunityShareMessage } from '@/src/utils/deep-links';
 
 const encoder = Platform.OS === 'ios' ? requireOptionalNativeModule<{
   begin(chrome: string): Promise<void>;
@@ -85,6 +89,7 @@ function deleteTemporaryFile(uri: string) {
 
 export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureSnapshot }: Props) {
   const { width, height } = useWindowDimensions();
+  const { user, username } = useAuth();
   const books = useLibraryStore(state => state.books);
   const activeBookId = useLibraryStore(state => state.activeBookId);
   const name = useLibraryStore(state => state.profile.name);
@@ -110,6 +115,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const [error, setError] = useState(false);
   const generation = useRef<AbortController | null>(null);
   const pendingShare = useRef<PendingShare | null>(null);
+  const pendingLinkShare = useRef<{ message: string; title: string } | null>(null);
   const cardRef = useRef<View>(null);
   const chromeRef = useRef<View>(null);
 
@@ -232,6 +238,19 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const linkController = useSharedRoomLinkController(visible && isLinkMode, close);
 
   const sharePending = async () => {
+    const pendingLink = pendingLinkShare.current;
+    pendingLinkShare.current = null;
+    if (pendingLink) {
+      try {
+        await Share.share(
+          { message: pendingLink.message, title: pendingLink.title },
+          { subject: pendingLink.title },
+        );
+      } catch {
+        // Cancelado ou indisponível no dispositivo.
+      }
+      return;
+    }
     const item = pendingShare.current;
     pendingShare.current = null;
     if (!item) return;
@@ -241,6 +260,47 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       if (item.mimeType === 'video/mp4') deleteTemporaryFile(item.imageUri);
       else releaseCapture(item.imageUri);
     }
+  };
+
+  const handleShareRoomLink = () => {
+    if (busy || generating) return;
+    if (Platform.OS === 'ios') void Haptics.selectionAsync();
+    if (!user) {
+      showAlert('Conecte sua conta', 'Entre na sua conta para gerar um link do seu cantinho.', [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Entrar',
+          onPress: () => {
+            close();
+            router.push('/account');
+          },
+        },
+      ]);
+      return;
+    }
+    const sharePayload = username ? buildAppCommunityShareMessage(username, 'room') : undefined;
+    if (!sharePayload) {
+      showAlert('Escolha seu @', 'Defina um @ no perfil para compartilhar o link do seu cantinho.', [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Definir @',
+          onPress: () => {
+            close();
+            router.push('/edit-profile');
+          },
+        },
+      ]);
+      return;
+    }
+    if (Platform.OS === 'ios') {
+      pendingLinkShare.current = { message: sharePayload.message, title: sharePayload.title };
+      close();
+      return;
+    }
+    void Share.share(
+      { message: sharePayload.message, title: sharePayload.title },
+      { subject: sharePayload.title },
+    ).catch(() => undefined);
   };
 
   const share = async () => {
@@ -468,22 +528,38 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                   onPress={() => { discardVideo(); setMedium('image'); }}
                 />
               ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={handleCopySummary}
-                  style={({ pressed }) => [styles.copyAction, pressed && styles.pressed]}
-                >
-                  <Ionicons
-                    name={copied ? 'checkmark' : 'copy-outline'}
-                    size={15}
-                    color={copied ? accent : muted}
-                    accessible={false}
-                  />
-                  <Text style={[styles.copyLabel, { color: copied ? accent : muted }]}>
-                    {copied ? 'Resumo copiado' : 'Copiar resumo de leitura'}
-                  </Text>
-                </Pressable>
+                <View style={styles.secondaryFooterRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Compartilhar link do cantinho"
+                    disabled={busy}
+                    onPress={handleShareRoomLink}
+                    style={({ pressed }) => [styles.copyAction, styles.secondaryFooterAction, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="link-outline" size={15} color={accent} accessible={false} />
+                    <Text numberOfLines={1} style={[styles.copyLabel, { color: text }]}>
+                      Enviar link
+                    </Text>
+                  </Pressable>
+                  <View style={[styles.secondaryFooterDivider, { backgroundColor: surface.border }]} accessible={false} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Copiar resumo de leitura"
+                    disabled={busy}
+                    onPress={handleCopySummary}
+                    style={({ pressed }) => [styles.copyAction, styles.secondaryFooterAction, pressed && styles.pressed]}
+                  >
+                    <Ionicons
+                      name={copied ? 'checkmark' : 'copy-outline'}
+                      size={15}
+                      color={copied ? accent : muted}
+                      accessible={false}
+                    />
+                    <Text numberOfLines={1} style={[styles.copyLabel, { color: copied ? accent : muted }]}>
+                      {copied ? 'Copiado' : 'Copiar resumo'}
+                    </Text>
+                  </Pressable>
+                </View>
               )}
             </>
           )}
@@ -689,8 +765,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
+  secondaryFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryFooterAction: {
+    flex: 1,
+    paddingHorizontal: 8,
+  },
+  secondaryFooterDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 16,
+  },
   copyLabel: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   pressed: {

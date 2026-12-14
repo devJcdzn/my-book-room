@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#F6EFE5" />
     <meta name="description" content="Inscreva seu e-mail da Google Play para testar o Beta Android do Nookly: sua biblioteca pessoal, diário de leitura e sala virtual 3D." />
     <meta property="og:title" content="Beta Android — Nookly" />
-    <meta property="og:description" content="Deixe o e-mail da sua conta Google Play para receber o convite do Beta Android do Nookly." />
+    <meta property="og:description" content="Entre na lista do Beta Android do Nookly e escolha onde quer receber o convite." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Nookly" />
     <meta property="og:url" content="https://www.nooklyapp.site/android" />
@@ -14,12 +14,12 @@
     <meta property="og:image" content="https://www.nooklyapp.site/assets/nookly-share-card.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Beta Android — Nookly" />
-    <meta name="twitter:description" content="Deixe o e-mail da sua conta Google Play para receber o convite do Beta Android do Nookly." />
+    <meta name="twitter:description" content="Entre na lista do Beta Android do Nookly e escolha onde quer receber o convite." />
     <meta name="twitter:image" content="https://www.nooklyapp.site/assets/nookly-share-card.jpg" />
     <link rel="canonical" href="https://www.nooklyapp.site/android" />
     <link rel="icon" href="assets/nookly-icon.webp" type="image/webp" />
     <link rel="preload" href="assets/playfair-display.ttf" as="font" type="font/ttf" crossorigin />
-    <link rel="stylesheet" href="styles.css?v=21" />
+    <link rel="stylesheet" href="styles.css?v=22" />
     <title>Beta Android — Nookly</title>
   </head>
   <body id="top" class="android-beta-body">
@@ -61,7 +61,7 @@
           <div class="android-beta-hero-column">
             <div class="android-beta-intro">
               <h1 id="android-beta-title">Seu cantinho<br /><em>chegando ao Android.</em></h1>
-              <p>Estamos abrindo o beta do Nookly na Google Play. Informe o e-mail da sua conta Google para receber o convite na próxima leva.</p>
+              <p>Estamos abrindo o beta do Nookly na Google Play. Informe o e-mail da sua conta Google Play para entrar na lista e escolha onde prefere receber o convite.</p>
             </div>
 
             <section class="android-beta-card" aria-label="Inscrição no Beta Android">
@@ -92,7 +92,7 @@
               </form>
 
               <p id="android-beta-privacy" class="android-beta-privacy">
-                Usaremos seu e-mail apenas para enviar o convite do Beta Android na Google Play.
+                Usaremos seu e-mail para administrar a lista e como contato do convite. Não enviamos uma mensagem automática após a inscrição; os @ são opcionais e usados para localizar você no canal escolhido.
                 <a href="privacy.html">Política de Privacidade</a>
               </p>
 
@@ -102,21 +102,38 @@
                 </div>
                 <h2 id="android-beta-success-title">Seu lugar está guardado.</h2>
                 <p id="android-beta-success-copy">
-                  Registramos <strong id="android-beta-saved-email" class="android-beta-saved-email"></strong>. Assim que a próxima leva abrir, enviaremos o convite da Google Play para este endereço.
+                  Inscrição confirmada para <strong id="android-beta-saved-email" class="android-beta-saved-email"></strong>. Escolha WhatsApp, X ou Instagram. Seu email permanece como alternativa, sem envio automático após a inscrição.
                 </p>
-                <div class="android-beta-group-box">
-                  <a
-                    id="android-beta-group-link"
-                    class="android-beta-group-cta"
-                    href="https://chat.whatsapp.com/F5FCx3KpMsgAytPHeTQreZ?s=cl&amp;p=i&amp;iam=2"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <svg class="group-chat-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-group-chat" /></svg>
-                    <span>Entrar no grupo do Beta</span>
-                    <svg class="group-arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg>
-                  </a>
-                  <p class="android-beta-group-note">No grupo do WhatsApp avisamos sobre novas levas, atualizações e ouvimos seu feedback direto.</p>
+                <div class="android-beta-invite-picker" role="group" aria-labelledby="android-beta-invite-title">
+                  <p id="android-beta-invite-title">Onde quer receber o convite?</p>
+                  <div class="android-beta-channel-options">
+                    <button type="button" class="android-beta-channel-option" data-invite-channel="whatsapp" aria-pressed="false">WhatsApp</button>
+                    <button type="button" class="android-beta-channel-option" data-invite-channel="x" aria-pressed="false">X</button>
+                    <button type="button" class="android-beta-channel-option" data-invite-channel="instagram" aria-pressed="false">Instagram</button>
+                  </div>
+                  <div id="android-beta-whatsapp-panel" class="android-beta-channel-panel" hidden>
+                    <p class="android-beta-group-note">A preferência fica registrada como WhatsApp. Se não conseguir entrar no grupo, escolha X ou Instagram acima. A entrada no grupo só acontece quando você concluir no WhatsApp.</p>
+                    <a
+                      id="android-beta-group-link"
+                      class="android-beta-group-cta"
+                      href="https://chat.whatsapp.com/F5FCx3KpMsgAytPHeTQreZ?s=cl&amp;p=i&amp;iam=2"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <svg class="group-chat-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-group-chat" /></svg>
+                      <span>Entrar no grupo do WhatsApp</span>
+                      <svg class="group-arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-arrow-up-right" /></svg>
+                    </a>
+                  </div>
+                  <div id="android-beta-social-panel" class="android-beta-channel-panel" hidden>
+                    <label class="android-beta-field" for="android-beta-social-handle">
+                      <span id="android-beta-social-label">Seu @</span>
+                      <input id="android-beta-social-handle" type="text" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="seuusuario" aria-describedby="android-beta-social-hint" />
+                    </label>
+                    <p id="android-beta-social-hint" class="android-beta-hint">Digite apenas seu nome de usuário, sem o link do perfil.</p>
+                    <button id="android-beta-preference-submit" class="android-beta-submit" type="button">Salvar preferência</button>
+                  </div>
+                  <p id="android-beta-preference-status" class="android-beta-preference-status" role="status" aria-live="polite"></p>
                 </div>
                 <div class="android-beta-result-links">
                   <a href="/">Voltar à página inicial</a>
@@ -153,8 +170,8 @@
             <p>Cadastre o e-mail que você usa na Google Play do seu Android. É ele que libera o download oficial do beta.</p>
           </li>
           <li>
-            <h3>Receba o convite por e-mail</h3>
-            <p>Assim que sua leva for liberada, você recebe o link direto de acesso ao teste fechado na loja.</p>
+            <h3>Escolha onde receber o convite</h3>
+            <p>Quando sua conta estiver liberada para o teste, enviaremos o link pelo canal escolhido. Se não escolher, seu e-mail permanece como contato do convite.</p>
           </li>
           <li>
             <h3>Leia e ajude a lapidar</h3>
@@ -231,7 +248,7 @@
           <div class="closing-copy">
             <img src="assets/niko.webp" alt="" width="170" height="170" loading="lazy" />
             <h2 id="android-closing-title">Niko já separou<br />um lugar para você.</h2>
-            <p>Cadastre seu e-mail da Google Play e seja avisado assim que sua leva do Beta Android abrir.</p>
+            <p>Cadastre seu e-mail da Google Play e escolha seu canal para entrar na lista do Beta Android.</p>
           </div>
           <a class="button android-beta-closing-cta" href="#inscricao">
             <span>Inscrever meu e-mail</span>
@@ -259,6 +276,6 @@
     </footer>
 
     <script src="config.js?v=7"></script>
-    <script src="android-beta.js?v=4"></script>
+    <script src="android-beta.js?v=5"></script>
   </body>
 </html>

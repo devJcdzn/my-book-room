@@ -501,9 +501,16 @@ function normalizeCollections(value: LibraryState['collections'], rewards: unkno
 }
 
 // Only persist positions. Membership and book metadata always come from the main library.
+export function mainLibraryBooks(books: readonly Book[]): Book[] {
+  return books.filter((book) => book.status !== 'want-to-read');
+}
+
 export function collectionShelves(id: CollectionId, books: Book[], saved: string[][] = []): ShelfBooks {
-  const pending = new Map(books.filter(book => id === 'favorites' ? book.isFavorite : book.status === id)
-    .map(book => [book.id, book]));
+  const pending = new Map(
+    books
+      .filter((book) => (id === 'favorites' ? book.isFavorite && book.status !== 'want-to-read' : book.status === id))
+      .map((book) => [book.id, book]),
+  );
   const rows: Book[][] = saved.map(keys => {
     const row: Book[] = [];
     for (const key of keys) {

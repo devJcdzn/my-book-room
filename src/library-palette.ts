@@ -685,7 +685,7 @@ export const SHELF_PROPS: ShelfPropDefinition[] = [
   { id: 'christmas-candy-cane', label: 'Bengala doce', description: 'Presente de Natal' },
   { id: 'christmas-santa-hat', label: 'Gorro de Natal', description: 'Presente de Natal' },
   { id: 'christmas-stocking', label: 'Meia de Natal', description: 'Presente de Natal' },
-  { id: 'candle', label: 'Vela', description: 'Chama viva e toque para luz' },
+  { id: 'candle', label: 'Vela', description: 'Chama viva independente ao toque' },
   { id: 'plant', label: 'Plantinha', description: 'Vasinho com balanço suave' },
   { id: 'lamp', label: 'Abajur', description: 'Luminária que acende ao tocar' },
   { id: 'mug', label: 'Caneca', description: 'Vapor subindo quentinho' },

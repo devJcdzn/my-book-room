@@ -40,10 +40,24 @@ export function habitProgress(goal: Extract<ReadingGoal, { type: 'habit' }>, ses
   return { value: Math.floor((totals.get(today) ?? 0) / divisor), reached, week: reached.filter(day => day >= localDateKey(monday)).length };
 }
 
-export function annualProgress(books: readonly Pick<Book, 'id' | 'completedOn' | 'completions'>[], year: number) {
+export function annualCompletedBooks<T extends Pick<Book, 'id' | 'completedOn' | 'completions'>>(
+  books: readonly T[],
+  year: number,
+): T[] {
   const prefix = year + '-';
-  return new Set(books.filter(book => book.completedOn?.startsWith(prefix)
-    || book.completions?.some(item => item.date.startsWith(prefix))).map(book => book.id)).size;
+  const seen = new Set<string>();
+  return books.filter(book => {
+    if (seen.has(book.id)) return false;
+    const matched = book.completedOn?.startsWith(prefix)
+      || book.completions?.some(item => item.date.startsWith(prefix));
+    if (!matched) return false;
+    seen.add(book.id);
+    return true;
+  });
+}
+
+export function annualProgress(books: readonly Pick<Book, 'id' | 'completedOn' | 'completions'>[], year: number) {
+  return annualCompletedBooks(books, year).length;
 }
 
 export function readingGoalReached(goal: ReadingGoal | undefined, before: readonly ReadingSession[], after: readonly ReadingSession[], date: string) {

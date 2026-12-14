@@ -16,9 +16,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/src/app-theme';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
+import { controls, getReadingNotePalette, typography } from '@/src/theme';
 import { READING_NOTE_COLORS } from '@/src/utils/reading-note';
 
 const MAX_NOTE_LENGTH = 1000;
@@ -48,9 +49,10 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
   const [isFavorite, setIsFavorite] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
 
-  const surface = isNight ? darkTheme.surface : colors.paper;
-  const softFill = isNight ? darkTheme.surfaceElevated : colors.softFill;
-  const border = isNight ? darkTheme.borderSubtle : colors.lineSubtle;
+  const sheetBg = isNight ? darkTheme.bg : colors.cream;
+  const cardBg = isNight ? darkTheme.surface : colors.paper;
+  const tactileBorder = isNight ? darkTheme.border : colors.lineSubtle;
+  const sheetBorder = isNight ? darkTheme.borderSubtle : colors.line;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
@@ -150,8 +152,8 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
           style={[
             styles.sheet,
             {
-              backgroundColor: surface,
-              borderColor: border,
+              backgroundColor: sheetBg,
+              borderColor: sheetBorder,
               paddingBottom: Math.max(insets.bottom, 14),
             },
           ]}
@@ -165,9 +167,14 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
               accessibilityLabel="Fechar anotação"
               hitSlop={8}
               onPress={handleClose}
-              style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.closeBtn,
+                { backgroundColor: cardBg },
+                tactileReliefStyle(isNight, { borderColor: tactileBorder, compact: true }),
+                pressed && styles.pressed,
+              ]}
             >
-              <Ionicons name="close" size={21} color={muted} accessible={false} />
+              <Ionicons name="close" size={18} color={muted} accessible={false} />
             </Pressable>
 
             <View style={styles.headerCenter}>
@@ -189,7 +196,9 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
               onPress={handleSave}
               style={({ pressed }) => [
                 styles.savePill,
-                { backgroundColor: canSave ? primaryBg : softFill },
+                { backgroundColor: canSave ? primaryBg : cardBg },
+                tactileReliefStyle(isNight, { borderColor: canSave ? primaryBg : tactileBorder, compact: true }),
+                !canSave && styles.disabledPill,
                 pressed && canSave && styles.pressed,
               ]}
             >
@@ -199,27 +208,40 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
             </Pressable>
           </View>
 
-          {/* Protagonist writing area with delicate paper-color margin stripe */}
-          <View style={styles.writingRow}>
-            <View
-              pointerEvents="none"
-              style={[styles.marginStripe, { backgroundColor: activeSwatch.surface }]}
-            />
-            <TextInput
-              ref={writingRef}
-              accessibilityLabel="Texto da anotação"
-              keyboardAppearance={isNight ? 'dark' : 'light'}
-              maxLength={MAX_NOTE_LENGTH}
-              multiline
-              onChangeText={setText}
-              placeholder="Escreva uma ideia, trecho ou impressão…"
-              placeholderTextColor={muted}
-              selectionColor={accent}
-              style={[styles.writingInput, { color: ink }]}
-              textAlignVertical="top"
-              value={text}
-            />
-          </View>
+          {/* Protagonist writing card with delicate paper-color margin stripe */}
+          <TactileCard
+            isNight={isNight}
+            backgroundColor={cardBg}
+            borderColor={tactileBorder}
+            radius={18}
+            style={styles.writingCard}
+          >
+            <View style={styles.writingRow}>
+              <View
+                pointerEvents="none"
+                style={[styles.marginStripe, { backgroundColor: activeSwatch.surface }]}
+              />
+              <TextInput
+                ref={writingRef}
+                accessibilityLabel="Texto da anotação"
+                keyboardAppearance={isNight ? 'dark' : 'light'}
+                maxLength={MAX_NOTE_LENGTH}
+                multiline
+                onChangeText={setText}
+                placeholder="Escreva uma ideia, trecho ou impressão…"
+                placeholderTextColor={muted}
+                selectionColor={accent}
+                style={[styles.writingInput, { color: ink }]}
+                textAlignVertical="top"
+                value={text}
+              />
+            </View>
+            {remainingCount <= 200 ? (
+              <Text style={[styles.charCounter, { color: remainingCount <= 40 ? danger : muted }]}>
+                {remainingCount}
+              </Text>
+            ) : null}
+          </TactileCard>
 
           {pageError ? (
             <Text accessibilityRole="alert" style={[styles.errorText, { color: danger }]}>
@@ -229,48 +251,60 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
 
           {/* Collapsed-by-default compact color strip */}
           {colorsOpen ? (
-            <Animated.View
-              entering={FadeIn.duration(130).reduceMotion(ReduceMotion.System)}
-              style={[styles.colorStrip, { borderTopColor: border }]}
-            >
-              {READING_NOTE_COLORS.map((color, idx) => {
-                const swatch = getReadingNotePalette(color);
-                const selected = noteColor === color;
-                return (
-                  <Pressable
-                    key={color}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`Cor do papel ${idx + 1}`}
-                    accessibilityState={{ selected }}
-                    hitSlop={6}
-                    onPress={() => {
-                      if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                      setNoteColor(color);
-                      setColorsOpen(false);
-                    }}
-                    style={({ pressed }) => [
-                      styles.colorDot,
-                      {
-                        backgroundColor: swatch.surface,
-                        borderColor: selected ? ink : 'rgba(50, 37, 31, 0.16)',
-                        borderWidth: selected ? 2 : 1,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    {selected ? (
-                      <Ionicons name="checkmark" size={14} color={swatch.accent} accessible={false} />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
+            <Animated.View entering={FadeIn.duration(130).reduceMotion(ReduceMotion.System)}>
+              <TactileCard
+                isNight={isNight}
+                compact
+                backgroundColor={cardBg}
+                borderColor={tactileBorder}
+                radius={16}
+                style={styles.colorStripCard}
+              >
+                {READING_NOTE_COLORS.map((color, idx) => {
+                  const swatch = getReadingNotePalette(color);
+                  const selected = noteColor === color;
+                  return (
+                    <Pressable
+                      key={color}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Cor do papel ${idx + 1}`}
+                      accessibilityState={{ selected }}
+                      hitSlop={6}
+                      onPress={() => {
+                        if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                        setNoteColor(color);
+                        setColorsOpen(false);
+                      }}
+                      style={({ pressed }) => [
+                        styles.colorDot,
+                        {
+                          backgroundColor: swatch.surface,
+                          borderColor: selected ? ink : 'rgba(50, 37, 31, 0.16)',
+                          borderWidth: selected ? 2 : 1,
+                        },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {selected ? (
+                        <Ionicons name="checkmark" size={14} color={swatch.accent} accessible={false} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </TactileCard>
             </Animated.View>
           ) : null}
 
           {/* Quiet single-row utility rail flush above the keyboard */}
-          <View style={[styles.utilityRail, { borderTopColor: border }]}>
-            <View style={[styles.pagePill, { backgroundColor: softFill }]}>
-              <Ionicons name="bookmark-outline" size={14} color={muted} accessible={false} />
+          <View style={styles.utilityRail}>
+            <View
+              style={[
+                styles.pagePill,
+                { backgroundColor: cardBg },
+                tactileReliefStyle(isNight, { borderColor: pageError ? danger : tactileBorder, compact: true }),
+              ]}
+            >
+              <Ionicons name="bookmark-outline" size={14} color={accent} accessible={false} />
               <TextInput
                 accessibilityLabel="Página da anotação, opcional"
                 keyboardAppearance={isNight ? 'dark' : 'light'}
@@ -289,12 +323,6 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
             </View>
 
             <View style={styles.railRight}>
-              {remainingCount <= 200 ? (
-                <Text style={[styles.charCounter, { color: remainingCount <= 40 ? danger : muted }]}>
-                  {remainingCount}
-                </Text>
-              ) : null}
-
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cor do papel"
@@ -306,7 +334,8 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
                 }}
                 style={({ pressed }) => [
                   styles.railIconBtn,
-                  colorsOpen && { backgroundColor: softFill },
+                  { backgroundColor: colorsOpen ? selectionBg : cardBg },
+                  tactileReliefStyle(isNight, { borderColor: colorsOpen ? accent : tactileBorder, compact: true }),
                   pressed && styles.pressed,
                 ]}
               >
@@ -332,13 +361,14 @@ export const ReadingMemorySheet = memo(function ReadingMemorySheet({
                 }}
                 style={({ pressed }) => [
                   styles.railIconBtn,
-                  isFavorite && { backgroundColor: selectionBg },
+                  { backgroundColor: isFavorite ? selectionBg : cardBg },
+                  tactileReliefStyle(isNight, { borderColor: isFavorite ? accent : tactileBorder, compact: true }),
                   pressed && styles.pressed,
                 ]}
               >
                 <Ionicons
                   name={isFavorite ? 'star' : 'star-outline'}
-                  size={18}
+                  size={17}
                   color={isFavorite ? accent : muted}
                   accessible={false}
                 />
@@ -364,7 +394,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 0,
     paddingTop: 10,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
+    gap: 12,
     boxShadow: '0px -12px 32px rgba(0, 0, 0, 0.24)',
   },
   grabber: {
@@ -372,19 +403,18 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     alignSelf: 'center',
-    marginBottom: 12,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    marginBottom: 12,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -395,62 +425,68 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: typography.editorial,
-    fontSize: 20,
-    lineHeight: 25,
+    fontSize: 21,
+    lineHeight: 26,
   },
   bookSubtitle: {
     fontSize: 12,
     lineHeight: 16,
   },
   savePill: {
-    minHeight: 34,
-    paddingHorizontal: 15,
-    borderRadius: radii.full,
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 13,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  disabledPill: {
+    opacity: 0.55,
   },
   savePillText: {
     fontSize: 14,
     fontWeight: '600',
   },
+  writingCard: {
+    padding: 14,
+    gap: 6,
+  },
   writingRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
     gap: 12,
-    paddingTop: 4,
-    paddingBottom: 14,
   },
   marginStripe: {
-    width: 3,
+    width: 3.5,
     borderRadius: 2,
-    marginVertical: 4,
+    marginVertical: 3,
   },
   writingInput: {
     flex: 1,
-    minHeight: 132,
-    maxHeight: 230,
-    fontSize: 17.5,
-    lineHeight: 27,
-    paddingTop: 2,
-    paddingBottom: 4,
+    minHeight: 118,
+    maxHeight: 210,
+    fontSize: 16.5,
+    lineHeight: 25,
+    paddingTop: 1,
+    paddingBottom: 2,
     paddingHorizontal: 0,
   },
   errorText: {
     fontSize: 12.5,
     fontWeight: '500',
-    marginBottom: 10,
+    paddingHorizontal: 4,
   },
-  colorStrip: {
+  colorStripCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
   },
   colorDot: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -459,41 +495,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   pagePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 36,
-    paddingHorizontal: 11,
-    borderRadius: radii.full,
-    minWidth: 96,
-    maxWidth: 132,
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    minWidth: 100,
+    maxWidth: 136,
   },
   pageInput: {
     flex: 1,
+    height: '100%',
     fontSize: 13.5,
-    fontWeight: '500',
+    fontWeight: '600',
     paddingVertical: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
     fontVariant: ['tabular-nums'],
   },
   railRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   charCounter: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 11.5,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
-    marginRight: 4,
+    alignSelf: 'flex-end',
   },
   railIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -22,9 +22,11 @@ const enabled = () => ({
   ...defaultNotificationPreferences(),
   readingEnabled: true,
 });
-test("notifications start disabled, with all weekdays at 20:00", () => {
+test("social preferences start on, reminders and monthly notices start off", () => {
   assert.equal(reminderDates(defaultNotificationPreferences(), []).length, 0);
   assert.equal(defaultNotificationPreferences().monthlyEnabled, false);
+  assert.equal(defaultNotificationPreferences().likesEnabled, true);
+  assert.equal(defaultNotificationPreferences().followsEnabled, true);
   assert.equal(defaultNotificationPreferences().hour, 20);
   assert.equal(defaultNotificationPreferences().weekdays.length, 7);
 });

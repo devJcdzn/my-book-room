@@ -12,7 +12,7 @@ import {
   type ShelfPropId, type LibraryLightingMode, type LibraryPaletteAdaptMode,
 } from '@/src/library-palette';
 import type { AmbienceMode } from '@/src/types/ambience';
-import type { PersistedLibraryState } from '@/src/store/library-store';
+import { mainLibraryBooks, type PersistedLibraryState } from '@/src/store/library-store';
 import type { Book } from '@/src/types/book';
 import {
   BOOKCASE_PALETTES,
@@ -144,11 +144,20 @@ export function communityLibrarySource(
   visible: boolean,
 ): SharedRoomSourceState {
   if (!visible) return { ...state, books: [], deskBookIds: [], favoriteBookIds: [] };
-  if (selection === 'main') return state;
+  if (selection === 'main') {
+    const books = mainLibraryBooks(state.books);
+    const ids = new Set(books.map(book => book.id));
+    return {
+      ...state,
+      books,
+      deskBookIds: state.deskBookIds.filter(id => ids.has(id)),
+      favoriteBookIds: state.favoriteBookIds?.filter(id => ids.has(id)),
+    };
+  }
 
   const saved = state.collections?.favorites;
   const theme = saved?.appearance;
-  const books = state.books.filter(book => book.isFavorite);
+  const books = state.books.filter(book => book.isFavorite && book.status !== 'want-to-read');
   const ids = new Set(books.map(book => book.id));
   return {
     ...state,
@@ -202,7 +211,25 @@ export function getSharedRoomUrl(handle: string): string {
   return `${getWebHubBaseUrl()}/@${normalized}`;
 }
 
-/** Validates only public Open Library HTTPS covers; strips local URIs or arbitrary hosts. */
+// Rebuild catalog URLs rather than forwarding private paths or untrusted query parameters.
+export function catalogCover(book: Pick<Book, 'coverUrl' | 'coverId' | 'isbn' | 'catalogIsbn' | 'openLibraryEditionKey'>) {
+  const url = sanitizePublicCoverUrl(book.coverUrl) ?? sanitizePublicCoverUrl(undefined, book.coverId);
+  if (url) return url;
+  const edition = /^(?:\/books\/)?(OL\d+M)$/.exec(book.openLibraryEditionKey ?? '');
+  if (edition) return `https://covers.openlibrary.org/b/olid/${edition[1]}-M.jpg?default=false`;
+  return isbnCover(book.catalogIsbn || book.isbn);
+}
+
+export function isbnCover(value?: string) {
+  const isbn = String(value || '').replace(/[-\s]/g, '').toUpperCase();
+  if (/^(?:\d{9}[\dX]|\d{13})$/.test(isbn))
+    return `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
+}
+
+const googleCover = (id: string) =>
+  `https://books.google.com/books/content?id=${id}&printsec=frontcover&img=1&zoom=1`;
+
+
 export function sanitizePublicCoverUrl(coverUrl?: string | null, coverId?: number): string | undefined {
   const candidate =
     typeof coverUrl === 'string' && coverUrl.trim()
@@ -217,6 +244,11 @@ export function sanitizePublicCoverUrl(coverUrl?: string | null, coverId?: numbe
 
   try {
     const url = new URL(candidate);
+    const id = url.searchParams.get('id');
+    if (url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash &&
+        ['books.google.com', 'books.googleusercontent.com'].includes(url.hostname) &&
+        url.pathname === '/books/content' && id && /^[a-zA-Z0-9_-]{1,64}$/.test(id))
+      return googleCover(id);
     if (
       url.protocol !== 'https:' ||
       url.hostname !== 'covers.openlibrary.org' ||
@@ -337,7 +369,7 @@ export function buildPublicSharedRoomPayload(
       totalPages,
     };
 
-    const coverUrl = sanitizePublicCoverUrl(book.coverUrl, book.coverId);
+    const coverUrl = catalogCover(book);
     if (coverUrl) entry.coverUrl = coverUrl;
 
     if (options.includeProgress) {

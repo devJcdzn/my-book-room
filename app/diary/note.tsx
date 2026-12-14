@@ -1,4 +1,4 @@
-import { AppThemeContext, appTheme } from '@/src/app-theme';
+import { useAppTheme } from '@/src/app-theme';
 import { useState } from 'react';
 import { showAlert } from '@/src/components/app-dialog';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -9,11 +9,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { DiaryEntryForm } from '@/src/components/diary-entry-form';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, getReadingNotePalette } from '@/src/theme';
+import { colors, controls, getReadingNotePalette } from '@/src/theme';
 import { READING_NOTE_COLORS } from '@/src/utils/reading-note';
 
 export default function DiaryNoteScreen() {
-  const paperTheme = appTheme('default', false);
+  const { isNight: appIsNight } = useAppTheme();
   const { bookId, entryId, color, folderId } = useLocalSearchParams<{ bookId?: string; entryId?: string; color?: string; folderId?: string }>();
   const books = useLibraryStore((state) => state.books);
   const removeEntry = useLibraryStore((state) => state.removeReadingEntry);
@@ -23,8 +23,9 @@ export default function DiaryNoteScreen() {
   const initialColor = entry?.color ?? routeColor ?? READING_NOTE_COLORS[0];
   const [previewColor, setPreviewColor] = useState<{ key: string; color: string }>();
   const noteKey = entryId ?? "new-note";
-  const background = getReadingNotePalette(previewColor?.key === noteKey ? previewColor.color : initialColor).surface;
-  const accent = paperTheme.colors.danger;
+  const notePalette = getReadingNotePalette(previewColor?.key === noteKey ? previewColor.color : initialColor);
+  const background = notePalette.surface;
+  const danger = colors.danger;
 
   const handleDelete = () => {
     if (!entryId || !entryBook) return;
@@ -40,18 +41,18 @@ export default function DiaryNoteScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppThemeContext.Provider value={paperTheme}>
-        <ScreenHeader
-          title={entryId ? 'Editar memória' : 'Nova memória'}
-          isNight={false}
-          onBack={() => router.canGoBack() ? router.back() : router.replace('/diary')}
-          right={entryId ? (
-            <Pressable accessibilityLabel="Excluir memória" accessibilityRole="button" onPress={handleDelete} style={styles.deleteButton}>
-              <Ionicons color={accent} name="trash-outline" size={21} />
-            </Pressable>
-          ) : undefined}
-        />
-      </AppThemeContext.Provider>
+      <ScreenHeader
+        title={entryId ? 'Editar memória' : 'Nova memória'}
+        isNight={appIsNight}
+        titleColor={notePalette.text}
+        ornamentColor={{ line: notePalette.border, dot: notePalette.accent }}
+        onBack={() => router.canGoBack() ? router.back() : router.replace('/diary')}
+        right={entryId ? (
+          <Pressable accessibilityLabel="Excluir memória" accessibilityRole="button" onPress={handleDelete} style={styles.deleteButton}>
+            <Ionicons color={danger} name="trash-outline" size={21} />
+          </Pressable>
+        ) : undefined}
+      />
       <StatusBar style="dark" />
       <DiaryEntryForm
         key={entryId ?? 'new-note'}

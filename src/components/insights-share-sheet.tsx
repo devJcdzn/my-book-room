@@ -1,3 +1,4 @@
+import { resolveCatalogCover } from '@/src/services/cover-quality';
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { insightsPalettes as palettes, shareCardPalette, swatchInk } from '@/src/utils/share-card-palette';
 import { useShareExport } from '@/src/hooks/use-share-export';
@@ -66,7 +67,8 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
     void Promise.all(featuredBooks.map(async book => {
       const photo = library.get(book.id)?.artwork?.faces.cover;
       const uri = photo ? await resolveBookTexture(supabase, scope, photo).catch(() => undefined) ?? photo.localUri : undefined;
-      return [book.id, uri] as const;
+      const cover = uri ?? await resolveCatalogCover(library.get(book.id)?.coverUrl ?? book.url, 'shelf', () => !live);
+      return [book.id, cover] as const;
     })).then(entries => {
       if (live) setScans({ books: featuredBooks, urls: new Map(entries.flatMap(([id, uri]) => uri ? [[id, uri]] : [])) });
     });

@@ -1,5 +1,6 @@
 import { useAppTheme } from '@/src/app-theme';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { controls, radii, typography } from '@/src/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -34,7 +35,8 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
         }}
         style={({ pressed }) => [
           styles.step,
-          { backgroundColor: palette.surface, borderColor: palette.border },
+          { backgroundColor: palette.surfaceAlt },
+          tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
           disabled && controls.buttonDisabled,
           pressed && controls.buttonPressed,
         ]}
@@ -112,7 +114,8 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
                     }}
                     style={({ pressed }) => [
                       styles.chip,
-                      { backgroundColor: palette.surface, borderColor: palette.border },
+                      { backgroundColor: palette.surfaceAlt },
+                      tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
                       disabled && controls.buttonDisabled,
                       pressed && controls.buttonPressed,
                     ]}
@@ -125,7 +128,7 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
           )}
 
           <View style={styles.progressBlock}>
-            <View style={[styles.track, { backgroundColor: palette.surface }]}>
+            <View style={[styles.track, { backgroundColor: palette.surfaceAlt }]}>
               <View style={[styles.fill, { backgroundColor: palette.accent, width: `${progress * 100}%` }]} />
               <View style={[styles.baseFill, { backgroundColor: palette.muted, width: `${baseProgress * 100}%` }]} />
             </View>
@@ -166,23 +169,29 @@ const styles = StyleSheet.create({
   numberWrap: {
     minWidth: 112,
     maxWidth: 176,
-    minHeight: 72,
+    height: 68,
+    minHeight: 68,
     justifyContent: 'center',
   },
   number: {
     width: '100%',
+    height: 68,
+    minHeight: 68,
     fontFamily: typography.editorial,
     fontVariant: ['tabular-nums'],
     paddingVertical: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
     paddingHorizontal: 4,
     textAlign: 'center',
   },
   step: {
-    ...controls.iconButton,
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   deltaLine: {
     fontSize: 14,
@@ -198,10 +207,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    minHeight: 32,
+    height: 36,
+    minWidth: 56,
     paddingHorizontal: 14,
     borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -217,8 +226,8 @@ const styles = StyleSheet.create({
   },
   track: {
     position: 'relative',
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   fill: {

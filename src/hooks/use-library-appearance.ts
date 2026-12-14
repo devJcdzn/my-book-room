@@ -21,7 +21,7 @@ export function resolveLibraryAppearanceSettings(
 ): ResolvedLibraryAppearance {
   const resolved = resolveActiveLibraryPalette(settings.backgroundId, globalAmbience, settings);
   const fairyLightsActive = settings.fairyLights || settings.wallpaperId === 'fairylights';
-  const hasLightProp = settings.shelfProps.includes('candle') || settings.shelfProps.includes('lamp');
+  const hasLightProp = settings.shelfProps.includes('lamp');
   const hasActivatableLights = fairyLightsActive || settings.wallpaperId === 'vignette' || hasLightProp;
   return {
     ...settings,

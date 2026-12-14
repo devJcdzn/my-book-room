@@ -1,9 +1,10 @@
 import { DECOR_ASSETS } from './room-decor-assets';
 import { freeShelfSpans, roomSupportSurfaces, supportedRect, worldRoomPiece } from '@/src/types/room-supports';
 import { applyWallFinish } from './wall-finish-material';
+import { resolveCatalogCover } from '@/src/services/cover-quality';
 import { resolveBookTexture } from '@/src/services/book-textures';
 import { useLibraryStore } from '@/src/store/library-store';
-import { createTexturedBook, type BookTexturePool } from '@/src/components/textured-book-model';
+import { createTexturedBook, loadTextureReliable, type BookTexturePool } from '@/src/components/textured-book-model';
 import { bookThickness, type BookArtwork } from '@/src/types/book-artwork';
 import type { SceneAmbience } from '@/src/types/ambience';
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -12,7 +13,7 @@ import { Asset } from 'expo-asset';
 import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { Renderer, loadGLTexture } from '@/src/components/three-gl';
+import { Renderer } from '@/src/components/three-gl';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
@@ -333,20 +334,27 @@ function cacheTexture(runtime: Runtime, uri: string, onLoad: (texture: THREE.Tex
 
   const entry: TextureEntry = { listeners: new Set([onLoad]) };
   runtime.textures.set(uri, entry);
-  void loadGLTexture(uri).then(texture => {
-    if (runtime.textures.get(uri) !== entry) {
-      texture.dispose();
-      return;
-    }
-    entry.texture = texture;
-    setSRGBEncoding(texture);
-    for (const listener of entry.listeners) listener(texture);
-    entry.listeners.clear();
-    runtime.requestRender();
-  }, () => {
-    runtime.textures.delete(uri);
-    entry.listeners.clear();
-  });
+  void resolveCatalogCover(uri, 'detail', () => runtime.textures.get(uri) !== entry)
+    .then(async source => (source && source !== uri ? await loadTextureReliable(source) : undefined) ?? loadTextureReliable(uri))
+    .then(texture => {
+      if (!texture) {
+        runtime.textures.delete(uri);
+        entry.listeners.clear();
+        return;
+      }
+      if (runtime.textures.get(uri) !== entry) {
+        texture.dispose();
+        return;
+      }
+      entry.texture = texture;
+      setSRGBEncoding(texture);
+      for (const listener of entry.listeners) listener(texture);
+      entry.listeners.clear();
+      runtime.requestRender();
+    }, () => {
+      runtime.textures.delete(uri);
+      entry.listeners.clear();
+    });
 }
 
 function cropTexture(texture: THREE.Texture, targetRatio: number) {
@@ -911,7 +919,7 @@ function updateScene(runtime: Runtime, props: Props, present = true) {
       if (piece.category === 'frame') root.scale.set(0.7 / 0.65, (piece.aspect === 'portrait' ? 0.97 : 0.7) / 0.85, 1);
       const plane = runtime.framePlanes.get(piece.id);
       if (plane) {
-        const book = piece.category === 'poster' ? props.books.find((item) => item.id === piece.bookId && item.status === 'completed') : undefined;
+        const book = piece.category === 'poster' ? props.books.find((item) => item.id === piece.bookId && (props.visiting || item.status === 'completed')) : undefined;
         const photo = piece.photo?.source === 'none' ? undefined : props.photoUris?.[piece.id];
         const source = piece.bookId ? (book ? props.photoUris?.[piece.id] ?? book.coverUrl : undefined) : photo;
         const color = piece.bookId ? book?.coverColor ?? '#E9D2A8' : source ? '#F2E7D6' : undefined;
@@ -999,17 +1007,13 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
     setPhotoUris(current => Object.keys(current).length === Object.keys(local).length
       && Object.entries(local).every(([id, uri]) => current[id] === uri) ? current : local);
     if (!pending.length) return;
-    void Promise.all(pending.map(async ({ id, load }) => {
-      try {
-        const uri = await load();
-        return uri ? [id, uri] as const : null;
-      } catch {
-        return null;
-      }
-    })).then((resolved) => {
-      if (!active) return;
-      setPhotoUris((current) => ({ ...current, ...Object.fromEntries(resolved.filter((item): item is readonly [string, string] => Boolean(item))) }));
-    });
+    for (const { id, load } of pending) {
+      void load().then(uri => {
+        if (active && uri) setPhotoUris(current => ({ ...current, [id]: uri }));
+      }).catch(() => {
+        // Keep the catalog image if a scan is no longer available.
+      });
+    }
     return () => { active = false; };
   }, [photoKey]);
 

@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppTextInput, FieldError, useFormFieldStyles } from '@/src/components/app-text-input';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { BookJacketSheet } from '@/src/components/book-jacket-sheet';
 import { SpineInspection } from '@/src/components/spine-inspection';
 import { LibrarySheet } from '@/src/components/library-sheet';
@@ -26,10 +27,10 @@ import { searchScannerBookSources } from '@/src/services/book-search';
 import { isValidIsbn, normalizeIsbn } from '@/src/services/open-library';
 import { getPreferredCatalogLocale } from '@/src/utils/book-key';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, radii, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 import { spineMeetsResolution, type BookFace } from '@/src/types/book-artwork';
 import { scanIdentifiers } from '@/src/utils/book-scan-identifiers';
-import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
+import { useAdaptiveCover, useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { bookCoverPalette, bookThickness } from '@/src/types/book-artwork';
 import type { BookSearchResult } from '@/src/types/book';
 
@@ -108,12 +109,17 @@ export default function BookScanner() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [results, setResults] = useState<BookSearchResult[]>([]);
-  const border = night ? darkTheme.border : colors.line;
+  const border = night ? darkTheme.border : colors.lineSubtle;
+  const divider = night ? darkTheme.borderSubtle : colors.line;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
+  const tint = night ? darkTheme.selection : colors.sageSoft;
   const paper = night ? darkTheme.surface : colors.paper;
+  const softSurface = night ? darkTheme.surfaceElevated : colors.softFill;
+  const sheetBg = night ? darkTheme.bg : colors.cream;
   const ink = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
   const fieldStyle = [formFieldStyles.field, night && formFieldStyles.night];
+  const singleFieldStyle = [fieldStyle, { backgroundColor: softSurface }, styles.singleLineField];
 
   const run = async (action: () => Promise<void>) => {
     if (operation.current) return;
@@ -299,7 +305,7 @@ export default function BookScanner() {
   };
 
   const scannedCover = draft.faces.cover?.uri ?? (target?.artwork?.faces.cover ? existingCover : undefined);
-  const catalogCover = draft.catalog?.coverUrl ?? target?.coverUrl;
+  const catalogCover = useAdaptiveCover(draft.catalog?.coverUrl ?? target?.coverUrl, 'detail');
   const coverFor = (choice: typeof coverChoice) => choice === 'color' ? undefined
     : choice === 'catalog' ? catalogCover : scannedCover ?? catalogCover;
   const selectedCover = coverFor(coverChoice);
@@ -504,86 +510,155 @@ export default function BookScanner() {
         <>
           <View style={[styles.editorHeader, { paddingTop: insets.top + 8 }]}>
             <Pressable accessibilityRole="button" accessibilityLabel="Fechar scanner" disabled={busy} onPress={() => router.back()}
-              style={({ pressed }) => [styles.headerButton, { backgroundColor: paper, borderColor: border, opacity: pressed ? 0.65 : 1 }]}>
-              <Ionicons name="close" size={22} color={ink} />
+              style={({ pressed }) => [
+                styles.headerButton,
+                { backgroundColor: paper },
+                tactileReliefStyle(night, { borderColor: border, compact: true }),
+                pressed && controls.buttonPressed,
+              ]}>
+              <Ionicons name="close" size={20} color={ink} />
             </Pressable>
-            <Text accessibilityRole="header" style={[styles.editorTitle, { color: ink }]}>{target ? 'Editar livro' : 'Adicionar livro'}</Text>
+            <View style={styles.editorTitleWrap}>
+              <Text accessibilityRole="header" style={[styles.editorTitle, { color: ink }]}>{target ? 'Editar livro' : 'Adicionar livro'}</Text>
+              <View style={styles.ornamentRow} accessible={false}>
+                <View style={[styles.ornamentLine, { backgroundColor: divider }]} />
+                <View style={[styles.ornamentDot, { backgroundColor: accent }]} />
+                <View style={[styles.ornamentLine, { backgroundColor: divider }]} />
+              </View>
+            </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Salvar livro" disabled={busy} onPress={saveBook}
-              style={({ pressed }) => [styles.headerButton, { backgroundColor: ink, borderColor: ink, opacity: busy || pressed ? 0.65 : 1 }]}>
-              <Ionicons name="checkmark" size={22} color={paper} />
+              style={({ pressed }) => [
+                styles.headerButton,
+                { backgroundColor: accent },
+                tactileReliefStyle(night, { borderColor: accent, compact: true }),
+                busy && controls.buttonDisabled,
+                pressed && controls.buttonPressed,
+              ]}>
+              <Ionicons name="checkmark" size={20} color={night ? darkTheme.bg : colors.paper} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) }]} keyboardShouldPersistTaps="handled">
-            <Text style={{ color: muted, textAlign: 'center' }}>
+          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 28) }]} keyboardShouldPersistTaps="handled">
+            <Text style={[styles.leadText, { color: muted }]}>
               Escanear é opcional. Use suas fotos, a capa do catálogo ou uma capa colorida.
             </Text>
             {from === 'onboarding' && tourStep === TOUR.library && <TourHint night={night}
               title="Escaneie ou cadastre" text="Fotografe a capa para deixar o livro 3D igual ao seu, ou preencha os dados manualmente."
               action="Fotografar capa" onAction={busy ? undefined : () => startCamera('cover')}
               skipLabel="Sem câmera" onSkipStep={busy ? undefined : () => setSheet('details')} />}
-            <View style={styles.bookSlots}>
-              {(['spine', 'cover', 'back', 'edge'] as const).map(face => {
-                const image = draft.faces[face]?.uri ?? {
-                  cover: selectedCover, spine: existingSpine, back: existingBack, edge: existingEdge,
-                }[face];
-                const size = faceSizes[face];
-                const available = slotWidths[face];
-                const aspect = image && size?.uri === image ? size?.aspect : undefined;
-                const frame = aspect && available ? {
-                  width: Math.min(available, 190 * aspect),
-                  height: Math.min(190, available / aspect),
-                  alignSelf: 'center' as const,
-                } : undefined;
-                return (
-                  <Pressable key={face} onLayout={event => {
-                    const slotWidth = event.nativeEvent.layout.width;
-                    setSlotWidths(current => current[face] === slotWidth ? current : { ...current, [face]: slotWidth });
-                  }} accessibilityRole="button" accessibilityLabel={`${image ? 'Editar' : 'Adicionar'}: ${faceLabels[face]}`}
-                    disabled={busy} onPress={() => setSheet(face)}
-                    style={({ pressed }) => [styles.slot, (face === 'cover' || face === 'back') && styles.coverSlot, { opacity: pressed ? 0.7 : 1 }]}>
-                    <View style={styles.slotStage}><View style={[styles.slotFrame, (face === 'spine' || face === 'edge') && styles.slimFrame, {
-                      borderColor: image ? border : accent, borderStyle: image ? 'solid' : 'dashed', backgroundColor: paper,
-                    }, frame, face === 'cover' && tourStep === TOUR.library && !image && tourTargetStyle(night)]}>
-                      {image ? <Image source={image} contentFit="contain" style={StyleSheet.absoluteFill}
-                        onLoad={({ source }) => {
-                          if (source.width > 0 && source.height > 0) {
-                            setFaceSizes(current => ({ ...current, [face]: { uri: image, aspect: source.width / source.height } }));
-                          }
-                        }} /> : <Ionicons name="add" size={24} color={accent} />}
-                    </View></View>
-                    <Text style={[styles.slotLabel, { color: muted }]}>{face === 'edge' ? 'Corte' : faceLabels[face]}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={[styles.actionGroup, { backgroundColor: paper, borderColor: border }]}>
-              <Pressable accessibilityRole="button" disabled={busy} style={styles.actionRow} onPress={importJacket}>
-                <Ionicons name="book-outline" size={23} color={accent} />
-                <Text style={[styles.actionLabel, { color: ink }]}>Importar capa aberta</Text>
+            <TactileCard isNight={night} backgroundColor={paper} borderColor={border} style={styles.stageCard}>
+              <View style={styles.stageHeader}>
+                <Text style={[styles.stageTitle, { color: ink }]}>Faces do exemplar</Text>
+                <Text style={[styles.stageSubtitle, { color: muted }]}>Toque em uma face para fotografar</Text>
+              </View>
+              <View style={styles.bookSlots}>
+                {(['spine', 'cover', 'back', 'edge'] as const).map(face => {
+                  const image = draft.faces[face]?.uri ?? {
+                    cover: selectedCover, spine: existingSpine, back: existingBack, edge: existingEdge,
+                  }[face];
+                  const size = faceSizes[face];
+                  const available = slotWidths[face];
+                  const aspect = image && size?.uri === image ? size?.aspect : undefined;
+                  const frame = aspect && available ? {
+                    width: Math.min(available, 174 * aspect),
+                    height: Math.min(174, available / aspect),
+                    alignSelf: 'center' as const,
+                  } : undefined;
+                  return (
+                    <Pressable key={face} onLayout={event => {
+                      const slotWidth = event.nativeEvent.layout.width;
+                      setSlotWidths(current => current[face] === slotWidth ? current : { ...current, [face]: slotWidth });
+                    }} accessibilityRole="button" accessibilityLabel={`${image ? 'Editar' : 'Adicionar'}: ${faceLabels[face]}`}
+                      disabled={busy} onPress={() => setSheet(face)}
+                      style={({ pressed }) => [styles.slot, (face === 'cover' || face === 'back') && styles.coverSlot, pressed && controls.buttonPressed]}>
+                      <View style={styles.slotStage}>
+                        <View style={[styles.slotFrame, (face === 'spine' || face === 'edge') && styles.slimFrame, {
+                          borderColor: image ? border : accent,
+                          borderStyle: image ? 'solid' : 'dashed',
+                          backgroundColor: image ? paper : softSurface,
+                        }, frame, face === 'cover' && tourStep === TOUR.library && !image && tourTargetStyle(night)]}>
+                          {image ? <Image source={image} contentFit="contain" style={StyleSheet.absoluteFill}
+                            onLoad={({ source }) => {
+                              if (source.width > 0 && source.height > 0) {
+                                setFaceSizes(current => ({ ...current, [face]: { uri: image, aspect: source.width / source.height } }));
+                              }
+                            }} /> : (
+                            <View style={[styles.slotAddCircle, { backgroundColor: tint }]}>
+                              <Ionicons name="add" size={18} color={accent} />
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                      <Text style={[styles.slotLabel, { color: image ? ink : muted }, image && styles.slotLabelActive]}>
+                        {face === 'edge' ? 'Corte' : faceLabels[face]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </TactileCard>
+
+            <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.actionGroupCard}>
+              <Pressable accessibilityRole="button" disabled={busy}
+                style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}
+                onPress={importJacket}>
+                <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
+                  <Ionicons name="book-outline" size={19} color={accent} />
+                </View>
+                <View style={styles.actionCopy}>
+                  <Text style={[styles.actionLabel, { color: ink }]}>Importar capa aberta</Text>
+                  <Text style={[styles.actionSubtitle, { color: muted }]}>Foto horizontal com contracapa, lombada e capa</Text>
+                </View>
                 <Ionicons name="chevron-forward" size={17} color={muted} />
               </Pressable>
-              <View style={[styles.divider, { backgroundColor: border }]} />
-              <Pressable accessibilityRole="button" disabled={busy} style={styles.actionRow} onPress={() => startCamera('barcode')}>
-                <Ionicons name="barcode-outline" size={23} color={accent} />
-                <Text style={[styles.actionLabel, { color: ink }]}>{draft.isbn ? `ISBN ${draft.isbn}` : 'Ler código de barras'}</Text>
+              <View style={[styles.divider, { backgroundColor: divider }]} />
+              <Pressable accessibilityRole="button" disabled={busy}
+                style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}
+                onPress={() => startCamera('barcode')}>
+                <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
+                  <Ionicons name="barcode-outline" size={19} color={accent} />
+                </View>
+                <View style={styles.actionCopy}>
+                  <Text style={[styles.actionLabel, { color: ink }]}>{draft.isbn ? `ISBN ${draft.isbn}` : 'Ler código de barras'}</Text>
+                  <Text style={[styles.actionSubtitle, { color: muted }]}>Preenchimento rápido pela contracapa</Text>
+                </View>
                 <Ionicons name="chevron-forward" size={17} color={muted} />
               </Pressable>
-              <View style={[styles.divider, { backgroundColor: border }]} />
-              <Pressable accessibilityRole="button" disabled={busy} style={styles.actionRow} onPress={lookup}>
-                <Ionicons name="search-outline" size={23} color={accent} />
-                <Text style={[styles.actionLabel, { color: ink }]}>Buscar no catálogo</Text>
+              <View style={[styles.divider, { backgroundColor: divider }]} />
+              <Pressable accessibilityRole="button" disabled={busy}
+                style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}
+                onPress={lookup}>
+                <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
+                  <Ionicons name="search-outline" size={19} color={accent} />
+                </View>
+                <View style={styles.actionCopy}>
+                  <Text style={[styles.actionLabel, { color: ink }]}>Buscar no catálogo</Text>
+                  <Text style={[styles.actionSubtitle, { color: muted }]}>Encontrar capa, autor e número de páginas</Text>
+                </View>
                 {busy ? <ActivityIndicator color={accent} /> : <Ionicons name="chevron-forward" size={17} color={muted} />}
               </Pressable>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Editar dados do livro" disabled={busy}
-              onPress={() => { setMessage(''); setSheet('details'); }} style={[styles.infoCard, { backgroundColor: paper, borderColor: border }]}>
-              <View style={styles.infoText}>
-                <Text style={[styles.infoTitle, { color: ink }]}>{draft.title || 'Dados do livro'}</Text>
-                <Text style={{ color: muted }}>{draft.author || (draft.title ? 'Adicionar autor' : 'Título, autor e identificadores')}</Text>
-              </View>
-              <Ionicons name="create-outline" size={23} color={accent} />
-            </Pressable>
-          {!sheet && message ? <Text accessibilityRole="alert" style={{ color: muted }}>{message}</Text> : null}
+            </TactileCard>
+
+            <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.infoCard}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Editar dados do livro" disabled={busy}
+                onPress={() => { setMessage(''); setSheet('details'); }}
+                style={({ pressed }) => [styles.infoRow, pressed && controls.buttonPressed]}>
+                <View style={[styles.infoCoverThumb, { backgroundColor: coverColor, borderColor: border }]}>
+                  {selectedCover
+                    ? <Image source={selectedCover} contentFit="cover" style={StyleSheet.absoluteFill} />
+                    : <Ionicons name="book-outline" size={18} color="white" />}
+                </View>
+                <View style={styles.infoText}>
+                  <Text numberOfLines={1} style={[styles.infoTitle, { color: ink }]}>{draft.title || 'Dados do livro'}</Text>
+                  <Text numberOfLines={1} style={[styles.infoSubtitle, { color: muted }]}>
+                    {draft.author || (draft.title ? 'Adicionar autor e páginas' : 'Título, autor, páginas e ISBN')}
+                  </Text>
+                </View>
+                <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
+                  <Ionicons name="create-outline" size={18} color={accent} />
+                </View>
+              </Pressable>
+            </TactileCard>
+          {!sheet && message ? <Text accessibilityRole="alert" style={[styles.alertMessage, { color: muted }]}>{message}</Text> : null}
           </ScrollView>
           {jacket && <BookJacketSheet image={jacket} night={night} onClose={() => setJacket(undefined)}
             thickness={target?.artwork?.thickness ?? draft.catalog?.thickness ?? bookThickness(Number(pages))}
@@ -593,117 +668,172 @@ export default function BookScanner() {
               setCoverChoice('photo');
               setJacket(undefined);
             }} />}
-          <LibrarySheet visible={Boolean(sheet)} onDismiss={openPendingGallery} title={sheet === 'results' ? 'Resultados do catálogo' : sheet === 'appearance' ? 'Personalizar capa' : sheet && sheet !== 'details' ? faceLabels[sheet] : 'Dados do livro'}
-            onClose={() => setSheet(sheet === 'appearance' ? 'details' : undefined)} backgroundColor={paper} textColor={ink} mutedColor={muted}
-            height={Math.round(height * (sheet === 'details' || sheet === 'results' ? 0.8 : sheet === 'appearance' ? 0.74 : sheet && (draft.faces[sheet] || savedFaces[sheet]) ? 0.76 : 0.58))} hasForm={sheet === 'details'}>
+          <LibrarySheet
+            visible={Boolean(sheet)}
+            onDismiss={openPendingGallery}
+            title={sheet === 'results' ? 'Resultados do catálogo' : sheet === 'appearance' ? 'Personalizar capa' : sheet && sheet !== 'details' ? faceLabels[sheet] : 'Dados do livro'}
+            onClose={() => setSheet(sheet === 'appearance' ? 'details' : undefined)}
+            backgroundColor={sheetBg}
+            borderColor={border}
+            textColor={ink}
+            mutedColor={muted}
+            height={Math.round(height * (sheet === 'details' || sheet === 'results' ? 0.84 : sheet === 'appearance' ? 0.78 : sheet && (draft.faces[sheet] || savedFaces[sheet]) ? 0.78 : 0.62))}
+            hasForm={sheet === 'details'}
+            footer={sheet === 'appearance' ? (
+              <PrimaryButton isNight={night} label="Concluir" onPress={() => {
+                setCoverColor(pendingCover.color);
+                setCoverChoice(pendingCover.choice);
+                setSheet('details');
+              }} />
+            ) : sheet === 'details' ? (
+              <PrimaryButton isNight={night} label="Concluir" disabled={busy} onPress={() => { setSheet(undefined); setMessage(''); }} />
+            ) : undefined}>
             {sheet === 'results' ? (
               <View style={styles.detailsForm}>
                 {busy ? <ActivityIndicator color={accent} /> : null}
-          {results.map((result, index) => (
-            <Pressable key={`${result.editionKey ?? result.workKey}:${index}`} accessibilityRole="button" style={[styles.face, styles.row, { backgroundColor: paper }]}
-              onPress={() => selectEdition(result)}>
-              {result.coverUrl && <Image source={result.coverUrl} style={styles.thumbnail} />}
-              <View style={{ flex: 1, gap: 4 }}>
-              <Text style={[styles.label, { color: ink }]}>{result.title}</Text>
-              <Text style={{ color: muted }}>{[result.author, result.totalPages && `${result.totalPages} páginas`].filter(Boolean).join(' · ')}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={muted} />
-            </Pressable>
-          ))}
-
+                {results.map((result, index) => (
+                  <TactileCard key={`${result.editionKey ?? result.workKey}:${index}`} isNight={night} compact backgroundColor={paper} borderColor={border}>
+                    <Pressable accessibilityRole="button"
+                      style={({ pressed }) => [styles.resultRow, pressed && controls.buttonPressed]}
+                      onPress={() => selectEdition(result)}>
+                      {result.coverUrl && <Image source={result.coverUrl} style={styles.thumbnail} />}
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={[styles.label, { color: ink }]}>{result.title}</Text>
+                        <Text style={{ color: muted }}>{[result.author, result.totalPages && `${result.totalPages} páginas`].filter(Boolean).join(' · ')}</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={18} color={muted} />
+                    </Pressable>
+                  </TactileCard>
+                ))}
                 <FieldError isNight={night} message={message} />
               </View>
             ) : sheet === 'appearance' ? (
               <View style={styles.detailsForm}>
-                <View style={[styles.detailsCover, { backgroundColor: pendingCover.color, alignSelf: 'center' }]}>
-                  {coverFor(pendingCover.choice) && <Image source={coverFor(pendingCover.choice)} contentFit="contain" style={StyleSheet.absoluteFill} />}
+                <View style={styles.appearanceStage}>
+                  <View style={[styles.appearanceCover, { backgroundColor: pendingCover.color, borderColor: border }]}>
+                    {coverFor(pendingCover.choice)
+                      ? <Image source={coverFor(pendingCover.choice)} contentFit="contain" style={StyleSheet.absoluteFill} />
+                      : <Ionicons name="book-outline" size={28} color="white" />}
+                  </View>
                 </View>
-                <View style={[styles.actionGroup, { borderColor: border }]}>
+                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.actionGroupCard}>
                   {([
                     { choice: 'photo', icon: 'scan-outline', label: 'Escanear ou importar capa' },
                     ...(catalogCover ? [{ choice: 'catalog', icon: 'book-outline', label: 'Usar capa do catálogo' } as const] : []),
                     { choice: 'color', icon: 'color-palette-outline', label: 'Usar capa personalizada' },
-                  ] as const).map(({ choice, icon, label }) => (
-                    <Pressable key={choice} accessibilityRole="button" accessibilityState={{ selected: pendingCover.choice === choice }}
-                      style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}
-                      onPress={() => {
-                        if (choice === 'photo' && !scannedCover) { setSheet(undefined); return; }
-                        setPendingCover(current => ({ ...current, choice }));
-                      }}>
-                      <Ionicons name={icon} size={21} color={accent} />
-                      <Text style={[styles.actionLabel, { color: ink }]}>{label}</Text>
-                      {pendingCover.choice === choice && (choice !== 'photo' || scannedCover) && <Ionicons name="checkmark" size={19} color={accent} />}
-                    </Pressable>
-                  ))}
-                </View>
-                {pendingCover.choice === 'color' && <View style={[styles.row, { flexWrap: 'wrap' }]}>
-                  {bookCoverPalette.map(({ color, label }) => <Pressable key={color} accessibilityRole="button" accessibilityLabel={label}
-                    accessibilityState={{ selected: pendingCover.color === color }}
-                    onPress={() => setPendingCover({ choice: 'color', color })}
-                    style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
-                    {pendingCover.color === color && <Ionicons name="checkmark" color="white" size={22} />}
-                  </Pressable>)}
-                </View>}
-                <PrimaryButton isNight={night} label="Concluir" onPress={() => {
-                  setCoverColor(pendingCover.color);
-                  setCoverChoice(pendingCover.choice);
-                  setSheet('details');
-                }} />
+                  ] as const).map(({ choice, icon, label }, index) => {
+                    const selected = pendingCover.choice === choice && (choice !== 'photo' || scannedCover);
+                    return (
+                      <View key={choice}>
+                        {index > 0 && <View style={[styles.divider, { backgroundColor: divider }]} />}
+                        <Pressable accessibilityRole="button" accessibilityState={{ selected: pendingCover.choice === choice }}
+                          style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}
+                          onPress={() => {
+                            if (choice === 'photo' && !scannedCover) { setSheet(undefined); return; }
+                            setPendingCover(current => ({ ...current, choice }));
+                          }}>
+                          <View style={[styles.rowIconBadge, { backgroundColor: selected ? tint : softSurface }]}>
+                            <Ionicons name={icon} size={19} color={accent} />
+                          </View>
+                          <Text style={[styles.actionLabel, { color: ink }]}>{label}</Text>
+                          {selected && <Ionicons name="checkmark" size={19} color={accent} />}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </TactileCard>
+                {pendingCover.choice === 'color' && (
+                  <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.paletteCard}>
+                    <Text style={[styles.fieldLabel, { color: muted }]}>Cor da capa</Text>
+                    <View style={[styles.row, styles.paletteRow]}>
+                      {bookCoverPalette.map(({ color, label }) => {
+                        const selected = pendingCover.color === color;
+                        return (
+                          <Pressable key={color} accessibilityRole="button" accessibilityLabel={label}
+                            accessibilityState={{ selected }}
+                            onPress={() => setPendingCover({ choice: 'color', color })}
+                            style={({ pressed }) => [
+                              styles.colorSwatch,
+                              { backgroundColor: color },
+                              selected && { borderWidth: 2, borderColor: ink },
+                              pressed && controls.buttonPressed,
+                            ]}>
+                            {selected && <Ionicons name="checkmark" color="white" size={20} />}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </TactileCard>
+                )}
               </View>
             ) : sheet === 'details' ? (
               <View style={styles.detailsForm}>
-                <View style={[styles.detailsPreview, { backgroundColor: night ? darkTheme.surfaceElevated : colors.softFill }]}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Personalizar capa" onPress={() => { setPendingCover({ choice: coverChoice, color: coverColor }); setSheet('appearance'); }} style={[styles.detailsCover, { backgroundColor: coverColor }]}>
-                    {selectedCover
-                      ? <Image source={selectedCover} contentFit="cover" style={StyleSheet.absoluteFill} />
-                      : <Ionicons name="book-outline" size={24} color="white" />}
+                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.detailsPreviewCard}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Personalizar capa"
+                    onPress={() => { setPendingCover({ choice: coverChoice, color: coverColor }); setSheet('appearance'); }}
+                    style={({ pressed }) => [styles.detailsPreview, pressed && controls.buttonPressed]}>
+                    <View style={[styles.detailsCover, { backgroundColor: coverColor, borderColor: border }]}>
+                      {selectedCover
+                        ? <Image source={selectedCover} contentFit="cover" style={StyleSheet.absoluteFill} />
+                        : <Ionicons name="book-outline" size={24} color="white" />}
+                    </View>
+                    <View style={styles.infoText}>
+                      <Text numberOfLines={2} style={[styles.infoTitle, { color: ink }]}>{draft.title?.trim() || 'Seu exemplar'}</Text>
+                      <Text numberOfLines={1} style={[styles.infoSubtitle, { color: muted }]}>{draft.author?.trim() || 'Toque na capa para personalizar'}</Text>
+                    </View>
+                    <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
+                      <Ionicons name="color-palette-outline" size={18} color={accent} />
+                    </View>
                   </Pressable>
-                  <View style={styles.infoText}>
-                    <Text numberOfLines={2} style={[styles.infoTitle, { color: ink }]}>{draft.title?.trim() || 'Seu exemplar'}</Text>
-                    <Text numberOfLines={1} style={{ color: muted }}>{draft.author?.trim() || 'Dados do cadastro'}</Text>
+                </TactileCard>
+                <TactileCard isNight={night} backgroundColor={paper} borderColor={border} style={styles.formCard}>
+                  {([
+                    { key: 'title', label: 'Título', placeholder: 'Título do livro' },
+                    { key: 'author', label: 'Autor(a)', placeholder: 'Nome do autor ou autora' },
+                    { key: 'publisher', label: 'Editora', placeholder: 'Opcional' },
+                  ] as const).map(({ key, label, placeholder }) => (
+                    <View key={key} style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: muted }]}>{label}</Text>
+                      <AppTextInput style={singleFieldStyle} accessibilityLabel={label} placeholder={placeholder}
+                        keyboardAppearance={night ? 'dark' : 'light'} autoCapitalize="words"
+                        value={draft[key] ?? ''} onChangeText={value => updateBookData(key, value)} />
+                    </View>
+                  ))}
+                  <View style={styles.fieldGroup}>
+                    <Text style={[styles.fieldLabel, { color: muted }]}>Total de páginas</Text>
+                    <AppTextInput style={singleFieldStyle} accessibilityLabel="Total de páginas" keyboardType="number-pad"
+                      value={pages} onChangeText={setPages} placeholder="Ex.: 240" />
                   </View>
-                </View>
-                {([
-                  { key: 'title', label: 'Título', placeholder: 'Título do livro' },
-                  { key: 'author', label: 'Autor(a)', placeholder: 'Nome do autor ou autora' },
-                  { key: 'publisher', label: 'Editora', placeholder: 'Opcional' },
-                ] as const).map(({ key, label, placeholder }) => (
-                  <View key={key} style={styles.fieldGroup}>
-                    <Text style={[styles.fieldLabel, { color: muted }]}>{label}</Text>
-                    <AppTextInput style={fieldStyle} accessibilityLabel={label} placeholder={placeholder}
-                      keyboardAppearance={night ? 'dark' : 'light'} autoCapitalize="words"
-                      value={draft[key] ?? ''} onChangeText={value => updateBookData(key, value)} />
-                  </View>
-                ))}
-                <View style={styles.fieldGroup}>
-                  <Text style={[styles.fieldLabel, { color: muted }]}>Total de páginas</Text>
-                  <AppTextInput style={fieldStyle} accessibilityLabel="Total de páginas" keyboardType="number-pad"
-                    value={pages} onChangeText={setPages} placeholder="Ex.: 240" />
-                </View>
-                <View style={[styles.identifiers, { borderColor: border }]}>
+                </TactileCard>
+                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.identifiersCard}>
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: showIdentifiers }}
                     onPress={() => setShowIdentifiers(value => !value)}
                     style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}>
-                    <Ionicons name="barcode-outline" size={22} color={accent} />
-                    <View style={styles.identifierHeaderText}>
-                      <Text style={[styles.actionLabel, styles.identifierHeaderLabel, { color: ink }]}>ISBN e ASIN</Text>
-                      {!showIdentifiers && (draft.isbn || draft.asin) && <Text style={[styles.identifierSummary, { color: muted }]}>{[draft.isbn, draft.asin].filter(Boolean).join(' · ')}</Text>}
+                    <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
+                      <Ionicons name="barcode-outline" size={19} color={accent} />
+                    </View>
+                    <View style={styles.actionCopy}>
+                      <Text style={[styles.actionLabel, { color: ink }]}>ISBN e ASIN</Text>
+                      {!showIdentifiers && (draft.isbn || draft.asin) ? (
+                        <Text style={[styles.identifierSummary, { color: muted }]}>{[draft.isbn, draft.asin].filter(Boolean).join(' · ')}</Text>
+                      ) : (
+                        <Text style={[styles.actionSubtitle, { color: muted }]}>Identificadores opcionais da edição</Text>
+                      )}
                     </View>
                     <Ionicons name={showIdentifiers ? 'chevron-up' : 'chevron-down'} size={17} color={muted} />
                   </Pressable>
-                  {showIdentifiers && <View style={styles.identifierFields}>
+                  {showIdentifiers && <View style={[styles.identifierFields, { borderTopColor: divider }]}>
                     {(['isbn', 'asin'] as const).map(key => (
                       <View key={key} style={styles.fieldGroup}>
                         <Text style={[styles.fieldLabel, { color: muted }]}>{key.toUpperCase()}</Text>
-                        <AppTextInput style={fieldStyle} accessibilityLabel={key.toUpperCase()} placeholder={key === 'isbn' ? 'ISBN da edição' : 'ASIN da edição'}
+                        <AppTextInput style={singleFieldStyle} accessibilityLabel={key.toUpperCase()} placeholder={key === 'isbn' ? 'ISBN da edição' : 'ASIN da edição'}
                           autoCapitalize="characters" autoCorrect={false} keyboardAppearance={night ? 'dark' : 'light'}
                           value={draft[key] ?? ''} onChangeText={value => updateBookData(key, value)} />
                       </View>
                     ))}
                   </View>}
-                </View>
+                </TactileCard>
                 <FieldError isNight={night} message={message} />
-                <PrimaryButton isNight={night} label="Concluir" disabled={busy} onPress={() => { setSheet(undefined); setMessage(''); }} />
               </View>
             ) : sheet && (
               <View style={styles.sheetBody}>
@@ -713,7 +843,7 @@ export default function BookScanner() {
                   <Image source={draft.faces[sheet]?.uri ?? savedFaces[sheet]} contentFit="contain"
                     style={{ width: 108, height: 130 }} />
                 </View>}
-                <View style={[styles.sheetActions, { borderColor: border, backgroundColor: night ? darkTheme.surfaceElevated : colors.softFill }]}>
+                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.sheetActions}>
                   {([
                     { icon: 'camera-outline', title: draft.faces[sheet] ? 'Refazer foto' : 'Fotografar' },
                     { icon: 'images-outline', title: 'Escolher da galeria' },
@@ -723,10 +853,10 @@ export default function BookScanner() {
                     ] as const : []),
                   ] as const).map(({ icon, title }, index) => {
                     const destructive = icon === 'trash-outline';
-                    const tint = destructive ? night ? darkTheme.danger : colors.danger : accent;
+                    const rowTint = destructive ? night ? darkTheme.danger : colors.danger : accent;
                     return (
                       <View key={icon}>
-                        {index > 0 && <View style={[styles.sheetDivider, { backgroundColor: border }]} />}
+                        {index > 0 && <View style={[styles.sheetDivider, { backgroundColor: divider }]} />}
                         <Pressable accessibilityRole="button" onPress={() => {
                           setSheet(undefined);
                           if (icon === 'camera-outline') startCamera(sheet);
@@ -760,16 +890,16 @@ export default function BookScanner() {
                           }
                         }}
                           style={({ pressed }) => [styles.actionRow, styles.sheetAction, pressed && controls.buttonPressed]}>
-                          <View style={[styles.sheetIcon, { backgroundColor: destructive ? paper : night ? darkTheme.selection : colors.sageSoft }]}>
-                            <Ionicons name={icon} size={21} color={tint} />
+                          <View style={[styles.sheetIcon, { backgroundColor: destructive ? softSurface : tint }]}>
+                            <Ionicons name={icon} size={20} color={rowTint} />
                           </View>
-                          <Text style={[styles.actionLabel, { color: destructive ? tint : ink }]}>{title}</Text>
+                          <Text style={[styles.actionLabel, { color: destructive ? rowTint : ink }]}>{title}</Text>
                           {!destructive && <Ionicons name="chevron-forward" size={18} color={muted} />}
                         </Pressable>
                       </View>
                     );
                   })}
-                </View>
+                </TactileCard>
               </View>
             )}
           </LibrarySheet>
@@ -780,43 +910,67 @@ export default function BookScanner() {
 }
 
 const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 12, gap: 16 },
-  editorHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 8 },
-  editorTitle: { flex: 1, textAlign: 'center', fontFamily: typography.editorial, fontSize: 25 },
-  headerButton: { ...controls.iconButton, borderWidth: StyleSheet.hairlineWidth },
-  bookSlots: { flexDirection: 'row', alignSelf: 'center', width: '100%', maxWidth: 360, gap: 4, marginVertical: 12 },
-  slot: { flex: 1.5, minWidth: 44, gap: 8 },
+  content: { paddingHorizontal: 18, paddingTop: 10, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  editorHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingBottom: 8 },
+  editorTitleWrap: { flex: 1, alignItems: 'center', gap: 5 },
+  editorTitle: { textAlign: 'center', fontFamily: typography.editorial, fontSize: 25, lineHeight: 30 },
+  ornamentRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ornamentLine: { width: 22, height: StyleSheet.hairlineWidth },
+  ornamentDot: { width: 4, height: 4, borderRadius: 2 },
+  headerButton: { width: 42, height: 42, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  leadText: { textAlign: 'center', fontSize: 13, lineHeight: 19, paddingHorizontal: 8 },
+  stageCard: { padding: 16, gap: 14 },
+  stageHeader: { gap: 2 },
+  stageTitle: { fontFamily: typography.editorial, fontSize: 19, lineHeight: 24 },
+  stageSubtitle: { fontSize: 12, lineHeight: 16 },
+  bookSlots: { flexDirection: 'row', alignSelf: 'center', width: '100%', maxWidth: 360, gap: 6 },
+  slot: { flex: 1.5, minWidth: 44, gap: 7 },
   coverSlot: { flex: 3 },
-  slotStage: { height: 190, justifyContent: 'center' },
-  slotFrame: { height: 190, borderWidth: 1, borderRadius: 12, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  slimFrame: { width: '90%', alignSelf: 'center', borderRadius: 8 },
+  slotStage: { height: 174, justifyContent: 'center' },
+  slotFrame: { height: 174, borderWidth: 1, borderRadius: 10, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  slimFrame: { width: '92%', alignSelf: 'center', borderRadius: 8 },
+  slotAddCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   slotLabel: { textAlign: 'center', fontSize: 12 },
-  actionGroup: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
-  actionRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, gap: 12 },
-  actionLabel: { flex: 1, fontSize: 16, fontWeight: '500' },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 49 },
-  infoCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
-  infoText: { flex: 1, gap: 5 },
-  infoTitle: { fontFamily: typography.editorial, fontSize: 21 },
-  sheetBody: { gap: 8, paddingTop: 10 },
-  sheetActions: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous', overflow: 'hidden' },
-  sheetAction: { minHeight: 60, paddingHorizontal: 12 },
-  sheetIcon: { ...controls.iconButton, width: 40, height: 40, borderRadius: 20 },
+  slotLabelActive: { fontWeight: '600' },
+  actionGroupCard: { padding: 0, overflow: 'hidden' },
+  actionRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, gap: 12 },
+  rowIconBadge: { width: 36, height: 36, borderRadius: 11, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  actionCopy: { flex: 1, gap: 2 },
+  actionLabel: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
+  actionSubtitle: { fontSize: 12, lineHeight: 16 },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 62 },
+  infoCard: { padding: 0, overflow: 'hidden' },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 14 },
+  infoCoverThumb: { width: 40, height: 56, borderRadius: 6, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  infoText: { flex: 1, gap: 3 },
+  infoTitle: { fontFamily: typography.editorial, fontSize: 20, lineHeight: 25 },
+  infoSubtitle: { fontSize: 13, lineHeight: 18 },
+  alertMessage: { textAlign: 'center', fontSize: 13, lineHeight: 18 },
+  sheetBody: { gap: 12, paddingTop: 10 },
+  sheetActions: { padding: 0, overflow: 'hidden' },
+  sheetAction: { minHeight: 58, paddingHorizontal: 14 },
+  sheetIcon: { width: 38, height: 38, borderRadius: 12, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   sheetDivider: { height: StyleSheet.hairlineWidth, marginLeft: 64 },
-  detailsForm: { gap: 16, paddingTop: 10 },
-  detailsPreview: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: radii.medium, borderCurve: 'continuous', padding: 12 },
-  detailsCover: { width: 48, height: 66, borderRadius: 7, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  fieldGroup: { gap: 7 },
-  fieldLabel: { fontSize: 14, fontWeight: '500' },
-  identifiers: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
-  identifierHeaderText: { flex: 1, alignItems: 'center', gap: 5 },
-  identifierHeaderLabel: { flex: 0, textAlign: 'center' },
-  identifierSummary: { textAlign: 'center' },
-  identifierFields: { padding: 12, paddingTop: 0, gap: 12 },
-  face: { padding: 12, gap: 8, borderRadius: radii.medium },
+  detailsForm: { gap: 14, paddingTop: 8, paddingBottom: 12 },
+  appearanceStage: { alignItems: 'center', paddingVertical: 6 },
+  appearanceCover: { width: 76, height: 108, borderRadius: 10, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  paletteCard: { padding: 14, gap: 10 },
+  paletteRow: { justifyContent: 'flex-start', gap: 10 },
+  colorSwatch: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  detailsPreviewCard: { padding: 0, overflow: 'hidden' },
+  detailsPreview: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  detailsCover: { width: 48, height: 68, borderRadius: 7, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  formCard: { padding: 16, gap: 14 },
+  fieldGroup: { gap: 6 },
+  fieldLabel: { fontSize: 13, fontWeight: '600' },
+  singleLineField: { height: 48, minHeight: 48, borderRadius: 12 },
+  identifiersCard: { padding: 0, overflow: 'hidden' },
+  identifierSummary: { fontSize: 12, lineHeight: 16 },
+  identifierFields: { borderTopWidth: StyleSheet.hairlineWidth, padding: 14, gap: 12 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   label: { fontSize: 16, fontWeight: '600' },
-  thumbnail: { width: 34, height: 47, borderRadius: 5 },
+  thumbnail: { width: 36, height: 50, borderRadius: 6 },
   capture: { flex: 1 },
   captureHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8, backgroundColor: 'transparent' },
   captureTitle: { flexShrink: 1, color: 'white', backgroundColor: '#151513B8', borderRadius: 20, overflow: 'hidden', paddingHorizontal: 14, paddingVertical: 8, fontSize: 17, fontWeight: '600', textAlign: 'center' },
