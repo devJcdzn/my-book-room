@@ -1,20 +1,22 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
+import { showAlert } from '@/src/components/app-dialog';
 import { StickerRow } from '@/src/components/sticker-picker';
 import { localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
-import { AppTextInput, FieldError } from '@/src/components/app-text-input';
-import { CollectionEditor, FolderCover } from '@/src/components/diary-collection-editor';
+import { FieldError } from '@/src/components/app-text-input';
+import { CollectionEditor, CollectionOptionsMenu, FolderCover } from '@/src/components/diary-collection-editor';
+import { PrimaryButton } from '@/src/components/primary-button';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, Stack } from 'expo-router';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useMemo, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { TactileCard, TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import type { ReadingEntry } from '@/src/types/book';
@@ -43,7 +45,7 @@ export default function DiaryScreen() {
   const { colors, darkTheme, isNight } = useAppTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const columnCount = width < 360 || fontScale > 1.2 ? 1 : 2;
   const books = useLibraryStore((state) => state.books);
   const readingFolders = useLibraryStore((state) => state.readingFolders);
@@ -55,7 +57,18 @@ export default function DiaryScreen() {
   const [dateError, setDateError] = useState('');
   const activeFilterCount = Number(Boolean(search.favorites)) + Number(Boolean(search.book)) + Number(readingFolders.some(folder => folder.id === search.collection))
     + search.tags.length + Number(Boolean(search.days || search.from || search.to));
+  const draftFilterCount = Number(Boolean(draft.favorites)) + Number(Boolean(draft.book)) + Number(readingFolders.some(folder => folder.id === draft.collection))
+    + draft.tags.length + Number(Boolean(draft.days || draft.from || draft.to));
   const advancedSearch = activeFilterCount > 0;
+  const screenBg = isNight ? darkTheme.bg : colors.cream;
+  const surfaceBg = isNight ? darkTheme.surface : colors.paper;
+  const elevatedBg = isNight ? darkTheme.surfaceElevated : colors.softFill;
+  const borderColor = isNight ? darkTheme.border : colors.line;
+  const dividerColor = isNight ? darkTheme.borderSubtle : colors.lineSubtle;
+  const accentColor = isNight ? darkTheme.selectionText : colors.sageDark;
+  const selectionBg = isNight ? darkTheme.selection : colors.sageSoft;
+  const inkColor = isNight ? darkTheme.text : colors.ink;
+  const mutedColor = isNight ? darkTheme.textMuted : colors.muted;
   const clearSearch = () => { setQuery(''); setSearch(emptyNoteSearch); };
   const openSearchFilters = () => {
     Keyboard.dismiss();
@@ -134,6 +147,90 @@ export default function DiaryScreen() {
     .sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), [entries]);
   const bookOptions = useMemo(() => [...new Map(entries.map(item => [item.bookId, item.title])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')), [entries]);
+  const activeFilterPills = useMemo(() => {
+    const pills: { key: string; label: string; onRemove: () => void }[] = [];
+    if (search.favorites) {
+      pills.push({
+        key: 'favorites',
+        label: 'Favoritas',
+        onRemove: () => setSearch(current => ({ ...current, favorites: false })),
+      });
+    }
+    if (search.book) {
+      const bookTitle = bookOptions.find(([id]) => id === search.book)?.[1] ?? 'Livro';
+      pills.push({
+        key: `book:${search.book}`,
+        label: bookTitle,
+        onRemove: () => setSearch(current => ({ ...current, book: undefined })),
+      });
+    }
+    if (search.collection) {
+      const folder = readingFolders.find(item => item.id === search.collection);
+      if (folder) {
+        pills.push({
+          key: `collection:${folder.id}`,
+          label: folder.name,
+          onRemove: () => setSearch(current => ({ ...current, collection: undefined })),
+        });
+      }
+    }
+    for (const tagKey of search.tags) {
+      const rawTag = tagOptions.find(([id]) => id === tagKey)?.[1] ?? tagKey;
+      pills.push({
+        key: `tag:${tagKey}`,
+        label: rawTag.startsWith('#') ? rawTag : `#${rawTag}`,
+        onRemove: () => setSearch(current => ({ ...current, tags: current.tags.filter(item => item !== tagKey) })),
+      });
+    }
+    if (search.days) {
+      pills.push({
+        key: `days:${search.days}`,
+        label: `Últimos ${search.days} dias`,
+        onRemove: () => setSearch(current => ({ ...current, days: undefined })),
+      });
+    } else if (search.from || search.to) {
+      const periodLabel = search.from && search.to
+        ? `${search.from} – ${search.to}`
+        : search.from
+          ? `A partir de ${search.from}`
+          : `Até ${search.to}`;
+      pills.push({
+        key: 'period:range',
+        label: periodLabel,
+        onRemove: () => setSearch(current => ({ ...current, from: '', to: '' })),
+      });
+    }
+    return pills;
+  }, [bookOptions, readingFolders, search, tagOptions]);
+  const filterGroups = useMemo(() => {
+    const queryKey = readingNoteSearchKey(filterQuery);
+    return [
+      {
+        label: 'Livro',
+        options: bookOptions,
+        selected: (id: string) => draft.book === id,
+        select: (id: string) => setDraft(value => ({ ...value, book: value.book === id ? undefined : id })),
+      },
+      {
+        label: 'Coleção',
+        options: readingFolders.map(folder => [folder.id, folder.name] as [string, string]),
+        selected: (id: string) => draft.collection === id,
+        select: (id: string) => setDraft(value => ({ ...value, collection: value.collection === id ? undefined : id })),
+      },
+      {
+        label: 'Tags',
+        options: tagOptions,
+        selected: (id: string) => draft.tags.includes(id),
+        select: (id: string) => setDraft(value => ({
+          ...value,
+          tags: value.tags.includes(id) ? value.tags.filter(tag => tag !== id) : [...value.tags, id],
+        })),
+      },
+    ].map(group => ({
+      ...group,
+      matches: group.options.filter(([, name]) => readingNoteSearchKey(name).includes(queryKey)),
+    })).filter(group => group.matches.length > 0);
+  }, [bookOptions, draft.book, draft.collection, draft.tags, filterQuery, readingFolders, tagOptions]);
   const searchingNotes = Boolean(query.trim()) || advancedSearch;
   const columns = useMemo(() => {
     const count = visibleEntries.length === 2 ? 1 : columnCount;
@@ -153,6 +250,17 @@ export default function DiaryScreen() {
   };
 
   const openCreateFolder = () => setFolderEditor('new');
+
+  const confirmDeleteFolder = (folderId: string) => {
+    showAlert('Excluir coleção?', 'As memórias continuam no Diário, sem coleção.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: () => useLibraryStore.getState().removeReadingFolder(folderId),
+      },
+    ]);
+  };
 
   const handleToggleFavorite = (item: DiaryItem) => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -239,33 +347,136 @@ export default function DiaryScreen() {
             {activeSection === 'notes' ? (
               <>
 
-                <View style={[styles.searchWrap, isNight && styles.darkSearchWrap, searchFocused && { borderColor: isNight ? darkTheme.selectionText : colors.sageDark }]}>
-                  <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="search" size={18} />
-                  <AppTextInput
-                    accessibilityLabel="Buscar memórias de leitura"
-                    onChangeText={setQuery}
-                    onFocus={() => setSearchFocused(true)}
-                    onBlur={() => setSearchFocused(false)}
-                    keyboardAppearance={isNight ? 'dark' : 'light'}
-                    selectionColor={isNight ? darkTheme.selectionText : colors.sageDark}
-                    placeholder="Buscar memórias ou livros"
-                    placeholderTextColor={isNight ? darkTheme.textMuted : colors.muted}
-                    returnKeyType="search"
-                    style={[styles.searchInput, isNight && styles.darkTitle]}
-                    value={query}
-                  />
-                  {query.length > 0 ? (
-                    <Pressable accessibilityLabel="Limpar busca" accessibilityRole="button" onPress={() => setQuery('')} style={styles.clearSearch}>
-                      <Ionicons color={isNight ? darkTheme.textMuted : colors.muted} name="close-circle" size={18} />
-                    </Pressable>
-                  ) : null}
-                  <Pressable accessibilityLabel="Filtros avançados das memórias" accessibilityRole="button"
-                    accessibilityState={{ selected: advancedSearch }} onPress={openSearchFilters} style={styles.clearSearch}>
-                    <Ionicons name="options-outline" size={20} color={advancedSearch
-                      ? (isNight ? darkTheme.selectionText : colors.sageDark)
-                      : (isNight ? darkTheme.textMuted : colors.muted)} />
+                <View style={styles.searchRow}>
+                  <View
+                    style={[
+                      styles.searchBar,
+                      { backgroundColor: surfaceBg },
+                      tactileReliefStyle(isNight, {
+                        borderColor: searchFocused ? accentColor : borderColor,
+                        compact: true,
+                      }),
+                    ]}
+                  >
+                    <Ionicons
+                      color={searchFocused ? accentColor : mutedColor}
+                      name="search-outline"
+                      size={18}
+                      accessible={false}
+                    />
+                    <TextInput
+                      accessibilityLabel="Buscar memórias de leitura"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardAppearance={isNight ? 'dark' : 'light'}
+                      onBlur={() => setSearchFocused(false)}
+                      onChangeText={setQuery}
+                      onFocus={() => setSearchFocused(true)}
+                      placeholder="Buscar memórias ou livros"
+                      placeholderTextColor={mutedColor}
+                      returnKeyType="search"
+                      selectionColor={accentColor}
+                      style={[styles.searchInput, { color: inkColor }]}
+                      value={query}
+                    />
+                    {query.length > 0 ? (
+                      <Pressable
+                        accessibilityLabel="Limpar busca"
+                        accessibilityRole="button"
+                        hitSlop={6}
+                        onPress={() => setQuery('')}
+                        style={({ pressed }) => [styles.clearSearch, pressed && styles.favoritePressed]}
+                      >
+                        <Ionicons color={mutedColor} name="close-circle" size={18} accessible={false} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  <Pressable
+                    accessibilityLabel={
+                      activeFilterCount > 0
+                        ? `Filtros avançados, ${activeFilterCount} ativos`
+                        : 'Filtros avançados das memórias'
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: advancedSearch }}
+                    onPress={() => {
+                      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                      openSearchFilters();
+                    }}
+                    style={({ pressed }) => [
+                      styles.filterTrigger,
+                      { backgroundColor: advancedSearch ? selectionBg : surfaceBg },
+                      tactileReliefStyle(isNight, {
+                        borderColor: advancedSearch ? accentColor : borderColor,
+                        compact: true,
+                        allowOverflow: true,
+                      }),
+                      pressed && styles.entryCardPressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="options-outline"
+                      size={20}
+                      color={advancedSearch ? accentColor : inkColor}
+                      accessible={false}
+                    />
+                    {activeFilterCount > 0 ? (
+                      <View
+                        style={[
+                          styles.filterBadge,
+                          { backgroundColor: accentColor, borderColor: screenBg },
+                        ]}
+                      >
+                        <Text style={[styles.filterBadgeText, { color: isNight ? darkTheme.bg : colors.paper }]}>
+                          {activeFilterCount}
+                        </Text>
+                      </View>
+                    ) : null}
                   </Pressable>
                 </View>
+
+                {activeFilterPills.length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.activeFilterScroll}
+                    contentContainerStyle={styles.activeFilterStrip}
+                  >
+                    {activeFilterPills.map((pill) => (
+                      <Pressable
+                        key={pill.key}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remover filtro ${pill.label}`}
+                        onPress={pill.onRemove}
+                        style={({ pressed }) => [
+                          styles.activeFilterChip,
+                          { backgroundColor: selectionBg },
+                          tactileReliefStyle(isNight, { borderColor: accentColor, compact: true }),
+                          pressed && styles.entryCardPressed,
+                        ]}
+                      >
+                        <Text numberOfLines={1} style={[styles.activeFilterChipText, { color: accentColor }]}>
+                          {pill.label}
+                        </Text>
+                        <Ionicons name="close" size={13} color={accentColor} accessible={false} />
+                      </Pressable>
+                    ))}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Limpar todos os filtros"
+                      onPress={() => setSearch(emptyNoteSearch)}
+                      style={({ pressed }) => [
+                        styles.activeFilterChip,
+                        { backgroundColor: surfaceBg },
+                        tactileReliefStyle(isNight, { borderColor: borderColor, compact: true }),
+                        pressed && styles.entryCardPressed,
+                      ]}
+                    >
+                      <Text style={[styles.activeFilterChipText, { color: mutedColor }]}>Limpar</Text>
+                    </Pressable>
+                  </ScrollView>
+                ) : null}
 
                 {books.length === 0 ? (
                   <ReadingEmptyState isNight={isNight}
@@ -308,20 +519,40 @@ export default function DiaryScreen() {
                   <View key={columnIndex} style={styles.column}>
                     {readingFolders.filter((_, index) => index % columnCount === columnIndex).map(folder => {
                       const count = folderCounts.get(folder.id) ?? 0;
+                      const folderWidth = Math.min(132, (width - 96) / columnCount);
                       return (
-                        <View key={folder.id}>
-                          <Pressable accessibilityRole="button"
-                            style={({ pressed }) => [styles.collectionTile, pressed && styles.entryCardPressed]}
-                            onPress={() => router.push({ pathname: '/(tabs)/diary/collection', params: { folderId: folder.id } })}>
-                            <FolderCover folder={folder} isNight={isNight} width={Math.min(190, (width - 52) / columnCount)} />
-                            <Text numberOfLines={2} style={[styles.collectionName, isNight && styles.darkTitle]}>{folder.name}</Text>
-                            <Text style={[styles.entryDate, isNight && styles.darkMutedText]}>{count} {count === 1 ? 'memória' : 'memórias'}</Text>
-                          </Pressable>
-                          <Pressable accessibilityRole="button" accessibilityLabel={`Personalizar ${folder.name}`}
-                            onPress={() => setFolderEditor(folder)}
-                            style={({ pressed }) => [styles.editFolder, pressed && styles.favoritePressed]}>
-                            <Ionicons name="pencil" size={15} color={colors.ink} style={styles.pencil} />
-                          </Pressable>
+                        <View key={folder.id} style={styles.collectionCardWrap}>
+                          <TactileCard
+                            compact
+                            isNight={isNight}
+                            backgroundColor={surfaceBg}
+                            borderColor={dividerColor}
+                            radius={20}
+                            style={styles.collectionCard}
+                          >
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${folder.name}, ${count} ${count === 1 ? 'memória' : 'memórias'}`}
+                              style={({ pressed }) => [styles.collectionTile, pressed && styles.entryCardPressed]}
+                              onPress={() => router.push({ pathname: '/(tabs)/diary/collection', params: { folderId: folder.id } })}
+                            >
+                              <FolderCover folder={folder} isNight={isNight} width={folderWidth} />
+                              <Text numberOfLines={2} style={[styles.collectionName, isNight && styles.darkTitle]}>{folder.name}</Text>
+                              <Text style={[styles.collectionCount, isNight && styles.darkMutedText]}>
+                                {count} {count === 1 ? 'memória' : 'memórias'}
+                              </Text>
+                            </Pressable>
+                          </TactileCard>
+                          <View style={styles.collectionMenuWrap}>
+                            <CollectionOptionsMenu
+                              variant="card"
+                              folderName={folder.name}
+                              isNight={isNight}
+                              onEdit={() => setFolderEditor(folder)}
+                              onNewMemory={() => router.navigate({ pathname: '/diary/note', params: { folderId: folder.id } })}
+                              onDelete={() => confirmDeleteFolder(folder.id)}
+                            />
+                          </View>
                         </View>
                       );
                     })}
@@ -373,70 +604,205 @@ export default function DiaryScreen() {
 
       <LibrarySheet
         hasForm
-        backgroundColor={isNight ? darkTheme.surface : colors.paper}
-        height={590}
-        mutedColor={isNight ? darkTheme.textMuted : colors.muted}
+        backgroundColor={screenBg}
+        borderColor={dividerColor}
+        height={Math.min(Math.round(height * 0.84), 660)}
+        mutedColor={mutedColor}
         onClose={() => setShowSearchFilters(false)}
-        textColor={isNight ? darkTheme.text : colors.ink}
+        textColor={inkColor}
         title="Filtrar memórias"
         visible={showSearchFilters}
+        footer={
+          <View style={[styles.filterFooter, { borderTopColor: dividerColor }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Limpar filtros"
+              disabled={draftFilterCount === 0 && !filterQuery.trim()}
+              onPress={() => {
+                if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                setDraft(emptyNoteSearch);
+                setFilterQuery('');
+                setDateError('');
+              }}
+              style={({ pressed }) => [
+                styles.filterResetButton,
+                { backgroundColor: surfaceBg },
+                tactileReliefStyle(isNight, { borderColor: borderColor, compact: true }),
+                draftFilterCount === 0 && !filterQuery.trim() && styles.buttonDisabled,
+                pressed && styles.entryCardPressed,
+              ]}
+            >
+              <Text style={[styles.filterResetLabel, { color: inkColor }]}>Limpar</Text>
+            </Pressable>
+            <PrimaryButton
+              label={draftFilterCount > 0 ? `Aplicar (${draftFilterCount})` : 'Aplicar filtros'}
+              isNight={isNight}
+              onPress={applySearchFilters}
+              style={styles.filterApplyButton}
+            />
+          </View>
+        }
       >
         <View style={styles.searchFilters}>
-          <AppTextInput accessibilityLabel="Encontrar livro, coleção ou tag" placeholder="Encontrar livro, coleção ou tag"
-            value={filterQuery} onChangeText={setFilterQuery}
-            style={[styles.folderNameInput, isNight && styles.folderNameInputNight]} />
-          <FilterChip label="Somente favoritas" isNight={isNight} selected={Boolean(draft.favorites)}
-            onPress={() => setDraft(value => ({ ...value, favorites: !value.favorites }))} />
-          {([
-            { label: 'Livro', options: bookOptions, selected: (id: string) => draft.book === id,
-              select: (id: string) => setDraft(value => ({ ...value, book: value.book === id ? undefined : id })) },
-            { label: 'Coleção', options: readingFolders.map(folder => [folder.id, folder.name]), selected: (id: string) => draft.collection === id,
-              select: (id: string) => setDraft(value => ({ ...value, collection: value.collection === id ? undefined : id })) },
-            { label: 'Tags', options: tagOptions, selected: (id: string) => draft.tags.includes(id),
-              select: (id: string) => setDraft(value => ({ ...value, tags: value.tags.includes(id) ? value.tags.filter(tag => tag !== id) : [...value.tags, id] })) },
-          ]).map(({ label, options, selected, select }) => {
-            const matches = options.filter(([, name]) => readingNoteSearchKey(name).includes(readingNoteSearchKey(filterQuery)));
-            return matches.length > 0 && (
-              <View key={label} style={styles.searchFilterGroup}>
-                <Text style={[styles.colorLabel, isNight && styles.darkMutedText]}>{label}</Text>
-                <View style={styles.searchFilterChips}>
-                  {matches.map(([id, name]) => <FilterChip key={id} label={name} isNight={isNight}
-                    selected={selected(id)} onPress={() => select(id)} />)}
-                </View>
+          <View
+            style={[
+              styles.sheetSearchBar,
+              { backgroundColor: surfaceBg },
+              tactileReliefStyle(isNight, { borderColor, compact: true }),
+            ]}
+          >
+            <Ionicons name="search-outline" size={17} color={mutedColor} accessible={false} />
+            <TextInput
+              accessibilityLabel="Encontrar livro, coleção ou tag"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardAppearance={isNight ? 'dark' : 'light'}
+              onChangeText={setFilterQuery}
+              placeholder="Encontrar livro, coleção ou tag"
+              placeholderTextColor={mutedColor}
+              returnKeyType="search"
+              selectionColor={accentColor}
+              style={[styles.sheetSearchInput, { color: inkColor }]}
+              value={filterQuery}
+            />
+            {filterQuery.length > 0 ? (
+              <Pressable
+                accessibilityLabel="Limpar busca nos filtros"
+                accessibilityRole="button"
+                hitSlop={6}
+                onPress={() => setFilterQuery('')}
+                style={({ pressed }) => [styles.clearSearch, pressed && styles.favoritePressed]}
+              >
+                <Ionicons name="close-circle" size={17} color={mutedColor} accessible={false} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <TactileCard compact isNight={isNight} radius={18} style={styles.toggleCard}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel="Somente favoritas"
+              accessibilityState={{ checked: Boolean(draft.favorites) }}
+              onPress={() => {
+                if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                setDraft(value => ({ ...value, favorites: !value.favorites }));
+              }}
+              style={({ pressed }) => [styles.toggleRow, pressed && styles.entryCardPressed]}
+            >
+              <View
+                style={[
+                  styles.toggleIconBadge,
+                  { backgroundColor: draft.favorites ? selectionBg : elevatedBg },
+                ]}
+              >
+                <Ionicons
+                  name={draft.favorites ? 'star' : 'star-outline'}
+                  size={17}
+                  color={draft.favorites ? accentColor : mutedColor}
+                  accessible={false}
+                />
               </View>
-            );
-          })}
-          <View style={styles.searchFilterGroup}>
-            <Text style={[styles.colorLabel, isNight && styles.darkMutedText]}>Período da memória</Text>
-            <View style={styles.searchFilterChips}>
-              {[7, 30, 90].map(days => <FilterChip key={days} label={`${days} dias`} isNight={isNight}
-                selected={draft.days === days} onPress={() => {
-                  setDateError('');
-                  setDraft(value => ({ ...value, days: value.days === days ? undefined : days, from: '', to: '' }));
-                }} />)}
+              <View style={styles.toggleCopy}>
+                <Text style={[styles.toggleTitle, { color: inkColor }]}>Somente favoritas</Text>
+                <Text style={[styles.toggleSubtitle, { color: mutedColor }]}>
+                  Apenas memórias marcadas com estrela
+                </Text>
+              </View>
+              <Ionicons
+                name={draft.favorites ? 'checkmark-circle' : 'ellipse-outline'}
+                size={22}
+                color={draft.favorites ? accentColor : mutedColor}
+                accessible={false}
+              />
+            </Pressable>
+          </TactileCard>
+
+          {filterGroups.length > 0 ? (
+            <TactileCard compact isNight={isNight} radius={18} style={styles.filterSectionCard}>
+              {filterGroups.map((group, groupIndex) => (
+                <View key={group.label}>
+                  {groupIndex > 0 ? (
+                    <View style={[styles.sectionDivider, { backgroundColor: dividerColor }]} />
+                  ) : null}
+                  <View style={styles.searchFilterGroup}>
+                    <Text style={[styles.colorLabel, { color: mutedColor }]}>{group.label}</Text>
+                    <View style={styles.searchFilterChips}>
+                      {group.matches.map(([id, name]) => (
+                        <FilterChip
+                          key={id}
+                          label={name}
+                          isNight={isNight}
+                          selected={group.selected(id)}
+                          onPress={() => group.select(id)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </TactileCard>
+          ) : filterQuery.trim() ? (
+            <TactileCard compact isNight={isNight} radius={16} style={styles.filterNoMatchCard}>
+              <Text style={[styles.toggleSubtitle, { color: mutedColor }]}>
+                Nenhum livro, coleção ou tag para &ldquo;{filterQuery.trim()}&rdquo;.
+              </Text>
+            </TactileCard>
+          ) : null}
+
+          <TactileCard compact isNight={isNight} radius={18} style={styles.filterSectionCard}>
+            <View style={styles.searchFilterGroup}>
+              <Text style={[styles.colorLabel, { color: mutedColor }]}>Período da memória</Text>
+              <View style={styles.searchFilterChips}>
+                {[7, 30, 90].map(days => (
+                  <FilterChip
+                    key={days}
+                    label={`${days} dias`}
+                    isNight={isNight}
+                    selected={draft.days === days}
+                    onPress={() => {
+                      setDateError('');
+                      setDraft(value => ({ ...value, days: value.days === days ? undefined : days, from: '', to: '' }));
+                    }}
+                  />
+                ))}
+              </View>
             </View>
+            <View style={[styles.sectionDivider, { backgroundColor: dividerColor }]} />
             <View style={styles.activeSearch}>
               {(['from', 'to'] as const).map(field => (
                 <View key={field} style={styles.dateField}>
-                  <Text style={[styles.colorLabel, isNight && styles.darkMutedText]}>{field === 'from' ? 'De' : 'Até'}</Text>
-                  <AppTextInput accessibilityLabel={field === 'from' ? 'Data inicial' : 'Data final'} placeholder="DD/MM/AAAA"
-                    value={draft[field]} maxLength={10} keyboardType="numbers-and-punctuation"
-                    onChangeText={value => {
-                      setDateError('');
-                      setDraft(current => ({ ...current, [field]: value, days: undefined }));
-                    }}
-                    style={[styles.folderNameInput, isNight && styles.folderNameInputNight]} />
+                  <Text style={[styles.colorLabel, { color: mutedColor }]}>
+                    {field === 'from' ? 'De' : 'Até'}
+                  </Text>
+                  <View
+                    style={[
+                      styles.dateInputBar,
+                      { backgroundColor: elevatedBg },
+                      tactileReliefStyle(isNight, { borderColor, compact: true }),
+                    ]}
+                  >
+                    <Ionicons name="calendar-outline" size={15} color={mutedColor} accessible={false} />
+                    <TextInput
+                      accessibilityLabel={field === 'from' ? 'Data inicial' : 'Data final'}
+                      keyboardAppearance={isNight ? 'dark' : 'light'}
+                      keyboardType="numbers-and-punctuation"
+                      maxLength={10}
+                      onChangeText={value => {
+                        setDateError('');
+                        setDraft(current => ({ ...current, [field]: value, days: undefined }));
+                      }}
+                      placeholder="DD/MM/AAAA"
+                      placeholderTextColor={mutedColor}
+                      selectionColor={accentColor}
+                      style={[styles.dateInputText, { color: inkColor }]}
+                      value={draft[field]}
+                    />
+                  </View>
                 </View>
               ))}
             </View>
             <FieldError isNight={isNight} message={dateError} />
-          </View>
-          <FilterChip label="Limpar seleção" isNight={isNight} selected={false}
-            onPress={() => { setDraft(emptyNoteSearch); setFilterQuery(''); setDateError(''); }} />
-          <Pressable accessibilityRole="button" onPress={applySearchFilters}
-            style={[styles.createFolderButton, isNight && { backgroundColor: darkTheme.primary }]}>
-            <Text style={{ color: isNight ? darkTheme.actionText : colors.paper, fontWeight: '600' }}>Aplicar filtros</Text>
-          </Pressable>
+          </TactileCard>
         </View>
       </LibrarySheet>
 
@@ -463,10 +829,22 @@ function FilterChip({ isNight, label, selected, onPress }: {
   const color = selected ? accent : isNight ? darkTheme.textMuted : colors.inkSoft;
   const borderColor = selected ? accent : isNight ? darkTheme.border : colors.line;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-      style={({ pressed }) => [styles.filterChip, { backgroundColor, borderColor }, pressed && styles.entryCardPressed]}>
-      {selected && <Ionicons color={color} name="checkmark" size={15} accessible={false} />}
-      <Text style={[styles.filterText, { color }]}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={() => {
+        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.filterChip,
+        { backgroundColor },
+        tactileReliefStyle(isNight, { borderColor, compact: true }),
+        pressed && styles.entryCardPressed,
+      ]}
+    >
+      {selected ? <Ionicons color={color} name="checkmark" size={14} accessible={false} /> : null}
+      <Text numberOfLines={1} style={[styles.filterText, { color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -483,21 +861,140 @@ const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   sectionContent: { gap: 16 },
   darkTitle: { color: darkTheme.text },
   darkMutedText: { color: darkTheme.textMuted },
-  activeSearch: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  dateField: { flex: 1, minWidth: 105, gap: 5 },
-  collectionTile: { alignItems: 'center', gap: 5, paddingBottom: 14 },
-  editFolder: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  pencil: { backgroundColor: colors.paper, padding: 7, borderRadius: 15, overflow: 'hidden' },
+  activeSearch: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  dateField: { flex: 1, minWidth: 115, gap: 6 },
+  dateInputBar: {
+    height: 44,
+    borderRadius: 13,
+    paddingHorizontal: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dateInputText: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
+  },
+  collectionCardWrap: { position: 'relative' },
+  collectionCard: { padding: 0 },
+  collectionTile: { alignItems: 'center', gap: 6, paddingTop: 22, paddingHorizontal: 12, paddingBottom: 16 },
+  collectionMenuWrap: { position: 'absolute', top: 8, right: 8 },
   featuredText: { fontSize: 21, lineHeight: 29 },
-  collectionName: { color: colors.ink, fontFamily: typography.editorial, fontSize: 18, textAlign: 'center' },
-  searchFilters: { gap: 18, paddingVertical: 8 },
+  collectionName: { color: colors.ink, fontFamily: typography.editorial, fontSize: 18, lineHeight: 23, textAlign: 'center', marginTop: 4 },
+  collectionCount: { color: colors.muted, fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  searchFilters: { gap: 14, paddingTop: 4, paddingBottom: 12 },
+  sheetSearchBar: {
+    height: 44,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sheetSearchInput: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
+    fontSize: 14,
+    includeFontPadding: false,
+  },
+  toggleCard: { padding: 0 },
+  toggleRow: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  toggleIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleCopy: { flex: 1, gap: 2 },
+  toggleTitle: { fontSize: 14.5, fontWeight: '600' },
+  toggleSubtitle: { fontSize: 12, lineHeight: 16 },
+  filterSectionCard: { padding: 14, gap: 12 },
+  filterNoMatchCard: { padding: 14, alignItems: 'center' },
+  sectionDivider: { height: StyleSheet.hairlineWidth },
   searchFilterGroup: { gap: 8 },
   searchFilterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  searchWrap: { minHeight: controls.input.minHeight, paddingHorizontal: controls.input.paddingHorizontal, borderWidth: controls.input.borderWidth, borderColor: colors.inputBorder, borderRadius: radii.medium, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.paper },
-  darkSearchWrap: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
-  searchInput: { flex: 1, alignSelf: 'stretch', minHeight: controls.input.minHeight - 2 * controls.input.borderWidth, paddingVertical: 0, color: colors.ink, fontSize: controls.input.fontSize },
-  clearSearch: { ...controls.iconButton, marginRight: -8 },
-  filterChip: { minHeight: 44, maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.full, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  filterFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  filterResetButton: {
+    height: 50,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterResetLabel: { fontSize: 14, fontWeight: '600' },
+  filterApplyButton: { flex: 1 },
+  buttonDisabled: controls.buttonDisabled,
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  searchBar: {
+    flex: 1,
+    height: 48,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  searchInput: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
+    fontSize: 15,
+    includeFontPadding: false,
+  },
+  clearSearch: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  filterTrigger: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadgeText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  activeFilterScroll: { marginVertical: -3 },
+  activeFilterStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 2 },
+  activeFilterChip: {
+    height: 32,
+    maxWidth: 200,
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  activeFilterChipText: { flexShrink: 1, fontSize: 12.5, fontWeight: '600' },
+  filterChip: { minHeight: 36, maxWidth: 220, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   filterText: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
   column: { flex: 1, gap: 11 },
@@ -514,8 +1011,5 @@ const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   entryMetadata: { gap: 2 },
   bookTitle: { color: colors.ink, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   entryDate: { color: colors.inkSoft, fontSize: 11, lineHeight: 15 },
-  folderNameInput: { ...controls.input, borderRadius: radii.medium, borderCurve: 'continuous', borderColor: colors.inputBorder, color: colors.ink, backgroundColor: colors.softFill },
-  folderNameInputNight: { color: darkTheme.text, backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
   colorLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  createFolderButton: { ...controls.button, marginTop: 3, backgroundColor: colors.ink },
 }));
