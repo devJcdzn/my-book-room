@@ -1,0 +1,261 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+
+:root,
+[data-theme='default-day'] {
+  --bg: #F6EFE5;
+  --surface: #FAF5EE;
+  --raised: #EFE6D8;
+  --ink: #32251F;
+  --ink-soft: #504138;
+  --muted: #706359;
+  --line: #E3D7C7;
+  --input-border: #887866;
+  --accent: #B65A3D;
+  --accent-text: #8C3F2B;
+  --accent-soft: rgba(182, 90, 61, 0.11);
+  --sage: #657457;
+  --sage-dark: #536149;
+  --sage-soft: #E0E5DA;
+  --primary-bg: #32251F;
+  --primary-ink: #FFFFFF;
+  --danger: #A4342A;
+  --is-dark: 0;
+  --sheet-overlay: rgba(22, 18, 15, 0.34);
+  --card-shadow: 0 2px 8px rgba(50, 37, 31, 0.06);
+  --pill-shadow: 0 2px 6px rgba(32, 20, 14, 0.09);
+  --accent-contrast-ink: #FFFFFF;
+}
+
+[data-theme='default-night'] {
+  --bg: #191717;
+  --surface: #292523;
+  --raised: #35302C;
+  --ink: #F8EFE0;
+  --ink-soft: #D2C3B1;
+  --muted: #B8A996;
+  --line: #5D5147;
+  --input-border: #958371;
+  --accent: #E9AE7C;
+  --accent-text: #E9AE7C;
+  --accent-soft: rgba(233, 174, 124, 0.16);
+  --sage: #DDEACB;
+  --sage-dark: #DDEACB;
+  --sage-soft: #344334;
+  --primary-bg: #EED9B8;
+  --primary-ink: #211C18;
+  --danger: #EE9B8D;
+  --is-dark: 1;
+  --sheet-overlay: rgba(8, 6, 5, 0.56);
+  --card-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  --pill-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+  --accent-contrast-ink: #211C18;
+}
+
+[data-theme='notebook'] {
+  --bg: #F9F1E2;
+  --surface: #EFE4D1;
+  --raised: #E6D9C1;
+  --ink: #31281E;
+  --ink-soft: #524434;
+  --muted: #685642;
+  --line: #D5C5A9;
+  --input-border: #847353;
+  --accent: #465B3E;
+  --accent-text: #465B3E;
+  --accent-soft: rgba(70, 91, 62, 0.12);
+  --sage: #465B3E;
+  --sage-dark: #465B3E;
+  --sage-soft: #D9E2CD;
+  --primary-bg: #465B3E;
+  --primary-ink: #FAF5EE;
+  --danger: #A4342A;
+  --is-dark: 0;
+  --sheet-overlay: rgba(28, 22, 16, 0.34);
+  --card-shadow: 0 2px 8px rgba(49, 40, 30, 0.06);
+  --pill-shadow: 0 2px 6px rgba(49, 40, 30, 0.1);
+  --accent-contrast-ink: #FAF5EE;
+}
+
+[data-theme='bound'] {
+  --bg: #411E28;
+  --surface: #5C2C38;
+  --raised: #703946;
+  --ink: #FFF2DA;
+  --ink-soft: #EBD3C5;
+  --muted: #EBD3C5;
+  --line: #87505A;
+  --input-border: #D2AB81;
+  --accent: #F0CB91;
+  --accent-text: #F0CB91;
+  --accent-soft: rgba(240, 203, 145, 0.16);
+  --sage: #F0CB91;
+  --sage-dark: #F0CB91;
+  --sage-soft: #71412F;
+  --primary-bg: #F0CB91;
+  --primary-ink: #351820;
+  --danger: #FFB8A8;
+  --is-dark: 1;
+  --sheet-overlay: rgba(22, 8, 12, 0.56);
+  --card-shadow: 0 4px 12px rgba(15, 5, 8, 0.35);
+  --pill-shadow: 0 2px 8px rgba(15, 5, 8, 0.42);
+  --accent-contrast-ink: #351820;
+}
+
+[data-theme='night'] {
+  --bg: #161F2C;
+  --surface: #233044;
+  --raised: #303F55;
+  --ink: #FFF2DA;
+  --ink-soft: #CCD5E4;
+  --muted: #CCD5E4;
+  --line: #455165;
+  --input-border: #8999B1;
+  --accent: #EAC584;
+  --accent-text: #EAC584;
+  --accent-soft: rgba(234, 197, 132, 0.16);
+  --sage: #EAC584;
+  --sage-dark: #EAC584;
+  --sage-soft: #493F32;
+  --primary-bg: #EAC584;
+  --primary-ink: #161F2C;
+  --danger: #EE9B8D;
+  --is-dark: 1;
+  --sheet-overlay: rgba(8, 12, 19, 0.6);
+  --card-shadow: 0 4px 12px rgba(6, 10, 16, 0.36);
+  --pill-shadow: 0 2px 8px rgba(6, 10, 16, 0.45);
+  --accent-contrast-ink: #161F2C;
+}
+
+[data-theme='gold'] {
+  --bg: #F5F5F4;
+  --surface: #FFFFFF;
+  --raised: #ECEAE5;
+  --ink: #29251F;
+  --ink-soft: #50483E;
+  --muted: #635B50;
+  --line: #DED6C6;
+  --input-border: #977438;
+  --accent: #79510E;
+  --accent-text: #79510E;
+  --accent-soft: rgba(188, 150, 81, 0.16);
+  --sage: #79510E;
+  --sage-dark: #79510E;
+  --sage-soft: #F5E7C9;
+  --primary-bg: #79510E;
+  --primary-ink: #FFFFFF;
+  --danger: #A4342A;
+  --is-dark: 0;
+  --sheet-overlay: rgba(25, 22, 17, 0.32);
+  --card-shadow: 0 2px 8px rgba(41, 37, 31, 0.06);
+  --pill-shadow: 0 2px 6px rgba(41, 37, 31, 0.09);
+  --accent-contrast-ink: #FFFFFF;
+}
+
+[data-theme='goldDark'] {
+  --bg: #191A1C;
+  --surface: #272729;
+  --raised: #343437;
+  --ink: #FFF9EF;
+  --ink-soft: #DBCEB7;
+  --muted: #DBCEB7;
+  --line: #544A3B;
+  --input-border: #AD945E;
+  --accent: #F1CC80;
+  --accent-text: #F1CC80;
+  --accent-soft: rgba(241, 204, 128, 0.16);
+  --sage: #F1CC80;
+  --sage-dark: #F1CC80;
+  --sage-soft: #463B29;
+  --primary-bg: #F1CC80;
+  --primary-ink: #191A1C;
+  --danger: #EE9B8D;
+  --is-dark: 1;
+  --sheet-overlay: rgba(8, 8, 9, 0.58);
+  --card-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --pill-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --accent-contrast-ink: #191A1C;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.phone-canvas {
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  padding: 16px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.section-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-tag span.sub {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  opacity: 0.85;
+}
+
+.editorial {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: nookly-spin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes nookly-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

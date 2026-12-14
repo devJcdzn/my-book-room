@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opção C · Tema Vivo &amp; Vitrine Tátil</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    /* Option C (Bolder): Chromatic Immersion + Organic Hairline Motif + Solid Pills */
+    .c-header-band {
+      border-radius: 20px;
+      background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 100%);
+      border: 1px solid var(--line);
+      padding: 10px 12px 0;
+      overflow: hidden;
+    }
+
+    .c-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 8px;
+    }
+
+    .c-back {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .c-title {
+      flex: 1;
+      text-align: center;
+      font-size: 23px;
+      line-height: 29px;
+      font-weight: 600;
+      font-style: italic;
+      color: var(--ink);
+    }
+
+    .c-ticket {
+      min-width: 56px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-contrast-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .c-vine {
+      width: 100%;
+      height: 16px;
+      display: block;
+      color: var(--accent);
+      opacity: 0.65;
+    }
+
+    /* SegmentedTabs: Capsule dock with solid accent active pill */
+    .c-capsule {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .c-tabs {
+      position: relative;
+      display: flex;
+    }
+
+    .c-pill-indicator {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .c-tab {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-height: 38px;
+      border: 0;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 6px;
+      font-family: inherit;
+      transition: color 140ms ease;
+    }
+
+    .c-tab[aria-selected='true'] {
+      color: var(--accent-contrast-ink);
+    }
+
+    /* AppTextInput: Soft rounded pill capsule with icon medallion */
+    .c-input-box {
+      min-height: 48px;
+      border-radius: 24px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 0 14px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .c-input-box.plain {
+      padding-left: 16px;
+    }
+
+    .c-input-medallion {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .c-input-box.focused {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .c-input-box.error {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(164, 52, 42, 0.14);
+    }
+
+    .c-placeholder {
+      color: var(--muted);
+    }
+
+    .c-error-msg {
+      font-size: 12px;
+      color: var(--danger);
+      margin-top: -4px;
+      padding-left: 6px;
+    }
+
+    /* PrimaryButton: Full-pill saturated theme CTA + tonal secondary pill */
+    .c-btn {
+      min-height: 48px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      background: var(--accent);
+      color: var(--accent-contrast-ink);
+      box-shadow: 0 6px 14px var(--accent-soft);
+    }
+
+    .c-btn.pressed {
+      transform: scale(0.975);
+      opacity: 0.88;
+    }
+
+    .c-btn.secondary {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border: 1px solid var(--line);
+      box-shadow: none;
+    }
+
+    .c-btn.disabled {
+      opacity: 0.44;
+      box-shadow: none;
+    }
+
+    /* LibrarySheet: Tinted top wash header + botanical vine separator */
+    .c-sheet-frame {
+      background: var(--sheet-overlay);
+      border-radius: 20px;
+      padding: 14px 10px 0;
+      overflow: hidden;
+    }
+
+    .c-sheet {
+      background: var(--surface);
+      border-top-left-radius: 26px;
+      border-top-right-radius: 26px;
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      overflow: hidden;
+    }
+
+    .c-sheet-top {
+      background: linear-gradient(180deg, var(--accent-soft) 0%, transparent 100%);
+      padding: 10px 16px 4px;
+    }
+
+    .c-grabber {
+      width: 42px;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--accent);
+      opacity: 0.5;
+      margin: 0 auto 10px;
+    }
+
+    .c-sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .c-sheet-title {
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .c-sheet-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      color: var(--ink-soft);
+    }
+
+    .c-sheet-body {
+      padding: 8px 16px 16px;
+    }
+
+    .c-sheet-desc {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .c-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .c-chip {
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--raised);
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .c-chip[aria-pressed='true'] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-contrast-ink);
+    }
+
+    /* AppDialog */
+    .c-dialog-frame {
+      background: var(--sheet-overlay);
+      border-radius: 20px;
+      padding: 14px;
+    }
+
+    .c-dialog {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      overflow: hidden;
+    }
+
+    .c-dialog-top {
+      background: var(--accent-soft);
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .c-dialog-title {
+      font-size: 21px;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .c-dialog-msg {
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--ink-soft);
+    }
+
+    .c-dialog-actions {
+      padding: 14px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .c-dialog-btn {
+      min-height: 44px;
+      border-radius: 999px;
+      border: 0;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .c-dialog-btn.danger {
+      background: var(--danger);
+      color: var(--primary-ink);
+    }
+
+    .c-dialog-btn.cancel {
+      background: var(--raised);
+      color: var(--ink-soft);
+    }
+  </style>
+</head>
+<body>
+  <main class="phone-canvas">
+    <!-- 1. ScreenHeader -->
+    <section>
+      <div class="section-tag">ScreenHeader &amp; Back <span class="sub">C · Faixa temática</span></div>
+      <div class="c-header-band">
+        <header class="c-header">
+          <div class="c-back" aria-label="Voltar">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </div>
+          <h1 class="c-title editorial">Mimos</h1>
+          <div class="c-ticket tabular">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V9z"/></svg>
+            <span>3</span>
+          </div>
+        </header>
+        <svg class="c-vine" viewBox="0 0 360 16" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 9 Q 45 4, 90 9 T 180 9 T 270 9 T 360 9" fill="none" stroke="currentColor" stroke-width="1"/>
+          <circle cx="90" cy="9" r="2.2" fill="currentColor"/>
+          <circle cx="180" cy="9" r="2.8" fill="currentColor"/>
+          <circle cx="270" cy="9" r="2.2" fill="currentColor"/>
+          <path d="M174 5 C177 2, 183 2, 186 5" fill="none" stroke="currentColor" stroke-width="1"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 2. SegmentedTabs -->
+    <section>
+      <div class="section-tag">SegmentedTabs <span class="sub">Cápsula com pílula cheia</span></div>
+      <div class="stack">
+        <div class="c-capsule">
+          <div class="c-tabs" role="tablist" data-tabs>
+            <div class="c-pill-indicator" data-tab-indicator data-mode="pill"></div>
+            <button class="c-tab" role="tab" aria-selected="false">Geral</button>
+            <button class="c-tab" role="tab" aria-selected="false">Seguindo</button>
+            <button class="c-tab" role="tab" aria-selected="true">Meu histórico</button>
+          </div>
+        </div>
+        <div class="c-capsule">
+          <div class="c-tabs" role="tablist" data-tabs>
+            <div class="c-pill-indicator" data-tab-indicator data-mode="pill"></div>
+            <button class="c-tab" role="tab" aria-selected="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+              <span>Memórias</span>
+            </button>
+            <button class="c-tab" role="tab" aria-selected="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              <span>Coleções</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. AppTextInput -->
+    <section>
+      <div class="section-tag">AppTextInput <span class="sub">Cápsula + medalhão</span></div>
+      <div class="stack">
+        <div class="c-input-box">
+          <span class="c-input-medallion">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          </span>
+          <span class="c-placeholder">Buscar memórias ou livros</span>
+        </div>
+        <div class="c-input-box plain focused">Dom Casmurro</div>
+        <div class="c-input-box plain error">32/13/2026</div>
+        <div class="c-error-msg">Informe uma data válida em DD/MM/AAAA.</div>
+      </div>
+    </section>
+
+    <!-- 4. PrimaryButton -->
+    <section>
+      <div class="section-tag">PrimaryButton <span class="sub">Pílula cromática</span></div>
+      <div class="stack">
+        <div class="row-2">
+          <button class="c-btn">Salvar leitura</button>
+          <button class="c-btn pressed">Pressionado</button>
+        </div>
+        <div class="row-2">
+          <button class="c-btn secondary">Secundário</button>
+          <button class="c-btn"><span class="btn-spinner"></span>Salvando…</button>
+        </div>
+        <button class="c-btn disabled">Indisponível</button>
+      </div>
+    </section>
+
+    <!-- 5. LibrarySheet -->
+    <section>
+      <div class="section-tag">LibrarySheet <span class="sub">Cabeçalho lavado no tema</span></div>
+      <div class="c-sheet-frame">
+        <div class="c-sheet">
+          <div class="c-sheet-top">
+            <div class="c-grabber"></div>
+            <div class="c-sheet-head">
+              <h2 class="c-sheet-title editorial">Filtros das memórias</h2>
+              <div class="c-sheet-close">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </div>
+            </div>
+          </div>
+          <svg class="c-vine" viewBox="0 0 360 16" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 8 Q 60 3, 120 8 T 240 8 T 360 8" fill="none" stroke="currentColor" stroke-width="1"/>
+            <circle cx="180" cy="8" r="2.4" fill="currentColor"/>
+          </svg>
+          <div class="c-sheet-body">
+            <p class="c-sheet-desc">Combine livro, coleção ou período para refinar sua busca.</p>
+            <div class="c-chips">
+              <button class="c-chip" data-chip aria-pressed="true">Favoritas</button>
+              <button class="c-chip" data-chip aria-pressed="false">Últimos 30 dias</button>
+              <button class="c-chip" data-chip aria-pressed="false">Com stickers</button>
+            </div>
+            <button class="c-btn" style="width:100%;">Aplicar filtros</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. AppDialog -->
+    <section>
+      <div class="section-tag">AppDialog <span class="sub">Cartão de destaque</span></div>
+      <div class="c-dialog-frame">
+        <div class="c-dialog">
+          <div class="c-dialog-top">
+            <h3 class="c-dialog-title editorial">Excluir sessão?</h3>
+            <p class="c-dialog-msg">“Leitura da noite” será removida da sua atividade.</p>
+          </div>
+          <div class="c-dialog-actions">
+            <button class="c-dialog-btn danger">Excluir</button>
+            <button class="c-dialog-btn cancel">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="shared.js"></script>
+</body>
+</html>

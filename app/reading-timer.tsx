@@ -51,13 +51,14 @@ export default function ReadingTimerScreen() {
   const task = readingTourTask(tourStep ?? TOUR.pause, timer?.phase ?? 'running');
   const guided = tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal;
   const saveSession = useLibraryStore((state) => state.saveReadingSession);
-  const { isNight, reading: palette } = useAppTheme();
+  const { isNight, reading: palette, colors } = useAppTheme();
   const fieldBackground = palette.surface;
   const fieldBorder = palette.border;
   const fieldPlaceholder = palette.muted;
   const now = useReadingClock(timer?.phase === 'running');
   const [isNoteVisible, setNoteVisible] = useState(false);
   const closeNote = useCallback(() => setNoteVisible(false), []);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [nameDraft, setNameDraft] = useState<string>();
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [description, setDescription] = useState('');
@@ -73,6 +74,17 @@ export default function ReadingTimerScreen() {
   useEffect(() => {
     if (sessionId && timerId && timerId !== sessionId) router.replace('/(tabs)');
   }, [sessionId, timerId]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!timer || timer.phase !== 'review') return;
@@ -143,7 +155,6 @@ export default function ReadingTimerScreen() {
   const parsedEndingPage = endingPage.trim() ? Number(endingPage) : Number.NaN;
   const isPageValid = Number.isInteger(parsedEndingPage)
     && parsedEndingPage >= timer.startingPage && parsedEndingPage <= totalPages;
-  const pagesRead = isPageValid ? parsedEndingPage - timer.startingPage : 0;
   const elapsedMilliseconds = timer.phase === 'running' && now > 0
     ? getReadingTimerElapsedMs(timer, now)
     : timer.elapsedMs;
@@ -223,80 +234,130 @@ export default function ReadingTimerScreen() {
       </View>
 
       {timer.phase === 'review' ? (
-        <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'height' : undefined} style={styles.reviewKeyboard}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.reviewKeyboard}>
           <FormScrollView
-            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-            contentContainerStyle={[styles.reviewContent, { paddingBottom: insets.bottom + 24 }]}
+            contentContainerStyle={styles.reviewContent}
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {guided && <TourHint night={isNight} title={task.title} text={task.text} onSkipStep={skipTourStep} />}
-            <BookIdentity timer={timer} palette={palette} compact>
-              <View style={styles.summary}>
-                <Ionicons name="time-outline" size={17} color={palette.accent} />
-                <Text style={[styles.stat, { color: palette.accent }]}>{formatReadingDuration(elapsedSeconds)}</Text>
-                {isPageValid && <Text style={[styles.stat, { color: palette.accent }]}>·  {pagesRead} {pagesRead === 1 ? 'página lida' : 'páginas lidas'}</Text>}
+
+            <View style={styles.reviewBookRow}>
+              <BookCover bookId={timer.bookId} color={timer.coverColor} coverUrl={timer.coverUrl} style={styles.reviewCover}>
+                <Ionicons name="book-outline" color={colors.paper} size={18} accessible={false} />
+              </BookCover>
+              <View style={styles.reviewBookCopy}>
+                <Text numberOfLines={2} style={[styles.reviewBookTitle, { color: palette.text }]}>{timer.bookTitle}</Text>
+                <Text numberOfLines={1} style={[styles.reviewBookAuthor, { color: palette.muted }]}>{timer.bookAuthor}</Text>
               </View>
-            </BookIdentity>
-
-            <SessionPageReview startingPage={timer.startingPage} totalPages={totalPages} endingPage={endingPage}
-              onChange={value => setEndingPageDraft({ timerId: timer.id, value })} />
-
-            <View style={styles.sessionFields}>
-              <Text style={[styles.fieldLabel, { color: palette.muted }]}>Nome da sessão</Text>
-              <AppTextInput
-                accessibilityLabel="Nome da sessão"
-                keyboardAppearance={isNight ? 'dark' : 'light'}
-                maxLength={80}
-                onChangeText={setNameDraft}
-                selectTextOnFocus
-                onBlur={() => { if (!nameDraft?.trim()) setNameDraft(undefined); }}
-                onSubmitEditing={() => Keyboard.dismiss()}
-                placeholder={suggestedName}
-                placeholderTextColor={fieldPlaceholder}
-                returnKeyType="done"
-                selectionColor={palette.accent}
-                style={[styles.input, { borderColor: palette.inputBorder, color: palette.text }]}
-                value={nameDraft ?? suggestedName}
-              />
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: descriptionOpen }}
-                onPress={() => { if (descriptionOpen) Keyboard.dismiss(); setDescriptionOpen(open => !open); }}
-                style={({ pressed }) => [styles.descriptionToggle, pressed && styles.pressed]}>
-                <Ionicons name="create-outline" size={21} color={palette.accent} />
-                <Text numberOfLines={1} style={[styles.descriptionLabel, { color: description.trim() ? palette.text : palette.accent }]}>
-                  {descriptionOpen ? 'Sobre esta leitura' : description.trim() || 'Adicionar uma impressão'}
-                </Text>
-                <Ionicons name={descriptionOpen ? 'chevron-up' : 'chevron-down'} color={palette.muted} size={18} />
-              </Pressable>
-              {descriptionOpen && <>
-                <AppTextInput
-                  autoFocus
-                  accessibilityLabel="Descrição opcional da sessão"
-                  keyboardAppearance={isNight ? 'dark' : 'light'}
-                  maxLength={500}
-                  multiline
-                  onChangeText={setDescription}
-                  placeholder="Uma impressão sobre esta sessão…"
-                  placeholderTextColor={fieldPlaceholder}
-                  selectionColor={palette.accent}
-                  style={[styles.input, styles.descriptionInput, { borderColor: palette.inputBorder, color: palette.text }]}
-                  textAlignVertical="top"
-                  value={description}
-                />
-                <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
-              </>}
+              <View style={styles.reviewDurationBlock}>
+                <Text style={[styles.reviewDurationValue, { color: palette.text }]}>{formatReadingDuration(elapsedSeconds)}</Text>
+                <Text style={[styles.reviewDurationLabel, { color: palette.muted }]}>de leitura</Text>
+              </View>
             </View>
 
+            <View style={[styles.reviewHairline, { backgroundColor: palette.border }]} />
+
+            <SessionPageReview
+              startingPage={timer.startingPage}
+              totalPages={totalPages}
+              endingPage={endingPage}
+              onChange={(value) => setEndingPageDraft({ timerId: timer.id, value })}
+            />
+
+            <View style={styles.reviewDetails}>
+              <View style={[styles.reviewHairline, { backgroundColor: palette.border }]} />
+
+              <View style={styles.reviewNameRow}>
+                <AppTextInput
+                  accessibilityLabel="Nome da sessão"
+                  keyboardAppearance={isNight ? 'dark' : 'light'}
+                  maxLength={80}
+                  onChangeText={setNameDraft}
+                  selectTextOnFocus
+                  onBlur={() => { if (!nameDraft?.trim()) setNameDraft(undefined); }}
+                  onSubmitEditing={() => Keyboard.dismiss()}
+                  placeholder={suggestedName}
+                  placeholderTextColor={fieldPlaceholder}
+                  returnKeyType="done"
+                  selectionColor={palette.accent}
+                  style={[styles.reviewNameInput, { color: palette.text }]}
+                  value={nameDraft ?? suggestedName}
+                />
+                <Ionicons name="pencil-outline" size={16} color={palette.muted} accessible={false} />
+              </View>
+
+              <View style={[styles.reviewHairlineSubtle, { backgroundColor: palette.border }]} />
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: descriptionOpen }}
+                onPress={() => { if (descriptionOpen) Keyboard.dismiss(); setDescriptionOpen((open) => !open); }}
+                style={({ pressed }) => [styles.reviewImpressionToggle, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={18}
+                  color={description.trim() || descriptionOpen ? palette.accent : palette.muted}
+                  accessible={false}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[styles.reviewImpressionLabel, { color: description.trim() || descriptionOpen ? palette.text : palette.muted }]}
+                >
+                  {descriptionOpen ? 'Sobre esta leitura' : description.trim() || 'Adicionar uma impressão…'}
+                </Text>
+                <Ionicons name={descriptionOpen ? 'chevron-up' : 'chevron-down'} color={palette.muted} size={16} accessible={false} />
+              </Pressable>
+
+              {descriptionOpen && (
+                <View style={[styles.reviewQuoteBlock, { borderLeftColor: palette.accent }]}>
+                  <AppTextInput
+                    autoFocus
+                    accessibilityLabel="Descrição opcional da sessão"
+                    keyboardAppearance={isNight ? 'dark' : 'light'}
+                    maxLength={500}
+                    multiline
+                    onChangeText={setDescription}
+                    placeholder="O que ficou desta leitura?"
+                    placeholderTextColor={fieldPlaceholder}
+                    selectionColor={palette.accent}
+                    style={[styles.reviewDescriptionInput, { color: palette.text }]}
+                    textAlignVertical="top"
+                    value={description}
+                  />
+                  <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
+                </View>
+              )}
+            </View>
+          </FormScrollView>
+
+          <View
+            style={[
+              styles.reviewFooter,
+              {
+                backgroundColor: palette.background,
+                paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 16) + 4,
+              },
+            ]}
+          >
             <Pressable
               accessibilityRole="button"
               disabled={!isPageValid}
               onPress={saveReading}
-              style={({ pressed }) => [styles.primaryButton, guided && tourTargetStyle(isNight), { backgroundColor: palette.action }, !isPageValid && styles.disabled, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                styles.reviewSaveButton,
+                guided && tourTargetStyle(isNight),
+                { backgroundColor: palette.action },
+                !isPageValid && styles.disabled,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text style={[styles.primaryButtonText, { color: palette.actionText }]}>Salvar sessão</Text>
+              <Text style={[styles.primaryButtonText, styles.reviewSaveText, { color: palette.actionText }]}>Salvar sessão</Text>
             </Pressable>
-          </FormScrollView>
+          </View>
         </KeyboardAvoidingView>
       ) : (
         <ScrollView
@@ -412,17 +473,29 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   timerActionText: { fontSize: 15, flexShrink: 1, textAlign: 'center' },
   primaryButton: { ...controls.button },
   primaryButtonText: { ...controls.buttonText },
-  reviewContent: { gap: 22, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
   reviewKeyboard: { flex: 1 },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
-  stat: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  characterCount: { fontSize: 11, textAlign: 'right' },
-  sessionFields: { gap: 4 },
-  fieldLabel: { fontSize: 14, fontWeight: '500' },
-  input: { minHeight: 48, paddingHorizontal: 0, paddingVertical: 10, fontSize: 18, borderBottomWidth: StyleSheet.hairlineWidth },
-  descriptionInput: { minHeight: 104, fontSize: 16, lineHeight: 24 },
-  descriptionToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
-  descriptionLabel: { flex: 1, fontSize: 16 },
+  reviewContent: { gap: 20, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 24 },
+  reviewBookRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  reviewCover: { width: 44, height: 66, borderRadius: 6, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  reviewBookCopy: { flex: 1, minWidth: 0, gap: 2 },
+  reviewBookTitle: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 22 },
+  reviewBookAuthor: { fontSize: 13 },
+  reviewDurationBlock: { alignItems: 'flex-end', flexShrink: 0, gap: 1 },
+  reviewDurationValue: { fontFamily: typography.editorial, fontSize: 22, lineHeight: 26, fontVariant: ['tabular-nums'] },
+  reviewDurationLabel: { fontSize: 11 },
+  reviewHairline: { height: StyleSheet.hairlineWidth, opacity: 0.65 },
+  reviewHairlineSubtle: { height: StyleSheet.hairlineWidth, opacity: 0.5 },
+  reviewDetails: { gap: 0 },
+  reviewNameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50 },
+  reviewNameInput: { flex: 1, fontFamily: typography.editorial, fontSize: 19, paddingHorizontal: 0, paddingVertical: 6 },
+  reviewImpressionToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50 },
+  reviewImpressionLabel: { flex: 1, fontSize: 15 },
+  reviewQuoteBlock: { borderLeftWidth: 2.5, paddingLeft: 12, marginTop: 2, marginBottom: 8, gap: 6 },
+  reviewDescriptionInput: { minHeight: 80, fontSize: 16, lineHeight: 24, paddingHorizontal: 0, paddingVertical: 2 },
+  characterCount: { fontSize: 11, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  reviewFooter: { paddingHorizontal: 22, paddingTop: 8 },
+  reviewSaveButton: { minHeight: 52 },
+  reviewSaveText: { fontSize: 16, fontWeight: '600' },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
 }));

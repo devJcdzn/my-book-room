@@ -348,8 +348,19 @@ export default function RoomScreen() {
                     </View>
                   </Pressable>
                   <View style={styles.resumeActionsCluster}>
+                    <TourSpotlight active={tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal} night={dockNight}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Iniciar leitura'}
+                        onPress={() => requestReading('read')}
+                        style={({ pressed }) => [styles.resumeActionPill, { backgroundColor: gardenInk.play }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
+                      >
+                        <Ionicons name="play" color={garden.surface} size={13} style={styles.playIcon} accessible={false} />
+                        <Text style={[styles.resumeActionLabel, { color: garden.surface }]}>Ler</Text>
+                      </Pressable>
+                    </TourSpotlight>
                     <View style={styles.resumeUtilities}>
-                      {!showLoading ? <ReadingGoalRing night size={34} /> : null}
+                      {!showLoading ? <ReadingGoalRing night size={36} /> : <View style={styles.utilitySpacer} />}
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Registrar leitura"
@@ -364,16 +375,6 @@ export default function RoomScreen() {
                         <Ionicons name="reader-outline" color={dockTextColor} size={16} accessible={false} />
                       </Pressable>
                     </View>
-                    <TourSpotlight active={tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal} night={dockNight}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Ler'}
-                        onPress={() => requestReading('read')}
-                        style={({ pressed }) => [styles.resumeAction, { backgroundColor: gardenInk.play }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
-                      >
-                        <Ionicons name="play" color={garden.surface} size={18} style={styles.playIcon} accessible={false} />
-                      </Pressable>
-                    </TourSpotlight>
                   </View>
                 </>
               ) : (
@@ -449,15 +450,17 @@ const styles = StyleSheet.create({
   page: { fontSize: 12, fontWeight: '600', marginTop: 1 },
   coverLift: { transform: [{ rotate: '-3deg' }], shadowColor: colors.ink, shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 1, height: 3 } },
   resumeAuthor: { fontSize: 12 },
-  resumeActionsCluster: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  resumeUtilities: { alignItems: 'center', gap: 6 },
+  resumeActionsCluster: { width: 80, alignItems: 'stretch', gap: 7 },
+  resumeActionPill: {
+    width: 80, height: 34, borderRadius: radii.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+  },
+  resumeActionLabel: { fontSize: 13, fontWeight: '600' },
+  resumeUtilities: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  utilitySpacer: { width: 36, height: 36 },
   utilityAction: {
-    width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radii.full,
+    width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radii.full,
   },
-  resumeAction: {
-    width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.full,
-  },
-  playIcon: { marginLeft: 2 },
+  playIcon: { marginLeft: 1 },
   screen: { flex: 1 },
   loadingContainer: { zIndex: 100 },
   recentReadingDockWrap: {

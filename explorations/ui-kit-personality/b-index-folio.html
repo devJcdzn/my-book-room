@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opção B · Caderno &amp; Abas de Índice</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    /* Option B: Stationery & Bookbinding Index Metaphor (zero shadows, crisp rules) */
+    .b-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 2px 12px;
+      border-bottom: 1px solid var(--line);
+      box-shadow: 0 3px 0 -2px var(--bg), 0 4px 0 -2px var(--line);
+    }
+
+    .b-back {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .b-title {
+      flex: 1;
+      text-align: center;
+      font-size: 24px;
+      line-height: 30px;
+      font-weight: 500;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .b-ticket {
+      min-width: 56px;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      position: relative;
+    }
+
+    .b-ticket::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border: 1px dashed var(--line);
+      border-radius: 5px;
+      pointer-events: none;
+    }
+
+    .b-ticket svg {
+      color: var(--accent-text);
+    }
+
+    /* SegmentedTabs: Index-Folder Divider Tabs rising from bottom rule */
+    .b-tabs {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      border-bottom: 1px solid var(--line);
+      padding: 0 2px;
+    }
+
+    .b-tab {
+      position: relative;
+      flex: 1;
+      min-height: 42px;
+      border: 1px solid transparent;
+      border-bottom: 0;
+      border-radius: 11px 11px 0 0;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 8px 6px;
+      font-family: inherit;
+      margin-bottom: -1px;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .b-tab[aria-selected='true'] {
+      background: var(--surface);
+      border-color: var(--line);
+      border-bottom: 1px solid var(--surface);
+      color: var(--ink);
+    }
+
+    .b-tab[aria-selected='true']::before {
+      content: '';
+      position: absolute;
+      top: -1px;
+      left: 10px;
+      right: 10px;
+      height: 3px;
+      border-radius: 0 0 3px 3px;
+      background: var(--accent);
+    }
+
+    .b-tab[aria-selected='true'] svg {
+      color: var(--accent-text);
+    }
+
+    /* AppTextInput: Library catalog card ruled writing line */
+    .b-input-box {
+      min-height: 48px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-bottom: 2px solid var(--input-border);
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .b-input-box.focused {
+      border-color: var(--line);
+      border-bottom: 2.5px solid var(--accent);
+    }
+
+    .b-input-box.error {
+      border-color: var(--line);
+      border-bottom: 2.5px solid var(--danger);
+    }
+
+    .b-placeholder {
+      color: var(--muted);
+    }
+
+    .b-error-msg {
+      font-size: 12px;
+      color: var(--danger);
+      margin-top: -4px;
+    }
+
+    /* PrimaryButton: Ex-líbris double-framed stamp */
+    .b-btn {
+      position: relative;
+      min-height: 48px;
+      padding: 10px 16px;
+      border-radius: 11px;
+      border: 1px solid var(--primary-bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      background: var(--primary-bg);
+      color: var(--primary-ink);
+    }
+
+    .b-btn::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border-radius: 7px;
+      border: 1px solid currentColor;
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    .b-btn.pressed {
+      opacity: 0.8;
+    }
+
+    .b-btn.secondary {
+      background: var(--surface);
+      color: var(--accent-text);
+      border: 1.25px solid var(--accent);
+    }
+
+    .b-btn.secondary::after {
+      opacity: 0.16;
+    }
+
+    .b-btn.disabled {
+      opacity: 0.42;
+    }
+
+    /* LibrarySheet: Folio binding ribbon + fleuron divider + index chips */
+    .b-sheet-frame {
+      background: var(--sheet-overlay);
+      border-radius: 18px;
+      padding: 14px 10px 0;
+      overflow: hidden;
+    }
+
+    .b-sheet {
+      position: relative;
+      background: var(--surface);
+      border-top-left-radius: 18px;
+      border-top-right-radius: 18px;
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      padding: 13px 16px 16px;
+      overflow: hidden;
+    }
+
+    .b-sheet::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3.5px;
+      background: var(--accent);
+    }
+
+    .b-grabber {
+      width: 34px;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--line);
+      margin: 0 auto 12px;
+    }
+
+    .b-sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .b-sheet-title {
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .b-sheet-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+    }
+
+    .b-fleuron {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .b-fleuron span {
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+
+    .b-fleuron i {
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      transform: rotate(45deg);
+      display: block;
+    }
+
+    .b-sheet-desc {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .b-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .b-chip {
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .b-chip[aria-pressed='true'] {
+      background: var(--surface);
+      border-color: var(--accent);
+      border-left-width: 3.5px;
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* AppDialog */
+    .b-dialog-frame {
+      background: var(--sheet-overlay);
+      border-radius: 18px;
+      padding: 14px;
+    }
+
+    .b-dialog {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      overflow: hidden;
+    }
+
+    .b-dialog::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--accent);
+    }
+
+    .b-dialog-title {
+      font-size: 21px;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .b-dialog-msg {
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .b-dialog-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .b-dialog-btn {
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .b-dialog-btn.danger {
+      background: var(--danger);
+      color: var(--primary-ink);
+    }
+
+    .b-dialog-btn.cancel {
+      background: transparent;
+      border-color: var(--line);
+      color: var(--ink-soft);
+    }
+  </style>
+</head>
+<body>
+  <main class="phone-canvas">
+    <!-- 1. ScreenHeader -->
+    <section>
+      <div class="section-tag">ScreenHeader &amp; Back <span class="sub">B · Fichário &amp; Fólio</span></div>
+      <header class="b-header">
+        <div class="b-back" aria-label="Voltar">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </div>
+        <h1 class="b-title editorial">Mimos</h1>
+        <div class="b-ticket tabular">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V9z"/></svg>
+          <span>3</span>
+        </div>
+      </header>
+    </section>
+
+    <!-- 2. SegmentedTabs -->
+    <section>
+      <div class="section-tag">SegmentedTabs <span class="sub">Abas de índice</span></div>
+      <div class="stack">
+        <div class="b-tabs" role="tablist" data-tabs>
+          <button class="b-tab" role="tab" aria-selected="false">Geral</button>
+          <button class="b-tab" role="tab" aria-selected="false">Seguindo</button>
+          <button class="b-tab" role="tab" aria-selected="true">Meu histórico</button>
+        </div>
+        <div class="b-tabs" role="tablist" data-tabs>
+          <button class="b-tab" role="tab" aria-selected="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+            <span>Memórias</span>
+          </button>
+          <button class="b-tab" role="tab" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>Coleções</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. AppTextInput -->
+    <section>
+      <div class="section-tag">AppTextInput <span class="sub">Ficha pautada</span></div>
+      <div class="stack">
+        <div class="b-input-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          <span class="b-placeholder">Buscar memórias ou livros</span>
+        </div>
+        <div class="b-input-box focused">Dom Casmurro</div>
+        <div class="b-input-box error">32/13/2026</div>
+        <div class="b-error-msg">Informe uma data válida em DD/MM/AAAA.</div>
+      </div>
+    </section>
+
+    <!-- 4. PrimaryButton -->
+    <section>
+      <div class="section-tag">PrimaryButton <span class="sub">Carimbo ex-líbris</span></div>
+      <div class="stack">
+        <div class="row-2">
+          <button class="b-btn">Salvar leitura</button>
+          <button class="b-btn pressed">Pressionado</button>
+        </div>
+        <div class="row-2">
+          <button class="b-btn secondary">Secundário</button>
+          <button class="b-btn"><span class="btn-spinner"></span>Salvando…</button>
+        </div>
+        <button class="b-btn disabled">Indisponível</button>
+      </div>
+    </section>
+
+    <!-- 5. LibrarySheet -->
+    <section>
+      <div class="section-tag">LibrarySheet <span class="sub">Fita de encadernação</span></div>
+      <div class="b-sheet-frame">
+        <div class="b-sheet">
+          <div class="b-grabber"></div>
+          <div class="b-sheet-head">
+            <h2 class="b-sheet-title editorial">Filtros das memórias</h2>
+            <div class="b-sheet-close">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </div>
+          </div>
+          <div class="b-fleuron"><span></span><i></i><span></span></div>
+          <p class="b-sheet-desc">Combine livro, coleção ou período para refinar sua busca.</p>
+          <div class="b-chips">
+            <button class="b-chip" data-chip aria-pressed="true">Favoritas</button>
+            <button class="b-chip" data-chip aria-pressed="false">Últimos 30 dias</button>
+            <button class="b-chip" data-chip aria-pressed="false">Com stickers</button>
+          </div>
+          <button class="b-btn" style="width:100%;">Aplicar filtros</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. AppDialog -->
+    <section>
+      <div class="section-tag">AppDialog <span class="sub">Fólio com filete</span></div>
+      <div class="b-dialog-frame">
+        <div class="b-dialog">
+          <h3 class="b-dialog-title editorial">Excluir sessão?</h3>
+          <p class="b-dialog-msg">“Leitura da noite” será removida da sua atividade.</p>
+          <div class="b-dialog-actions">
+            <button class="b-dialog-btn danger">Excluir</button>
+            <button class="b-dialog-btn cancel">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="shared.js"></script>
+</body>
+</html>

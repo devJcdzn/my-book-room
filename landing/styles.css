@@ -346,7 +346,7 @@ a.store-badge-play:hover {
   align-items: center;
 }
 
-.hero-phone {
+.hero-room-image {
   position: relative;
   z-index: 2;
   width: auto;
@@ -355,24 +355,6 @@ a.store-badge-play:hover {
   object-fit: contain;
   transform: rotate(3deg);
   filter: drop-shadow(0 22px 24px rgba(0,0,0,.14));
-}
-
-.hero-stack {
-  position: absolute;
-  z-index: 1;
-  top: 27%;
-  left: 12%;
-  width: clamp(135px,16vw,195px);
-  transform: rotate(-11deg);
-}
-
-.hero-niko {
-  position: absolute;
-  z-index: 3;
-  bottom: 0;
-  right: 12%;
-  width: clamp(145px,16vw,195px);
-  transform: rotate(6deg);
 }
 
 .intro {
@@ -1366,7 +1348,7 @@ details[open] summary::after {
   justify-content: center;
 }
 
-.android-stage-phone {
+.android-stage-room {
   position: relative;
   z-index: 2;
   width: auto;
@@ -1374,30 +1356,10 @@ details[open] summary::after {
   object-fit: contain;
   transform: rotate(2.5deg);
   filter: drop-shadow(0 20px 26px rgba(50, 37, 31, .16));
-  animation: nookly-stage-phone .64s var(--ease-out-expo) both;
+  animation: nookly-stage-room .64s var(--ease-out-expo) both;
 }
 
-.android-stage-stack {
-  position: absolute;
-  z-index: 1;
-  top: 20%;
-  left: -4%;
-  width: clamp(120px, 13vw, 175px);
-  transform: rotate(-11deg);
-  animation: nookly-stage-stack .7s var(--ease-out-expo) .06s both;
-}
-
-.android-stage-niko {
-  position: absolute;
-  z-index: 3;
-  bottom: 4%;
-  right: -2%;
-  width: clamp(130px, 14vw, 185px);
-  transform: rotate(6deg);
-  animation: nookly-stage-niko .74s var(--ease-out-expo) .12s both;
-}
-
-@keyframes nookly-stage-phone {
+@keyframes nookly-stage-room {
   from {
     opacity: .88;
     transform: translateY(16px) rotate(1deg) scale(.985);
@@ -1405,28 +1367,6 @@ details[open] summary::after {
   to {
     opacity: 1;
     transform: translateY(0) rotate(2.5deg) scale(1);
-  }
-}
-
-@keyframes nookly-stage-stack {
-  from {
-    opacity: .85;
-    transform: translateY(20px) rotate(-14deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) rotate(-11deg);
-  }
-}
-
-@keyframes nookly-stage-niko {
-  from {
-    opacity: .85;
-    transform: translateY(22px) rotate(9deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) rotate(6deg);
   }
 }
 
@@ -1654,7 +1594,7 @@ details[open] summary::after {
   .hero-art {
     height: 520px;
   }
-  .hero-phone {
+  .hero-room-image {
     height: 500px;
   }
 }
@@ -1673,19 +1613,10 @@ details[open] summary::after {
   .hero-art {
     height: 430px;
   }
-  .hero-phone {
+  .hero-room-image {
     width: auto;
     height: min(52vw,400px);
     max-height: 400px;
-  }
-  .hero-stack {
-    left: 4%;
-    width: 150px;
-  }
-  .hero-niko {
-    right: 4%;
-    width: 155px;
-    left: auto;
   }
   .intro-copy {
     max-width: 720px;
@@ -1761,22 +1692,11 @@ details[open] summary::after {
     height: 390px;
     margin-top: 10px;
   }
-  .hero-phone {
+  .hero-room-image {
     width: auto;
     height: min(100vw,370px);
     max-width: 100%;
     max-height: 370px;
-  }
-  .hero-stack {
-    top: auto;
-    bottom: 20px;
-    left: -5px;
-    width: clamp(80px,25vw,100px);
-  }
-  .hero-niko {
-    right: -5px;
-    bottom: 6px;
-    width: clamp(80px,25vw,100px);
   }
   .intro {
     padding-block: 52px 60px;
@@ -1953,16 +1873,8 @@ details[open] summary::after {
     width: min(460px, 100%);
     min-height: 380px;
   }
-  .android-stage-phone {
+  .android-stage-room {
     max-height: 370px;
-  }
-  .android-stage-stack {
-    left: 2%;
-    width: 135px;
-  }
-  .android-stage-niko {
-    right: 2%;
-    width: 145px;
   }
   .android-beta-trail,
   .android-beta-preview-grid {
@@ -2007,21 +1919,10 @@ details[open] summary::after {
   }
   .android-beta-stage {
     width: 100%;
-    min-height: 310px;
+    min-height: 400px;
   }
-  .android-stage-phone {
-    max-height: 300px;
-  }
-  .android-stage-stack {
-    left: 2%;
-    top: auto;
-    bottom: 14px;
-    width: 88px;
-  }
-  .android-stage-niko {
-    right: 2%;
-    bottom: 4px;
-    width: 94px;
+  .android-stage-room {
+    max-height: 380px;
   }
   .android-beta-trail,
   .android-beta-preview-grid {
@@ -2053,9 +1954,7 @@ details[open] summary::after {
   html {
     scroll-behavior: auto;
   }
-  .android-stage-phone,
-  .android-stage-stack,
-  .android-stage-niko,
+  .android-stage-room,
   .android-beta-result.is-entering,
   .android-beta-field input.is-nudged {
     animation: none;
