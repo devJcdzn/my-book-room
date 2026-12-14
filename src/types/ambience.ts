@@ -24,10 +24,8 @@ export const AMBIENCE_THEMES: Record<ResolvedAmbience, { bgColor: string }> = {
   night: { bgColor: '#303342' },
 };
 
-export function resolveAmbience(mode: AmbienceMode, date = new Date()): ResolvedAmbience {
-  const hour = date.getHours();
-  if (mode === 'sunset') return 'day';
-  return mode === 'auto' ? (hour >= 18 || hour < 6 ? 'night' : 'day') : mode;
+export function resolveAmbience(mode: AmbienceMode, date?: Date): ResolvedAmbience {
+  return resolveSceneAmbience(mode, date) === 'night' ? 'night' : 'day';
 }
 
 export function isSunsetAmbience(mode: AmbienceMode, date = new Date()): boolean {
@@ -36,7 +34,8 @@ export function isSunsetAmbience(mode: AmbienceMode, date = new Date()): boolean
 }
 
 export function resolveSceneAmbience(mode: AmbienceMode, date = new Date()): SceneAmbience {
-  if (resolveAmbience(mode, date) === 'night') return 'night';
-  if (isSunsetAmbience(mode, date)) return 'sunset';
-  return 'day';
+  if (mode !== 'auto') return mode;
+  const hour = date.getHours();
+  if (hour >= 18 || hour < 6) return 'night';
+  return isSunsetAmbience(mode, date) ? 'sunset' : 'day';
 }

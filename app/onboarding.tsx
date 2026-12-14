@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { BookCover } from '@/src/components/book-cover';
 import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { useAppearanceEditor, useLibraryAppearance } from '@/src/hooks/use-library-appearance';
@@ -24,11 +25,10 @@ import { getLibrarySheetContrast } from '@/src/library-palette';
 import { useAuth } from '@/src/providers/auth-provider';
 import { trackEvent } from '@/src/services/analytics';
 import { PROFILE_LIMITS, useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience, type AmbienceMode } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
+import { type AmbienceMode } from '@/src/types/ambience';
 import { annualProgress } from '@/src/utils/reading-goal';
 import { onboardingStepName, TOUR, validBookmark, type ReaderPath } from '@/src/utils/onboarding';
-import { getReadingControlsPalette } from '@/src/utils/reading-session';
 
 const SETUP_STEPS = [0, TOUR.profileSetup, TOUR.librarySetup] as const;
 
@@ -120,6 +120,8 @@ function formatGoalPace(target: number) {
 }
 
 export default function OnboardingScreen() {
+  const { colors, darkTheme, isNight: night, reading: palette } = useAppTheme();
+  const styles = useStyles();
   const reducedMotion = useReducedMotion();
   const illustrationEntry = reducedMotion ? transition : FadeInDown.withInitialValues({
     opacity: 0, transform: [{ translateY: 10 }],
@@ -137,7 +139,6 @@ export default function OnboardingScreen() {
   const [nameDraft, setNameDraft] = useState(() => (profileName === 'Leitor(a)' ? '' : profileName));
   const target = targetDraft ?? annualGoal?.target ?? 12;
   const year = annualGoal?.year ?? new Date().getFullYear();
-  const night = resolveAmbience(ambienceMode) === 'night';
   const path = useLibraryStore(state => state.onboardingAnswers.path);
   const activeId = useLibraryStore(state => state.activeBookId);
   const book = books.find(item => item.id === activeId);
@@ -160,7 +161,6 @@ export default function OnboardingScreen() {
           : step === TOUR.account ? (effectiveAccountSurface === 'main_flow' ? TOUR.goal : 0)
             : 0;
 
-  const palette = getReadingControlsPalette(night);
   const dangerColor = night ? darkTheme.danger : colors.danger;
   const libraryAppearance = useLibraryAppearance();
   const libraryContrast = getLibrarySheetContrast(libraryAppearance.palette);
@@ -979,7 +979,7 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   screen: { flex: 1 },
   navigation: {
     flexDirection: 'row',
@@ -1393,4 +1393,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

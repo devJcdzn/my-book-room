@@ -39,6 +39,17 @@ A página `/reservar-usuario` consulta e grava reservas na tabela `username_rese
 
 O caminho curto `/reservar-usuario` é um rewrite da Vercel; no servidor local do README, abra `/reservar-usuario.html` diretamente.
 
+## Lista do Beta Android
+
+A subpage `/android` (`landing/android.html`) recebe e-mails de contas Google Play para o Beta Android e grava na tabela `android_beta_waitlist` por meio da Edge Function `android-beta-waitlist` (`supabase/functions/android-beta-waitlist/index.ts`). A migration está em `supabase/migrations/20261213000600_android_beta_waitlist.sql`; aplique-a no Supabase e publique a função com:
+
+```bash
+npx supabase db push
+npx supabase functions deploy android-beta-waitlist
+```
+
+Para encerrar as inscrições sem alterar código, defina o segredo `ANDROID_BETA_CLOSED=true` nas secrets do Supabase. No servidor local do README, abra `/android.html` diretamente (o caminho curto `/android` é um rewrite da Vercel).
+
 ## Atribuição orgânica
 
 - Botões da landing: campanha `site` (link já configurado em `config.js`).

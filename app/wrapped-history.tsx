@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
@@ -16,8 +17,7 @@ import {
   type MonthlyWrappedData,
 } from '@/src/services/monthly-wrapped';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, typography } from '@/src/theme';
 import { formatReadingDuration } from '@/src/utils/reading-session';
 
 function summarizeMetrics(wrapped: MonthlyWrappedData): string {
@@ -49,6 +49,7 @@ function summarizeMetrics(wrapped: MonthlyWrappedData): string {
 }
 
 export default function WrappedHistoryScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
 
   const books = useLibraryStore((state) => state.books);
@@ -57,9 +58,7 @@ export default function WrappedHistoryScreen() {
   const readingDays = useLibraryStore((state) => state.readingDays);
   const legacyReadingDays = useLibraryStore((state) => state.legacyReadingDays);
   const readingHistoryVersion = useLibraryStore((state) => state.readingHistoryVersion);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
 
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const pageBg = isNight ? darkTheme.bg : colors.cream;
   const surface = isNight ? darkTheme.surface : colors.paper;
   const softSurface = isNight ? darkTheme.surfaceElevated : colors.softFill;

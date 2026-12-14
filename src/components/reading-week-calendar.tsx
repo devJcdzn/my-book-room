@@ -1,11 +1,13 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { displayReadingDate, getReadingWeek } from '@/src/utils/reading-days';
-import { colors, darkTheme, radii } from '@/src/theme';
+import { radii } from '@/src/theme';
 
 export function ReadingWeekCalendar({ readingDays, isNight, onLayout }: { readingDays: string[]; isNight: boolean; onLayout?: (event: LayoutChangeEvent) => void }) {
+  const { colors, darkTheme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const week = getReadingWeek(new Date(), readingDays);

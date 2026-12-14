@@ -1,9 +1,10 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, controls, darkTheme, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 
 export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compactTop = false }: {
   title: string;
@@ -13,6 +14,7 @@ export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compac
   rightWidth?: number;
   compactTop?: boolean;
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const sideWidth = rightWidth ? Math.max(controls.iconButton.width, rightWidth) : undefined;
   return (
@@ -26,20 +28,22 @@ export function ScreenHeader({ title, isNight, onBack, right, rightWidth, compac
   );
 }
 
-export function ScreenBackButton({ isNight, onPress }: { isNight: boolean; onPress: () => void }) {
+export function ScreenBackButton({ isNight, onPress, palette }: { isNight: boolean; onPress: () => void; palette?: { surface: string; line: string; accent: string } }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityLabel="Voltar"
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.back, isNight && styles.nightBack, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.back, isNight && styles.nightBack, palette && { backgroundColor: palette.surface, borderColor: palette.line }, pressed && styles.pressed]}
     >
-      <Ionicons color={isNight ? darkTheme.text : colors.ink} name="chevron-back" size={24} />
+      <Ionicons color={palette?.accent ?? (isNight ? darkTheme.text : colors.ink)} name="chevron-back" size={24} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 14 },
   back: { ...controls.iconButton, backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   nightBack: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
@@ -48,4 +52,4 @@ const styles = StyleSheet.create({
   left: { width: controls.iconButton.width, height: controls.iconButton.height, alignItems: 'flex-start', justifyContent: 'center' },
   right: { width: controls.iconButton.width, height: controls.iconButton.height, alignItems: 'flex-end', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
-});
+}));

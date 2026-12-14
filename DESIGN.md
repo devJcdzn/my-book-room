@@ -4,7 +4,7 @@ description: "Sua biblioteca, no seu ritmo."
 colors:
   ink: "#32251F"
   ink-soft: "#504138"
-  muted: "#71645A"
+  muted: "#706359"
   muted-light: "#776B63"
   cream: "#F6EFE5"
   paper: "#FAF5EE"
@@ -15,16 +15,16 @@ colors:
   sage: "#657457"
   sage-dark: "#536149"
   sage-soft: "#E0E5DA"
-  danger: "#B64135"
+  danger: "#A4342A"
   white: "#FFFFFF"
-  night-bg: "#32251F"
-  night-surface: "#3D3028"
-  night-surface-elevated: "#49372E"
-  night-border: "#665146"
-  night-text: "#F6EFE5"
-  night-muted: "#C6B7A9"
-  night-subtle: "#B5A496"
-  night-accent: "#D99573"
+  night-bg: "#191717"
+  night-surface: "#292523"
+  night-surface-elevated: "#35302C"
+  night-border: "#5D5147"
+  night-text: "#F8EFE0"
+  night-muted: "#D2C3B1"
+  night-subtle: "#B8A996"
+  night-accent: "#E9AE7C"
   night-accent-dark: "#8F543F"
   night-danger: "#EE9B8D"
   action-text: "#211C18"
@@ -198,6 +198,14 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 
 ## Decisions log
 
+- 2026-12-13 · A interface acompanha a noite da sala 3D com fundo carvão quente, marfim e sálvia. O ocaso mantém a interface clara. A barra mantém a forma e a fita padrão e usa a paleta do perfil na aba de perfil à noite. As paletas escolhidas pelo leitor são independentes do horário. Ouro escuro é uma opção própria do beta. Os controles do perfil usam as cores da edição selecionada pelo autor.
+
+- 2026-12-13 · A Edição de Ouro usa identidade dourada com tinta escura, páginas em destaque e vitrine sobre um filete. Caderno usa linhas pautadas e títulos. Encadernado organiza os números em duas colunas e usa nogueira. Noturno mantém a faixa de indicadores com livros em leque. Capas e lombadas dividem a altura e preservam as proporções em todas as vitrines.
+
+- 2026-12-13 · O seletor de temas ocupa a base da prévia, com setas, gesto lateral e pontos de posição. Noturno centraliza o retrato e abre os livros em leque. Encadernado destaca a frase em marfim sobre vinho. Caderno usa uma margem e uma vitrine compacta. A Edição de Ouro do beta usa filetes dourados sobre branco ou carvão. O perfil público respeita a escolha do autor. Só Aplicar publica alterações.
+
+- 2026-12-13 · Perfil e visita compartilham capa de 180 pontos e selo Nookly+ junto ao nome de usuário. O pincel do dono abre a prévia e a câmera continua acessível pelo banner. Edição de Ouro combina Floresta, dourado e nogueira na identidade, métricas e vitrine. Só Aplicar salva o tema. Sem Plus, exibir o padrão preservando a escolha. A biblioteca e a sala mantêm suas próprias cores.
+
 - 2026-11-24: Colecionáveis 3D têm um botão próprio na barra do editor, separado do “+”. Os filtros por gênero e utilidade se combinam sem alterar os grupos por coleção, as prévias ou o resgate. Categorias de uso: Mesa e prateleira, Parede, Chão e Apoios. Reutilizar os controles e as cores de seleção do editor; não adicionar card de créditos. Apoios gratuitos permanecem no catálogo de móveis.
 
 - 2026-11-25: Itens de Colecionáveis usam a mesma grade de duas colunas dos catálogos de móveis, com prévia acima do nome e indicação compacta de custo/disponibilidade. Manter filtros e grupos por coleção. Fonte ampliada usa uma coluna para preservar a leitura dos nomes.
@@ -239,3 +247,13 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 
 Niko pergunta o nome opcional e usa o primeiro nome para oferecer três caminhos. Retomar leva ao livro e à página atual, organizar abre três etapas guiadas de biblioteca, personalização e catálogo e escolher uma próxima leitura leva a Quero ler. A importação por arquivo tem entrada própria. O guia usa exemplos sem criar livros na conta. A estante mostra as escolhas reais e deixa os ajustes finos recolhidos. Depois da escolha do livro, o guia usa a mesa, o cronômetro e o registro manual do próprio app. Dicas breves aparecem no primeiro acesso a cada área após a conclusão. A oferta final mantém a saída gratuita visível.
 - 2026-12-13 · Na Comunidade, o Nookly+ combina aro dourado, fita terracota e selo “+” junto ao nome. A fita remete ao marcador de página e mantém o rosto livre. O selo identifica a assinatura e não indica verificação de identidade. A prévia geral fica restrita ao desenvolvimento.
+- 2026-12-13 · Progressão e desbloqueios reformulados em dois pilares integrados ao quadro pós-onboarding: (A) Marcos de leitura com escolha entre 2 opções reais (`first_session`, `reading_days_3`, `memories_3`, `annual_goal`), derivados de dados persistidos e salvos em `claimedMilestones` (com sincronização na nuvem, isolamento por conta, bônus de `+1 escolha livre` para veteranos que já possuam ambas as opções, diálogo temático amplo e personalizado com cabeçalho ilustrado em Skia reagindo ao mundo da opção selecionada e banner discreto `PendingMilestoneBanner` caso o leitor escolha depois ou saia do app); (B) Escolhas universais de leitura (`1 livro concluído = 1 escolha livre` para qualquer pacote de stickers ou peça 3D, mantendo os gêneros como curadoria e nos Insights). Todas as revelações (quadro pós-onboarding, peça 3D, pacote de stickers e bônus de marco) usam o palco unificado `UnlockRevealStage` em Skia + Reanimated a 60fps (~3,2s: fundo profundo temático com 9 colunas verticais ascendentes + silhueta crescendo em curva contínua e compressão → corte seco para sunburst radial esfumado com 16 raios giratórios, medalhão hairline de ex-líbris, pontos de luz assimétricos, sombra radial elíptica suave e salto elástico → pausa de destaque solo → assentamento escalonado com filetes editoriais e botão temático), respeitando Modo Dia/Noite e Reduzir Movimento.
+- 2026-12-13 · Cartão de entrada no Perfil evoluído para **Marcos e mimos** (`StickerRewardsLink`, mantendo 1 único cartão compacto com ponto terracota quando há marco pronto) levando à tela **Mimos** (`app/sticker-rewards.tsx`, título curto para nunca truncar no `ScreenHeader`) com 3 abas limpas (`Marcos`, `Stickers`, `Sala 3D`). A aba `Marcos` exibe cada marco uma única vez sem duplicação nem eyebrows: linhas enxutas para marcos concluídos (com título em Playfair, arte solta e `✓` na cor do mundo) e futuros, e um único cartão temático suave em Skia para o marco ativo/pronto. O **Extrato** (`app/sticker-credits.tsx`) adota o mesmo padrão: cartão editorial de saldo com lavagem suave em Skia, filtro nativo (`MenuView`) no cabeçalho, agrupamento mensal e linhas com capa real do livro (tocável para abrir detalhes) ou arte do mimo. Em **Atividade → Meu histórico**, o filtro nativo também subiu para o cabeçalho, eliminando a faixa vazia abaixo das abas.
+- 2026-12-13 · Prévia de temas do perfil/app (`ThemePreview` em `app/(tabs)/profile/index.tsx`): ao abrir pelo pincel, dispara háptico, oculta os botões inativos do perfil acima (`🖌`, `🔔`, `⚙️`, `✏️`, `×`) para evitar toques mortos, sobe a folha com mola Reanimated em superfície neutra de alto contraste + sombra elevada (sem se camuflar na cor do tema) e substitui as setas cegas por uma faixa horizontal de miniaturas visuais de todos os temas (mantendo o gesto de arrastar).
+- 2026-12-13 · Criado o modal base reutilizável para eventos sazonais e liberações especiais (`SpecialEventModal` + `SPECIAL_EVENT_PRESETS` em `src/components/celebrations/special-event-modal.tsx`), alinhado visual e tecnicamente ao diálogo temático de marcos (cabeçalho em Skia por `worldId`, artes soltas para stickers/peças 3D/mimos de estante/escolhas bônus, transição segura iOS/Android) e conectado diretamente à animação 60fps `UnlockRevealStage`. Todas as prévias de teste em Configurações ficam estritamente sob `__DEV__`.
+- 2026-12-14 · Redesenhada a folha de anotação rápida durante a leitura (`ReadingMemorySheet` em `src/components/reading-memory-sheet.tsx`) no modo ultra-focado: área de escrita protagonista com cor e placeholder explícitos no Modo Dia/Noite e filete lateral discreto indicando a cor do papel, cabeçalho com o nome do livro e pílula `Salvar`, e barra única acima do teclado com Página (sugerindo a página atual), seletor recolhível da cor do papel e estrela de favorito (`☆`/`★`) — deixando Tags, Coleção e Stickers no editor completo do Diário.
+- 2026-12-13 · Memórias usam os seis papéis claros de `getReadingNotePalette` em todos os temas. Texto, metadados, estrela e marca de seleção usam a tinta do papel. As folhas de opções seguem o tema do aplicativo. As cores persistidas identificam a escolha original no Diário, nas coleções, no histórico do livro, no compartilhamento e na retrospectiva.
+
+- 2026-12-13 · Criada a subpage do **Beta Android (`/android`)** em `landing/android.html` com rewrite em `landing/vercel.json`, integrada ao Supabase via tabela `android_beta_waitlist` (RLS fechada para chaves públicas) e Edge Function `android-beta-waitlist` (lista aberta, idempotente para e-mails já cadastrados e encerrável via `ANDROID_BETA_CLOSED=true`). Segue a linguagem editorial da LP (`--ink` + cartão `--paper` com botão primário `--terra` de 56px, passos `01`–`03` sobre `--cream`, prévia 3D sobre `--paper`, FAQ e fechamento em `--sage` com Niko) e conecta os selos Google Play e o rodapé da página principal (`landing/index.html`) diretamente a `/android`.
+- 2026-12-13 · Refinamento de `/android` alinhado ao novo design do app (`src/theme.ts` + `.impeccable/design.json`) e regras Impeccable: alternância interativa **Dia / Noite** em toda a página (`#191717` / `#292523` / `#E9AE7C` / `#F8EFE0` na noite e `#F6EFE5` / `#FAF5EE` / `#8C3F2B` / `#32251F` no dia), hero em grade assimétrica com palco 3D da sala de leitura + pilha de livros + Niko e coreografia de entrada `cubic-bezier(0.16, 1, 0.3, 1)` (respeitando `prefers-reduced-motion`), sem eyebrow/kicker acima do `h1`, sem numeração `01/02/03` e sem grade de 3 cartões iguais (substituídos por trilha editorial e pilares assimétricos separados por filetes).
+- 2026-12-13 · `/android` fixada no **modo claro atual do app** (`PrimaryButton` em tinta cacau `#32251F` com texto branco, campo em `#EFE6D8`, superfícies creme `#F6EFE5` e papel `#FAF5EE`, destaques/links/foco em sálvia escuro `#536149`), removendo completamente o terracota e o seletor Dia/Noite.

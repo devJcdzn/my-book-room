@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { useShareExport } from '@/src/hooks/use-share-export';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
@@ -15,15 +16,15 @@ import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
 import type { ReadingSession } from '@/src/types/book';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import { readingTimeLabel, readingSessionDate, formatReadingDuration, getReadingControlsPalette } from '@/src/utils/reading-session';
 
 type ShareImageMode = 'classic' | 'card';
 
 export default function ReadingSessionSummaryScreen() {
+  const { isNight, reading: palette } = useAppTheme();
   const pathname = usePathname();
   const { sessionId, returnTo, openShare } = useLocalSearchParams<{ sessionId?: string; returnTo?: string; openShare?: string }>();
   const fromJournal = returnTo === 'book-journal';
@@ -31,7 +32,6 @@ export default function ReadingSessionSummaryScreen() {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sessions = useLibraryStore((state) => state.readingSessions);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const shareImageRef = useRef<View>(null);
   const [shareOptionsOverride, setShareOptionsOverride] = useState<boolean | undefined>();
   const isShareOptionsVisible = shareOptionsOverride ?? openShare === '1';
@@ -39,10 +39,8 @@ export default function ReadingSessionSummaryScreen() {
   const isExporting = sharing.busy;
   const [shareImageMode, setShareImageMode] = useState<ShareImageMode>('classic');
   const [cardTone, setCardTone] = useState<'light' | 'dark'>('light');
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const session = sessions.find((item) => item.id === sessionId);
   const progressPercent = session?.totalPages ? Math.min(100, Math.round(session.endingPage / session.totalPages * 100)) : 0;
-  const palette = getReadingControlsPalette(isNight);
   const sheetPalette = palette;
   const sharePalette = getReadingControlsPalette(cardTone === 'dark');
   const shareSessionImage = async () => {
@@ -236,7 +234,7 @@ export default function ReadingSessionSummaryScreen() {
       >
         <AppDialog enabled={pathname === '/reading-session' && isShareOptionsVisible && !sharing.hidden} />
         {sharing.error ? <Text accessibilityLiveRegion="polite" style={{ color: sheetPalette.text }}>{sharing.error}</Text> : null}
-          <View style={[styles.sharePreview, { backgroundColor: cardTone === 'light' ? colors.softFill : darkTheme.bg }]}>
+          <View style={[styles.sharePreview, { backgroundColor: cardTone === 'light' ? sharePalette.surfaceAlt : sharePalette.background }]}>
             {session && (
               <SessionShareCard preview session={session} palette={sharePalette} progressPercent={progressPercent} mode={shareImageMode} />
             )}

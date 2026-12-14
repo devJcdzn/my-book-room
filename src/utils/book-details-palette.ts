@@ -10,7 +10,7 @@ const luminance = (hex: string) => rgb(hex).reduce((sum, channel, index) => {
   return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index];
 }, 0);
 
-const contrast = (a: string, b: string) => {
+export const contrast = (a: string, b: string) => {
   const values = [luminance(a), luminance(b)];
   return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
 };

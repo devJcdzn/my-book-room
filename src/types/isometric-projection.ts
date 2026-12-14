@@ -32,3 +32,9 @@ export function unprojectWallDelta(dx: number, dy: number, tile: number, zoom: n
   const height = (basis.y * horizontal - dy) / (tile * zoom * Math.sqrt(3 / 8));
   return { horizontal, height };
 }
+
+// The garden is drawn in a diamond 600 units wide, including the floor footprint.
+export function gardenTransformAt(x: number, y: number, floorWidth: number) {
+  'worklet';
+  return [{ translateX: x }, { translateY: y }, { scale: floorWidth / 600 }];
+}

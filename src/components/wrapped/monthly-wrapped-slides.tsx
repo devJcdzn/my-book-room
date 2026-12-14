@@ -1112,7 +1112,7 @@ function MemoriesGenrePosterSlide({
   textProps?: typeof cardText;
 }) {
   const memory = wrapped.featuredMemory;
-  const notePalette = memory ? getReadingNotePalette(memory.color, false) : undefined;
+  const notePalette = memory ? getReadingNotePalette(memory.color) : undefined;
 
   return (
     <View style={[styles.posterRoot, capture && styles.captureRoot, { backgroundColor: '#F4F0E8' }]}>

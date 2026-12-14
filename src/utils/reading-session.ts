@@ -1,18 +1,19 @@
 import type { ReadingSession } from '@/src/types/book';
 import { colors, darkTheme } from '@/src/theme';
 
-export const getReadingControlsPalette = (isNight: boolean) => ({
-  background: isNight ? darkTheme.bg : colors.cream,
-  surface: isNight ? darkTheme.surface : colors.paper,
-  surfaceAlt: isNight ? darkTheme.surfaceElevated : colors.softFill,
-  text: isNight ? darkTheme.text : colors.ink,
-  muted: isNight ? darkTheme.textMuted : colors.muted,
-  accent: isNight ? darkTheme.selectionText : colors.sageDark,
-  selection: isNight ? darkTheme.selection : colors.sageSoft,
-  border: isNight ? darkTheme.border : colors.line,
-  action: isNight ? darkTheme.primary : colors.ink,
-  actionText: isNight ? darkTheme.actionText : colors.paper,
-  danger: isNight ? darkTheme.danger : colors.danger,
+export const getReadingControlsPalette = (isNight: boolean, light = colors, dark = darkTheme) => ({
+  background: isNight ? dark.bg : light.cream,
+  surface: isNight ? dark.surface : light.paper,
+  surfaceAlt: isNight ? dark.surfaceElevated : light.softFill,
+  text: isNight ? dark.text : light.ink,
+  muted: isNight ? dark.textMuted : light.muted,
+  accent: isNight ? dark.selectionText : light.sageDark,
+  selection: isNight ? dark.selection : light.sageSoft,
+  border: isNight ? dark.border : light.line,
+  inputBorder: isNight ? dark.inputBorder : light.inputBorder,
+  action: isNight ? dark.primary : light.ink,
+  actionText: isNight ? dark.actionText : light.paper,
+  danger: isNight ? dark.danger : light.danger,
 });
 
 const blendHex = (base: string, tint: string, tintWeight: number) => {
@@ -45,6 +46,14 @@ export const getReadingSessionPalette = (coverColor: string, isNight: boolean) =
     actionText: colors.paper,
   };
 };
+
+export function suggestedSessionName(startedAt: string) {
+  const hour = new Date(startedAt).getHours();
+  if (Number.isNaN(hour)) return 'Sessão de leitura';
+  if (hour < 6) return 'Leitura da madrugada';
+  if (hour < 12) return 'Leitura da manhã';
+  return hour < 18 ? 'Leitura da tarde' : 'Leitura da noite';
+}
 
 export const formatReadingDuration = (seconds?: number) => {
   if (seconds === undefined) return 'Não informado';

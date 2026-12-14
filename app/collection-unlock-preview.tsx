@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { BETA_UNLOCK_ALL } from '@/src/config/features';
 import { Redirect, router, Stack } from 'expo-router';
 import { useState } from 'react';
@@ -11,18 +12,16 @@ import { CollectionUnlock } from '@/src/components/room/collection-unlock';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { PAID_COLLECTIONS, type PaidCollection } from '@/src/services/collection-access';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { DECOR_MODELS, type DecorModel } from '@/src/types/room-decor';
 import { hasScannedBookArtwork } from '@/src/utils/book-celebration-palette';
 import { STICKER_PACKS, type StickerPack } from '@/src/utils/sticker-rewards';
 
 // Animation preview hub (DEV only): never grants access, spends credits, or simulates purchases.
 export default function CollectionUnlockPreview() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const books = useLibraryStore((state) => state.books);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
 
   const [collection, setCollection] = useState<PaidCollection>();
   const [stickerPack, setStickerPack] = useState<StickerPack>();

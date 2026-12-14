@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { CommunityFeed, CommunityTools } from '@/src/components/community';
 import { useCommunity, withdrawSession } from '@/src/services/community';
 import { RatingStars } from '@/src/components/book-rating';
@@ -15,9 +16,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { BookCover } from '@/src/components/book-cover';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore, type Profile } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { typography } from '@/src/theme';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
 import { readingTimeLabel, readingSessionDate, formatReadingDuration } from '@/src/utils/reading-session';
 
@@ -80,6 +80,8 @@ const FILTER_OPTIONS: {
 ];
 
 export default function ActivityScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [section, setSection] = useState<'general' | 'following' | 'mine'>('mine');
   const chosen = useCommunity(state => state.profile?.chosen);
@@ -94,7 +96,6 @@ export default function ActivityScreen() {
   const profile = useLibraryStore(state => state.profile);
   const sessions = useLibraryStore(state => state.readingSessions);
   const removeReadingSession = useLibraryStore(state => state.removeReadingSession);
-  const isNight = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const books = useLibraryStore(state => state.books);
 
   const currentYear = new Date().getFullYear();
@@ -129,7 +130,16 @@ export default function ActivityScreen() {
       >
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, isNight && styles.darkTitle]}>Atividade</Text>
-          <CommunityTools onRefresh={refresh} />
+          <View style={styles.headerRight}>
+            {section === 'mine' && activities.length > 0 ? (
+              <HistoryFilterMenu
+                value={filter}
+                isNight={isNight}
+                onChange={setFilter}
+              />
+            ) : null}
+            <CommunityTools onRefresh={refresh} />
+          </View>
         </View>
         <SegmentedTabs
           items={chosen ? [
@@ -159,13 +169,23 @@ export default function ActivityScreen() {
             />
           ) : (
             <View style={styles.historyRoot}>
-              <View style={styles.toolbar}>
-                <HistoryFilterMenu
-                  value={filter}
-                  isNight={isNight}
-                  onChange={setFilter}
-                />
-              </View>
+              {filter !== 'all' ? (
+                <View style={styles.activeFilterBar}>
+                  <Text style={[styles.activeFilterText, { color: muted }]}>
+                    Mostrando {filter === 'session' ? 'sessões' : 'conclusões'}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                      setFilter('all');
+                    }}
+                    style={({ pressed }) => [styles.activeFilterClear, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.activeFilterClearText, { color: accent }]}>Limpar</Text>
+                  </Pressable>
+                </View>
+              ) : null}
 
               {!visible.length ? (
                 <View style={styles.noResults}>
@@ -238,16 +258,15 @@ function HistoryFilterMenu({
   isNight: boolean;
   onChange: (next: HistoryFilter) => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const iconFor = useAndroidMenuIcons();
   const activeOption = FILTER_OPTIONS.find(option => option.id === value) ?? FILTER_OPTIONS[0];
   const isFiltered = value !== 'all';
 
-  const surface = isNight ? darkTheme.surface : colors.paper;
-  const border = isNight ? darkTheme.borderSubtle : colors.line;
-  const text = isNight ? darkTheme.text : colors.ink;
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
+  const ink = isNight ? darkTheme.text : colors.ink;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const tint = isNight ? darkTheme.selection : colors.sageSoft;
+  const dotColor = isNight ? darkTheme.accent : colors.terracotta;
 
   const actions: MenuAction[] = FILTER_OPTIONS.map(option => ({
     id: option.id,
@@ -273,29 +292,17 @@ function HistoryFilterMenu({
         accessibilityRole="button"
         accessibilityLabel={`Filtrar histórico: ${activeOption.label}`}
         accessibilityHint="Abre as opções de filtro"
-        style={[
-          styles.filterTrigger,
-          {
-            backgroundColor: isFiltered ? tint : surface,
-            borderColor: isFiltered ? 'transparent' : border,
-          },
-        ]}
+        style={styles.headerFilterIcon}
       >
         <Ionicons
-          name={activeOption.ionicon}
-          size={14}
-          color={isFiltered ? accent : muted}
+          name="options-outline"
+          size={21}
+          color={isFiltered ? accent : ink}
           accessible={false}
         />
-        <Text style={[styles.filterTriggerLabel, { color: isFiltered ? accent : text }]}>
-          {activeOption.label}
-        </Text>
-        <Ionicons
-          name="chevron-down"
-          size={13}
-          color={isFiltered ? accent : muted}
-          accessible={false}
-        />
+        {isFiltered ? (
+          <View style={[styles.filterDot, { backgroundColor: dotColor }]} />
+        ) : null}
       </View>
     </MenuView>
   );
@@ -312,6 +319,8 @@ function PostIdentityHeader({
   dateLabel: string;
   isNight: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const text = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const displayName = name.trim() || 'Leitor(a)';
@@ -351,6 +360,8 @@ function CompletionPost({
   isNight: boolean;
   isLast: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const surface = isNight ? darkTheme.surface : colors.paper;
   const border = isNight ? darkTheme.borderSubtle : colors.line;
   const text = isNight ? darkTheme.text : colors.ink;
@@ -462,6 +473,8 @@ function SessionPost({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const surface = isNight ? darkTheme.surface : colors.paper;
   const border = isNight ? darkTheme.borderSubtle : colors.line;
   const text = isNight ? darkTheme.text : colors.ink;
@@ -576,6 +589,8 @@ function ActivityMenu({
   onEdit: () => void;
   onDelete?: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const iconFor = useAndroidMenuIcons();
   const dangerColor = isNight ? darkTheme.danger : colors.danger;
 
@@ -603,6 +618,7 @@ function ActivityMenu({
 
   return (
     <MenuView
+      style={styles.menuButton}
       colorScheme={isNight ? 'dark' : 'light'}
       actions={actions}
       onPressAction={({ nativeEvent }) => {
@@ -624,32 +640,34 @@ function ActivityMenu({
   );
 }
 
-const styles = StyleSheet.create({
-  header: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
+  header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  headerFilterIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  filterDot: { position: 'absolute', top: 9, right: 8, width: 6, height: 6, borderRadius: 3 },
   title: { fontFamily: typography.editorial, fontSize: 30, lineHeight: 40, color: colors.ink },
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24 },
   darkTitle: { color: darkTheme.text },
   pressed: { opacity: 0.78 },
-  historyRoot: { gap: 4 },
-  toolbar: {
+  historyRoot: { width: '100%' },
+  activeFilterBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     paddingTop: 2,
-    paddingBottom: 2,
+    paddingBottom: 6,
   },
-  filterTrigger: {
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  activeFilterText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
-  filterTriggerLabel: {
+  activeFilterClear: {
+    paddingVertical: 4,
+    paddingLeft: 10,
+  },
+  activeFilterClearText: {
     fontSize: 13,
     fontWeight: '600',
   },
@@ -794,4 +812,4 @@ const styles = StyleSheet.create({
   metaDot: {
     fontSize: 12,
   },
-});
+}));

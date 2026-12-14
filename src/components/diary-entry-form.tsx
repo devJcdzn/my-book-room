@@ -1,20 +1,20 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { StickerPicker, StickerPickerSheet, StickerRow } from './sticker-picker';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
-import { AppTextInput, FieldError, formFieldStyles } from '@/src/components/app-text-input';
+import { AppTextInput, FieldError, useFormFieldStyles } from '@/src/components/app-text-input';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type TextInput, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
+import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import { READING_FOLDER_COLORS, READING_NOTE_COLORS, getReadingNoteText, normalizeReadingNoteTags, readingNoteSearchKey } from '@/src/utils/reading-note';
 import { getStickerProgress, STICKER_PACKS } from '@/src/utils/sticker-rewards';
 
@@ -25,26 +25,30 @@ type DiaryEntryFormProps = {
   initialColor: string;
   onPageColorChange?: (color: string) => void;
   onSaved?: () => void;
-  renderSheet?: (fields: ReactNode, footer: ReactNode) => ReactNode;
+  writingRef?: Ref<TextInput>;
+  onBeforeNavigate?: () => void;
+  renderSheet?: (fields: ReactNode, saveAction: ReactNode) => ReactNode;
 };
 
-export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initialFolderId, initialColor, onPageColorChange, onSaved, renderSheet }: DiaryEntryFormProps) {
+export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initialFolderId, initialColor, onPageColorChange, onSaved, writingRef, onBeforeNavigate, renderSheet }: DiaryEntryFormProps) {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const formFieldStyles = useFormFieldStyles();
+  const styles = useStyles();
   const books = useLibraryStore((state) => state.books);
   const readingFolders = useLibraryStore((state) => state.readingFolders);
   const stickerRewards = useLibraryStore((state) => state.stickerRewards);
   const stickerRedemptions = useLibraryStore((state) => state.stickerRedemptions);
   const addEntry = useLibraryStore((state) => state.addReadingEntry);
   const updateEntry = useLibraryStore((state) => state.updateReadingEntry);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const initialBook = books.find((book) => book.id === initialBookId)
-    ?? (entryId ? books.find((book) => book.readingEntries?.some((entry) => entry.id === entryId)) : undefined)
-    ?? books[0];
-  const initialEntry = initialBook?.readingEntries?.find((entry) => entry.id === entryId);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
+  const initialBook = useMemo(() => books.find(book => book.id === initialBookId)
+    ?? (entryId ? books.find(book => book.readingEntries?.some(entry => entry.id === entryId)) : undefined)
+    ?? books[0], [books, initialBookId, entryId]);
+  const initialEntry = useMemo(() => entryId ? initialBook?.readingEntries?.find(entry => entry.id === entryId) : undefined,
+    [entryId, initialBook]);
   const [selectedBookOverride, setSelectedBookId] = useState<string>();
   const selectedBookId = selectedBookOverride ?? initialBook?.id ?? '';
-  const selectedBook = books.find((book) => book.id === selectedBookId);
-  const [description, setDescription] = useState(getReadingNoteText(initialEntry));
+  const selectedBook = useMemo(() => books.find(book => book.id === selectedBookId), [books, selectedBookId]);
+  const [description, setDescription] = useState(() => getReadingNoteText(initialEntry));
   const [stickerIds,setStickerIds] = useState(initialEntry?.stickerIds ?? []);
   const [tags, setTags] = useState(initialEntry?.tags ?? []);
   const [tagDraft, setTagDraft] = useState('');
@@ -73,18 +77,35 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
   const [isBookSelectorVisible, setBookSelectorVisible] = useState(false);
   const [bookQuery, setBookQuery] = useState('');
 
-  const pagePalette = onPageColorChange ? getReadingNotePalette(noteColor, isNight) : undefined;
+  const pagePalette = onPageColorChange ? getReadingNotePalette(noteColor) : undefined;
   const background = pagePalette?.surface ?? (isNight ? darkTheme.bg : colors.cream);
   const text = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const actionText = isNight ? darkTheme.actionText : colors.paper;
 
-  const knownTags = [...new Map(books.flatMap(book =>
-    (book.readingEntries ?? []).flatMap(entry => (entry.tags ?? []).map(tag => [readingNoteSearchKey(tag), tag] as const)))).values()];
-  const tagKeys = new Set(tags.map(readingNoteSearchKey));
-  const suggestedTags = knownTags.filter(tag => !tagKeys.has(readingNoteSearchKey(tag))
-    && readingNoteSearchKey(tag).includes(readingNoteSearchKey(tagDraft))).slice(0, 5);
+  const showDetails = !renderSheet || detailsOpen;
+  const knownTags = useMemo(() => {
+    const unique = new Map<string, string>();
+    if (!showDetails) return unique;
+    for (const book of books) {
+      for (const entry of book.readingEntries ?? []) {
+        for (const tag of entry.tags ?? []) unique.set(readingNoteSearchKey(tag), tag);
+      }
+    }
+    return unique;
+  }, [books, showDetails]);
+  const suggestedTags = useMemo(() => {
+    const selected = new Set(tags.map(readingNoteSearchKey));
+    const query = readingNoteSearchKey(tagDraft);
+    const matches: string[] = [];
+    for (const [key, tag] of knownTags) {
+      if (!selected.has(key) && key.includes(query)) matches.push(tag);
+      if (matches.length === 5) break;
+    }
+    return matches;
+  }, [knownTags, tags, tagDraft]);
+  const bookSearch = readingNoteSearchKey(bookQuery);
   const selectedFolder = readingFolders.find(folder => folder.id === selectedFolderId);
 
   const addTag = (value: string) => {
@@ -117,7 +138,8 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     const parsedPage = normalizedPage ? Number(normalizedPage) : undefined;
     if (parsedPage !== undefined && (!Number.isInteger(parsedPage) || parsedPage < 1 || parsedPage > selectedBook.totalPages)) {
       setPageError(`Informe uma página entre 1 e ${selectedBook.totalPages}.`);
-      if (pagePalette) { Keyboard.dismiss(); setDetailsOpen(true); }
+      Keyboard.dismiss();
+      if (pagePalette) setDetailsOpen(true);
       return;
     }
     setPageError('');
@@ -128,7 +150,8 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     }
     if (parsedPage !== undefined && parsedPage > book.totalPages) {
       setPageError(`Informe uma página entre 1 e ${book.totalPages}.`);
-      if (pagePalette) { Keyboard.dismiss(); setDetailsOpen(true); }
+      Keyboard.dismiss();
+      if (pagePalette) setDetailsOpen(true);
       return;
     }
     if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -152,7 +175,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
   if (!selectedBook) {
     return (
       <View style={[styles.empty, { backgroundColor: background }]}>
-        <Text style={[styles.emptyTitle, { color: text }]}>Adicione um livro para começar uma memória.</Text>
+        <Text style={[styles.emptyTitle, { color: pagePalette?.text ?? text }]}>Adicione um livro para começar uma memória.</Text>
         <Pressable onPress={() => router.navigate('/books/catalog')} style={[styles.saveButton, isNight && styles.nightSaveButton]}>
           <Text style={[styles.saveText, { color: actionText }]}>Abrir catálogo</Text>
         </Pressable>
@@ -164,11 +187,11 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     <View style={[styles.bookHero, isNight && styles.nightGroup, pagePalette && styles.pageBook]}>
       <BookCover bookId={selectedBook.id} color={selectedBook.coverColor} coverUrl={selectedBook.coverUrl} artwork={selectedBook.artwork} style={styles.cover} />
       <View style={styles.bookHeroCopy}>
-        <Text numberOfLines={3} style={[styles.bookTitle, { color: text }]}>{selectedBook.title}</Text>
-        <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>{selectedBook.author}</Text>
+        <Text numberOfLines={3} style={[styles.bookTitle, { color: pagePalette?.text ?? text }]}>{selectedBook.title}</Text>
+        <Text numberOfLines={1} style={[styles.bookAuthor, { color: pagePalette?.muted ?? muted }]}>{selectedBook.author}</Text>
 
       </View>
-      {!entryId && !onSaved && <Ionicons name="chevron-forward" size={17} color={muted} accessible={false} />}
+      {!entryId && !onSaved && <Ionicons name="chevron-forward" size={17} color={pagePalette?.muted ?? muted} accessible={false} />}
     </View>
   );
 
@@ -207,20 +230,21 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         >
           {bookHero}
         </Pressable>
-      ) : bookHero}
+      ) : renderSheet ? null : bookHero}
 
-      <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
-        {!pagePalette && <FieldLabel isNight={isNight} label="Memória" />}
+      <View style={renderSheet ? undefined : [styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
+        {!pagePalette && !renderSheet && <FieldLabel isNight={isNight} label="Memória" />}
         <AppTextInput
+          ref={writingRef}
           accessibilityLabel="Texto da memória"
           keyboardAppearance={isNight ? 'dark' : 'light'}
           maxLength={1000}
           multiline
           onChangeText={setDescription}
-          placeholder="Escreva uma ideia, um trecho ou uma impressão da leitura."
+          placeholder={renderSheet ? "Escreva uma ideia ou trecho…" : "Escreva uma ideia, um trecho ou uma impressão da leitura."}
           placeholderTextColor={pagePalette?.muted}
-          selectionColor={accent}
-          style={[formFieldStyles.field, isNight && formFieldStyles.night, styles.descriptionInput, pagePalette && styles.pageWriting, pagePalette && { color: pagePalette.text }]}
+          selectionColor={pagePalette?.accent ?? accent}
+          style={renderSheet ? styles.quickWriting : [formFieldStyles.field, isNight && formFieldStyles.night, styles.descriptionInput, pagePalette && styles.pageWriting, pagePalette && { color: pagePalette.text }]}
           textAlignVertical="top"
           value={description}
         />
@@ -246,7 +270,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
                   styles.addStickerSlot,
                   {
                     borderColor: pagePalette.border,
-                    backgroundColor: isNight ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.34)',
+                    backgroundColor: 'rgba(255, 255, 255, 0.34)',
                   },
                   pressed && styles.pressed,
                 ]}
@@ -268,7 +292,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
               styles.stickerCtaCard,
               {
                 borderColor: pagePalette.border,
-                backgroundColor: isNight ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.56)',
+                backgroundColor: 'rgba(255, 255, 255, 0.56)',
               },
               pressed && styles.pressed,
             ]}
@@ -277,7 +301,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
               style={[
                 styles.stickerCtaStage,
                 {
-                  backgroundColor: isNight ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.72)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.72)',
                 },
               ]}
             >
@@ -302,25 +326,22 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     </>
   );
 
-  const details = (
+  const pageInput = (
+    <AppTextInput
+      accessibilityLabel="Página da memória, opcional"
+      keyboardAppearance={isNight ? 'dark' : 'light'}
+      keyboardType="number-pad"
+      invalid={Boolean(pageError)}
+      onChangeText={(value) => { setPage(value.replace(/\D/g, '')); setPageError(''); }}
+      placeholder={renderSheet ? "Página" : `1–${selectedBook.totalPages}`}
+      placeholderTextColor={muted}
+      selectionColor={accent}
+      style={renderSheet ? styles.quickPage : [formFieldStyles.field, isNight && formFieldStyles.night, pagePalette && styles.detailInput]}
+      value={page}
+    />
+  );
+  const extraFields = showDetails && (
     <>
-      <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
-        <FieldLabel isNight={isNight} label="Página" optional />
-        <AppTextInput
-          accessibilityLabel="Página da memória, opcional"
-          keyboardAppearance={isNight ? 'dark' : 'light'}
-          keyboardType="number-pad"
-          invalid={Boolean(pageError)}
-          onChangeText={(value) => { setPage(value.replace(/\D/g, '')); setPageError(''); }}
-          placeholder={`1–${selectedBook.totalPages}`}
-          placeholderTextColor={muted}
-          selectionColor={accent}
-          style={[formFieldStyles.field, isNight && formFieldStyles.night, pagePalette && styles.detailInput]}
-          value={page}
-        />
-        <FieldError isNight={isNight} message={pageError} />
-      </View>
-
       <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
         <FieldLabel isNight={isNight} label="Tags" optional />
         {!!tags.length && (
@@ -379,7 +400,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         <View style={styles.colorOptions}>
           {READING_NOTE_COLORS.map((color, index) => {
             const selected = noteColor === color;
-            const swatch = getReadingNotePalette(color, isNight);
+            const swatch = getReadingNotePalette(color);
             return (
               <Pressable
                 key={color}
@@ -388,9 +409,9 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
                 accessibilityState={{ selected }}
                 hitSlop={5}
                 onPress={() => { handleColorChange(color); onPageColorChange?.(color); }}
-                style={[styles.colorOption, { backgroundColor: swatch.surface, borderColor: selected ? accent : swatch.border }, selected && styles.selectedColorOption]}
+                style={[styles.colorOption, { backgroundColor: swatch.surface, borderColor: selected ? swatch.accent : swatch.border }, selected && styles.selectedColorOption]}
               >
-                {selected ? <Ionicons color={accent} name="checkmark" size={19} /> : null}
+                {selected ? <Ionicons color={swatch.accent} name="checkmark" size={19} /> : null}
               </Pressable>
             );
           })}
@@ -404,7 +425,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
           onChange={setStickerIds}
           limit={3}
           isNight={isNight}
-          onBeforeNavigate={onSaved}
+          onBeforeNavigate={onBeforeNavigate ?? onSaved}
         />
       )}
 
@@ -418,9 +439,49 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         <Ionicons color={accent} name={isFavorite ? 'star' : 'star-outline'} size={18} />
         <Text style={[styles.favoriteText, { color: text }]}>{isFavorite ? 'Memória favorita' : 'Adicionar aos favoritos'}</Text>
       </Pressable>
-
     </>
   );
+
+  const details = (
+    <>
+      {renderSheet ? (
+        <>
+          <View style={[styles.quickTools, { borderColor: isNight ? darkTheme.border : colors.line }]}>
+            <View style={[styles.quickPageRow, { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill }]}>
+              <Ionicons name="bookmark-outline" size={16} color={muted} />
+              {pageInput}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }}
+              onPress={() => { Keyboard.dismiss(); setDetailsOpen(open => !open); }}
+              style={({ pressed }) => [styles.quickTool, pressed && styles.pressed]}>
+              <Text style={{ color: accent, fontWeight: '600' }}>Detalhes</Text>
+              <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={accent} />
+            </Pressable>
+          </View>
+          <FieldError isNight={isNight} message={pageError} />
+        </>
+      ) : (
+        <View style={[styles.inputGroup, isNight && styles.nightGroup, pagePalette && styles.pageSection]}>
+          <FieldLabel isNight={isNight} label="Página" optional />
+          {pageInput}
+          <FieldError isNight={isNight} message={pageError} />
+        </View>
+      )}
+
+      {extraFields}
+    </>
+  );
+
+  if (renderSheet) {
+    const disabled = !description.trim();
+    return renderSheet(<>{fields}{details}</>, (
+      <Pressable accessibilityRole="button" accessibilityLabel="Salvar memória" disabled={disabled}
+        accessibilityState={{ disabled }} onPress={handleSave}
+        style={({ pressed }) => [styles.quickSave, pressed && styles.pressed]}>
+        <Text style={[styles.quickSaveText, { color: disabled ? muted : accent }]}>Salvar</Text>
+      </Pressable>
+    ));
+  }
 
   const saveButton = (
     <Pressable accessibilityRole="button" disabled={!description.trim()} onPress={handleSave} style={({ pressed }) => [styles.saveButton, isNight && styles.nightSaveButton, !description.trim() && styles.saveDisabled, pressed && styles.pressed]}>
@@ -430,7 +491,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
     </Pressable>
   );
 
-  if (renderSheet) return renderSheet(<>{fields}{details}</>, saveButton);
+
 
   return (
     <>
@@ -533,7 +594,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
         <View style={styles.bookList}>
           <AppTextInput accessibilityLabel="Buscar livro" placeholder="Buscar por título ou autor" value={bookQuery}
             onChangeText={setBookQuery} style={[formFieldStyles.field, isNight && formFieldStyles.night]} />
-          {books.filter(book => readingNoteSearchKey(`${book.title} ${book.author}`).includes(readingNoteSearchKey(bookQuery))).map((book) => (
+          {isBookSelectorVisible && books.filter(book => !bookSearch || readingNoteSearchKey(`${book.title} ${book.author}`).includes(bookSearch)).map((book) => (
             <Pressable
               key={book.id}
               accessibilityRole="button"
@@ -556,6 +617,7 @@ export function DiaryEntryForm({ bookId: initialBookId, entryId, folderId: initi
 }
 
 function FieldLabel({ label, optional, isNight }: { label: string; optional?: boolean; isNight: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.labelRow}>
       <Text style={[styles.label, isNight && styles.nightText]}>{label}</Text>
@@ -564,7 +626,7 @@ function FieldLabel({ label, optional, isNight }: { label: string; optional?: bo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   editor: { flex: 1 },
   editorFooter: { flexDirection: 'row', alignItems: 'stretch', gap: 8, paddingHorizontal: 20, paddingTop: 8 },
   stickerFooterButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.medium, borderCurve: 'continuous' },
@@ -643,6 +705,13 @@ const styles = StyleSheet.create({
   optionalLabel: { color: colors.muted, fontSize: 12 },
   pageBook: { padding: 0, backgroundColor: 'transparent' },
   pageSection: { padding: 0, backgroundColor: 'transparent' },
+  quickSave: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' },
+  quickSaveText: { fontSize: 16, fontWeight: '600' },
+  quickWriting: { height: 142, paddingHorizontal: 2, paddingVertical: 12, fontSize: 17, lineHeight: 26 },
+  quickTools: { paddingTop: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, gap: 8 },
+  quickPageRow: { flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 12, borderRadius: radii.medium, minWidth: 104, maxWidth: '55%' },
+  quickPage: { minWidth: 56, flexShrink: 1, minHeight: 44, fontSize: 15, paddingHorizontal: 0 },
+  quickTool: { flexDirection: 'row', gap: 6, minHeight: 46, alignItems: 'center' },
   pageWriting: { minHeight: 136, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 8, fontSize: 19, lineHeight: 29 },
   pageFavorite: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },
   descriptionInput: { minHeight: 215, lineHeight: 25, fontSize: 17 },
@@ -662,4 +731,4 @@ const styles = StyleSheet.create({
   bookOptionInfo: { flex: 1, gap: 3 },
   bookOptionTitle: { color: colors.ink, fontSize: 13, fontWeight: '600' },
   bookOptionAuthor: { color: colors.muted, fontSize: 11 },
-});
+}));

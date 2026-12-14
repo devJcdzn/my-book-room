@@ -27,7 +27,9 @@ test('decoration and sticker redemptions share the same credits and cannot spend
   assert.equal(ownsDecor('study-clasp-book', normalized), true);
   const plan = getStickerRedemptionPlan(decorModel('study-ink-quill')!, records, normalized);
   assert.deepEqual(plan.credits.map(c => c.workId), ['u']);
-  assert.equal(getStickerRedemptionPlan(decorModel('study-ink-quill')!, [records[1]], []).complete, false);
+  // Any single reading choice can unlock any decor (universal choice), preferring matching genres first.
+  assert.equal(getStickerRedemptionPlan(decorModel('study-ink-quill')!, [records[1]], []).complete, true);
+  assert.equal(getStickerRedemptionPlan(decorModel('study-ink-quill')!, [], []).complete, false);
   assert.equal(getStickerRedemptionPlan(decorModel('study-ink-quill')!, [credit('mixed',['fantasy','romance'])], []).complete, true);
   assert.equal(getAvailableCredits(records, normalized).some(c => c.workId==='f'), false);
   assert.equal(getStickerRedemptionPlan(STICKER_PACKS[1], records, normalized).credits[0].workId, 'u');

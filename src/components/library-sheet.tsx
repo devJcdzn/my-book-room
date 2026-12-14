@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { TransitionModal } from '@/src/components/transition-modal';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -6,17 +7,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
 import { isHexDark } from '@/src/library-palette';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 
 export function LibrarySheet({
   children,
   description,
   footer,
   header,
+  headerAction,
   height,
   hasForm = false,
   onClose,
   onDismiss,
+  onShow,
   title,
   visible,
   backgroundColor,
@@ -28,10 +31,12 @@ export function LibrarySheet({
   description?: string;
   footer?: ReactNode;
   header?: ReactNode;
+  headerAction?: ReactNode;
   height?: number;
   hasForm?: boolean;
   onClose: () => void;
   onDismiss?: () => void;
+  onShow?: () => void;
   title: string;
   visible: boolean;
   backgroundColor: string;
@@ -39,23 +44,38 @@ export function LibrarySheet({
   textColor: string;
   mutedColor: string;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const darkSurface = backgroundColor === darkTheme.surface || isHexDark(backgroundColor);
   const resolvedBorderColor = borderColor ?? (darkSurface ? darkTheme.borderSubtle : colors.lineSubtle);
   const grabberColor = darkSurface ? 'rgba(255, 255, 255, 0.26)' : 'rgba(50, 37, 31, 0.22)';
 
+  const closeButton = (
+    <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose}
+      style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+      <Ionicons name="close" color={mutedColor} size={22} accessible={false} />
+    </Pressable>
+  );
+
   return (
-    <TransitionModal sheet onDismiss={onDismiss} onRequestClose={onClose} transparent visible={visible}>
+    <TransitionModal sheet onShow={onShow} onDismiss={onDismiss} onRequestClose={onClose} transparent visible={visible}>
       <View style={styles.overlay}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View style={[styles.sheet, { backgroundColor, borderColor: resolvedBorderColor, height, paddingBottom: Math.max(insets.bottom, 20) }]}>
           <View style={[styles.grabber, { backgroundColor: grabberColor }]} />
           <View style={styles.heading}>
-            <Text accessibilityRole="header" style={[styles.title, { color: textColor }]}>{title}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose}
-              style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-              <Ionicons name="close" color={mutedColor} size={22} accessible={false} />
-            </Pressable>
+            {headerAction ? (
+              <>
+                <View style={styles.side}>{closeButton}</View>
+                <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.compactTitle, { color: textColor }]}>{title}</Text>
+                <View style={[styles.side, { alignItems: 'flex-end' }]}>{headerAction}</View>
+              </>
+            ) : (
+              <>
+                <Text accessibilityRole="header" style={[styles.title, { color: textColor }]}>{title}</Text>
+                {closeButton}
+              </>
+            )}
           </View>
           {description ? <Text style={[styles.description, { color: mutedColor }]}>{description}</Text> : null}
           {header}
@@ -90,6 +110,8 @@ const styles = StyleSheet.create({
   close: controls.iconButton,
   pressed: controls.buttonPressed,
   title: { flex: 1, fontFamily: typography.editorial, fontSize: 25, fontWeight: '600', lineHeight: 32 },
+  side: { flex: 1, minWidth: 64, alignItems: 'flex-start' },
+  compactTitle: { flexShrink: 1, fontFamily: typography.editorial, textAlign: 'center', fontSize: 20, lineHeight: 28 },
   description: { marginBottom: 18, fontSize: 14, lineHeight: 20 },
   scroll: { flex: 1, flexShrink: 1 },
   compactScroll: { flexGrow: 0, flexShrink: 1 },

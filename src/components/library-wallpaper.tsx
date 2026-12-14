@@ -30,7 +30,7 @@ import {
   type LibraryWallpaperEffect,
 } from '@/src/library-palette';
 import { useLibraryStore } from '@/src/store/library-store';
-import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
 
 export function LibraryWallpaper({
   effectId,
@@ -56,7 +56,7 @@ export function LibraryWallpaper({
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
 
   const activeEffect = effectId ?? storeEffectId ?? DEFAULT_WALLPAPER_EFFECT_ID;
-  const activeAmbience = ambience ?? resolveLibraryAmbience(resolveSceneAmbience(ambienceMode), storeLightingMode);
+  const activeAmbience = ambience ?? resolveLibraryAmbience(resolveAmbience(ambienceMode), storeLightingMode);
   const effectiveLightsOn = lightsOn ?? storeLightsOn;
   const effectiveFairyLights = fairyLights ?? (storeFairyLights || activeEffect === 'fairylights');
   const reduceMotion = useReducedMotion();

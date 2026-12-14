@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Redirect, router, Stack } from 'expo-router';
@@ -36,9 +37,7 @@ import {
   requestPlusRefund,
   restoreCollectionPurchases,
 } from '@/src/services/collection-purchases';
-import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 type PendingSheetAction = 'cancel_store' | null;
@@ -89,10 +88,9 @@ export default function SubscriptionScreen() {
 }
 
 function SubscriptionDetails() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { user, isLoading: authLoading } = useAuth();
-  const ambienceMode = useLibraryStore(state => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
 
   const plus = useCollectionPurchases(state => state.plus);
   const details = useCollectionPurchases(state => state.plusDetails);

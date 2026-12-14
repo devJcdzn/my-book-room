@@ -1,3 +1,4 @@
+import { roomThemes } from '@/src/components/area-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, LinearGradient, Path, Shadow, vec } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
@@ -9,7 +10,10 @@ import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, w
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppearanceEditor, useLibraryAppearance } from '@/src/hooks/use-library-appearance';
-import { resolveAmbience } from '@/src/types/ambience';
+import { profilePalette } from '@/src/profile-theme';
+import { AppThemeContext, useAppTheme } from '@/src/app-theme';
+import { gardenInk, gardenPalettes } from '@/src/components/room/garden-palette';
+import { useRoomPhase } from '@/src/hooks/use-room-phase';
 import { useRoomEditor } from '@/src/store/room-editor-store';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme } from '@/src/theme';
@@ -24,15 +28,15 @@ const items = {
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-function NooklyTabBar({ state, navigation, night, hidden }: TabBarProps & { night: boolean; hidden: boolean }) {
+function NooklyTabBar({ state, navigation, night, hidden, profile, garden }: TabBarProps & { garden?: typeof gardenPalettes.day; profile?: ReturnType<typeof profilePalette>; night: boolean; hidden: boolean }) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
   const [trackWidth, setTrackWidth] = useState(0);
   const position = useSharedValue(state.index);
   const tabWidth = trackWidth / state.routes.length;
-  const accent = night ? darkTheme.selectionText : colors.sageDark;
-  const ink = night ? darkTheme.textMuted : colors.muted;
+  const accent = garden?.surface ?? profile?.surface ?? (night ? darkTheme.selectionText : colors.sageDark);
+  const ink = garden ? gardenInk.muted : profile?.muted ?? (night ? darkTheme.textMuted : colors.muted);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -71,8 +75,8 @@ function NooklyTabBar({ state, navigation, night, hidden }: TabBarProps & { nigh
       paddingHorizontal: Math.max(24, insets.left, insets.right),
     }]}>
       <View style={[styles.surface, {
-        backgroundColor: night ? darkTheme.surface : colors.paper,
-        borderColor: night ? darkTheme.border : colors.line,
+        backgroundColor: garden?.surface ?? profile?.surface ?? (night ? darkTheme.surface : colors.paper),
+        borderColor: garden?.line ?? profile?.line ?? (night ? darkTheme.border : colors.line),
       }]}>
         <View accessibilityRole="tablist" style={styles.track}
           onLayout={event => setTrackWidth(event.nativeEvent.layout.width)}>
@@ -81,7 +85,7 @@ function NooklyTabBar({ state, navigation, night, hidden }: TabBarProps & { nigh
               <Canvas style={styles.ribbon}>
                 <Path path="M8 12 Q8 6 14 6 H46 Q52 6 52 12 V72 Q52 75 49 74 L30 62 L11 74 Q8 75 8 72 Z">
                   <LinearGradient start={vec(0, 6)} end={vec(0, 15)}
-                    colors={night
+                    colors={garden ? [garden.line, garden.accent, garden.accent] : profile ? [profile.line, profile.accent, profile.accent] : night
                       ? ['#283229', '#566654', darkTheme.selection]
                       : ['#99A28F', '#F2F5EB', colors.sageSoft]}
                     positions={[0, 0.32, 1]} />
@@ -126,7 +130,9 @@ function isNestedTabRouteActive(route: TabBarProps['state']['routes'][number] | 
 
 export default function TabLayout() {
   const ambienceMode = useLibraryStore(state => state.ambienceMode);
-  const night = resolveAmbience(ambienceMode) === 'night';
+  const phase = useRoomPhase(ambienceMode);
+  const roomNight = phase === 'night';
+  const { isNight: night, palette: profile } = useAppTheme();
   const { palette, isDarkSurface } = useLibraryAppearance();
   const pathname = usePathname();
   const isOrganizing = useRoomEditor(state => Boolean(state.draft));
@@ -137,11 +143,11 @@ export default function TabLayout() {
     screenLayout={({ children, route }) => route.name !== 'index'
       ? <SafeAreaView
           edges={hasOwnTopInset ? [] : ['top']}
-          style={{ flex: 1, backgroundColor: route.name === 'books' && pathname !== '/books/catalog' ? palette.background : (night ? darkTheme.bg : colors.cream) }}
+          style={{ flex: 1, backgroundColor: route.name === 'books' && pathname !== '/books/catalog' ? palette.background : (profile ? profile.bg : night ? darkTheme.bg : colors.cream) }}
         >
           {children}
         </SafeAreaView>
-      : children}
+      : <AppThemeContext.Provider value={roomThemes[phase]}>{children}</AppThemeContext.Provider>}
     tabBar={props => {
       const activeRoute = props.state.routes[props.state.index];
       const hidden = isNestedTabRouteActive(activeRoute)
@@ -149,9 +155,11 @@ export default function TabLayout() {
         || (activeRoute?.name === 'index' && (isOrganizing || hasReadingSession));
       return (
         <NooklyTabBar
+          garden={activeRoute?.name === 'index' ? gardenPalettes[phase] : undefined}
+          profile={activeRoute?.name === 'index' || activeRoute?.name === 'books' ? undefined : profile}
           hidden={hidden}
           {...props}
-          night={activeRoute?.name === 'books' ? isDarkSurface : night}
+          night={activeRoute?.name === 'books' ? isDarkSurface : activeRoute?.name === 'index' ? roomNight : night}
         />
       );
     }}>

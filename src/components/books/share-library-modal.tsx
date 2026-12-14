@@ -39,7 +39,7 @@ import {
 } from '@/src/services/share-room';
 import { useLibraryStore, type ShelfBooks, type ShelfEdits } from '@/src/store/library-store';
 import { colors, darkTheme, radii } from '@/src/theme';
-import { resolveSceneAmbience } from '@/src/types/ambience';
+import { resolveAmbience } from '@/src/types/ambience';
 
 type LibraryShareTab = LibraryShareFormat | 'link';
 
@@ -85,7 +85,7 @@ export function ShareLibraryModal({
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const appearance = useLibraryAppearance();
 
-  const globalAmbience = resolveSceneAmbience(ambienceMode);
+  const globalAmbience = resolveAmbience(ambienceMode);
   const isDark = appearance.isDarkSurface;
 
   const [activeTab, setActiveTab] = useState<LibraryShareTab>('story');

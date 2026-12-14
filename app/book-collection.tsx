@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -25,8 +26,7 @@ import {
   computeCollectionProgress,
 } from '@/src/services/book-series';
 import { deriveBookColor, useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { bookThickness } from '@/src/types/book-artwork';
 import type {
   Book,
@@ -47,6 +47,8 @@ const SHELF_COVER_WIDTH = 84;
 const SHELF_SPINE_HEIGHT = 132;
 
 export default function BookCollectionPage() {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const params = useLocalSearchParams<{
     collectionId?: string | string[];
     seriesTitle?: string | string[];
@@ -70,10 +72,8 @@ export default function BookCollectionPage() {
 
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const books = useLibraryStore((state) => state.books);
   const deskBookIds = useLibraryStore((state) => state.deskBookIds);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
 
   const anchorBook = useMemo(
     () =>
@@ -719,6 +719,7 @@ function CollectionMetric({
     accent: string;
   };
 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.metricCard, { backgroundColor: palette.surfaceElevated }]}>
       <View style={styles.metricHeading}>
@@ -758,6 +759,7 @@ function CollectionShelfBook({
   };
   onPress: () => void;
 }) {
+  const styles = useStyles();
   const { item, matchedBook: book } = entry;
   const spineUri = useBookCoverUri(book, 'spine');
   const coverUri = useBookCoverUri(book, 'cover');
@@ -894,6 +896,8 @@ function CollectionOrderRow({
   };
   onPress: () => void;
 }) {
+  const { colors } = useAppTheme();
+  const styles = useStyles();
   const { item, matchedBook: book } = entry;
   const spineUri = useBookCoverUri(book, 'spine');
   const coverColor = book?.coverColor ?? deriveBookColor(item.workKey ?? item.itemKey);
@@ -906,7 +910,7 @@ function CollectionOrderRow({
       ? Math.round(Math.min(1, book.currentPage / book.totalPages) * 100)
       : undefined;
 
-  const statusMeta = resolveEntryStatusMeta(book, isOnDesk, isNight, readingPercent);
+  const statusMeta = useEntryStatusMeta(book, isOnDesk, isNight, readingPercent);
   const subtitleParts = [
     `Livro ${positionNumber}`,
     publishYear ? `${publishYear}` : undefined,
@@ -985,7 +989,7 @@ function CollectionOrderRow({
   );
 }
 
-function resolveEntryStatusMeta(
+function useEntryStatusMeta(
   book: Book | undefined,
   isOnDesk: boolean,
   isNight: boolean,
@@ -996,6 +1000,7 @@ function resolveEntryStatusMeta(
   bg: string;
   fg: string;
 } {
+  const { colors, darkTheme } = useAppTheme();
   if (!book) {
     return {
       label: 'Ver no catálogo',
@@ -1033,7 +1038,7 @@ function resolveEntryStatusMeta(
   };
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   screen: {
     flex: 1,
   },
@@ -1511,4 +1516,4 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   pressed: controls.buttonPressed,
-});
+}));

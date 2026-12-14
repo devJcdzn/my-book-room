@@ -1,6 +1,7 @@
+import { useAppTheme } from '@/src/app-theme';
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
 import { openCollectionPaywall } from '@/src/services/collection-purchases';
-import { colors, darkTheme, radii, typography } from "@/src/theme";
+import { colors, radii, typography } from "@/src/theme";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   ActivityIndicator,
@@ -21,6 +22,7 @@ import {
 
 export function RoomColorCategories({ selected, onSelect, isNight }: { selected: string; onSelect: (id: string) => void; isNight: boolean }) {
   const owned = useCollectionPurchases(state => state.owned);
+  const { darkTheme } = useAppTheme();
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   return <ScrollView accessibilityRole="tablist" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>
@@ -45,6 +47,7 @@ export function RoomColorCategories({ selected, onSelect, isNight }: { selected:
 export function RoomColorSwatch({ label, color, selected, locked, isNight, onPress }: {
   label: string; color: string; selected: boolean; locked: boolean; isNight: boolean; onPress: () => void;
 }) {
+  const { darkTheme } = useAppTheme();
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={locked ? `${label}, coleção bloqueada` : label}
@@ -76,6 +79,7 @@ export function RoomAppearanceOptions({
   const owned = useCollectionPurchases(state => state.owned);
   const appearance = useRoomEditor((state) => state.appearance);
   const setAppearance = useRoomEditor((state) => state.setAppearance);
+  const { darkTheme } = useAppTheme();
   if (!appearance) return null;
   const groups =
     category === "environment"

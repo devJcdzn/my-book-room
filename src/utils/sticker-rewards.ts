@@ -324,6 +324,8 @@ export type StickerRedemption = {
   packId: string;
   /** Decoration model IDs share the existing ledger and packId field. Absent means sticker pack. */
   targetType?: 'decoration' | 'seasonal';
+  /** Present when unlocked directly via a reading milestone choice (costs 0 reading credits). */
+  milestoneId?: string;
   date: string;
   creditIds: string[];
   waivedCredits?: number;
@@ -405,7 +407,7 @@ const compareCredits = (a: RewardRecord, b: RewardRecord) =>
   a.date.localeCompare(b.date) || a.workId.localeCompare(b.workId);
 
 export const getPackCost = (pack: Pick<StickerPack, "id" | "genres"> & { cost?: number }): number =>
-  pack.cost ?? (pack.id === STARTER_STICKER_PACK_ID || pack.id === CHRISTMAS_CAMPAIGN_ID ? 0 : Math.max(1, new Set(pack.genres).size));
+  pack.cost ?? (pack.id === STARTER_STICKER_PACK_ID || pack.id === CHRISTMAS_CAMPAIGN_ID ? 0 : 1);
 
 export const getAvailableCredits = (
   records: RewardRecord[],
@@ -503,20 +505,24 @@ export const getStickerRedemptionPlan = (
     }
   }
 
-  // 4. Universal credits are the final fallback.
+  // 4. Universal credits before cross-genre credits.
   for (const credit of available) {
     if (selected.length >= cost) break;
     if (!selectedIds.has(credit.workId) && credit.genres.length === 0) choose(credit);
   }
 
-  const compatibleCount = available.filter((credit) =>
-    credit.genres.length === 0 || credit.genres.some((genre) => genres.includes(genre)),
-  ).length;
+  // 5. Universal choice rule: any remaining reading credit can unlock any pack or 3D decor item.
+  for (const credit of available) {
+    if (selected.length >= cost) break;
+    if (!selectedIds.has(credit.workId)) choose(credit);
+  }
+
+  const compatibleCount = available.length;
   const selectedSpecificGenres = selected
     .filter((credit) => credit.genres.length === 1)
     .map((credit) => credit.genres[0]);
-  const hasSubstitution = genres.length > 1 &&
-    (selectedSpecificGenres.some((genre) => selectedSpecificGenres.filter((item) => item === genre).length > 1)
+  const hasSubstitution = genres.length > 0 &&
+    (selectedSpecificGenres.some((genre) => !genres.includes(genre))
       || selected.some((credit) => credit.genres.length === 0));
 
   return {
@@ -529,6 +535,12 @@ export const getStickerRedemptionPlan = (
     hasSubstitution,
   };
 };
+
+export function matchesReaderGenres(itemGenres: readonly Genre[], readerGenres: readonly Genre[]): boolean {
+  if (!itemGenres.length || !readerGenres.length) return false;
+  const set = new Set(readerGenres);
+  return itemGenres.some((genre) => set.has(genre));
+}
 
 export function normalizeRedemptions(
   value: unknown,
@@ -553,6 +565,20 @@ export function normalizeRedemptions(
       }
       const pack = raw.targetType === "decoration" ? decorModel(raw.packId) : packs.find((item) => item.id === raw.packId);
       if (!pack || getPackCost(pack) === 0 || pack.id === STARTER_STICKER_PACK_ID || unlocked.has(pack.id)) return [];
+      const milestoneId = typeof raw.milestoneId === "string" && raw.milestoneId.trim().length > 0
+        ? raw.milestoneId.trim()
+        : undefined;
+      if (milestoneId) {
+        unlocked.add(pack.id);
+        return [{
+          id: raw.id,
+          packId: pack.id,
+          ...(raw.targetType === "decoration" ? { targetType: "decoration" as const } : {}),
+          milestoneId,
+          date: raw.date,
+          creditIds: [],
+        }];
+      }
       const used: string[] = [];
       if (Array.isArray(raw.creditIds)) {
         for (const value of raw.creditIds as unknown[]) {

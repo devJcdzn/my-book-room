@@ -1,10 +1,11 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { useState } from 'react';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { radii, typography } from '@/src/theme';
 import type { Book, ReadingSession } from '@/src/types/book';
 
 const weekdays = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
@@ -18,6 +19,8 @@ export function ReadingCoverCalendar({ days, books, byDay, completedByDay, today
   completedByDay: ReadonlyMap<string, readonly { book: Book }[]>;
   onSelect: (day: string) => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   if (!days.length) return null;
   const library = new Map(books.map(book => [book.id, book]));
   const muted = night ? darkTheme.textMuted : colors.muted;
@@ -43,6 +46,8 @@ function CoverDay({ day, sessions, completed, library, night, today, onPress }: 
   library: ReadonlyMap<string, Book>;
   day: string; sessions: ReadingSession[]; completed: readonly { book: Book }[]; night: boolean; today: string; onPress: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const completedIds = new Set(completed.map(({ book }) => book.id));
   const books = [...new Map<string, Pick<ReadingSession, 'bookId' | 'bookTitle' | 'coverUrl' | 'coverColor'>>([
     ...completed.map(({ book }) => [book.id, { bookId: book.id, bookTitle: book.title, coverUrl: book.coverUrl, coverColor: book.coverColor }] as const),
@@ -89,6 +94,7 @@ function CoverDay({ day, sessions, completed, library, night, today, onPress }: 
 }
 
 function CalendarCover({ title, book, fallback, skew }: { title: string; book?: Book; fallback?: string; skew: boolean }) {
+  const styles = useStyles();
   const official = book?.coverUrl ?? fallback;
   const preferred = useBookCoverUri({ artwork: book?.artwork, coverUrl: official });
   const [failed, setFailed] = useState<string>();
@@ -101,7 +107,7 @@ function CalendarCover({ title, book, fallback, skew }: { title: string; book?: 
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   jacket: { flex: 1, justifyContent: 'center', paddingHorizontal: 4, paddingBottom: 5, borderLeftWidth: 2, borderLeftColor: '#0002' },
   label: { fontFamily: typography.editorial, textAlign: 'center', fontSize: 7, lineHeight: 8, color: colors.ink, backgroundColor: colors.paper, borderRadius: 1 },
   month: { gap: 3 },
@@ -119,4 +125,4 @@ const styles = StyleSheet.create({
   checkStraight: { transform: [{ skewX: '14deg' }] },
   moreWrap: { position: 'absolute', right: 2, bottom: 2, backgroundColor: '#24211FCC', borderRadius: 5, paddingHorizontal: 4, paddingVertical: 1, overflow: 'hidden' },
   more: { color: '#fff', fontSize: 9, fontWeight: '600', fontVariant: ['tabular-nums'] },
-});
+}));

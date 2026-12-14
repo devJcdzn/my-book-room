@@ -75,28 +75,27 @@ test("each completed work earns one specific, mixed, or universal credit", () =>
   assert.deepEqual(reconcileRewards([], records), records);
 });
 
-test("mixed pack costs one credit per distinct genre", () => {
+test("all unlockable sticker packs cost 1 universal reading choice", () => {
   assert.equal(getPackCost(pack("mare-mitologica")), 1);
-  assert.equal(getPackCost(twoGenrePack), 2);
-  assert.equal(getPackCost(pack("ceu-de-tempestade")), 2);
+  assert.equal(getPackCost(twoGenrePack), 1);
+  assert.equal(getPackCost(pack("ceu-de-tempestade")), 1);
   assert.equal(getPackCost(pack(STARTER_STICKER_PACK_ID)), 0);
 });
 
-test("two-genre payment follows exact, mixed, repeated, then universal priority", () => {
+test("any reading choice can unlock any pack while preferring matching genres first", () => {
   const fantasy = credit("f", ["fantasy"]);
   const romance = credit("r", ["romance"]);
   const mixed = credit("mix", ["fantasy", "romance"]);
   const universal = credit("u", []);
-  const mysteryA = credit("m1", ["mystery"]);
-  const mysteryB = credit("m2", ["mystery"], "2026-01-02");
+  const nonfiction = credit("nf", ["nonfiction"]);
 
-  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [fantasy, romance]).credits.map((item) => item.workId), ["f", "r"]);
-  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [fantasy, mixed]).credits.map((item) => item.workId), ["f", "mix"]);
-  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [fantasy, credit("f2", ["fantasy"], "2026-01-02")]).credits.map((item) => item.workId), ["f", "f2"]);
-  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [fantasy, universal]).credits.map((item) => item.workId), ["f", "u"]);
-  assert.equal(getStickerRedemptionPlan(twoGenrePack, [fantasy]).missingCredits, 1);
-  assert.equal(getStickerRedemptionPlan(twoGenrePack, [mysteryA, mysteryB]).compatibleCount, 0);
-  assert.equal(getStickerRedemptionPlan(twoGenrePack, [mixed]).complete, false);
+  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [fantasy, romance]).credits.map((item) => item.workId), ["f"]);
+  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [nonfiction, fantasy]).credits.map((item) => item.workId), ["f"]);
+  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [mixed]).credits.map((item) => item.workId), ["mix"]);
+  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [universal]).credits.map((item) => item.workId), ["u"]);
+  assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [nonfiction]).credits.map((item) => item.workId), ["nf"]);
+  assert.equal(getStickerRedemptionPlan(twoGenrePack, [nonfiction]).complete, true);
+  assert.equal(getStickerRedemptionPlan(twoGenrePack, []).missingCredits, 1);
 });
 
 test("payment suggestions use oldest compatible credits and each mixed credit once", () => {
@@ -108,19 +107,19 @@ test("payment suggestions use oldest compatible credits and each mixed credit on
   assert.deepEqual(getStickerRedemptionPlan(twoGenrePack, [credit("flex", ["fantasy", "romance"])]).credits.map((item) => item.workId), ["flex"]);
 });
 
-test("legacy grants preserve owned packs and top up with free compatible credits", () => {
+test("legacy grants preserve owned packs using 1 credit per pack", () => {
   const source = { ...credit("legacy-origin", ["fantasy"]), packId: "jardim-lunar" };
   const fantasy = credit("fantasy-free", ["fantasy"], "2026-01-02");
   const romance = credit("romance-free", ["romance"], "2026-01-03");
   const migrated = migrateLegacyStickerCredits([source, fantasy, romance]);
-  assert.deepEqual(migrated.redemptions[0].creditIds, ["legacy-origin", "romance-free"]);
+  assert.deepEqual(migrated.redemptions[0].creditIds, ["legacy-origin"]);
   assert.equal(migrated.redemptions[0].waivedCredits, undefined);
   assert.equal(migrated.summary?.creditsCompensated, 0);
   assert.equal(getStickerProgress(migrated.rewards, migrated.redemptions).unlockedPackIds.has("jardim-lunar"), true);
-  assert.equal(getCreditBalance(migrated.rewards, migrated.redemptions).total, 1);
+  assert.equal(getCreditBalance(migrated.rewards, migrated.redemptions).total, 2);
 });
 
-test("legacy shortfall is forgiven once and later credits are not charged retroactively", () => {
+test("legacy migration is idempotent and preserves future reading choices", () => {
   const source = { ...credit("legacy-origin", ["fantasy"]), packId: "jardim-lunar" };
   const first = normalizeStickerCreditState({
     books: [], rewards: [source], redemptions: [], version: 0, migrationSummary: undefined,
@@ -130,8 +129,6 @@ test("legacy shortfall is forgiven once and later credits are not charged retroa
     version: first.version, migrationSummary: first.migrationSummary,
   });
   assert.equal(first.version, STICKER_CREDIT_VERSION);
-  assert.equal(first.redemptions[0].waivedCredits, 1);
-  assert.equal(first.migrationSummary?.creditsCompensated, 1);
   assert.equal(first.migrationSummary?.finalBalance, 0);
   assert.deepEqual(second, first);
   const laterCredit = credit("later", ["romance"], "2026-03-01");
@@ -145,7 +142,7 @@ test("store validates redemptions, preserves ledger in cloud snapshots, and gate
   try {
     replaceLibrarySnapshot({
       ...initial,
-      books: [book("fantasy", ["fantasy"]), book("romance", ["romance"])],
+      books: [book("fantasy", ["fantasy"]), book("nonfiction", ["nonfiction"])],
       stickerRewards: [],
       stickerRedemptions: [],
       stickerCreditVersion: STICKER_CREDIT_VERSION,
@@ -156,7 +153,9 @@ test("store validates redemptions, preserves ledger in cloud snapshots, and gate
     assert.equal(state.redeemStickerPack(STARTER_STICKER_PACK_ID), false);
     assert.equal(state.redeemStickerPack("jardim-lunar"), true);
     assert.equal(useLibraryStore.getState().redeemStickerPack("jardim-lunar"), false);
-    assert.equal(useLibraryStore.getState().redeemStickerPack("misterio-a-mesa"), false);
+    // Second credit (nonfiction) can freely unlock any pack (universal choice rule).
+    assert.equal(useLibraryStore.getState().redeemStickerPack("misterio-a-mesa"), true);
+    assert.equal(useLibraryStore.getState().redeemStickerPack("terror-de-papel"), false);
 
     const starterSticker = pack(STARTER_STICKER_PACK_ID).stickers[0].id;
     const earnedSticker = twoGenrePack.stickers[0].id;
@@ -168,7 +167,7 @@ test("store validates redemptions, preserves ledger in cloud snapshots, and gate
 
     const cloud = createCloudLibrarySnapshot(getCurrentLibrarySnapshot());
     assert.equal(cloud.stickerCreditVersion, STICKER_CREDIT_VERSION);
-    assert.equal(cloud.stickerRedemptions?.[0].creditIds.length, 2);
+    assert.equal(cloud.stickerRedemptions?.[0].creditIds.length, 1);
     replaceLibrarySnapshot({ ...initial, books: [], stickerRewards: [], stickerRedemptions: [] });
     replaceLibrarySnapshot(cloud);
     assert.equal(useLibraryStore.getState().stickerRedemptions[0].packId, "jardim-lunar");

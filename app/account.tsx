@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { AppDialog, showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
@@ -8,12 +9,11 @@ import { AuthActions } from '@/src/components/auth-actions';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { ProfileAvatar } from '@/src/components/profile-avatar';
-import { resolveAmbience } from '@/src/types/ambience';
 import { ACCOUNT_SYNC_ENABLED } from '@/src/config/features';
 import { useAuth, type SyncStatus } from '@/src/providers/auth-provider';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { radii, typography } from '@/src/theme';
 
 const STATUS_COPY: Record<SyncStatus, { title: string; description: string; icon: keyof typeof Ionicons.glyphMap }> = {
   idle: { title: 'Sua sala neste aparelho', description: 'Suas alterações ficam salvas aqui enquanto preparamos o envio para sua conta.', icon: 'phone-portrait-outline' },
@@ -27,12 +27,12 @@ const STATUS_COPY: Record<SyncStatus, { title: string; description: string; icon
 type AccountAction = 'retry' | 'cloud' | 'device' | 'signout' | 'delete';
 
 export default function AccountScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const pathname = usePathname();
   const profile = useLibraryStore(state => state.profile);
-  const ambienceMode = useLibraryStore(state => state.ambienceMode);
   const plus = useCollectionPurchases(state => state.plus);
   const plusDetails = useCollectionPurchases(state => state.plusDetails);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const [action, setAction] = useState<AccountAction | null>(null);
   const actionInProgress = useRef(false);
   const { user, provider, errorMessage, syncStatus, lastSyncedAt, hasConflict, resolveConflict,
@@ -172,7 +172,7 @@ export default function AccountScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { padding: 18, paddingTop: 22, paddingBottom: 36, gap: 18, width: '100%', maxWidth: 520, alignSelf: 'center' },
@@ -209,4 +209,4 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   darkTitle: { color: darkTheme.text },
   darkMuted: { color: darkTheme.textMuted },
-});
+}));

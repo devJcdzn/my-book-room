@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { RoomDecorCatalog, RoomSupportPicker } from './room-decor-catalog';
 import { DECOR_PREVIEWS } from './room-decor-assets';
 import { decorModel, type DecorModel } from '@/src/types/room-decor';
@@ -10,7 +11,7 @@ import { openCollectionPaywall } from '@/src/services/collection-purchases';
 import { COLLECTION_PREVIEWS, COLLECTION_SHOWCASES, RUG_PREVIEWS } from '@/src/components/room/room-collection-assets';
 import { ROOM_COLOR_CATEGORIES } from "@/src/types/room-customization";
 import { trackEvent } from '@/src/services/analytics';
-import { colors, controls, darkTheme, radii, typography } from "@/src/theme";
+import { colors, controls, radii, typography } from "@/src/theme";
 import React, { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
@@ -341,6 +342,7 @@ export function RoomEditorPanel({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posterBookId, unlockedCollection]);
 
+  const { darkTheme } = useAppTheme();
   if (!draft) return null;
   const selected = draft.pieces.find((p) => p.id === selectedId);
   const text = { color: isNight ? darkTheme.text : colors.ink };
@@ -1121,6 +1123,7 @@ function RoomArtPreview({ piece, book, isNight }: { piece: RoomPiece; book?: Boo
   const source = book ? bookCover : photoUri;
   const poster = piece.category === "poster";
   const label = book ? book.title : photoUri || photo ? "Foto da galeria" : poster ? "Sem imagem" : "Arte original";
+  const { darkTheme } = useAppTheme();
   const textColor = isNight ? darkTheme.text : colors.ink;
   return (
     <View style={[styles.artPreview, { backgroundColor: isNight ? darkTheme.surfaceElevated : colors.softFill }]}>

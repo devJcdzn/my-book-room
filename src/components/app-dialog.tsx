@@ -1,11 +1,10 @@
+import { useAppTheme } from '@/src/app-theme';
 import { TransitionModal } from '@/src/components/transition-modal';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
-import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, typography } from '@/src/theme';
 
 type DialogAction = {
   text: string;
@@ -46,9 +45,8 @@ export function showMenu(title: string, actions: DialogAction[]) {
 }
 
 export function AppDialog({ enabled = true }: { enabled?: boolean }) {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const dialog = useDialog(state => state.current);
-  const ambience = useLibraryStore(state => state.ambienceMode);
-  const isNight = resolveAmbience(ambience) === 'night';
   const paper = isNight ? darkTheme.surface : colors.paper;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;

@@ -1,9 +1,9 @@
+import { useAppTheme } from '@/src/app-theme';
 import { useEffect } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/src/providers/auth-provider';
 import { connectCommunity, syncCommunity, useCommunity, flush } from '@/src/services/community';
-import { colors, darkTheme } from '@/src/theme';
 import { showAlert } from './app-dialog';
 
 export function CommunityLifecycle() {
@@ -63,6 +63,7 @@ export function chooseProfile(visible: boolean, after?: () => void) {
 }
 
 export function CommunityAccess({ night }: { night: boolean }) {
+  const { colors, darkTheme } = useAppTheme();
   const { user } = useAuth();
   const { profile, failed, ready } = useCommunity();
   const color = night ? darkTheme.text : colors.ink;

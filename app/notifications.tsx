@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
@@ -19,9 +20,7 @@ import { PrimaryButton } from "@/src/components/primary-button";
 import { ScreenHeader } from "@/src/components/screen-header";
 import { useAuth } from "@/src/providers/auth-provider";
 import { ACCOUNT_SYNC_ENABLED } from "@/src/config/features";
-import { useLibraryStore } from "@/src/store/library-store";
-import { colors, controls, darkTheme, radii, typography } from "@/src/theme";
-import { resolveAmbience } from "@/src/types/ambience";
+import { controls, radii, typography } from "@/src/theme";
 import {
   notificationPermission,
   notificationPreferences,
@@ -32,6 +31,7 @@ import {
 import { validNotificationPreferences } from "@/src/utils/notifications";
 
 export default function NotificationsScreen() {
+  const { colors, darkTheme, isNight: night } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -48,8 +48,6 @@ export default function NotificationsScreen() {
   const [editingScope] = useState(notificationScope);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const night =
-    resolveAmbience(useLibraryStore((state) => state.ambienceMode)) === "night";
   const text = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
   const accent = night ? darkTheme.selectionText : colors.sageDark;

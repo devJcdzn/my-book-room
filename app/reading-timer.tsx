@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { postSession } from '@/src/services/community';
 import { readingSessionNative } from '@/src/services/reading-session-native';
 import { useReadingClock } from '@/src/hooks/use-reading-clock';
@@ -17,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -32,17 +33,16 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from '@/src/components/book-cover';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore, getReadingTimerElapsedMs } from '@/src/store/library-store';
-import { controls, colors, radii, typography } from '@/src/theme';
-import { formatReadingDuration, getReadingControlsPalette } from '@/src/utils/reading-session';
+import { controls, radii, typography } from '@/src/theme';
+import { formatReadingDuration, getReadingControlsPalette, suggestedSessionName } from '@/src/utils/reading-session';
 
 export default function ReadingTimerScreen() {
+  const styles = useStyles();
   const { fromRoom, sessionId } = useLocalSearchParams<{ fromRoom?: string; sessionId?: string }>();
   const insets = useSafeAreaInsets();
   const timer = useLibraryStore((state) => state.activeReadingTimer);
   const books = useLibraryStore((state) => state.books);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const pauseTimer = useLibraryStore((state) => state.pauseReadingTimer);
   const resumeTimer = useLibraryStore((state) => state.resumeReadingTimer);
   const finishTimer = useLibraryStore((state) => state.finishReadingTimer);
@@ -51,14 +51,15 @@ export default function ReadingTimerScreen() {
   const task = readingTourTask(tourStep ?? TOUR.pause, timer?.phase ?? 'running');
   const guided = tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal;
   const saveSession = useLibraryStore((state) => state.saveReadingSession);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
-  const palette = getReadingControlsPalette(isNight);
+  const { isNight, reading: palette } = useAppTheme();
   const fieldBackground = palette.surface;
   const fieldBorder = palette.border;
   const fieldPlaceholder = palette.muted;
   const now = useReadingClock(timer?.phase === 'running');
   const [isNoteVisible, setNoteVisible] = useState(false);
-  const [sessionName, setSessionName] = useState('');
+  const closeNote = useCallback(() => setNoteVisible(false), []);
+  const [nameDraft, setNameDraft] = useState<string>();
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [endingPageDraft, setEndingPageDraft] = useState<{ timerId: string; value: string }>();
   const [savedSessionId, setSavedSessionId] = useState<string>();
@@ -136,7 +137,9 @@ export default function ReadingTimerScreen() {
   if (!timer) return <View style={styles.loading} />;
 
   const book = books.find((item) => item.id === timer.bookId);
-  const totalPages = timer.totalPages;
+  const totalPages = Math.min(timer.totalPages, book?.totalPages ?? timer.totalPages);
+  const suggestedName = suggestedSessionName(timer.startedAt);
+  const sessionName = nameDraft?.trim() || suggestedName;
   const parsedEndingPage = endingPage.trim() ? Number(endingPage) : Number.NaN;
   const isPageValid = Number.isInteger(parsedEndingPage)
     && parsedEndingPage >= timer.startingPage && parsedEndingPage <= totalPages;
@@ -148,7 +151,8 @@ export default function ReadingTimerScreen() {
   const progress = totalPages > 0 ? timer.startingPage / totalPages : 0;
 
   const saveReading = () => {
-    if (!isPageValid || !sessionName.trim()) return;
+    if (!isPageValid) return;
+    Keyboard.dismiss();
     const before = useLibraryStore.getState();
     const session = saveSession({ name: sessionName, description, endingPage: parsedEndingPage });
     if (!session) {
@@ -204,7 +208,7 @@ export default function ReadingTimerScreen() {
         <Pressable accessibilityLabel="Voltar" accessibilityRole="button" hitSlop={10} onPress={closeTimer} style={styles.backButton}>
           <Ionicons color={palette.text} name="chevron-back" size={24} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: palette.text }]}>{timer.phase === 'review' ? 'Salvar sessão' : 'Leitura'}</Text>
+        <Text style={[styles.headerTitle, { color: palette.text }]}>{timer.phase === 'review' ? 'Resumo da sessão' : 'Leitura'}</Text>
         {timer.phase === 'review' ? <View style={styles.headerSpacer} /> : (
           <Pressable
             accessibilityLabel="Adicionar memória rápida"
@@ -228,63 +232,67 @@ export default function ReadingTimerScreen() {
             showsVerticalScrollIndicator={false}
           >
             {guided && <TourHint night={isNight} title={task.title} text={task.text} onSkipStep={skipTourStep} />}
-            <BookIdentity timer={timer} palette={palette} compact />
-            <View style={[styles.bookStats, { backgroundColor: palette.surface }]}>
-              <View style={styles.bookStat}>
-                <Text style={[styles.statLabel, { color: palette.muted }]}>Tempo cronometrado</Text>
-                <Text style={[styles.statValue, { color: palette.text }]}>{formatReadingDuration(elapsedSeconds)}</Text>
+            <BookIdentity timer={timer} palette={palette} compact>
+              <View style={styles.summary}>
+                <Ionicons name="time-outline" size={17} color={palette.accent} />
+                <Text style={[styles.stat, { color: palette.accent }]}>{formatReadingDuration(elapsedSeconds)}</Text>
+                {isPageValid && <Text style={[styles.stat, { color: palette.accent }]}>·  {pagesRead} {pagesRead === 1 ? 'página lida' : 'páginas lidas'}</Text>}
               </View>
-              <View style={[styles.bookStat, { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.border }]}>
-                <Text style={[styles.statLabel, { color: palette.muted }]}>Páginas lidas</Text>
-                <Text style={[styles.statValue, { color: palette.text }]}>{isPageValid ? pagesRead : '—'}</Text>
-              </View>
-            </View>
+            </BookIdentity>
 
             <SessionPageReview startingPage={timer.startingPage} totalPages={totalPages} endingPage={endingPage}
-              onChange={value => setEndingPageDraft({ timerId: timer.id, value })} isNight={isNight} />
+              onChange={value => setEndingPageDraft({ timerId: timer.id, value })} />
 
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.fieldLabel, { color: palette.text }]}>Nome da sessão</Text>
+            <View style={styles.sessionFields}>
+              <Text style={[styles.fieldLabel, { color: palette.muted }]}>Nome da sessão</Text>
               <AppTextInput
                 accessibilityLabel="Nome da sessão"
                 keyboardAppearance={isNight ? 'dark' : 'light'}
                 maxLength={80}
-                onChangeText={setSessionName}
+                onChangeText={setNameDraft}
+                selectTextOnFocus
+                onBlur={() => { if (!nameDraft?.trim()) setNameDraft(undefined); }}
                 onSubmitEditing={() => Keyboard.dismiss()}
-                placeholder="Ex.: Antes de dormir"
+                placeholder={suggestedName}
                 placeholderTextColor={fieldPlaceholder}
                 returnKeyType="done"
-                style={[styles.input, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.text }]}
-                value={sessionName}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <View style={styles.pageHeading}>
-                <Text style={[styles.fieldLabel, { color: palette.text }]}>Sobre esta leitura</Text>
-                <Text style={[styles.pageRange, { color: palette.muted }]}>Opcional</Text>
-              </View>
-              <AppTextInput
-                accessibilityLabel="Descrição opcional da sessão"
-                keyboardAppearance={isNight ? 'dark' : 'light'}
-                maxLength={500}
-                multiline
-                onChangeText={setDescription}
-                placeholder="Uma impressão sobre esta sessão…"
-                placeholderTextColor={fieldPlaceholder}
                 selectionColor={palette.accent}
-                style={[styles.input, styles.descriptionInput, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, color: palette.text }]}
-                textAlignVertical="top"
-                value={description}
+                style={[styles.input, { borderColor: palette.inputBorder, color: palette.text }]}
+                value={nameDraft ?? suggestedName}
               />
-              <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: descriptionOpen }}
+                onPress={() => { if (descriptionOpen) Keyboard.dismiss(); setDescriptionOpen(open => !open); }}
+                style={({ pressed }) => [styles.descriptionToggle, pressed && styles.pressed]}>
+                <Ionicons name="create-outline" size={21} color={palette.accent} />
+                <Text numberOfLines={1} style={[styles.descriptionLabel, { color: description.trim() ? palette.text : palette.accent }]}>
+                  {descriptionOpen ? 'Sobre esta leitura' : description.trim() || 'Adicionar uma impressão'}
+                </Text>
+                <Ionicons name={descriptionOpen ? 'chevron-up' : 'chevron-down'} color={palette.muted} size={18} />
+              </Pressable>
+              {descriptionOpen && <>
+                <AppTextInput
+                  autoFocus
+                  accessibilityLabel="Descrição opcional da sessão"
+                  keyboardAppearance={isNight ? 'dark' : 'light'}
+                  maxLength={500}
+                  multiline
+                  onChangeText={setDescription}
+                  placeholder="Uma impressão sobre esta sessão…"
+                  placeholderTextColor={fieldPlaceholder}
+                  selectionColor={palette.accent}
+                  style={[styles.input, styles.descriptionInput, { borderColor: palette.inputBorder, color: palette.text }]}
+                  textAlignVertical="top"
+                  value={description}
+                />
+                <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
+              </>}
             </View>
 
             <Pressable
               accessibilityRole="button"
-              disabled={!sessionName.trim() || !isPageValid}
+              disabled={!isPageValid}
               onPress={saveReading}
-              style={({ pressed }) => [styles.primaryButton, guided && tourTargetStyle(isNight), { backgroundColor: palette.action }, (!sessionName.trim() || !isPageValid) && styles.disabled, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.primaryButton, guided && tourTargetStyle(isNight), { backgroundColor: palette.action }, !isPageValid && styles.disabled, pressed && styles.pressed]}
             >
               <Text style={[styles.primaryButtonText, { color: palette.actionText }]}>Salvar sessão</Text>
             </Pressable>
@@ -340,19 +348,22 @@ export default function ReadingTimerScreen() {
         </ScrollView>
       )}
 
-      {book && <ReadingMemorySheet bookId={book.id} visible={isNoteVisible} isNight={isNight}
-        onClose={() => setNoteVisible(false)} />}
+      {book && <ReadingMemorySheet key={timer.id} bookId={book.id} visible={isNoteVisible} isNight={isNight}
+        onClose={closeNote} />}
     </View>
   );
 
   return Platform.OS === 'ios' ? <GestureDetector gesture={edgeBack}>{content}</GestureDetector> : content;
 }
 
-function BookIdentity({ timer, palette, compact = false }: {
+function BookIdentity({ timer, palette, compact = false, children }: {
   timer: NonNullable<ReturnType<typeof useLibraryStore.getState>['activeReadingTimer']>;
   palette: ReturnType<typeof getReadingControlsPalette>;
   compact?: boolean;
+  children?: React.ReactNode;
 }) {
+  const { colors } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.bookIdentity, compact && styles.compactIdentity]}>
       <BookCover bookId={timer.bookId} color={timer.coverColor} coverUrl={timer.coverUrl} style={[styles.cover, compact && styles.compactCover]}>
@@ -361,12 +372,13 @@ function BookIdentity({ timer, palette, compact = false }: {
       <View style={[styles.identityCopy, compact && styles.compactIdentityCopy]}>
         <Text numberOfLines={compact ? 3 : 2} style={[styles.bookTitle, { color: palette.text }, compact && styles.compactBookTitle]}>{timer.bookTitle}</Text>
         <Text numberOfLines={1} style={[styles.bookAuthor, { color: palette.muted }, compact && styles.compactAuthor]}>{timer.bookAuthor}</Text>
+        {children}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   screen: { flex: 1 },
   loading: { flex: 1, backgroundColor: colors.cream },
   header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
@@ -381,9 +393,9 @@ const styles = StyleSheet.create({
   compactIdentityCopy: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
   compactAuthor: { textAlign: 'left', fontSize: 13 },
   cover: { width: 120, height: 180, marginBottom: 3, borderRadius: radii.small, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
-  compactCover: { width: 96, height: 144 },
+  compactCover: { width: 64, height: 96 },
   bookTitle: { maxWidth: '90%', fontFamily: typography.editorial, fontSize: 20, lineHeight: 26, textAlign: 'center' },
-  compactBookTitle: { maxWidth: '100%', fontSize: 25, lineHeight: 30, textAlign: 'left' },
+  compactBookTitle: { maxWidth: '100%', fontSize: 21, lineHeight: 26, textAlign: 'left' },
   bookAuthor: { fontSize: 13, textAlign: 'center' },
   progressSection: { width: '100%', gap: 12, padding: 16, borderRadius: 18 },
   progressTrack: { height: 10, overflow: 'hidden', borderRadius: radii.full },
@@ -400,19 +412,17 @@ const styles = StyleSheet.create({
   timerActionText: { fontSize: 15, flexShrink: 1, textAlign: 'center' },
   primaryButton: { ...controls.button },
   primaryButtonText: { ...controls.buttonText },
-  reviewContent: { gap: 16, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
+  reviewContent: { gap: 22, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
   reviewKeyboard: { flex: 1 },
-  bookStats: { flexDirection: 'row', borderRadius: 18, paddingVertical: 14 },
-  bookStat: { flex: 1, alignItems: 'center', gap: 5, paddingHorizontal: 4 },
-  statLabel: { fontSize: 11, textAlign: 'center' },
-  statValue: { fontFamily: typography.editorial, fontSize: 25, fontVariant: ['tabular-nums'] },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
+  stat: { fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   characterCount: { fontSize: 11, textAlign: 'right' },
-  fieldGroup: { gap: 10 },
-  fieldLabel: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 24 },
-  input: { ...controls.input },
-  descriptionInput: { minHeight: 100, lineHeight: 23 },
-  pageHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  pageRange: { fontSize: 12 },
+  sessionFields: { gap: 4 },
+  fieldLabel: { fontSize: 14, fontWeight: '500' },
+  input: { minHeight: 48, paddingHorizontal: 0, paddingVertical: 10, fontSize: 18, borderBottomWidth: StyleSheet.hairlineWidth },
+  descriptionInput: { minHeight: 104, fontSize: 16, lineHeight: 24 },
+  descriptionToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  descriptionLabel: { flex: 1, fontSize: 16 },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
-});
+}));

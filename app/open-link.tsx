@@ -1,10 +1,11 @@
+import { useAppTheme } from '@/src/app-theme';
 import { ActivityIndicator, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { colors } from '@/src/theme';
 
 export default function OpenLink() {
-  return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.cream }}>
+  const { reading } = useAppTheme();
+  return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: reading.background }}>
     <Stack.Screen options={{ headerShown: false }} />
-    <ActivityIndicator accessibilityLabel="Abrindo link" color={colors.sageDark} />
+    <ActivityIndicator accessibilityLabel="Abrindo link" color={reading.accent} />
   </View>;
 }

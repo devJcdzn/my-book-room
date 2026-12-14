@@ -1,9 +1,11 @@
+import { useAppTheme } from '@/src/app-theme';
 import { ChristmasGiftSheet } from '@/src/components/christmas-gift-sheet';
 import { Ionicons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { DecorUnlock } from '@/src/components/celebrations/decor-unlock';
+import { PendingMilestoneBanner } from '@/src/components/celebrations/milestone-reward-modal';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { showAlert } from '@/src/components/app-dialog';
@@ -11,8 +13,8 @@ import { useLibraryStore } from '@/src/store/library-store';
 import { DECOR_MODELS, DECOR_UTILITIES, decorUtility, ownsDecor, type DecorModel, type DecorUtility } from '@/src/types/room-decor';
 import { findSupportPlacement, roomSupportSurfaces } from '@/src/types/room-supports';
 import type { RoomLayout, RoomPiece } from '@/src/types/room-layout';
-import { GENRES, type Genre, getCreditBalance, getCreditTypeLabel, getStickerRedemptionPlan } from '@/src/utils/sticker-rewards';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { GENRES, type Genre, getCreditBalance, getStickerRedemptionPlan, matchesReaderGenres } from '@/src/utils/sticker-rewards';
+import { colors, controls, radii, typography } from '@/src/theme';
 import { DECOR_PREVIEWS } from './room-decor-assets';
 
 export function RoomDecorCatalog({ night, free = false, onPlace }: { night: boolean; free?: boolean; onPlace: (model: DecorModel) => void }) {
@@ -25,7 +27,10 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
   const pendingCelebrationRef = useRef<DecorModel | undefined>(undefined);
   const rewards = useLibraryStore(s => s.stickerRewards);
   const redemptions = useLibraryStore(s => s.stickerRedemptions);
+  const books = useLibraryStore(s => s.books);
+  const readerGenres = [...new Set(books.flatMap(b => b.genres ?? []))];
   const { height, fontScale } = useWindowDimensions();
+  const { darkTheme } = useAppTheme();
   const ink = night ? darkTheme.text : colors.ink, muted = night ? darkTheme.textMuted : colors.muted;
   const catalog = DECOR_MODELS.filter(model => free ? model.cost === 0 && !model.campaign : model.cost > 0 || Boolean(model.campaign));
   const genres = [...new Set(catalog.flatMap(model => model.genres))];
@@ -43,6 +48,7 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
   const plan = selected ? getStickerRedemptionPlan(selected, rewards, redemptions) : undefined;
   const balance = getCreditBalance(rewards, redemptions);
   return <>
+    {!free ? <PendingMilestoneBanner night={night} /> : null}
     {!free ? <View style={styles.filterGroup}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Gênero: ${genre === 'all' ? 'Todos' : GENRES[genre]}`}
         accessibilityState={{ expanded: filter === 'genre' }} onPress={() => setFilter('genre')}
@@ -91,13 +97,16 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
       {models.filter(m => m.collection === group).map(model => {
         const available = ownsDecor(model.id, redemptions);
         const payment = getStickerRedemptionPlan(model, rewards, redemptions);
-        return <Pressable key={model.id} accessibilityRole="button" accessibilityLabel={`${model.name}, ${available ? 'disponível para colocar' : model.campaign ? 'presente gratuito de Natal' : '1 crédito'}`} onPress={() => { if (model.campaign && !available) setShowGift(true); else setSelected(model); }} style={({ pressed }) => [styles.item, fontScale > 1.4 && styles.fullWidth,
+        const recommended = !available && !model.campaign && matchesReaderGenres(model.genres, readerGenres);
+        return <Pressable key={model.id} accessibilityRole="button" accessibilityLabel={`${model.name}, ${available ? 'disponível para colocar' : model.campaign ? 'presente gratuito de Natal' : '1 escolha'}`} onPress={() => { if (model.campaign && !available) setShowGift(true); else setSelected(model); }} style={({ pressed }) => [styles.item, fontScale > 1.4 && styles.fullWidth,
           { backgroundColor: night ? darkTheme.surfaceElevated : colors.softFill }, pressed && controls.buttonPressed]}>
           <Image source={DECOR_PREVIEWS[model.id]} style={styles.preview} contentFit="contain" />
           <Ionicons name={available ? 'checkmark-circle' : 'lock-closed-outline'} size={18}
             color={night ? darkTheme.selectionText : colors.sageDark} style={styles.statusIcon} accessible={false} />
           <Text style={[styles.itemName, { color: ink }]}>{model.name}</Text>
-          <Text style={[styles.body, { color: muted }]}>{available ? 'Disponível' : model.campaign ? 'Presente gratuito' : payment.complete ? 'Resgatar · 1 crédito' : '1 crédito'}</Text>
+          <Text style={[styles.body, { color: muted }]}>
+            {available ? 'Disponível' : model.campaign ? 'Presente gratuito' : payment.complete ? (recommended ? 'Combina com você · 1 escolha' : 'Resgatar · 1 escolha') : '1 escolha'}
+          </Text>
         </Pressable>;
       })}
       </View>
@@ -117,9 +126,9 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
       backgroundColor={night ? darkTheme.surface : colors.paper}
       textColor={ink}
       mutedColor={muted}
-      footer={selected ? <PrimaryButton isNight={night} label={owned ? 'Colocar na sala' : 'Usar 1 crédito e liberar'} disabled={!owned && !plan?.complete} onPress={() => {
+      footer={selected ? <PrimaryButton isNight={night} label={owned ? 'Colocar na sala' : 'Usar 1 escolha e liberar'} disabled={!owned && !plan?.complete} onPress={() => {
         if (!owned) {
-          if (!useLibraryStore.getState().redeemRoomDecor(selected.id)) { showAlert('Saldo atualizado', 'Confira os créditos disponíveis e tente novamente.'); return; }
+          if (!useLibraryStore.getState().redeemRoomDecor(selected.id)) { showAlert('Saldo atualizado', 'Confira suas escolhas disponíveis e tente novamente.'); return; }
           pendingCelebrationRef.current = selected;
           setSelected(undefined);
           return;
@@ -130,11 +139,11 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
         <Image source={DECOR_PREVIEWS[selected.id]} style={styles.hero} contentFit="contain" />
         <Text style={[styles.body, { color: muted }]}>{selected.placement === 'support' ? 'Para mesas e prateleiras com espaço disponível.' : selected.placement === 'wall' ? 'Para a parede do fundo ou a parede esquerda.' : 'Para o chão da sala.'}</Text>
         {!owned ? <>
-          <Text style={[styles.name, { color: ink }]}>Custo: 1 crédito</Text>
-          <Text style={[styles.body, { color: muted }]}>Compatíveis disponíveis: {plan?.compatibleCount ?? 0}</Text>
-          {!plan?.complete ? <Text style={[styles.body, { color: muted }]}>Falta 1 crédito de {selected.genres.map(g => GENRES[g]).join(' ou ')} ou Universal.</Text> : null}
-          {plan?.credits.map(credit => <Text key={credit.workId} style={[styles.body, { color: ink }]}>Usar {getCreditTypeLabel(credit)} · {credit.title}</Text>)}
-          <Text style={[styles.body, { color: muted }]}>Saldo após resgate: {plan?.complete ? balance.total - 1 : balance.total}</Text>
+          <Text style={[styles.name, { color: ink }]}>Custo: 1 escolha de leitura</Text>
+          <Text style={[styles.body, { color: muted }]}>Escolhas disponíveis: {balance.total}</Text>
+          {!plan?.complete ? <Text style={[styles.body, { color: muted }]}>Conclua um livro para ganhar 1 escolha livre para seu cantinho.</Text> : null}
+          {plan?.credits.map(credit => <Text key={credit.workId} style={[styles.body, { color: ink }]}>Usar leitura · {credit.title || 'Livro concluído'}</Text>)}
+          <Text style={[styles.body, { color: muted }]}>Saldo após resgate: {plan?.complete ? Math.max(0, balance.total - 1) : balance.total}</Text>
         </> : <Text style={[styles.body, { color: muted }]}>Modelo disponível para reutilizar na sala.</Text>}
       </View> : null}
     </LibrarySheet>
@@ -170,6 +179,7 @@ export function RoomDecorCatalog({ night, free = false, onPlace }: { night: bool
 
 export function RoomSupportPicker({ piece, layout, night, onClose, onPlace }: { piece?: RoomPiece; layout: RoomLayout; night: boolean; onClose: () => void; onPlace: (piece: RoomPiece) => void }) {
   const { height } = useWindowDimensions();
+  const { darkTheme } = useAppTheme();
   const ink = night ? darkTheme.text : colors.ink, muted = night ? darkTheme.textMuted : colors.muted;
   const supports = layout.pieces.filter(p => roomSupportSurfaces(p).length);
   return <LibrarySheet visible={Boolean(piece)} title="Colocar em…" onClose={onClose} height={Math.min(height * .8, 650)} backgroundColor={night ? darkTheme.surface : colors.paper} textColor={ink} mutedColor={muted}>

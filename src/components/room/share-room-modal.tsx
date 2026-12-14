@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import { File } from 'expo-file-system';
@@ -33,7 +34,7 @@ import { ROOM_STORY_FRAME_COUNT, type SnapshotOptions } from '@/src/services/roo
 import { captureShareImage, computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, darkTheme, radii, typography } from '@/src/theme';
-import { isSunsetAmbience, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
 
 const encoder = Platform.OS === 'ios' ? requireOptionalNativeModule<{
   begin(chrome: string): Promise<void>;
@@ -83,8 +84,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const activeBookId = useLibraryStore(state => state.activeBookId);
   const name = useLibraryStore(state => state.profile.name);
   const ambienceMode = useLibraryStore(state => state.ambienceMode);
-  const roomTheme = isSunsetAmbience(ambienceMode) ? 'sunset' : resolveAmbience(ambienceMode);
-  const night = roomTheme === 'night';
+  const roomTheme = resolveSceneAmbience(ambienceMode);
+  const { darkTheme: surface, isNight: night } = useAppTheme();
 
   const [selectedTheme, setSelectedTheme] = useState<SceneAmbience>();
   const theme = selectedTheme ?? roomTheme;
@@ -132,11 +133,11 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const cardAccent = cardNight ? darkTheme.selectionText : cardSunset ? colors.ink : colors.sageDark;
   const cardBorder = cardNight ? darkTheme.borderSubtle : 'rgba(50, 37, 31, 0.08)';
 
-  const text = night ? darkTheme.text : colors.ink;
-  const muted = night ? darkTheme.textMuted : colors.muted;
-  const accent = night ? darkTheme.selectionText : colors.sageDark;
-  const selection = night ? darkTheme.selection : colors.sageSoft;
-  const linkPalette = useMemo(() => defaultLinkPalette(night), [night]);
+  const text = surface.text;
+  const muted = surface.textMuted;
+  const accent = surface.selectionText;
+  const selection = surface.selection;
+  const linkPalette = useMemo(() => defaultLinkPalette(night, surface), [night, surface]);
 
   const stats = computeReadingStats(books, name, activeBookId);
   const roomTitle = name.trim() ? `Quarto de ${name.trim()}` : 'Meu refúgio';
@@ -298,7 +299,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       title="Compartilhar Refúgio"
       onClose={close}
       onDismiss={() => void sharePending()}
-      backgroundColor={night ? darkTheme.surface : colors.paper}
+      backgroundColor={surface.surface}
       textColor={text}
       mutedColor={muted}
       header={
@@ -342,7 +343,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                         backgroundColor: selected
                           ? selection
                           : night
-                            ? darkTheme.surfaceElevated
+                            ? surface.surfaceElevated
                             : colors.softFill,
                       },
                       pressed && styles.pressed,
@@ -372,7 +373,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
         ) : (
         <View style={styles.footer}>
           {error ? (
-            <Text accessibilityRole="alert" style={[styles.errorText, { color: night ? darkTheme.danger : colors.danger }]}>
+            <Text accessibilityRole="alert" style={[styles.errorText, { color: surface.danger }]}>
               {isVideo ? 'Não foi possível gerar o vídeo.' : 'Não foi possível preparar o compartilhamento.'}
             </Text>
           ) : null}

@@ -1,7 +1,20 @@
+import { isProfileTheme, type ProfileTheme } from '@/src/profile-theme';
 import { CHRISTMAS_LIBRARY_PROPS, hasChristmasGift } from '@/src/utils/christmas-rewards';
 import { beginHomeWidgetScope, finishHomeWidgetScope } from '@/src/services/home-widgets';
 import { decorModel, ownsDecor } from '@/src/types/room-decor';
 import { allowedStickers, genresOf, reconcileRewards, normalizeStickerCreditState, getStickerRedemptionPlan, STICKER_CREDIT_VERSION, STICKER_PACKS, type Genre, type RewardRecord, type StickerRedemption, type StickerCreditMigrationSummary } from '@/src/utils/sticker-rewards';
+import {
+  createMilestoneBonusCredit,
+  createMilestoneRedemption,
+  isMilestoneAchieved,
+  isMilestoneOptionOwned,
+  mergeClaimedMilestones,
+  MILESTONE_BY_ID,
+  normalizeClaimedMilestones,
+  type ClaimedMilestonesMap,
+  type MilestoneId,
+  type MilestoneOption,
+} from '@/src/utils/reading-milestones';
 import { commitNativeTimer, readNativeTimer, type TimerAction } from '@/src/services/reading-session-native';
 import { normalizeReadingGoal, type ReadingGoal, type AnnualGoal, type HabitGoal, type HabitCycle } from '@/src/utils/reading-goal';
 import { bookThickness, normalizeAsin, normalizeBookArtwork, type BookArtwork } from '@/src/types/book-artwork';
@@ -102,9 +115,14 @@ type LibraryState = {
   stickerRedemptions: StickerRedemption[];
   stickerCreditVersion: number;
   stickerCreditMigrationSummary?: StickerCreditMigrationSummary;
+  claimedMilestones: ClaimedMilestonesMap;
   setBookGenres: (id:string, genres:Genre[]) => void;
   redeemStickerPack: (packId: string) => boolean;
   redeemRoomDecor: (modelId: string) => boolean;
+  claimMilestoneChoice: (
+    milestoneId: MilestoneId,
+    optionId?: string,
+  ) => { ok: true; kind: 'sticker_pack' | 'decoration'; option: MilestoneOption } | { ok: true; kind: 'bonus_choice' } | { ok: false };
   readingSessions: ReadingSession[];
   activeReadingTimer?: ReadingTimer;
   readingDays: string[];
@@ -233,6 +251,7 @@ export type ReadingGoalUnit = 'minutes' | 'hours' | 'pages' | 'sessions';
 
 export type Profile = {
   banner?: ProfileAvatar;
+  profileTheme?: ProfileTheme;
   goal?: ReadingGoal;
   annualGoal?: AnnualGoal;
   habitGoal?: HabitGoal;
@@ -323,13 +342,13 @@ type PersistedLibraryFields = Pick<
   | 'onboardingVersion'
   | 'onboardingStatus'
   | 'onboardingStep'
-  | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending'
+  | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending' | 'claimedMilestones'
 >;
 
 export type PersistedLibraryState = Omit<
   PersistedLibraryFields,
-  'stickerRewards' | 'stickerRedemptions' | 'stickerCreditVersion' | 'stickerCreditMigrationSummary' | 'roomLayout' | 'onboardingVersion' | 'onboardingStatus' | 'onboardingStep' | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending' | 'wantToReadShelves' | 'readingShelves' | 'completedShelves' | 'shelfNames' | 'libraryName' | 'libraryBackgroundId' | 'libraryShelfStyleId' | 'libraryWallpaperId' | 'libraryLightingMode' | 'libraryPaletteAdaptMode' | 'libraryLightsOn' | 'libraryFairyLights' | 'libraryShelfProps' | 'libraryPropPlacements' | 'libraryThemePresetId' | 'readingFolders' | 'favoriteBookIds'
-> & Partial<Pick<PersistedLibraryFields, 'stickerRewards' | 'stickerRedemptions' | 'stickerCreditVersion' | 'stickerCreditMigrationSummary' | 'roomLayout' | 'onboardingVersion' | 'onboardingStatus' | 'onboardingStep' | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending' | 'readingDays' | 'wantToReadShelves' | 'readingShelves' | 'completedShelves' | 'shelfNames' | 'libraryName' | 'libraryBackgroundId' | 'libraryShelfStyleId' | 'libraryWallpaperId' | 'libraryLightingMode' | 'libraryPaletteAdaptMode' | 'libraryLightsOn' | 'libraryFairyLights' | 'libraryShelfProps' | 'libraryPropPlacements' | 'libraryThemePresetId' | 'deskBookIds' | 'readingFolders' | 'readingSessions' | 'activeReadingTimer' | 'favoriteBookIds'>>;
+  'stickerRewards' | 'stickerRedemptions' | 'stickerCreditVersion' | 'stickerCreditMigrationSummary' | 'claimedMilestones' | 'roomLayout' | 'onboardingVersion' | 'onboardingStatus' | 'onboardingStep' | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending' | 'wantToReadShelves' | 'readingShelves' | 'completedShelves' | 'shelfNames' | 'libraryName' | 'libraryBackgroundId' | 'libraryShelfStyleId' | 'libraryWallpaperId' | 'libraryLightingMode' | 'libraryPaletteAdaptMode' | 'libraryLightsOn' | 'libraryFairyLights' | 'libraryShelfProps' | 'libraryPropPlacements' | 'libraryThemePresetId' | 'readingFolders' | 'favoriteBookIds'
+> & Partial<Pick<PersistedLibraryFields, 'stickerRewards' | 'stickerRedemptions' | 'stickerCreditVersion' | 'stickerCreditMigrationSummary' | 'claimedMilestones' | 'roomLayout' | 'onboardingVersion' | 'onboardingStatus' | 'onboardingStep' | 'onboardingAnswers' | 'onboardingFrameUnlocked' | 'onboardingRewardPending' | 'onboardingPaywallPending' | 'readingDays' | 'wantToReadShelves' | 'readingShelves' | 'completedShelves' | 'shelfNames' | 'libraryName' | 'libraryBackgroundId' | 'libraryShelfStyleId' | 'libraryWallpaperId' | 'libraryLightingMode' | 'libraryPaletteAdaptMode' | 'libraryLightsOn' | 'libraryFairyLights' | 'libraryShelfProps' | 'libraryPropPlacements' | 'libraryThemePresetId' | 'deskBookIds' | 'readingFolders' | 'readingSessions' | 'activeReadingTimer' | 'favoriteBookIds'>>;
 
 const memoryStorage = new Map<string, string>();
 let latestNativeWrite = 0;
@@ -399,6 +418,7 @@ const normalizeProfile = (value: unknown): Profile => {
   return {
     ...(avatar ? { avatar } : {}),
     ...(banner ? { banner } : {}),
+    ...(isProfileTheme(candidate.profileTheme) && candidate.profileTheme !== 'default' ? { profileTheme: candidate.profileTheme } : {}),
     ...(annual?.type === 'annual' ? { annualGoal: annual } : {}),
     ...(habit?.type === 'habit' && habit.unit !== 'sessions' ? { habitGoal: habit } : {}),
     ...(annualHistory.length ? { annualHistory } : {}),
@@ -1129,6 +1149,7 @@ export const normalizePersistedState = (value: unknown): PersistedLibraryState =
     onboardingFrameUnlocked: candidate.onboardingFrameUnlocked === true || ['completed', 'skipped'].includes(String(candidate.onboardingStatus)),
     onboardingRewardPending: candidate.onboardingRewardPending === true,
     onboardingPaywallPending: candidate.onboardingPaywallPending === true,
+    claimedMilestones: normalizeClaimedMilestones(candidate.claimedMilestones),
   };
 };
 
@@ -1237,6 +1258,7 @@ export const createPersistedState = (state: Omit<PersistedLibraryState, 'reading
     onboardingFrameUnlocked: state.onboardingFrameUnlocked ?? ['completed', 'skipped'].includes(state.onboardingStatus ?? 'not_started'),
     onboardingRewardPending: state.onboardingRewardPending ?? false,
     onboardingPaywallPending: state.onboardingPaywallPending ?? false,
+    claimedMilestones: normalizeClaimedMilestones(state.claimedMilestones),
   };
 };
 
@@ -1267,7 +1289,7 @@ export const deriveBookColor = (workKey: string) => {
 
 type LibraryDataState = Pick<
   LibraryState,
-  'stickerRewards' | 'stickerRedemptions' | 'stickerCreditVersion' | 'stickerCreditMigrationSummary' | 'roomLayout' | 'roomCustomizationVersion' | 'legacyRoomLayoutBackup' | '_hasHydrated' | 'books' | 'favoriteBookIds' | 'deskBookIds' | 'activeBookId' | 'completingBookId' | 'coverRewardBookId' | 'isLampOn'
+  'stickerRewards' | 'stickerRedemptions' | 'stickerCreditVersion' | 'stickerCreditMigrationSummary' | 'claimedMilestones' | 'roomLayout' | 'roomCustomizationVersion' | 'legacyRoomLayoutBackup' | '_hasHydrated' | 'books' | 'favoriteBookIds' | 'deskBookIds' | 'activeBookId' | 'completingBookId' | 'coverRewardBookId' | 'isLampOn'
     | 'readingSessions' | 'activeReadingTimer'
     | 'ambienceMode' | 'wallPaletteId' | 'floorPaletteId' | 'rugPaletteId' | 'bookcasePaletteId'
     | 'catId' | 'leftWallItem' | 'leftWallPosterBookId' | 'leftWallWindowStyle' | 'leftWallFrameColor'
@@ -1287,6 +1309,7 @@ const initialState: LibraryDataState = {
   stickerRewards: [],
   stickerRedemptions: [],
   stickerCreditVersion: STICKER_CREDIT_VERSION,
+  claimedMilestones: {},
   readingSessions: [],
   activeReadingTimer: undefined,
   readingDays: [],
@@ -1424,6 +1447,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       creditIds: plan.credits.map(credit => credit.workId),
     };
     set({ stickerRedemptions: [...state.stickerRedemptions, redemption] });
+    trackEvent('reward_choice_redeemed', { target_type: 'sticker_pack', item_id: pack.id });
     return true;
   },
   redeemRoomDecor: (modelId) => {
@@ -1436,7 +1460,57 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       id: `decoration:${modelId}`, packId: modelId, targetType: 'decoration',
       date: new Date().toISOString(), creditIds: plan.credits.map(credit => credit.workId),
     }] });
+    trackEvent('reward_choice_redeemed', { target_type: 'decoration', item_id: modelId });
     return true;
+  },
+  claimMilestoneChoice: (milestoneId, optionId) => {
+    const state = get();
+    const milestone = MILESTONE_BY_ID[milestoneId];
+    if (!milestone || state.claimedMilestones[milestoneId]) return { ok: false };
+    const achieved = isMilestoneAchieved(milestoneId, {
+      books: state.books,
+      readingSessions: state.readingSessions,
+      readingDays: state.readingDays,
+      annualGoal: state.profile.annualGoal,
+    });
+    if (!achieved) return { ok: false };
+    const now = new Date().toISOString();
+    const unownedOptions = milestone.options.filter(
+      (opt) => !isMilestoneOptionOwned(opt, state.stickerRewards, state.stickerRedemptions),
+    );
+    if (unownedOptions.length === 0) {
+      const bonusCredit = createMilestoneBonusCredit(milestone, now);
+      const hasBonus = state.stickerRewards.some((r) => r.workId === bonusCredit.workId);
+      set({
+        stickerRewards: hasBonus ? state.stickerRewards : [...state.stickerRewards, bonusCredit],
+        claimedMilestones: {
+          ...state.claimedMilestones,
+          [milestoneId]: { choiceId: 'bonus_choice', kind: 'bonus_choice', date: now },
+        },
+      });
+      trackEvent('milestone_claimed', {
+        milestone_id: milestoneId,
+        choice_id: 'bonus_choice',
+        reward_kind: 'bonus_choice',
+      });
+      return { ok: true, kind: 'bonus_choice' };
+    }
+    const chosen = (optionId ? unownedOptions.find((opt) => opt.id === optionId) : undefined) ?? unownedOptions[0];
+    if (!chosen) return { ok: false };
+    const redemption = createMilestoneRedemption(milestoneId, chosen, now);
+    set({
+      stickerRedemptions: [...state.stickerRedemptions, redemption],
+      claimedMilestones: {
+        ...state.claimedMilestones,
+        [milestoneId]: { choiceId: chosen.id, kind: chosen.kind, date: now },
+      },
+    });
+    trackEvent('milestone_claimed', {
+      milestone_id: milestoneId,
+      choice_id: chosen.id,
+      reward_kind: chosen.kind,
+    });
+    return { ok: true, kind: chosen.kind, option: chosen };
   },
   setAmbienceMode: (mode) => set({ ambienceMode: mode }),
   toggleLamp: () => set((state) => ({ isLampOn: !state.isLampOn })),
@@ -2256,6 +2330,9 @@ export const replaceLibrarySnapshot = (snapshot: unknown, preservePhoto = false)
   }
   useLibraryStore.setState({
     ...normalized,
+    claimedMilestones: preservePhoto
+      ? mergeClaimedMilestones(current.claimedMilestones, normalized.claimedMilestones ?? {})
+      : (normalized.claimedMilestones ?? {}),
     onboardingFrameUnlocked: current.onboardingFrameUnlocked || normalized.onboardingFrameUnlocked,
     onboardingRewardPending: current.onboardingRewardPending,
     onboardingPaywallPending: current.onboardingPaywallPending,

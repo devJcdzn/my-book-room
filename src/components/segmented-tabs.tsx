@@ -1,9 +1,10 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { colors, controls, darkTheme, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 
 type Segment<T extends string> = {
   id: T;
@@ -33,6 +34,8 @@ export function SegmentedTabs<T extends string>({
   mutedColor?: string;
   borderColor?: string;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const width = useSharedValue(0);
   const index = items.findIndex(item => item.id === selected);
   const count = items.length;
@@ -78,7 +81,7 @@ export function SegmentedTabs<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   track: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   trackNight: { borderColor: darkTheme.border },
   row: { flexDirection: 'row' },
@@ -88,4 +91,4 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: "column", minHeight: 54, paddingHorizontal: 2, gap: 4 },
   label: { flexShrink: 1, fontFamily: typography.ui, fontSize: 13, fontWeight: '500', textAlign: 'center' },
   activeLabel: { fontWeight: '600' },
-});
+}));

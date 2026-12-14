@@ -1,7 +1,8 @@
+import { useAppTheme } from '@/src/app-theme';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
-import { controls, colors, darkTheme, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 
 type Props = ComponentProps<typeof Pressable> & {
   label: string;
@@ -16,7 +17,7 @@ export function PrimaryButton({
   label,
   loading = false,
   tone = 'primary',
-  isNight = false,
+  isNight: nightOverride,
   backgroundColor: backgroundColorOverride,
   textColor: textColorOverride,
   disabled,
@@ -24,6 +25,8 @@ export function PrimaryButton({
   accessibilityLabel,
   ...props
 }: Props) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightOverride ?? appNight;
   const isDisabled = disabled || loading;
   const secondary = tone === 'secondary';
   const backgroundColor =
@@ -52,7 +55,7 @@ export function PrimaryButton({
 
 const styles = StyleSheet.create({
   base: { ...controls.button, flexDirection: 'row', gap: 8 },
-  label: { ...controls.buttonText, flexShrink: 1, textAlign: 'center', fontFamily: typography.ui, color: colors.white },
+  label: { ...controls.buttonText, flexShrink: 1, textAlign: 'center', fontFamily: typography.ui },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
 });

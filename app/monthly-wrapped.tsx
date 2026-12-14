@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -48,11 +49,12 @@ import {
 import { captureShareImage, shareToInstagramOrSystem } from '@/src/services/share-room';
 import { supabase } from '@/src/services/supabase';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 
 const SLIDE_DURATION_MS = 6500;
 
 export default function MonthlyWrappedScreen() {
+  const { colors, darkTheme } = useAppTheme();
   const { month: monthParam } = useLocalSearchParams<{ month?: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();

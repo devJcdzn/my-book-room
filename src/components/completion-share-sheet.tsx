@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { useShareExport } from '@/src/hooks/use-share-export';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -17,28 +18,14 @@ import { RatingStars } from '@/src/components/book-rating';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { INK_PRESETS, shareCardPalette, swatchInk, type InkId } from '@/src/utils/share-card-palette';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book, BookCompletion } from '@/src/types/book';
 import { buildBookCelebrationPalette } from '@/src/utils/book-celebration-palette';
 import { displayReadingDate } from '@/src/utils/reading-days';
 
 const CARD_WIDTH = 320;
 const CARD_HEIGHT = (CARD_WIDTH * 16) / 9;
-
-type InkId = 'cover' | 'sage' | 'terracotta' | 'ocean' | 'honey';
-
-const INK_PRESETS: readonly {
-  id: InkId;
-  label: string;
-  light: string;
-  dark: string;
-}[] = [
-  { id: 'cover', label: 'Cor da capa', light: colors.sageDark, dark: darkTheme.selectionText },
-  { id: 'sage', label: 'Sálvia', light: '#5E6E54', dark: '#AEC4A2' },
-  { id: 'terracotta', label: 'Terracota', light: '#A6543C', dark: '#E29880' },
-  { id: 'ocean', label: 'Azul', light: '#3D6478', dark: '#92BDD2' },
-  { id: 'honey', label: 'Mel', light: '#966F2E', dark: '#E2BD78' },
-];
 
 export function CompletionShareSheet({
   book,
@@ -51,6 +38,8 @@ export function CompletionShareSheet({
   isNight: boolean;
   onClose: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const sheetHeight = Math.min(Math.round(height * 0.88), 720);
   const scale = Math.min(
@@ -69,12 +58,6 @@ export function CompletionShareSheet({
   const [coverState, setCoverState] = useState<{ uri: string; failed: boolean }>();
 
   const dark = tone === 'dark';
-  const cardBg = dark ? darkTheme.bg : colors.cream;
-  const cardSurface = dark ? darkTheme.surface : colors.paper;
-  const cardBorder = dark ? darkTheme.border : colors.lineSubtle;
-  const text = dark ? darkTheme.text : colors.ink;
-  const muted = dark ? darkTheme.textMuted : colors.muted;
-
   const coverPalette = useMemo(
     () => buildBookCelebrationPalette(book.dominantCoverColor ?? book.coverColor, dark),
     [book.coverColor, book.dominantCoverColor, dark],
@@ -84,11 +67,10 @@ export function CompletionShareSheet({
     [book.coverColor, book.dominantCoverColor],
   );
 
-  const accent = useMemo(() => {
-    if (inkId === 'cover') return coverPalette.accent;
-    const preset = INK_PRESETS.find((item) => item.id === inkId) ?? INK_PRESETS[1];
-    return dark ? preset.dark : preset.light;
-  }, [coverPalette.accent, dark, inkId]);
+  const { background: cardBg, surface: cardSurface, border: cardBorder, text, muted, accent } = useMemo(() => {
+    const preset = INK_PRESETS.find(item => item.id === inkId) ?? INK_PRESETS[0];
+    return shareCardPalette(dark, inkId === 'cover' ? coverPalette.accent : preset[tone]);
+  }, [coverPalette.accent, dark, inkId, tone]);
 
   const sheetSurface = isNight ? darkTheme.surface : colors.paper;
   const sheetSoft = isNight ? darkTheme.surfaceElevated : colors.softFill;
@@ -160,9 +142,9 @@ export function CompletionShareSheet({
                       ]}
                     >
                       {selected ? (
-                        <Ionicons name="checkmark" size={13} color={colors.white} accessible={false} />
+                        <Ionicons name="checkmark" size={13} color={swatchInk(dotColor)} accessible={false} />
                       ) : preset.id === 'cover' ? (
-                        <Ionicons name="book-outline" size={11} color={colors.white} accessible={false} />
+                        <Ionicons name="book-outline" size={11} color={swatchInk(dotColor)} accessible={false} />
                       ) : null}
                     </View>
                   </Pressable>
@@ -324,7 +306,7 @@ export function CompletionShareSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   content: {
     paddingTop: 4,
     alignItems: 'center',
@@ -482,4 +464,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-});
+}));

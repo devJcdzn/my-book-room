@@ -1,10 +1,13 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProfileAvatar } from '@/src/components/profile-avatar';
 import type { Profile } from '@/src/store/library-store';
-import { colors, darkTheme, typography } from '@/src/theme';
+import { typography } from '@/src/theme';
 
 export function ProfileSharePreview({ profile, isNight }: { profile: Profile; isNight: boolean }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { avatar: previewAvatar, name, bio, bioAttribution } = profile;
   const selection = isNight ? darkTheme.selection : colors.sageSoft;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
@@ -25,7 +28,7 @@ export function ProfileSharePreview({ profile, isNight }: { profile: Profile; is
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   previewArtwork: { position: 'absolute', width: 84, height: 96, right: -8, bottom: -4 },
   nightArtwork: { opacity: 0.75 },
   description: { color: colors.muted, fontFamily: typography.ui, fontSize: 14, lineHeight: 21 },
@@ -39,4 +42,4 @@ const styles = StyleSheet.create({
   nightDivider: { borderTopColor: darkTheme.border },
   nightText: { color: darkTheme.text },
   nightMuted: { color: darkTheme.textMuted },
-});
+}));

@@ -1,3 +1,5 @@
+import { useAppTheme } from '@/src/app-theme';
+import { profileIsDark, profilePalette, type ProfileTheme } from '@/src/profile-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
@@ -16,9 +18,8 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import { useLibraryStore } from '@/src/store/library-store';
 import { type Person, type Post, social, useCommunity, postRoom } from '@/src/services/community';
 import { supabase } from '@/src/services/supabase';
-import { colors, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
-import { getReadingControlsPalette, formatReadingDuration } from '@/src/utils/reading-session';
+import { radii, typography } from '@/src/theme';
+import { formatReadingDuration } from '@/src/utils/reading-session';
 import { hasCommonBook, type PublicBook } from '@/src/utils/community';
 import { ReadingEmptyState } from './reading-empty-state';
 import { CommunityAccess } from './community-access';
@@ -27,8 +28,8 @@ import { BookCover } from './book-cover';
 import { RatingStars } from './book-rating';
 
 export function useCommunityPalette() {
-  const night = resolveAmbience(useLibraryStore((s) => s.ambienceMode)) === 'night';
-  return { ...getReadingControlsPalette(night), night };
+  const { isNight: night, reading } = useAppTheme();
+  return { ...reading, night };
 }
 export function openCommunity(view: string, target?: string) {
   router.push({ pathname: '/community', params: { view, ...(target ? { target } : {}) } });
@@ -99,25 +100,28 @@ export function Identity({
   person,
   detail,
   heading = false,
+  edition = 'default',
   attribution,
 }: {
   person: Person;
   detail?: string;
   heading?: boolean;
+  edition?: ProfileTheme;
   attribution?: string;
 }) {
   const p = useCommunityPalette();
   const showPlus = hasPlusAccess(person.isPlus === true);
   const { uri, key } = useCommunityImage(person.id, person.avatar);
+  const palette = heading && edition ? profilePalette(edition) : undefined;
   const portraitView = (
     <View
       style={[
         styles.avatar,
         heading && { width: 72, height: 72, borderRadius: 36 },
-        { backgroundColor: p.selection, overflow: 'hidden' },
+        { backgroundColor: palette?.surface ?? p.selection, overflow: 'hidden' },
       ]}
     >
-      <Text style={{ color: p.accent, fontSize: heading ? 28 : 18 }}>{person.name.slice(0, 1)}</Text>
+      <Text style={{ color: palette?.accent ?? p.accent, fontSize: heading ? 28 : 18 }}>{person.name.slice(0, 1)}</Text>
       {uri && (
         <Image
           source={{ uri, cacheKey: key }}
@@ -128,17 +132,19 @@ export function Identity({
       )}
     </View>
   );
-  const { avatar, badge } = profileBadges(portraitView, showPlus, p.night, heading);
+  const night = profileIsDark(edition ?? 'default', p.night);
+  const { avatar, badge } = profileBadges(portraitView, showPlus, night, heading);
   if (heading)
     return (
       <ProfileCard
-        isNight={p.night}
+        isNight={night}
         name={person.name}
         username={person.handle}
         bio={person.bio}
         bioAttribution={attribution}
         avatar={avatar}
-        nameBadge={badge}
+        plus={showPlus}
+        edition={edition}
       />
     );
   return (
@@ -187,6 +193,7 @@ export function savePublicBook(book: PublicBook, status: 'reading' | 'want-to-re
 }
 
 export function BookRow({ book }: { book: PublicBook }) {
+  const { colors } = useAppTheme();
   const p = useCommunityPalette();
   const books = useLibraryStore((s) => s.books);
   const found = hasCommonBook(books, book);
@@ -279,7 +286,7 @@ function loadIcons() {
     Object.entries(menuIcons).map(async ([key, name]) => [key, await Ionicons.getImageSource(name, 24, 'black')]),
   ).then(Object.fromEntries));
 }
-function Options({ label, items }: { label: string; items: Option[] }) {
+function Options({ label, items, tint, night }: { night?: boolean; label: string; items: Option[]; tint?: string }) {
   const p = useCommunityPalette();
   const [icons, setIcons] = useState<Partial<Record<SymbolName, MenuAction['image']>>>({});
   useEffect(() => {
@@ -292,7 +299,8 @@ function Options({ label, items }: { label: string; items: Option[] }) {
   }, []);
   return (
     <MenuView
-      colorScheme={p.night ? 'dark' : 'light'}
+      style={styles.icon}
+      colorScheme={(night ?? p.night) ? 'dark' : 'light'}
       actions={items.map(({ text, style, icon }) => ({
         image: Platform.OS === 'android' ? (icons[icon] ?? undefined) : icon,
         imageColor: style === 'destructive' ? p.danger : undefined,
@@ -303,21 +311,24 @@ function Options({ label, items }: { label: string; items: Option[] }) {
       onPressAction={({ nativeEvent }) => items.find((x) => x.text === nativeEvent.event)?.onPress()}
     >
       <View accessible accessibilityLabel={label} accessibilityRole="button" style={styles.icon}>
-        <Ionicons name="ellipsis-horizontal" size={21} color={p.accent} />
+        <Ionicons name="ellipsis-horizontal" size={21} color={tint ?? p.accent} />
       </View>
     </MenuView>
   );
 }
 
 export function Like({
+  tint,
   liked,
   count,
   save,
 }: {
+  tint?: string;
   liked: boolean;
   count: number;
   save: (enabled: boolean) => Promise<void>;
 }) {
+  const { colors } = useAppTheme();
   const p = useCommunityPalette();
   const [pending, setPending] = useState<boolean>();
   const active = pending ?? liked;
@@ -354,11 +365,11 @@ export function Like({
       <Animated.View style={style}>
         <Ionicons
           name={active ? 'heart' : 'heart-outline'}
-          color={active ? colors.terracotta : p.accent}
+          color={active ? colors.terracotta : tint ?? p.accent}
           size={21}
         />
       </Animated.View>
-      <Text style={{ color: p.accent, fontVariant: ['tabular-nums'] }}>{total}</Text>
+      <Text style={{ color: tint ?? p.accent, fontVariant: ['tabular-nums'] }}>{total}</Text>
     </Pressable>
   );
 }
@@ -432,8 +443,8 @@ function PostOptions({ own, post, refresh }: { own: boolean; post: Post; refresh
   );
 }
 
-export function ReaderOptions({ id }: { id: string }) {
-  return <Options label="Opções do leitor" items={moderation(id, () => router.back())} />;
+export function ReaderOptions({ id, tint, night }: { id: string; tint?: string; night: boolean }) {
+  return <Options night={night} tint={tint} label="Opções do leitor" items={moderation(id, () => router.back())} />;
 }
 function shareRoom(onRefresh: () => void) {
   showAlert('Compartilhar cantinho?', 'Seu cantinho aparecerá no feed da comunidade.', [

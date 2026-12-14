@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { postStart } from '@/src/services/community';
 import { selectTourBook } from '@/src/components/onboarding-tour';
 import { persistBookScan, useBookScan } from '@/src/services/book-scan';
@@ -13,16 +14,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BookCover } from '@/src/components/book-cover';
 import { PrimaryButton } from '@/src/components/primary-button';
-import { resolveAmbience } from '@/src/types/ambience';
 import { bookCatalogClient } from '@/src/services/book-catalog';
 import { extractCoverColor } from '@/src/services/cover-color';
 import { deriveBookColor, useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { BookSearchResult } from '@/src/types/book';
 
 
-
 export default function AddBookScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const {
     from,
     scan,
@@ -91,8 +92,6 @@ export default function AddBookScreen() {
   const addOpenLibraryBook = useLibraryStore((state) => state.addOpenLibraryBook);
   const addCustomBook = useLibraryStore((state) => state.addCustomBook);
   const updateBookCoverColor = useLibraryStore((state) => state.updateBookCoverColor);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const inputStyle = (field: typeof focusedField) => [
     styles.input, isNight && styles.darkInput, focusedField === field && { borderColor: accent },
@@ -350,7 +349,7 @@ export default function AddBookScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { gap: 18, padding: 20, paddingBottom: 44 },
@@ -366,7 +365,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: colors.ink, fontFamily: typography.editorial, fontSize: 19 },
   fieldGroup: { gap: 7 },
   label: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  input: { ...controls.input, borderRadius: radii.medium, borderCurve: 'continuous', borderColor: colors.line, color: colors.ink, backgroundColor: colors.paper },
+  input: { ...controls.input, borderRadius: radii.medium, borderCurve: 'continuous', borderColor: colors.inputBorder, color: colors.ink, backgroundColor: colors.paper },
   darkInput: { color: darkTheme.text, borderColor: darkTheme.inputBorder, backgroundColor: darkTheme.inputBg },
   palette: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   swatch: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.full },
@@ -382,4 +381,4 @@ const styles = StyleSheet.create({
   destination: { color: colors.muted, fontSize: 13, textAlign: 'center' },
   darkTitle: { color: darkTheme.text },
   darkMuted: { color: darkTheme.textMuted },
-});
+}));

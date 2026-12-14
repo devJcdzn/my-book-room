@@ -1,5 +1,4 @@
 import { getReadingControlsPalette } from '@/src/utils/reading-session';
-import { colors, darkTheme } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 import { bookFaces } from '@/src/types/book-artwork';
 
@@ -128,8 +127,8 @@ export function hasScannedBookArtwork(
 export function buildBookCelebrationPalette(
   rawColor: string | undefined,
   isNight: boolean,
+  base = getReadingControlsPalette(isNight),
 ): BookCelebrationPalette {
-  const base = getReadingControlsPalette(isNight);
   const parsed = parseHex(rawColor) ?? parseHex('#6D7657')!;
   const hsl = rgbToHsl(parsed);
 
@@ -152,7 +151,7 @@ export function buildBookCelebrationPalette(
       sparkPrimary: accent,
       sparkSecondary,
       ribbon: rgbaFromHex(accent, 0.24),
-      stageBg: darkTheme.bg,
+      stageBg: base.background,
       stageSurface: base.surface,
       stageBorder: base.border,
       badgeBg: selectionBg,
@@ -180,14 +179,14 @@ export function buildBookCelebrationPalette(
     sparkSecondary,
     ribbon: rgbaFromHex(accent, 0.20),
     stageBg: base.background,
-    stageSurface: colors.paper,
+    stageSurface: base.surface,
     stageBorder: base.border,
     badgeBg: selectionBg,
     badgeText: accent,
     ink: base.text,
     muted: base.muted,
     actionBg: accent,
-    actionText: colors.paper,
+    actionText: base.actionText,
     selectionBg,
     isDarkStage: false,
   };

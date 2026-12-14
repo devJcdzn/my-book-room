@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { useShareExport } from '@/src/hooks/use-share-export';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -35,8 +36,7 @@ import {
   type JournalShareTimelineItem,
 } from '@/src/services/share-book-journal';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii } from '@/src/theme';
 import type { Book, ReadingSession } from '@/src/types/book';
 
 type AccordionSection = 'paper' | 'timeline' | 'entries';
@@ -74,10 +74,9 @@ export function ShareBookJournalModal({
   sessions: readonly ReadingSession[];
   onClose: () => void;
 }) {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const { width, height } = useWindowDimensions();
   const readerName = useLibraryStore((state) => state.profile.name);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
 
   const [toneOverride, setToneOverride] = useState<BookJournalShareTone | null>(null);
   const [accentId, setAccentId] = useState<BookJournalAccentId>('cover');

@@ -1,12 +1,11 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
-import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii } from '@/src/theme';
 
 const useSaveFeedback = create<{ current: { message: string; retry?: () => void; error?: boolean } | null }>(() => ({ current: null }));
 
@@ -19,9 +18,8 @@ export function showSaveFailure(message: string, retry?: () => void) {
 }
 
 export function SaveFeedback() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const current = useSaveFeedback(state => state.current);
-  const ambience = useLibraryStore(state => state.ambienceMode);
-  const isNight = resolveAmbience(ambience) === 'night';
   const insets = useSafeAreaInsets();
 
   useEffect(() => {

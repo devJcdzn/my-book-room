@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { resolveActiveLibraryPalette, type LibraryAppearance, type LibraryPaletteTokens } from '@/src/library-palette';
 import { type CollectionId, useLibraryStore } from '@/src/store/library-store';
-import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
 
 // This store is deliberately separate from the persisted library.
 export const useAppearanceEditor = create<{ collection?: CollectionId; draft: LibraryAppearance | null }>(() => ({ draft: null }));
@@ -33,7 +33,7 @@ export function useLibraryAppearance(): ResolvedLibraryAppearance {
     backgroundId, shelfStyleId, wallpaperId, lightingMode, adaptMode,
     lightsOn, fairyLights, shelfProps, themePresetId,
   };
-  const resolved = resolveActiveLibraryPalette(settings.backgroundId, resolveSceneAmbience(ambienceMode), settings);
+  const resolved = resolveActiveLibraryPalette(settings.backgroundId, resolveAmbience(ambienceMode), settings);
   const fairyLightsActive = settings.fairyLights || settings.wallpaperId === 'fairylights';
   const hasLightProp = settings.shelfProps.includes('candle') || settings.shelfProps.includes('lamp');
   const hasActivatableLights = fairyLightsActive || settings.wallpaperId === 'vignette' || hasLightProp;

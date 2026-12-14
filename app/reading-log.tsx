@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { TOUR } from '@/src/utils/onboarding';
 import { editSharedSession, postSession } from '@/src/services/community';
 import { useCollectionPurchases } from '@/src/services/collection-access';
@@ -23,8 +24,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { BookCover } from '@/src/components/book-cover';
@@ -32,13 +32,13 @@ import { getBookDetailsPalette } from '@/src/utils/book-details-palette';
 import {
   readingTimeLabel,
   formatReadingDuration,
-  getReadingControlsPalette,
 } from '@/src/utils/reading-session';
 
 const HOURS = Array.from({ length: 100 }, (_, index) => index);
 const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 
 export default function EditReadingSessionScreen() {
+  const { colors, isNight, reading: palette } = useAppTheme();
   const { sessionId, bookId, mode } = useLocalSearchParams<{
     sessionId?: string;
     bookId?: string;
@@ -53,9 +53,7 @@ export default function EditReadingSessionScreen() {
   const stackPages = width < 340 || fontScale > 1.4;
   const scroll = useRef<ScrollView>(null);
   const durationTop = useRef(0);
-  const isNight = resolveAmbience(state.ambienceMode) === 'night';
   const coverColor = session?.coverColor ?? book?.coverColor ?? colors.sageDark;
-  const palette = getReadingControlsPalette(isNight);
   const coverUrl = session?.coverUrl ?? book?.coverUrl;
   const title = session?.bookTitle ?? book?.title ?? 'Livro indisponível';
   const author = session?.bookAuthor ?? book?.author;
@@ -401,7 +399,7 @@ export default function EditReadingSessionScreen() {
                 <View
                   style={[
                     styles.dateField,
-                    { backgroundColor: palette.surface, borderColor: error && errorField === 'date' ? palette.danger : palette.border },
+                    { backgroundColor: palette.surface, borderColor: error && errorField === 'date' ? palette.danger : palette.inputBorder },
                   ]}
                 >
                   <Ionicons name="calendar-outline" color={palette.accent} size={20} />
@@ -586,7 +584,7 @@ export default function EditReadingSessionScreen() {
                             styles.input,
                             {
                               backgroundColor: palette.surface,
-                              borderColor: palette.border,
+                              borderColor: palette.inputBorder,
                               color: palette.text,
                             },
                           ]}
@@ -612,7 +610,7 @@ export default function EditReadingSessionScreen() {
                             styles.descriptionInput,
                             {
                               backgroundColor: palette.surface,
-                              borderColor: palette.border,
+                              borderColor: palette.inputBorder,
                               color: palette.text,
                             },
                           ]}

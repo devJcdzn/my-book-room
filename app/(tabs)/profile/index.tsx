@@ -1,3 +1,6 @@
+import { appTheme, AppThemeContext } from '@/src/app-theme';
+import { fitProfileBook, isGoldTheme, profileIsDark, profilePalette, profileThemes, themeNames, visibleTheme, type ProfileTheme } from '@/src/profile-theme';
+import { syncCommunity, useCommunity } from '@/src/services/community';
 import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import { StickerRewardsLink } from '@/src/components/sticker-picker';
 import { PROFILE_METRIC_TONES, ProfileShareSheet } from '@/src/components/profile-share-sheet';
@@ -14,14 +17,26 @@ import { BookshelfPlank } from '@/src/components/bookshelf-plank';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { useAuth } from '@/src/providers/auth-provider';
-import { profileBadges, ProfileCard, ProfileAvatar, useProfilePhoto } from '@/src/components/profile-avatar';
+import { EditionStats, profileBadges, ProfileCard, ProfileAvatar, useProfilePhoto } from '@/src/components/profile-avatar';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { router } from 'expo-router';
-import { useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { ActivityIndicator, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { resolveAmbience } from '@/src/types/ambience';
 import { bookThickness } from '@/src/types/book-artwork';
@@ -41,6 +56,29 @@ export default function ProfileScreen() {
   const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
   const profile = useLibraryStore((state) => state.profile);
   const { username, user, isLoading } = useAuth();
+  const [preview, setPreview] = useState<ProfileTheme>();
+  const [savingTheme, setSavingTheme] = useState(false);
+  const currentTheme = visibleTheme(profile.profileTheme, plus);
+  const editing = plus && !!preview;
+  const edition = editing ? preview : currentTheme;
+  const [saveFailed, setSaveFailed] = useState(false);
+  const applyTheme = async () => {
+    if (!preview || savingTheme || !plus) return;
+    const scope = useLibraryStore.persist.getOptions().name;
+    setSaveFailed(false);
+    setSavingTheme(true);
+    try {
+      if (user && useCommunity.getState().profile?.visible) await syncCommunity(undefined, preview);
+      if (scope === useLibraryStore.persist.getOptions().name) {
+        useLibraryStore.getState().updateProfile({ profileTheme: preview });
+      }
+      setPreview(undefined);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSavingTheme(false);
+    }
+  };
   const avatarPhoto = useProfilePhoto(profile.avatar);
   const banner = useProfilePhoto(profile.banner);
   const [photoSheet, setPhotoSheet] = useState<PhotoField>();
@@ -111,7 +149,8 @@ export default function ProfileScreen() {
   const completedBooks = books.filter((book) => book.status === 'completed').length;
   const totalPagesRead = books.reduce((sum, book) => sum + book.currentPage, 0);
   const noteCount = books.reduce((sum, book) => sum + (book.readingEntries?.length ?? 0), 0);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
+  const appearance = appTheme(edition, resolveAmbience(ambienceMode) === 'night');
+  const { colors, darkTheme, isNight } = appearance;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const selection = isNight ? darkTheme.selection : colors.sageSoft;
   const surface = isNight ? darkTheme.surface : colors.paper;
@@ -119,6 +158,9 @@ export default function ProfileScreen() {
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const line = isNight ? darkTheme.border : colors.line;
+  const controlsPalette = appearance.palette;
+  const control = controlsPalette && { backgroundColor: controlsPalette.surface, borderColor: controlsPalette.line };
+  const controlTint = controlsPalette?.accent ?? accent;
   const wrappedAvailability = useMonthlyWrappedAvailability();
   const hasNewWrapped = Boolean(
     wrappedAvailability.hasPreviousMonthWrapped &&
@@ -135,44 +177,51 @@ export default function ProfileScreen() {
   const activePhotoUri = activePhotoField === 'avatar' ? avatarPhoto.uri : banner.uri;
   const canRemoveActivePhoto = Boolean(activePhoto && activePhoto.source !== 'none');
 
-  const { avatar, badge } = profileBadges(
-    <ProfileAvatar avatar={profile.avatar} name={profile.name} fallbackColor={selection} fallbackTextColor={accent} />,
+  const { avatar } = profileBadges(
+    <ProfileAvatar avatar={profile.avatar} name={profile.name} fallbackColor={controlsPalette?.surface ?? selection} fallbackTextColor={controlTint} />,
     plus,
     isNight,
   );
 
-  return (
-    <>
-      <ProfilePage isNight={isNight} pages={totalPagesRead} completed={completedBooks} count={books.length}
-        secondaryCount={noteCount} favorites={favoriteBooks} onRemove={toggleFavoriteBook} onAction={handleOpenShare}
+  const page = (
+      <ProfilePage edition={edition} editing={editing} isNight={isNight} pages={totalPagesRead} completed={completedBooks} count={books.length}
+        secondaryCount={noteCount} favorites={favoriteBooks} onRemove={editing ? undefined : toggleFavoriteBook} onAction={handleOpenShare}
         onBook={book => book ? router.navigate({ pathname: '/book-progress', params: { bookId: book.id } })
           : plus ? setFavoritePickerOpen(true) : openPlus()}
         hero={<>
-          <Pressable accessibilityRole="button" accessibilityLabel="Opções do banner" onPress={() => openPhoto('banner')} style={StyleSheet.absoluteFill}>
+          <Pressable disabled={editing} accessibilityRole="button" accessibilityLabel="Opções do banner" onPress={() => openPhoto('banner')} style={StyleSheet.absoluteFill}>
             {banner.uri && <Image source={{ uri: banner.uri }} onError={banner.onError} contentFit="cover" style={StyleSheet.absoluteFill} />}
           </Pressable>
-          <View pointerEvents="box-none" style={styles.heroHeading}>
+          {!editing && <View pointerEvents="box-none" style={styles.heroHeading}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={banner.uri ? 'Editar capa do perfil' : 'Adicionar capa do perfil'}
+              accessibilityLabel={plus ? 'Personalizar perfil e tema do app' : banner.uri ? 'Editar capa do perfil' : 'Adicionar capa do perfil'}
               accessibilityState={{ busy: photoBusy === 'banner', disabled: Boolean(photoBusy) }}
               disabled={Boolean(photoBusy)}
-              onPress={() => openPhoto('banner')}
+              onPress={() => {
+                setSaveFailed(false);
+                if (plus) {
+                  if (Platform.OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setPreview(currentTheme);
+                } else {
+                  openPhoto('banner');
+                }
+              }}
               style={({ pressed }) => [
                 styles.bannerBadge,
-                { backgroundColor: surface, borderColor: line },
+                control ?? { backgroundColor: surface, borderColor: line },
                 pressed && styles.pressed,
               ]}
             >
               {photoBusy === 'banner' ? (
                 <>
-                  <ActivityIndicator size="small" color={accent} />
-                  <Text style={[styles.bannerBadgeLabel, { color: accent }]}>Abrindo…</Text>
+                  <ActivityIndicator size="small" color={controlTint} />
+                  <Text style={[styles.bannerBadgeLabel, { color: controlTint }]}>Abrindo…</Text>
                 </>
               ) : (
                 <>
-                  <Ionicons name="camera-outline" size={16} color={accent} accessible={false} />
-                  {!banner.uri && <Text style={[styles.bannerBadgeLabel, { color: muted }]}>Capa</Text>}
+                  <Ionicons name={plus ? 'brush-outline' : 'camera-outline'} size={18} color={controlTint} accessible={false} />
+                  {!plus && !banner.uri && <Text style={[styles.bannerBadgeLabel, { color: muted }]}>Capa</Text>}
                 </>
               )}
             </Pressable>
@@ -185,16 +234,16 @@ export default function ProfileScreen() {
                   if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                   router.push({ pathname: '/community', params: { view: 'notifications' } });
                 }}
-                style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, control, pressed && styles.pressed]}
               >
-                <Ionicons name="notifications-outline" size={22} color={accent} accessible={false} />
+                <Ionicons name="notifications-outline" size={22} color={controlTint} accessible={false} />
                 {hasNewWrapped ? (
                   <View
                     style={[
                       styles.noticeDot,
                       {
-                        backgroundColor: isNight ? darkTheme.accent : colors.terracotta,
-                        borderColor: surface,
+                        backgroundColor: controlsPalette?.accent ?? (isNight ? darkTheme.accent : colors.terracotta),
+                        borderColor: controlsPalette?.surface ?? surface,
                       },
                     ]}
                   />
@@ -204,16 +253,16 @@ export default function ProfileScreen() {
                 accessibilityLabel="Configurações"
                 accessibilityRole="button"
                 onPress={() => router.navigate('/settings')}
-                style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.gearButton, isNight && styles.nightCard, control, pressed && styles.pressed]}
               >
-                <Ionicons name="settings-outline" size={23} color={accent} accessible={false} />
+                <Ionicons name="settings-outline" size={23} color={controlTint} accessible={false} />
               </Pressable>
             </View>
-          </View>
+          </View>}
         </>}
         identity={(
-          <ProfileCard isNight={isNight} name={profile.name} username={username} bio={profile.bio}
-            bioAttribution={profile.bioAttribution} nameBadge={badge} avatar={(
+          <ProfileCard edition={edition} isNight={isNight} name={profile.name} username={username} bio={profile.bio}
+            bioAttribution={profile.bioAttribution} plus={plus} avatar={editing ? avatar : (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Opções da foto de perfil"
@@ -225,20 +274,20 @@ export default function ProfileScreen() {
                 {avatar}
                 {photoBusy === 'avatar' ? (
                   <View pointerEvents="none" style={[styles.avatarLoadingOverlay, { backgroundColor: isNight ? 'rgba(36, 33, 31, 0.56)' : 'rgba(250, 245, 238, 0.64)' }]}>
-                    <ActivityIndicator size="small" color={accent} />
+                    <ActivityIndicator size="small" color={controlTint} />
                   </View>
                 ) : null}
-                <View pointerEvents="none" style={[styles.avatarBadge, { backgroundColor: surface, borderColor: line }]}>
+                <View pointerEvents="none" style={[styles.avatarBadge, control ?? { backgroundColor: surface, borderColor: line }]}>
                   {photoBusy === 'avatar' ? (
-                    <ActivityIndicator size="small" color={accent} style={{ transform: [{ scale: 0.65 }] }} />
+                    <ActivityIndicator size="small" color={controlTint} style={{ transform: [{ scale: 0.65 }] }} />
                   ) : (
-                    <Ionicons name="camera" size={12} color={accent} />
+                    <Ionicons name="camera" size={12} color={controlTint} />
                   )}
                 </View>
               </Pressable>
-            )} action={(
-              <Pressable accessibilityLabel="Editar perfil" accessibilityRole="button" onPress={() => router.navigate('/edit-profile')} style={({ pressed }) => [styles.editButton, isNight && styles.editButtonNight, pressed && styles.pressed]}>
-                <Ionicons name="pencil-outline" size={20} color={accent} />
+            )} action={!editing && (
+              <Pressable accessibilityLabel="Editar perfil" accessibilityRole="button" onPress={() => router.navigate('/edit-profile')} style={({ pressed }) => [styles.editButton, isNight && styles.editButtonNight, control, pressed && styles.pressed]}>
+                <Ionicons name="pencil-outline" size={20} color={controlTint} />
               </Pressable>
             )} />
         )}
@@ -250,23 +299,35 @@ export default function ProfileScreen() {
                   onPress={openPlus}
                   style={({ pressed }) => [styles.plusPill, { backgroundColor: selection }, pressed && styles.pressed]}
                 >
-                  <Ionicons name="sparkles" size={11} color={accent} accessible={false} />
-                  <Text style={[styles.plusPillText, { color: accent }]}>Nookly+</Text>
+                  <Ionicons name="sparkles" size={11} color={controlTint} accessible={false} />
+                  <Text style={[styles.plusPillText, { color: controlTint }]}>Nookly+</Text>
                 </Pressable>
               ) : (
-                <View style={[styles.countPill, { backgroundColor: softSurface }]}>
-                  <Text style={[styles.countPillText, { color: muted }]}>{favoriteBooks.length}/3</Text>
+                <View style={[styles.countPill, control ?? { backgroundColor: softSurface }]}>
+                  <Text style={[styles.countPillText, { color: controlsPalette?.ink ?? muted }]}>{favoriteBooks.length}/3</Text>
                 </View>
               )}
         </>}
       >
         <DiscoveryTip area="profile" night={isNight}>{'Edite seu perfil e escolha quem pode visitar sua sala. ' + (plus ? 'Destaque até três livros no perfil.' : 'Com o Nookly+, destaque até três livros no perfil.')}</DiscoveryTip>
           {!user && <AuthActions isNight={isNight} accentColor={accent} />}
-          <StickerRewardsLink isNight={isNight}/>
+          <StickerRewardsLink isNight={isNight} palette={controlsPalette} />
       </ProfilePage>
+  );
 
+  if (editing) return (
+    <ThemePreview edition={edition} current={currentTheme} isNight={isNight} busy={savingTheme} failed={saveFailed}
+      onChange={id => { setSaveFailed(false); setPreview(id); }} onClose={() => setPreview(undefined)} onApply={applyTheme}>
+      <AppThemeContext.Provider value={appearance}>{page}</AppThemeContext.Provider>
+    </ThemePreview>
+  );
+
+  return (
+    <>
+      {page}
       <ProfileShareSheet
         visible={shareSheetOpen}
+        edition={currentTheme}
         isNight={isNight}
         profile={profile}
         username={username}
@@ -387,8 +448,286 @@ export default function ProfileScreen() {
 
 type DisplayBook = Pick<Book, 'id' | 'title' | 'totalPages' | 'coverUrl' | 'coverColor' | 'dominantCoverColor' | 'artwork'>;
 
-export function ProfilePage({ isNight, hero, identity, interactions, children, pages, completed, count, secondaryCount, favorites, badge, onBook, onRemove, onAction, visiting = false }: {
+function ThemePreview({ edition, current, isNight, busy, failed, onChange, onClose, onApply, children }: {
+  edition: ProfileTheme;
+  current: ProfileTheme;
   isNight: boolean;
+  busy: boolean;
+  failed: boolean;
+  onChange: (id: ProfileTheme) => void;
+  onClose: () => void;
+  onApply: () => void;
+  children: React.ReactNode;
+}) {
+  const { bottom } = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const palette = profilePalette(edition);
+  const darkPreview = profileIsDark(edition, isNight);
+
+  // Neutral high-contrast Nookly sheet so it NEVER camouflages into the previewed theme
+  const sheetBg = darkPreview ? '#1E1B18' : colors.paper;
+  const sheetBorder = darkPreview ? 'rgba(255, 246, 232, 0.16)' : 'rgba(50, 37, 31, 0.14)';
+  const sheetInk = darkPreview ? darkTheme.text : colors.ink;
+  const sheetMuted = darkPreview ? darkTheme.textMuted : colors.muted;
+  const sheetSoft = darkPreview ? '#2B2622' : colors.softFill;
+  const sheetAccent = palette?.accent ?? (darkPreview ? darkTheme.selectionText : colors.sageDark);
+  const primaryBg = darkPreview ? darkTheme.primary : colors.ink;
+  const primaryText = darkPreview ? darkTheme.actionText : colors.paper;
+  const dangerColor = darkPreview ? darkTheme.danger : colors.danger;
+
+  const sheetSlide = useSharedValue(reducedMotion ? 0 : 120);
+  const sheetOpacity = useSharedValue(reducedMotion ? 1 : 0);
+  const swatchScrollRef = useRef<ScrollView>(null);
+  const [scrollState, setScrollState] = useState({ canLeft: false, canRight: profileThemes.length > 3 });
+  const { width: viewportWidth } = useWindowDimensions();
+
+  useEffect(() => {
+    if (reducedMotion) {
+      sheetSlide.set(0);
+      sheetOpacity.set(1);
+      return;
+    }
+    sheetSlide.set(120);
+    sheetOpacity.set(0);
+    sheetOpacity.set(withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }));
+    sheetSlide.set(
+      withSpring(0, {
+        damping: 18,
+        stiffness: 220,
+        mass: 0.78,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [reducedMotion, sheetOpacity, sheetSlide]);
+
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: sheetOpacity.get(),
+    transform: [{ translateY: sheetSlide.get() }],
+  }));
+
+  const index = profileThemes.indexOf(edition);
+
+  // Keep the active swatch centered when navigating via swipe or initial open
+  useEffect(() => {
+    const stride = 88 + 12;
+    const targetX = Math.max(0, index * stride - (viewportWidth - 88) / 2 + 20);
+    swatchScrollRef.current?.scrollTo({ x: targetX, animated: !reducedMotion });
+  }, [index, reducedMotion, viewportWidth]);
+
+  const selectTheme = (next: ProfileTheme) => {
+    if (busy || next === edition) return;
+    if (Platform.OS === 'ios') void Haptics.selectionAsync();
+    onChange(next);
+  };
+  const move = (step: number) => {
+    selectTheme(profileThemes[(index + step + profileThemes.length) % profileThemes.length]);
+  };
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, { dx, dy }) => !busy && Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 2,
+    onPanResponderRelease: (_, { dx }) => { if (Math.abs(dx) > 40) move(dx < 0 ? 1 : -1); },
+  });
+  const isCurrent = current === edition;
+  const disabled = busy || isCurrent;
+  const fadeTransparent = darkPreview ? 'rgba(30, 27, 24, 0)' : 'rgba(255, 253, 249, 0)';
+
+  return (
+    <Modal animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}>
+      <View style={{ flex: 1, backgroundColor: palette?.bg ?? (isNight ? darkTheme.bg : colors.cream) }}>
+        {/* Swipe handler scoped strictly to the preview area so the sheet's horizontal ScrollView never conflicts */}
+        <View style={{ flex: 1 }} {...swipe.panHandlers}>
+          {children}
+        </View>
+
+        <Animated.View
+          style={[
+            styles.themePicker,
+            {
+              backgroundColor: sheetBg,
+              borderTopColor: sheetBorder,
+              paddingBottom: Math.max(18, bottom + 10),
+            },
+            sheetAnimatedStyle,
+          ]}
+        >
+          <View style={[styles.themeHandle, { backgroundColor: sheetBorder }]} />
+
+          <View style={styles.themeSheetHeader}>
+            <View style={styles.themeSheetTitleCol}>
+              <Text style={[styles.themeSheetTitle, { color: sheetInk }]}>Tema do app</Text>
+              <Text
+                numberOfLines={1}
+                accessibilityLiveRegion="polite"
+                style={[styles.themeSheetSubtitle, { color: isCurrent ? sheetMuted : sheetAccent }]}
+              >
+                {themeNames[edition]}{isCurrent ? ' · em uso' : ''} · {index + 1} de {profileThemes.length}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Fechar prévia de tema"
+              disabled={busy}
+              hitSlop={8}
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.themeCloseBtn,
+                { backgroundColor: sheetSoft },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="close" size={18} color={sheetInk} accessible={false} />
+            </Pressable>
+          </View>
+
+          <View style={styles.swatchRailWrap}>
+            <ScrollView
+              ref={swatchScrollRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={32}
+              onScroll={({ nativeEvent }) => {
+                const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+                const canLeft = contentOffset.x > 8;
+                const canRight = contentOffset.x + layoutMeasurement.width < contentSize.width - 8;
+                setScrollState((prev) =>
+                  prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight },
+                );
+              }}
+              onContentSizeChange={(contentWidth) => {
+                setScrollState((prev) => ({
+                  ...prev,
+                  canRight: contentWidth > viewportWidth + 8,
+                }));
+              }}
+              contentContainerStyle={styles.swatchStrip}
+            >
+              {profileThemes.map((id) => {
+                const p = profilePalette(id);
+                const swatchBg = p?.bg ?? (isNight ? darkTheme.bg : colors.cream);
+                const swatchSurface = p?.surface ?? (isNight ? darkTheme.surface : colors.paper);
+                const swatchAccent = p?.accent ?? (isNight ? darkTheme.selectionText : colors.sageDark);
+                const swatchInk = p?.ink ?? (isNight ? darkTheme.text : colors.ink);
+                const selected = id === edition;
+                const saved = id === current;
+
+                return (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected, disabled: busy }}
+                    accessibilityLabel={`${themeNames[id]}${saved ? ', tema atual' : ''}`}
+                    disabled={busy}
+                    onPress={() => selectTheme(id)}
+                    style={({ pressed }) => [styles.swatchItem, pressed && styles.pressed]}
+                  >
+                    <View
+                      style={[
+                        styles.swatchCard,
+                        {
+                          backgroundColor: swatchBg,
+                          borderColor: selected ? sheetAccent : sheetBorder,
+                          borderWidth: selected ? 2 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.swatchMiniPanel, { backgroundColor: swatchSurface }]}>
+                        <View style={[styles.swatchLineLg, { backgroundColor: swatchInk }]} />
+                        <View style={[styles.swatchLineSm, { backgroundColor: swatchAccent }]} />
+                      </View>
+                      {saved ? (
+                        <View style={[styles.swatchSavedBadge, { backgroundColor: swatchAccent }]}>
+                          <Ionicons name="checkmark" size={9} color={swatchBg} accessible={false} />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.swatchLabel,
+                        { color: selected ? sheetInk : sheetMuted },
+                        selected && styles.swatchLabelSelected,
+                      ]}
+                    >
+                      {themeNames[id]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* Soft edge fades signaling horizontal scrollability */}
+            {scrollState.canLeft ? (
+              <View pointerEvents="none" style={[styles.swatchEdgeFade, styles.swatchEdgeLeft]}>
+                <Canvas style={StyleSheet.absoluteFill}>
+                  <Rect x={0} y={0} width={28} height={82}>
+                    <LinearGradient start={vec(0, 0)} end={vec(28, 0)} colors={[sheetBg, fadeTransparent]} />
+                  </Rect>
+                </Canvas>
+              </View>
+            ) : null}
+            {scrollState.canRight ? (
+              <View pointerEvents="none" style={[styles.swatchEdgeFade, styles.swatchEdgeRight]}>
+                <Canvas style={StyleSheet.absoluteFill}>
+                  <Rect x={0} y={0} width={36} height={82}>
+                    <LinearGradient start={vec(0, 0)} end={vec(36, 0)} colors={[fadeTransparent, sheetBg]} />
+                  </Rect>
+                </Canvas>
+              </View>
+            ) : null}
+          </View>
+
+          {failed ? (
+            <Text accessibilityRole="alert" style={[styles.themeError, { color: dangerColor }]}>
+              Tema não salvo. Confira a conexão e tente de novo.
+            </Text>
+          ) : null}
+
+          <View style={styles.themeActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={onClose}
+              style={({ pressed }) => [styles.themeCancelBtn, pressed && styles.pressed]}
+            >
+              <Text style={[styles.themeCancelLabel, { color: sheetMuted }]}>Cancelar</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              disabled={disabled}
+              onPress={onApply}
+              accessibilityState={{ disabled, busy }}
+              style={({ pressed }) => [
+                styles.themeApplyBtn,
+                {
+                  backgroundColor: disabled ? sheetSoft : primaryBg,
+                },
+                pressed && !disabled && styles.pressed,
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color={primaryText} />
+              ) : (
+                <Text
+                  style={[
+                    styles.themeApplyLabel,
+                    { color: disabled ? sheetMuted : primaryText },
+                  ]}
+                >
+                  {isCurrent ? 'Tema atual' : 'Aplicar ao app'}
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+export function ProfilePage({ edition = 'default', editing = false, isNight, hero, identity, interactions, children, pages, completed, count, secondaryCount, favorites, badge, onBook, onRemove, onAction, visiting = false }: {
+  isNight: boolean;
+  edition?: ProfileTheme;
+  editing?: boolean;
   hero: React.ReactNode;
   identity: React.ReactNode;
   interactions?: React.ReactNode;
@@ -405,7 +744,7 @@ export function ProfilePage({ isNight, hero, identity, interactions, children, p
   visiting?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
   const cta = visiting ? 'Visitar cantinho' : 'Compartilhar perfil';
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const selection = isNight ? darkTheme.selection : colors.sageSoft;
@@ -414,21 +753,39 @@ export function ProfilePage({ isNight, hero, identity, interactions, children, p
   const ink = isNight ? darkTheme.text : colors.ink;
   const border = isNight ? darkTheme.border : colors.lineSubtle;
   const line = isNight ? darkTheme.border : colors.line;
-  const pageBackground = isNight ? darkTheme.bg : colors.cream;
+  const palette = profilePalette(edition);
+  const gold = isGoldTheme(edition);
+  const notebook = edition === 'notebook';
+  const night = edition === 'night';
+  const focused = useIsFocused();
+  const pageBackground = palette?.bg ?? (isNight ? darkTheme.bg : colors.cream);
+  const stats = [
+    [gold || notebook ? 'Páginas lidas' : 'Páginas', pages], ['Concluídos', completed], ['Acervo', count],
+    [visiting ? 'Seguidores' : 'Memórias', secondaryCount],
+  ] as const;
   return (
       <ScrollView
+        key={editing ? edition : 'profile'}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + (visiting ? 24 : 96) }}
+        contentContainerStyle={{ paddingBottom: editing ? 24 : Math.max(insets.bottom, 12) + (visiting ? 24 : 96) }}
         showsVerticalScrollIndicator={false}
         style={[styles.screen, { backgroundColor: pageBackground }]}
       >
-        <View style={[styles.hero, { backgroundColor: isNight ? darkTheme.inputBg : colors.softFill, paddingTop: visiting ? insets.top + 8 : 18 }]}>
+        {focused && (editing || visiting || isNight) && <StatusBar style={profileIsDark(edition, isNight) ? 'light' : 'dark'} />}
+        <View
+          pointerEvents={editing ? 'none' : 'auto'}
+          accessibilityElementsHidden={editing}
+          importantForAccessibility={editing ? 'no-hide-descendants' : 'auto'}
+        >
+        <View style={[styles.hero, { backgroundColor: palette?.surface ?? (isNight ? darkTheme.inputBg : colors.softFill), minHeight: (notebook || edition === 'bound' ? 135 : palette ? 156 : 180) + (visiting || editing ? insets.top : 0), paddingTop: visiting ? insets.top + 8 : 18 + (editing ? insets.top : 0) }]}>
           {hero}
         </View>
-        <View style={styles.body}>
+        <View style={[styles.body, edition === 'bound' && { gap: 12 }]}>
           {identity}
           {interactions}
-          <View style={styles.journeySection}>
+          {palette ? (
+            <EditionStats edition={edition} palette={palette} stats={stats} large={fontScale > 1.2 || width < 355} />
+          ) : <View style={styles.journeySection}>
             <View style={styles.journeyCard}>
               <View style={[styles.pagesCard, { backgroundColor: selection }]}>
                 <View style={[styles.pagesIcon, { backgroundColor: surface }]}>
@@ -468,44 +825,52 @@ export function ProfilePage({ isNight, hero, identity, interactions, children, p
                 />
               </View>
             </View>
-          </View>
+          </View>}
 
-          {(!visiting || favorites.length > 0) && <View style={[styles.favoritesCard, { backgroundColor: surface, borderColor: border }]}>
+          {(!visiting || favorites.length > 0) && <View style={[styles.favoritesCard, { backgroundColor: palette?.bg ?? surface, borderColor: palette?.line ?? border }, palette && { borderWidth: 0, padding: 0, paddingBottom: 10, gap: gold ? 8 : 14 }]}>
             <View style={styles.favoritesHeader}>
               <View style={styles.journeyHeadingCopy}>
-                <Text style={[styles.sectionTitle, isNight && styles.darkTitle]}>Vitrine literária</Text>
-                <Text style={[styles.sectionDescription, isNight && styles.darkMutedText]}>
+                <Text style={[styles.sectionTitle, isNight && styles.darkTitle, palette && { color: palette.accent, textAlign: night || gold ? 'center' : 'left', fontSize: gold ? 20 : 23 }]}>Vitrine literária</Text>
+                {!palette && <Text style={[styles.sectionDescription, isNight && styles.darkMutedText]}>
                   {visiting ? 'Seleção especial desta biblioteca.' : 'Escolha até três livros para sua vitrine.'}
-                </Text>
+                </Text>}
               </View>
               {badge}
             </View>
 
             <View style={styles.favoriteShelfStage}>
-              <View style={styles.favoriteSlots}>
+              <View style={[styles.favoriteSlots, palette && { justifyContent: notebook ? 'flex-start' : 'center', minHeight: 0, gap: night ? 16 : 10, paddingTop: night ? 8 : 0 }]}>
                 {Array.from({ length: 3 }, (_, index) => {
                   const book = favorites[index];
+                  if (palette && !book && visiting) return null;
                   if (visiting && !book) return <View key={index} style={styles.favoriteSlotWrap} />;
                   return (
                     <FavoriteShelfSlot
                       key={book?.id ?? `slot-${index}`}
                       book={book}
                       index={index}
+                      edition={edition}
+                      total={favorites.length}
+                      slots={palette && visiting ? favorites.length : 3}
                       isNight={isNight}
-                      accent={accent}
-                      surface={surface}
-                      softSurface={softSurface}
-                      line={line}
-                      ink={ink}
+                      accent={palette?.accent ?? accent}
+                      surface={palette?.surface ?? surface}
+                      softSurface={palette?.surface ?? softSurface}
+                      line={palette?.line ?? line}
+                      ink={palette?.ink ?? ink}
                       onPress={() => onBook(book)}
                       onRemove={book && onRemove ? () => onRemove(book.id) : undefined}
                     />
                   );
                 })}
               </View>
-              <View style={styles.favoriteShelf}>
+              {!palette && <View style={styles.favoriteShelf}>
                 <BookshelfPlank isNight={isNight} size="compact" />
-              </View>
+              </View>}
+              {edition === 'bound' && <View style={styles.favoriteShelf}>
+                <BookshelfPlank isNight size="compact" shelfStyleId="walnut" showFairyLights={false} />
+              </View>}
+              {gold && <View style={{ height: 1, marginHorizontal: 16, backgroundColor: palette?.line }} />}
             </View>
           </View>}
           {children}
@@ -515,25 +880,26 @@ export function ProfilePage({ isNight, hero, identity, interactions, children, p
             accessibilityLabel={cta}
             accessibilityRole="button"
             onPress={onAction}
-            style={({ pressed }) => [styles.shareCard, isNight && styles.shareCardNight, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.shareCard, isNight && styles.shareCardNight, palette && { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.line }, pressed && styles.pressed]}
           >
             <View pointerEvents="none" style={styles.shareArtwork}>
               <Image source={require('@/assets/images/profile-share-art.webp')} contentFit="contain" style={styles.shareImage} />
             </View>
             <View style={styles.shareTextWrap}>
-              <Text style={styles.shareTitle}>{cta}</Text>
-              <Text style={styles.shareSubtitle}>
+              <Text style={[styles.shareTitle, palette && { color: palette.accent }]}>{cta}</Text>
+              <Text style={[styles.shareSubtitle, palette && { color: palette.ink }]}>
                 {visiting
                   ? (count == null ? 'Conheça a sala em 3D.' : 'Conheça a sala e a biblioteca.')
                   : 'Imagem do perfil ou publicação no feed.'}
               </Text>
             </View>
-            <View style={styles.shareArrow}>
-              <Ionicons color={colors.paper} name="chevron-forward" size={22} />
+            <View style={[styles.shareArrow, palette && { backgroundColor: palette.accent }]}>
+              <Ionicons color={palette?.bg ?? colors.paper} name="chevron-forward" size={22} />
             </View>
           </Pressable>
 
-          <Text style={[styles.footer, isNight && styles.darkMutedText]}>Nookly · Sua biblioteca, no seu ritmo</Text>
+          <Text style={[styles.footer, isNight && styles.darkMutedText, palette && { color: palette.muted }]}>Nookly · Sua biblioteca, no seu ritmo</Text>
+        </View>
         </View>
       </ScrollView>
   );
@@ -544,6 +910,7 @@ const FAVORITE_COVER_WIDTH = 88;
 const FAVORITE_SPINE_HEIGHT = 138;
 
 function FavoriteShelfSlot({
+  edition, total, slots,
   book,
   index,
   isNight,
@@ -555,6 +922,9 @@ function FavoriteShelfSlot({
   onPress,
   onRemove,
 }: {
+  edition: ProfileTheme;
+  total: number;
+  slots: number;
   book?: DisplayBook;
   index: number;
   isNight: boolean;
@@ -566,6 +936,15 @@ function FavoriteShelfSlot({
   onPress: () => void;
   onRemove?: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const fan = edition === 'night';
+  const compact = edition === 'notebook';
+  const themed = edition !== 'default';
+  const available = Math.min(width, 600) - (themed ? 52 : 90) - (slots - 1) * (fan ? 16 : 10);
+  const slotWidth = Math.max(44, Math.min(compact ? 76 : 110, available / slots));
+  const maxHeight = compact ? 104 : edition === 'bound' ? 110 : fan || isGoldTheme(edition) ? 118 : FAVORITE_COVER_HEIGHT;
+  const slot = themed ? { width: slotWidth, alignItems: 'center' as const, justifyContent: 'flex-end' as const,
+    transform: [{ rotate: fan && book ? `${(index - (total - 1) / 2) * 8}deg` : '0deg' }] } : styles.favoriteSlotWrap;
   const spineUri = useBookCoverUri(book, 'spine');
   const coverUri = useBookCoverUri(book, 'cover');
   const [spineSize, setSpineSize] = useState<{ uri: string; width: number; height: number }>();
@@ -573,13 +952,13 @@ function FavoriteShelfSlot({
 
   if (!book) {
     return (
-      <View style={styles.favoriteSlotWrap}>
+      <View style={slot}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Adicionar livro ${index + 1} à vitrine literária`}
           onPress={onPress}
           style={({ pressed }) => [
-            styles.favoriteEmptySlot,
+            styles.favoriteEmptySlot, themed && { width: Math.min(slotWidth, maxHeight * 2 / 3), height: maxHeight, marginBottom: compact ? 40 : 0 },
             { borderColor: line, backgroundColor: softSurface },
             pressed && styles.pressed,
           ]}
@@ -595,16 +974,15 @@ function FavoriteShelfSlot({
   const hasCustomCover = Boolean(book.artwork?.faces.cover);
   const showingSpineOnly = Boolean(spineUri && !coverUri && !hasCustomCover);
   const loadedSpine = spineSize?.uri === spineUri ? spineSize : undefined;
-  const spineRatio = loadedSpine ? loadedSpine.width / loadedSpine.height : bookThickness(book.totalPages);
+  const spineRatio = loadedSpine ? loadedSpine.width / loadedSpine.height : book.artwork?.thickness ?? bookThickness(book.totalPages);
   const spineOnlyWidth = Math.min(54, Math.max(22, FAVORITE_SPINE_HEIGHT * spineRatio));
-  const pairedSpineWidth = Math.min(24, Math.max(11, FAVORITE_COVER_HEIGHT * spineRatio));
-  const coverKey = book.artwork?.faces.cover?.version ?? book.coverUrl;
-  const dynamicCoverWidth = coverAspect && coverAspect.key === coverKey
-    ? Math.min(98, Math.max(72, FAVORITE_COVER_HEIGHT * coverAspect.ratio))
-    : FAVORITE_COVER_WIDTH;
+  const coverKey = coverUri ?? book.artwork?.faces.cover?.version ?? book.coverUrl;
+  const aspect = coverAspect && coverAspect.key === coverKey
+    ? coverAspect.ratio : book.artwork?.aspect || FAVORITE_COVER_WIDTH / FAVORITE_COVER_HEIGHT;
+  const { height, coverWidth, spineWidth } = fitProfileBook(slotWidth, maxHeight, aspect, spineUri ? spineRatio : 0);
 
   return (
-    <View style={styles.favoriteSlotWrap}>
+    <View style={slot}>
       <View style={styles.favoriteBookAnchor}>
         <Pressable
           accessibilityRole="button"
@@ -631,14 +1009,14 @@ function FavoriteShelfSlot({
                     setSpineSize({ uri: spineUri, width: source.width, height: source.height });
                   }
                 }}
-                style={[styles.favoriteSpineOnly, { width: spineOnlyWidth, height: FAVORITE_SPINE_HEIGHT }]}
+                style={[styles.favoriteSpineOnly, { width: Math.min(slotWidth, spineOnlyWidth), height: themed ? maxHeight : FAVORITE_SPINE_HEIGHT }]}
               />
               <View pointerEvents="none" style={[styles.favoriteBookRim, styles.favoriteSpineRim]} />
             </View>
           ) : (
             <View style={styles.favoritePairedBook}>
               {spineUri ? (
-                <View style={[styles.favoritePairedSpineWrap, { width: pairedSpineWidth, height: FAVORITE_COVER_HEIGHT }]}>
+                <View style={[styles.favoritePairedSpineWrap, { width: spineWidth, height }]}>
                   <Image
                     source={spineUri}
                     recyclingKey={spineUri}
@@ -665,7 +1043,7 @@ function FavoriteShelfSlot({
                   coverUrl={book.coverUrl}
                   artwork={book.artwork}
                   onImageAspect={ratio => setCoverAspect({ key: coverKey, ratio })}
-                  style={[styles.favoriteCover, { width: dynamicCoverWidth, height: FAVORITE_COVER_HEIGHT }]}
+                  style={[styles.favoriteCover, { width: coverWidth, height }]}
                 >
                   {!coverUri && (
                     <Text numberOfLines={3} style={styles.favoriteFallbackTitle}>
@@ -689,7 +1067,7 @@ function FavoriteShelfSlot({
               styles.removeFavorite,
               {
                 backgroundColor: surface,
-                borderColor: isNight ? darkTheme.border : colors.line,
+                borderColor: line,
               },
             ]}
           >
@@ -697,6 +1075,7 @@ function FavoriteShelfSlot({
           </Pressable>
         ) : null}
       </View>
+      {compact && <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, height: 32, marginTop: 8, textAlign: 'center', color: ink }}>{book.title}</Text>}
     </View>
   );
 }
@@ -875,6 +1254,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   favoriteEmptySlot: {
+    maxWidth: '100%',
     width: FAVORITE_COVER_WIDTH,
     height: FAVORITE_COVER_HEIGHT,
     borderRadius: 6,
@@ -1079,12 +1459,156 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   screen: { flex: 1 },
-  hero: { minHeight: 142, paddingBottom: 60, paddingHorizontal: 20 },
+  themePicker: {
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 14,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderCurve: 'continuous',
+    boxShadow: '0px -14px 36px rgba(0, 0, 0, 0.34)',
+  },
+  themeHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+  },
+  themeSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  themeSheetTitleCol: {
+    flex: 1,
+    gap: 2,
+  },
+  themeSheetTitle: {
+    fontFamily: typography.editorial,
+    fontSize: 21,
+    lineHeight: 26,
+  },
+  themeSheetSubtitle: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  themeCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchRailWrap: {
+    marginHorizontal: -20,
+    position: 'relative',
+  },
+  swatchStrip: {
+    paddingHorizontal: 20,
+    gap: 12,
+    paddingVertical: 2,
+  },
+  swatchEdgeFade: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+  },
+  swatchEdgeLeft: {
+    left: 0,
+    width: 28,
+  },
+  swatchEdgeRight: {
+    right: 0,
+    width: 36,
+  },
+  swatchItem: {
+    width: 88,
+    alignItems: 'center',
+    gap: 6,
+  },
+  swatchCard: {
+    width: 86,
+    height: 58,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    padding: 8,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  swatchMiniPanel: {
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+    gap: 4,
+  },
+  swatchLineLg: {
+    width: '72%',
+    height: 3.5,
+    borderRadius: 2,
+    opacity: 0.85,
+  },
+  swatchLineSm: {
+    width: '44%',
+    height: 3,
+    borderRadius: 2,
+  },
+  swatchSavedBadge: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchLabel: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  swatchLabelSelected: {
+    fontWeight: '700',
+  },
+  themeError: {
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  themeActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  themeCancelBtn: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeCancelLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  themeApplyBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  themeApplyLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  hero: { paddingBottom: 60, paddingHorizontal: 20 },
   heroHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   heroRightActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bannerBadge: {
-    minHeight: 38,
-    minWidth: 38,
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 11,
     borderRadius: radii.full,
     borderWidth: StyleSheet.hairlineWidth,

@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, {
   Easing,
@@ -20,7 +21,6 @@ import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
 import { trackEvent } from '@/src/services/analytics';
 import { onboardingStepName, skippedTourStep, TOUR } from '@/src/utils/onboarding';
-import { getReadingControlsPalette } from '@/src/utils/reading-session';
 
 const discoveryKey = 'nookly.discovery.v1';
 
@@ -32,7 +32,7 @@ export function DiscoveryTip({ area, night, children }: { area: string; night: b
   const complete = useLibraryStore(state => state.onboardingStatus === 'completed'
     && !state.onboardingRewardPending && !state.onboardingPaywallPending);
   const [visible, setVisible] = useState(false);
-  const palette = getReadingControlsPalette(night);
+  const palette = useAppTheme().reading;
   useFocusEffect(useCallback(() => {
     if (!complete) return;
     let focused = true;
@@ -116,7 +116,7 @@ export function TourHint({
   onSkipStep?: () => void;
   tapTargetHint?: string;
 }) {
-  const palette = getReadingControlsPalette(night);
+  const palette = useAppTheme().reading;
   const step = useTourStep();
   const [cardWidth, setCardWidth] = useState(0);
   const primaryFg = night ? '#1A1613' : '#FAF6F0';
@@ -251,6 +251,7 @@ export function TourSpotlight({
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const reducedMotion = useReducedMotion();
   const pulse = useSharedValue(0);
 

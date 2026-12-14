@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { StickerRow } from '@/src/components/sticker-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -8,15 +9,14 @@ import { showAlert, showMenu } from '@/src/components/app-dialog';
 import { CollectionEditor, FolderCover } from '@/src/components/diary-collection-editor';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import { getReadingNoteText, READING_NOTE_COLORS } from '@/src/utils/reading-note';
 
 export default function DiaryCollectionScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const { folderId } = useLocalSearchParams<{ folderId: string }>();
   const folder = useLibraryStore(state => state.readingFolders.find(item => item.id === folderId));
   const books = useLibraryStore(state => state.books);
-  const isNight = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const text = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const surface = isNight ? darkTheme.surface : colors.paper;
@@ -70,7 +70,7 @@ export default function DiaryCollectionScreen() {
                   {notes.map(({ book, entry, preview }, index) => {
                     if (index % columnCount !== columnIndex) return null;
                     const color = entry.color ?? READING_NOTE_COLORS[index % READING_NOTE_COLORS.length];
-                    const palette = getReadingNotePalette(color, isNight);
+                    const palette = getReadingNotePalette(color);
                     return (
                       <Pressable key={entry.id} accessibilityRole="button"
                         accessibilityLabel={`${preview}. Livro: ${book.title}`}

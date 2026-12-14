@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { RatingStars } from '@/src/components/book-rating';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -15,12 +16,10 @@ import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { extractDominantCoverColor } from '@/src/services/cover-color';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
 import {
   buildBookCelebrationPalette,
   hasScannedBookArtwork,
 } from '@/src/utils/book-celebration-palette';
-import { getCreditTypeLabel } from '@/src/utils/sticker-rewards';
 
 export default function BookRewardScreen() {
   const pathname = usePathname();
@@ -29,14 +28,9 @@ export default function BookRewardScreen() {
     completionId?: string;
   }>();
   const book = useLibraryStore((state) => state.books.find((item) => item.id === bookId));
-  const stickerRewards = useLibraryStore((state) => state.stickerRewards);
-  const credit = book
-    ? stickerRewards.find((reward) => reward.workId === (book.openLibraryWorkKey || book.id))
-    : undefined;
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const isNight = resolveAmbience(ambienceMode) === 'night';
+  const { isNight, reading } = useAppTheme();
 
   const [sharing, setSharing] = useState(false);
   const [playCount, setPlayCount] = useState(0);
@@ -61,18 +55,14 @@ export default function BookRewardScreen() {
     book?.coverColor;
 
   const palette = useMemo(
-    () => buildBookCelebrationPalette(resolvedBookColor, isNight),
-    [resolvedBookColor, isNight],
+    () => buildBookCelebrationPalette(resolvedBookColor, isNight, reading),
+    [resolvedBookColor, isNight, reading],
   );
 
   const isScanned = hasScannedBookArtwork(book);
   const completion = completionId
     ? book?.completions?.find((item) => item.id === completionId)
     : book?.completions?.at(-1);
-
-  const creditLabel = !credit || credit.genres.length === 0
-    ? 'crédito Universal'
-    : `crédito de ${getCreditTypeLabel(credit)}`;
 
   const replay = () => {
     if (process.env.EXPO_OS === 'ios') {
@@ -189,10 +179,10 @@ export default function BookRewardScreen() {
                 ) : null}
               </View>
 
-              {/* Interactive Reading Credit Card -> opens /sticker-rewards */}
+              {/* Interactive Reading Choice Card -> opens /sticker-rewards */}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Ver meus stickers. Você ganhou 1 ${creditLabel}`}
+                accessibilityLabel="Ver suas escolhas. Você ganhou 1 escolha livre para seu cantinho"
                 onPress={() => router.push('/sticker-rewards')}
                 style={({ pressed }) => [
                   styles.rewardCard,
@@ -205,10 +195,10 @@ export default function BookRewardScreen() {
                 </View>
                 <View style={styles.rewardCopy}>
                   <Text style={[styles.rewardTitle, { color: palette.ink }]}>
-                    +1 {creditLabel}
+                    +1 escolha para seu cantinho
                   </Text>
                   <Text style={[styles.rewardSubtitle, { color: palette.muted }]}>
-                    Disponível para liberar conjuntos de stickers e peças 3D
+                    Use em qualquer peça 3D da sala ou pacote de stickers
                   </Text>
                 </View>
                 <Ionicons

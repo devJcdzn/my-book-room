@@ -5,6 +5,9 @@ type AnalyticsClient = Pick<HimetricaClient, 'track' | 'trackScreen' | 'identify
 type Identity = { userId: string; name?: string; email?: string; metadata: { provider?: string; created_at?: string } };
 const eventProperties = {
   room_item_unlocked: ['item', 'source', 'outcome'],
+  milestone_prompted: ['milestone_id'],
+  milestone_claimed: ['milestone_id', 'choice_id', 'reward_kind'],
+  reward_choice_redeemed: ['target_type', 'item_id'],
   onboarding_step_changed: ['step', 'next_step', 'step_name', 'next_step_name', 'path'],
   onboarding_step_skipped: ['step', 'step_name', 'path'],
   onboarding_path_selected: ['path'],

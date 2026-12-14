@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { StickerRow } from '@/src/components/sticker-picker';
 import { ShareBookJournalModal } from '@/src/components/books/share-book-journal-modal';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
@@ -14,8 +15,7 @@ import { BookCover } from '@/src/components/book-cover';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import { localDateKey } from '@/src/utils/reading-days';
 import { READING_NOTE_COLORS } from '@/src/utils/reading-note';
 import { formatReadingDuration, readingTimeLabel } from '@/src/utils/reading-session';
@@ -25,11 +25,11 @@ const dayLabel = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
 const fullDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' });
 
 export default function BookJournal() {
+  const { colors, darkTheme, isNight: night } = useAppTheme();
   const { bookId } = useLocalSearchParams<{ bookId: string }>();
   const book = useLibraryStore(state => state.books.find(item => item.id === bookId));
   const sessions = useLibraryStore(state => state.readingSessions);
   const folders = useLibraryStore(state => state.readingFolders);
-  const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const insets = useSafeAreaInsets();
   const text = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
@@ -126,7 +126,7 @@ export default function BookJournal() {
           const newDay = previous !== entry.day;
           const newMonth = previous?.slice(0, 7) !== entry.day.slice(0, 7);
           const folder = entry.kind === 'note' ? folders.find(item => item.id === entry.note.folderId) : undefined;
-          const tint = entry.kind === 'note' ? getReadingNotePalette(entry.color, night) : undefined;
+          const tint = entry.kind === 'note' ? getReadingNotePalette(entry.color) : undefined;
           return (
             <View key={entry.kind === 'session' ? `session-${entry.session.id}` : entry.kind === 'note' ? `note-${entry.note.id}` : `completion-${entry.completion.id}`}>
               {newMonth && <Text accessibilityRole="header" style={[styles.month, { color: muted }]}>{monthLabel.format(day)}</Text>}
@@ -172,7 +172,7 @@ export default function BookJournal() {
                     </Pressable>
                   ) : (
                     <Pressable accessibilityRole="button" style={({ pressed }) => [
-                      styles.entry, pressed && controls.buttonPressed,
+                      styles.entry, { backgroundColor: tint?.surface, paddingHorizontal: 12 }, pressed && controls.buttonPressed,
                     ]} onPress={() => router.push({ pathname: '/diary/note', params: { bookId: bookId!, entryId: entry.note.id, color: entry.color } })}>
                       <View style={styles.line}>
                         <View style={[styles.noteIcon, { backgroundColor: tint?.surface ?? surface }]}><Ionicons name="bookmark-outline" size={14} color={tint?.text ?? accent} /></View>

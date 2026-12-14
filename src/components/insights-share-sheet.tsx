@@ -1,3 +1,5 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
+import { insightsPalettes as palettes, shareCardPalette, swatchInk } from '@/src/utils/share-card-palette';
 import { useShareExport } from '@/src/hooks/use-share-export';
 import { resolveBookTexture } from '@/src/services/book-textures';
 import { supabase } from '@/src/services/supabase';
@@ -11,17 +13,11 @@ import { captureRef } from 'react-native-view-shot';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book, ReadingSession } from '@/src/types/book';
 import { getReadingInsights, type InsightsPeriod } from '@/src/utils/reading-insights';
 import { formatReadingDuration } from '@/src/utils/reading-session';
 
-const palettes = [
-  { name: 'Sálvia', light: '#536149', dark: '#D4E2C8', wash: '#E0E5DA', nightWash: '#364137' },
-  { name: 'Azul', light: '#365A70', dark: '#BDD8E8', wash: '#DFEAF0', nightWash: '#293E4A' },
-  { name: 'Ameixa', light: '#704C73', dark: '#E7C9E8', wash: '#ECE0EE', nightWash: '#48354A' },
-  { name: 'Mel', light: '#795920', dark: '#F0D498', wash: '#F1E5CB', nightWash: '#483B29' },
-] as const;
 const periods = [{ id: 'week', label: 'Semana' }, { id: 'month', label: 'Mês' }, { id: 'year', label: 'Ano' }] as const;
 const cardWidth = 320;
 const cardHeight = cardWidth * 16 / 9;
@@ -36,6 +32,8 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
   night: boolean;
   onClose: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const [period, setPeriod] = useState(initialPeriod);
   const [offset, setOffset] = useState(initialOffset);
@@ -95,11 +93,10 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
   const peakPages = Math.max(1, ...chartData.map(bucket => bucket.pages));
   const dark = tone === 'dark';
   const palette = palettes[color];
-  const accent = dark ? palette.dark : palette.light;
   const wash = dark ? palette.nightWash : palette.wash;
-  const ink = dark ? darkTheme.text : colors.ink;
-  const muted = dark ? darkTheme.textMuted : colors.muted;
-  const surface = dark ? darkTheme.surface : colors.paper;
+  const { background, text: ink, muted, surface, accent } = useMemo(
+    () => shareCardPalette(dark, palette[tone]), [dark, palette, tone],
+  );
   const sheetInk = night ? darkTheme.text : colors.ink;
   const sheetMuted = night ? darkTheme.textMuted : colors.muted;
   const actionText = night ? darkTheme.actionText : colors.paper;
@@ -152,7 +149,7 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
                 <Pressable key={item.name} accessibilityRole="button" accessibilityLabel={item.name}
                   accessibilityState={{ selected: color === index }} onPress={() => setColor(index)} style={styles.swatch}>
                   <View style={[styles.dot, { backgroundColor: item.light }]}>
-                    {color === index && <Ionicons name="checkmark" size={15} color={colors.paper} />}
+                    {color === index && <Ionicons name="checkmark" size={15} color={swatchInk(item.light)} />}
                   </View>
                 </Pressable>
               ))}
@@ -177,7 +174,7 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
       )}>
       <View style={{ height: cardHeight * scale }}>
         <View style={[styles.scaledCard, { transform: [{ scale }] }]}>
-          <View ref={card} collapsable={false} style={[styles.card, { backgroundColor: dark ? darkTheme.bg : colors.cream }]}>
+          <View ref={card} collapsable={false} style={[styles.card, { backgroundColor: background }]}>
             <View style={[styles.heading, { backgroundColor: wash }]}>
               <Text {...cardText} style={[styles.title, { color: accent }]}>Minha leitura</Text>
               <Text {...cardText} style={[styles.period, { color: accent }]}>{label}</Text>
@@ -231,7 +228,7 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
                           : <Text {...cardText} numberOfLines={3} style={styles.fallback}>{book.title}</Text>}
                         {mode === 'covers' && completedIds.has(book.id) && (
                           <View accessibilityLabel="Concluído no período" style={[styles.coverBadge, styles.completedBadge, { backgroundColor: accent }]}>
-                            <Ionicons name="checkmark" size={11} color={dark ? darkTheme.bg : colors.paper} />
+                            <Ionicons name="checkmark" size={11} color={background} />
                           </View>
                         )}
                         {mode === 'covers' && remainingCovers > 0 && index === featured.length - 1 && (
@@ -259,7 +256,7 @@ export function InsightsShareSheet({ initialPeriod, initialOffset, sessions, boo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   settings: { paddingBottom: 8, gap: 2 },
   navigation: { flexDirection: 'row', alignItems: 'center' },
   period: { flexShrink: 1, flexGrow: 1, textAlign: 'center', fontSize: 13, fontWeight: '600' },
@@ -293,4 +290,4 @@ const styles = StyleSheet.create({
   largeCover: { width: 85, height: 132 },
   fallback: { color: colors.white, fontSize: 10, padding: 4, textAlign: 'center' },
   brandRow: { marginTop: 'auto', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 7 },
-});
+}));

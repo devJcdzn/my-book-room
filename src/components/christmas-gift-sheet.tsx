@@ -1,8 +1,8 @@
+import { useAppTheme } from '@/src/app-theme';
 import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useHasActiveAppDialog } from './app-dialog';
 import { useRoomEditor } from '@/src/store/room-editor-store';
-import { resolveAmbience } from '@/src/types/ambience';
 import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -10,7 +10,7 @@ import { useAuth } from '@/src/providers/auth-provider';
 import { claimChristmasGift } from '@/src/services/christmas-gift';
 import { useLibraryStore } from '@/src/store/library-store';
 import { CHRISTMAS_STICKERS, christmasInvitationKey, hasChristmasGift, shouldOfferChristmasGift } from '@/src/utils/christmas-rewards';
-import { colors, controls, darkTheme } from '@/src/theme';
+import { controls } from '@/src/theme';
 import { LibrarySheet } from './library-sheet';
 import { PrimaryButton } from './primary-button';
 import { StickerRow } from './sticker-picker';
@@ -18,6 +18,7 @@ import { DECOR_PREVIEWS } from './room/room-decor-assets';
 import { ShelfProp } from './books/shelf-props';
 
 export function ChristmasGiftSheet({ visible, night, onClose, invitation = false }: { visible: boolean; night: boolean; onClose: () => void; invitation?: boolean }) {
+  const { colors, darkTheme } = useAppTheme();
   const auth = useAuth();
   const claimed = useLibraryStore(state => hasChristmasGift(state.stickerRedemptions));
   const [busy, setBusy] = useState(false);
@@ -78,7 +79,7 @@ export function ChristmasGiftLaunchDialog() {
   const onboarding = useLibraryStore(state => state.onboardingStatus);
   const pending = useLibraryStore(state => state.onboardingRewardPending || state.onboardingPaywallPending || Boolean(state.coverRewardBookId) || Boolean(state.completingBookId));
   const claimed = useLibraryStore(state => hasChristmasGift(state.stickerRedemptions));
-  const ambience = useLibraryStore(state => state.ambienceMode);
+  const { isNight } = useAppTheme();
   const key = christmasInvitationKey(auth.user?.id);
   const [checkedKey, setCheckedKey] = useState<string>();
   const [handled, setHandled] = useState(true);
@@ -100,7 +101,7 @@ export function ChristmasGiftLaunchDialog() {
     const timer = setTimeout(() => setVisible(true), 650);
     return () => clearTimeout(timer);
   }, [eligible]);
-  return <ChristmasGiftSheet visible={visible && checkedKey === key && !auth.isLoading} night={resolveAmbience(ambience) === 'night'} invitation onClose={() => {
+  return <ChristmasGiftSheet visible={visible && checkedKey === key && !auth.isLoading} night={isNight} invitation onClose={() => {
     setVisible(false); setHandled(true);
     void AsyncStorage.setItem(key, 'seen').catch(() => undefined);
   }} />;

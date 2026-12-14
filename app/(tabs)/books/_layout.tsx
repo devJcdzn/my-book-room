@@ -1,12 +1,8 @@
+import { useAppTheme } from '@/src/app-theme';
 import { Stack } from 'expo-router';
 
-import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
-
 export default function BooksLayout() {
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
+  const { colors, darkTheme, isNight } = useAppTheme();
 
   return (
     <Stack screenOptions={{

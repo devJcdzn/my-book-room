@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { File } from 'expo-file-system';
@@ -19,8 +20,6 @@ import {
   type Status,
 } from '@/src/services/library-import';
 import { controls, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
-import { getReadingControlsPalette } from '@/src/utils/reading-session';
 
 const STATUS_LABELS: Record<Status, string> = {
   reading: 'Lendo',
@@ -63,9 +62,7 @@ const SOURCES = [
 type Preview = ReturnType<typeof parseLibrary>;
 
 export default function LibraryImport() {
-  const ambienceMode = useLibraryStore((s) => s.ambienceMode);
-  const night = resolveAmbience(ambienceMode) === 'night';
-  const palette = getReadingControlsPalette(night);
+  const { isNight: night, reading: palette } = useAppTheme();
   const { bottom } = useSafeAreaInsets();
   const guided = useLibraryStore(
     (s) => s.onboardingStatus === 'in_progress' && s.onboardingStep === TOUR.library && s.onboardingAnswers.path === 'import',

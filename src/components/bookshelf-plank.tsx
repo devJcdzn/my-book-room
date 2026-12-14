@@ -30,7 +30,7 @@ import {
   type LibraryPaletteAdaptMode,
 } from '@/src/library-palette';
 import { useLibraryStore } from '@/src/store/library-store';
-import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
 
 type PlankSize = 'regular' | 'compact' | 'mini';
 
@@ -80,7 +80,7 @@ export function BookshelfPlank({
     showFairyLights ?? (size === 'regular' && (storeFairyLights || storeWallpaperId === 'fairylights'));
   const effectiveLightsOn = lightsOn ?? storeLightsOn;
 
-  const resolvedAmbience = ambience ?? (isNight !== undefined ? (isNight ? 'night' : 'day') : resolveSceneAmbience(ambienceMode));
+  const resolvedAmbience = ambience ?? (isNight !== undefined ? (isNight ? 'night' : 'day') : resolveAmbience(ambienceMode));
   const plank = resolveShelfPlankColors(
     backgroundId ?? storeBackgroundId,
     shelfStyleId ?? storeShelfStyleId,

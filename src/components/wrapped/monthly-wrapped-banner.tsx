@@ -1,10 +1,11 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatWrappedMonthLabel } from '@/src/services/monthly-wrapped';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 
 export function MonthlyWrappedBanner({
   monthKey,
@@ -17,6 +18,7 @@ export function MonthlyWrappedBanner({
   isNew?: boolean;
   onDismiss?: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const { monthName, year } = formatWrappedMonthLabel(monthKey);
   const surface = isNight ? darkTheme.surface : colors.paper;
   const selection = isNight ? darkTheme.selection : colors.sageSoft;
@@ -72,7 +74,7 @@ export function MonthlyWrappedBanner({
 
 /** Compact editorial card linking to the past Wrappeds archive (/wrapped-history). */
 export function WrappedHistoryLink({
-  isNight = false,
+  isNight: nightOverride,
   availableCount,
   hasNewPreviousMonth = false,
   previousMonthName,
@@ -84,6 +86,8 @@ export function WrappedHistoryLink({
   previousMonthName?: string;
   variant?: 'profile' | 'insights';
 }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightOverride ?? appNight;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;

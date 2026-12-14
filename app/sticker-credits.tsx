@@ -1,68 +1,170 @@
-import { decorModel } from '@/src/types/room-decor';
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { MenuView, type MenuAction } from '@expo/ui/community/menu';
+import { Canvas, Circle, RadialGradient, vec } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ScreenHeader } from '@/src/components/screen-header';
-import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { BookCover } from '@/src/components/book-cover';
 import {
-  GENRES,
+  getCelebrationWorld,
+  resolveDecorWorld,
+  resolveStickerPackWorld,
+  resolveWorldTone,
+} from '@/src/components/celebrations/theme-worlds';
+import { ReadingEmptyState } from '@/src/components/reading-empty-state';
+import { DECOR_PREVIEWS } from '@/src/components/room/room-decor-assets';
+import { ScreenHeader } from '@/src/components/screen-header';
+import { STICKER_ASSETS } from '@/src/components/sticker-assets';
+import { useLibraryStore } from '@/src/store/library-store';
+import { typography } from '@/src/theme';
+import { decorModel } from '@/src/types/room-decor';
+import { hexToRgba } from '@/src/utils/book-details-palette';
+import {
   getCreditBalance,
-  getCreditTypeLabel,
   STICKER_PACKS,
-  type Genre,
   type RewardRecord,
   type StickerRedemption,
 } from '@/src/utils/sticker-rewards';
 
+type StatementFilter = 'all' | 'earned' | 'redeemed';
+
 type HistoryEvent = {
   id: string;
   date: string;
+  monthKey: string;
+  monthLabel: string;
   kind: 'earned' | 'redeemed';
   reward?: RewardRecord;
   redemption?: StickerRedemption;
 };
 
-const formatDate = (date: string) =>
-  new Intl.DateTimeFormat('pt-BR', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(date));
+const MENU_ICONS = {
+  'square.stack': 'layers-outline',
+  'plus.circle': 'add-circle-outline',
+  gift: 'gift-outline',
+} as const;
+type MenuSymbol = keyof typeof MENU_ICONS;
 
-function creditWord(count: number): string {
-  return count === 1 ? 'crédito' : 'créditos';
+let androidMenuIcons: Promise<Partial<Record<MenuSymbol, MenuAction['image']>>> | undefined;
+function loadAndroidMenuIcons() {
+  return (androidMenuIcons ??= Promise.all(
+    Object.entries(MENU_ICONS).map(async ([symbol, iconName]) => [
+      symbol,
+      await Ionicons.getImageSource(iconName, 24, 'black'),
+    ]),
+  ).then(Object.fromEntries));
+}
+
+function useAndroidMenuIcons() {
+  const [icons, setIcons] = useState<Partial<Record<MenuSymbol, MenuAction['image']>>>({});
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void loadAndroidMenuIcons()
+      .then(setIcons)
+      .catch(() => {
+        androidMenuIcons = undefined;
+      });
+  }, []);
+  return (symbol: MenuSymbol): MenuAction['image'] =>
+    Platform.OS === 'android' ? icons[symbol] : symbol;
+}
+
+const FILTER_OPTIONS: readonly {
+  id: StatementFilter;
+  label: string;
+  symbol: MenuSymbol;
+}[] = [
+  { id: 'all', label: 'Tudo', symbol: 'square.stack' },
+  { id: 'earned', label: 'Ganhos', symbol: 'plus.circle' },
+  { id: 'redeemed', label: 'Resgates', symbol: 'gift' },
+];
+
+const shortDateFmt = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
+const monthYearFmt = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
+const monthOnlyFmt = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
+
+function formatDayMonth(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return shortDateFmt.format(parsed).replace(/\s+de\s+/g, ' ').replace(/\./g, '');
+}
+
+function getMonthGroup(iso: string, currentYear: number): { key: string; label: string } {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return { key: 'unknown', label: 'Recentes' };
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const raw = year === currentYear ? monthOnlyFmt.format(parsed) : monthYearFmt.format(parsed);
+  const label = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return { key: `${year}-${month}`, label };
+}
+
+function safeRgba(color: string, alpha: number, fallback: string) {
+  return /^#[\da-f]{6}$/i.test(color) ? hexToRgba(color, alpha) : fallback;
 }
 
 export default function StickerCreditsScreen() {
+  const { colors, darkTheme, isNight: night } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const iconFor = useAndroidMenuIcons();
+
+  const books = useLibraryStore((state) => state.books);
   const rewards = useLibraryStore((state) => state.stickerRewards);
   const redemptions = useLibraryStore((state) => state.stickerRedemptions);
-  const migrationSummary = useLibraryStore((state) => state.stickerCreditMigrationSummary);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const night = resolveAmbience(ambienceMode) === 'night';
+
+  const [filter, setFilter] = useState<StatementFilter>('all');
 
   const bg = night ? darkTheme.bg : colors.cream;
+  const surface = night ? darkTheme.surface : colors.paper;
   const ink = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
-  const surface = night ? darkTheme.surface : colors.paper;
-  const border = night ? darkTheme.border : colors.line;
+  const subtleBorder = night ? darkTheme.border : colors.lineSubtle;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
+  const dotColor = night ? darkTheme.accent : colors.terracotta;
+
+  const heroTone = useMemo(
+    () => resolveWorldTone(getCelebrationWorld('teahouse'), night),
+    [night],
+  );
+  const heroWidth = Math.min(width - 40, 580);
+  const heroGlow = safeRgba(
+    heroTone.secondaryAccent || heroTone.accent,
+    night ? 0.22 : 0.16,
+    heroTone.glow,
+  );
+  const heroTint = safeRgba(heroTone.stageBg, night ? 0.42 : 0.56, surface);
+
+  const currentYear = new Date().getFullYear();
 
   const balance = useMemo(
     () => getCreditBalance(rewards, redemptions),
     [rewards, redemptions],
   );
-  const rewardsById = useMemo(
-    () => new Map(rewards.map((reward) => [reward.workId, reward])),
-    [rewards],
-  );
+
+  const booksByWorkKey = useMemo(() => {
+    const map = new Map<string, (typeof books)[number]>();
+    for (const book of books) {
+      map.set(book.id, book);
+      if (book.openLibraryWorkKey) map.set(book.openLibraryWorkKey, book);
+    }
+    return map;
+  }, [books]);
+
   const spentOn = useMemo(() => {
     const map = new Map<string, StickerRedemption>();
     for (const redemption of redemptions) {
@@ -71,57 +173,77 @@ export default function StickerCreditsScreen() {
     return map;
   }, [redemptions]);
 
+  const earnedTotal = useMemo(
+    () => rewards.filter((reward) => reward.earned).length,
+    [rewards],
+  );
+  const spentTotal = useMemo(
+    () => redemptions.reduce((sum, item) => sum + item.creditIds.length, 0),
+    [redemptions],
+  );
+  const giftsTotal = useMemo(
+    () => redemptions.filter((item) => item.creditIds.length === 0).length,
+    [redemptions],
+  );
+
   const events = useMemo<HistoryEvent[]>(
     () =>
       [
         ...rewards
           .filter((reward) => reward.earned)
-          .map((reward) => ({
-            id: `earned:${reward.workId}`,
-            date: reward.date,
-            kind: 'earned' as const,
-            reward,
-          })),
-        ...redemptions.map((redemption) => ({
-          id: `redeemed:${redemption.id}`,
-          date: redemption.date,
-          kind: 'redeemed' as const,
-          redemption,
-        })),
+          .map((reward) => {
+            const month = getMonthGroup(reward.date, currentYear);
+            return {
+              id: `earned:${reward.workId}`,
+              date: reward.date,
+              monthKey: month.key,
+              monthLabel: month.label,
+              kind: 'earned' as const,
+              reward,
+            };
+          }),
+        ...redemptions.map((redemption) => {
+          const month = getMonthGroup(redemption.date, currentYear);
+          return {
+            id: `redeemed:${redemption.id}`,
+            date: redemption.date,
+            monthKey: month.key,
+            monthLabel: month.label,
+            kind: 'redeemed' as const,
+            redemption,
+          };
+        }),
       ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.id.localeCompare(b.id)),
-    [rewards, redemptions],
+    [currentYear, redemptions, rewards],
   );
 
-  const balanceRows = useMemo(() => {
-    const rows: { key: string; title: string; subtitle?: string; count: number }[] = [];
-    if (balance.universal > 0) {
-      rows.push({
-        key: 'universal',
-        title: 'Universal',
-        subtitle: 'Aceito em stickers e decorações',
-        count: balance.universal,
-      });
-    }
-    for (const [genre, label] of Object.entries(GENRES)) {
-      const count = balance.specific[genre as Genre] ?? 0;
-      if (count > 0) {
-        rows.push({
-          key: `specific:${genre}`,
-          title: label,
-          count,
-        });
+  const visibleEvents = useMemo(
+    () => (filter === 'all' ? events : events.filter((item) => item.kind === filter)),
+    [events, filter],
+  );
+
+  const groupedEvents = useMemo(() => {
+    const groups: { key: string; label: string; items: HistoryEvent[] }[] = [];
+    for (const event of visibleEvents) {
+      const last = groups[groups.length - 1];
+      if (last && last.key === event.monthKey) {
+        last.items.push(event);
+      } else {
+        groups.push({ key: event.monthKey, label: event.monthLabel, items: [event] });
       }
     }
-    for (const item of balance.mixed) {
-      rows.push({
-        key: `mixed:${item.genres.join('+')}`,
-        title: item.genres.map((genre) => GENRES[genre]).join(' ou '),
-        subtitle: 'Válido para qualquer um desses gêneros',
-        count: item.count,
-      });
-    }
-    return rows;
-  }, [balance]);
+    return groups;
+  }, [visibleEvents]);
+
+  const filterMenuActions: MenuAction[] = FILTER_OPTIONS.map((option) => ({
+    id: option.id,
+    title: option.label,
+    image: iconFor(option.symbol),
+    imageColor: filter === option.id ? accent : undefined,
+    state: filter === option.id ? 'on' : 'off',
+  }));
+
+  const isFiltered = filter !== 'all';
 
   const openLibrary = () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
@@ -132,399 +254,560 @@ export default function StickerCreditsScreen() {
     <View style={[styles.screen, { backgroundColor: bg }]}>
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style={night ? 'light' : 'dark'} />
+
       <ScreenHeader
-        title="Créditos"
+        title="Extrato"
         isNight={night}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/sticker-rewards'))}
+        right={
+          events.length > 0 ? (
+            <MenuView
+              colorScheme={night ? 'dark' : 'light'}
+              actions={filterMenuActions}
+              onPressAction={({ nativeEvent }) => {
+                const next = nativeEvent.event as StatementFilter;
+                if (next === filter) return;
+                if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                setFilter(next);
+              }}
+            >
+              <View
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Filtrar extrato"
+                style={styles.headerFilterIcon}
+              >
+                <Ionicons
+                  name="options-outline"
+                  size={21}
+                  color={isFiltered ? accent : ink}
+                  accessible={false}
+                />
+                {isFiltered ? (
+                  <View style={[styles.filterDot, { backgroundColor: dotColor }]} />
+                ) : null}
+              </View>
+            </MenuView>
+          ) : undefined
+        }
       />
 
       <ScrollView
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: Math.max(insets.bottom, 20) + 32 },
         ]}
       >
-        {/* Hero Balance Card */}
-        <View style={[styles.heroCard, { backgroundColor: surface, borderColor: border }]}>
-          <Text style={[styles.balanceNumber, { color: ink }]}>{balance.total}</Text>
-          <Text style={[styles.balanceLabel, { color: ink }]}>
-            {balance.total === 1 ? 'crédito disponível' : 'créditos disponíveis'}
-          </Text>
-          <Text style={[styles.balanceHint, { color: muted }]}>
-            Cada livro concluído gera 1 crédito para resgatar stickers e decorações.
-          </Text>
-        </View>
+        {/* Warm Atmospheric Editorial Balance Card */}
+        <View
+          style={[
+            styles.balanceCard,
+            {
+              backgroundColor: surface,
+              borderColor: safeRgba(heroTone.accent, night ? 0.30 : 0.22, subtleBorder),
+            },
+          ]}
+        >
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: heroTint, opacity: night ? 0.34 : 0.44 },
+            ]}
+          />
+          <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Circle c={vec(heroWidth * 0.84, 34)} r={118}>
+              <RadialGradient
+                c={vec(heroWidth * 0.84, 34)}
+                r={118}
+                colors={[heroGlow, 'rgba(0,0,0,0)']}
+                positions={[0, 1]}
+              />
+            </Circle>
+          </Canvas>
 
-        {/* Breakdown by Credit Type */}
-        <View style={styles.sectionBlock}>
-          <Text style={[styles.sectionTitle, { color: ink }]}>Saldo por tipo</Text>
-          {balanceRows.length > 0 ? (
-            <View style={[styles.insetCard, { backgroundColor: surface, borderColor: border }]}>
-              {balanceRows.map((row, index) => (
-                <View
-                  key={row.key}
-                  style={[
-                    styles.balanceRow,
-                    index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: border },
-                  ]}
-                >
-                  <View style={styles.balanceRowCopy}>
-                    <Text style={[styles.rowTitle, { color: ink }]}>{row.title}</Text>
-                    {row.subtitle ? (
-                      <Text style={[styles.rowSubtitle, { color: muted }]}>{row.subtitle}</Text>
-                    ) : null}
-                  </View>
-                  <Text style={[styles.rowCount, { color: accent }]}>{row.count}</Text>
-                </View>
-              ))}
+          <View style={styles.balanceHeroRow}>
+            <Text style={[styles.balanceNumber, { color: ink }]}>{balance.total}</Text>
+            <View style={styles.balanceCopyCol}>
+              <Text style={[styles.balanceLabel, { color: ink }]}>
+                {balance.total === 1 ? 'escolha livre' : 'escolhas livres'}
+              </Text>
+              <Text style={[styles.balanceSub, { color: muted }]}>
+                {balance.total > 0
+                  ? 'Prontas para Stickers ou Sala 3D'
+                  : 'Conclua uma leitura para ganhar'}
+              </Text>
             </View>
-          ) : (
-            <View style={[styles.insetCard, { backgroundColor: surface, borderColor: border }]}>
-              <View style={styles.emptyBalanceBlock}>
-                <Text style={[styles.emptyBalanceText, { color: muted }]}>
-                  Você não tem créditos disponíveis no momento.
-                </Text>
-              </View>
+          </View>
+
+          <View
+            style={[
+              styles.balanceFooter,
+              { borderTopColor: safeRgba(heroTone.accent, night ? 0.22 : 0.16, subtleBorder) },
+            ]}
+          >
+            <View style={styles.balanceStats}>
+              <Text style={[styles.statText, { color: muted }]}>
+                <Text style={[styles.statNum, { color: ink }]}>{earnedTotal}</Text>{' '}
+                {earnedTotal === 1 ? 'ganha' : 'ganhas'}
+              </Text>
+              <Text style={[styles.statDot, { color: muted }]}>·</Text>
+              <Text style={[styles.statText, { color: muted }]}>
+                <Text style={[styles.statNum, { color: ink }]}>{spentTotal}</Text>{' '}
+                {spentTotal === 1 ? 'usada' : 'usadas'}
+              </Text>
+              {giftsTotal > 0 ? (
+                <>
+                  <Text style={[styles.statDot, { color: muted }]}>·</Text>
+                  <Text style={[styles.statText, { color: muted }]}>
+                    <Text style={[styles.statNum, { color: ink }]}>{giftsTotal}</Text>{' '}
+                    {giftsTotal === 1 ? 'marco' : 'marcos'}
+                  </Text>
+                </>
+              ) : null}
+            </View>
+
+            {balance.total === 0 ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={openLibrary}
-                style={({ pressed }) => [
-                  styles.libraryLinkRow,
-                  { borderTopColor: border },
-                  pressed && styles.pressed,
-                ]}
+                style={({ pressed }) => [styles.libraryTap, pressed && styles.pressed]}
               >
-                <Ionicons name="library-outline" size={17} color={accent} accessible={false} />
-                <Text style={[styles.libraryLinkText, { color: accent }]}>Ir para a biblioteca</Text>
-                <Ionicons name="chevron-forward" size={15} color={muted} accessible={false} />
+                <Text style={[styles.libraryTapText, { color: accent }]}>Biblioteca</Text>
+                <Ionicons name="chevron-forward" size={13} color={accent} accessible={false} />
               </Pressable>
-            </View>
-          )}
+            ) : null}
+          </View>
         </View>
 
-        {/* History Section */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.historyHeading}>
-            <Text style={[styles.sectionTitle, { color: ink }]}>Histórico</Text>
-            <Text style={[styles.description, { color: muted }]}>
-              Créditos ganhos nas suas leituras e usados nos resgates.
+        {/* Active filter bar (only shown when filtered) */}
+        {isFiltered ? (
+          <View style={styles.activeFilterBar}>
+            <Text style={[styles.activeFilterText, { color: muted }]}>
+              Mostrando {filter === 'earned' ? 'ganhos' : 'resgates'}
             </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                setFilter('all');
+              }}
+              style={({ pressed }) => [styles.activeFilterClear, pressed && styles.pressed]}
+            >
+              <Text style={[styles.activeFilterClearText, { color: accent }]}>Limpar</Text>
+            </Pressable>
           </View>
+        ) : null}
 
-          {migrationSummary ? (
-            <View style={[styles.migrationCard, { backgroundColor: surface, borderColor: border }]}>
-              <Ionicons name="information-circle-outline" size={18} color={accent} accessible={false} />
-              <Text style={[styles.migrationText, { color: muted }]}>
-                Seus conjuntos anteriores foram preservados na atualização para créditos (
-                {migrationSummary.creditsCompensated}{' '}
-                {migrationSummary.creditsCompensated === 1
-                  ? 'crédito compensado'
-                  : 'créditos compensados'}
-                ).
-              </Text>
-            </View>
-          ) : null}
+        {/* Month-grouped literary ledger */}
+        {events.length === 0 ? (
+          <ReadingEmptyState
+            isNight={night}
+            compact
+            emblemIcon="book-outline"
+            title="Extrato vazio"
+            description="Quando você concluir um livro ou liberar um mimo, o registro aparece aqui."
+            label="Ir para a biblioteca"
+            onPress={openLibrary}
+          />
+        ) : visibleEvents.length === 0 ? (
+          <View style={styles.emptyFiltered}>
+            <Text style={[styles.emptyFilteredText, { color: muted }]}>
+              {filter === 'earned'
+                ? 'Nenhuma escolha ganha registrada ainda.'
+                : 'Nenhum resgate registrado ainda.'}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                setFilter('all');
+              }}
+              style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}
+            >
+              <Text style={[styles.clearBtnText, { color: accent }]}>Mostrar tudo</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.groups}>
+            {groupedEvents.map((group) => (
+              <View key={group.key} style={styles.monthGroup}>
+                <Text style={[styles.monthHeading, { color: muted }]}>{group.label}</Text>
 
-          {events.length > 0 ? (
-            <View style={[styles.timelineCard, { backgroundColor: surface, borderColor: border }]}>
-              {events.map((event, index) => {
-                const isLast = index === events.length - 1;
-                if (event.kind === 'earned' && event.reward) {
-                  const redemption = spentOn.get(event.reward.workId);
-                  const packName = redemption?.targetType === 'decoration' ? decorModel(redemption.packId)?.name : STICKER_PACKS.find((pack) => pack.id === redemption?.packId)?.name;
-                  return (
-                    <View key={event.id} style={styles.eventRow}>
-                      <View style={styles.rail}>
-                        <View style={[styles.dot, { backgroundColor: accent }]} />
-                        {!isLast ? <View style={[styles.line, { backgroundColor: border }]} /> : null}
-                      </View>
-                      <View style={[styles.eventBody, isLast && styles.eventBodyLast]}>
-                        <View style={styles.eventHeading}>
-                          <View style={styles.eventCopy}>
-                            <Text style={[styles.eventTitle, { color: ink }]}>
+                <View>
+                  {group.items.map((event, index) => {
+                    const isLast = index === group.items.length - 1;
+                    const dayLabel = formatDayMonth(event.date);
+
+                    if (event.kind === 'earned' && event.reward) {
+                      const book =
+                        booksByWorkKey.get(event.reward.bookId) ??
+                        booksByWorkKey.get(event.reward.workId);
+                      const isMilestoneBonus = event.reward.workId.startsWith('milestone:');
+                      const usedIn = spentOn.get(event.reward.workId);
+                      const usedName = usedIn
+                        ? usedIn.targetType === 'decoration'
+                          ? decorModel(usedIn.packId)?.name
+                          : STICKER_PACKS.find((pack) => pack.id === usedIn.packId)?.name
+                        : undefined;
+
+                      const detailParts = [
+                        isMilestoneBonus ? 'Bônus de marco' : 'Livro concluído',
+                        usedName ? `usada em ${usedName}` : null,
+                        dayLabel || null,
+                      ].filter(Boolean);
+
+                      const content = (
+                        <>
+                          <View style={styles.artSlot}>
+                            {book ? (
+                              <BookCover
+                                bookId={book.id}
+                                color={book.coverColor}
+                                coverUrl={book.coverUrl}
+                                artwork={book.artwork}
+                                style={styles.bookThumb}
+                              />
+                            ) : (
+                              <Ionicons
+                                name={isMilestoneBonus ? 'gift-outline' : 'book-outline'}
+                                size={20}
+                                color={accent}
+                                accessible={false}
+                              />
+                            )}
+                          </View>
+
+                          <View style={styles.rowCopy}>
+                            <Text numberOfLines={1} style={[styles.rowTitle, { color: ink }]}>
                               {event.reward.title || 'Leitura concluída'}
                             </Text>
-                            <Text style={[styles.eventDetail, { color: muted }]}>
-                              {getCreditTypeLabel(event.reward)}
-                              {redemption && packName ? ` · Usado em ${packName}` : ' · Disponível'}
+                            <Text numberOfLines={1} style={[styles.rowSub, { color: muted }]}>
+                              {detailParts.join(' · ')}
                             </Text>
                           </View>
-                          <Text style={[styles.amount, { color: accent }]}>+1</Text>
-                        </View>
-                        <Text style={[styles.date, { color: muted }]}>{formatDate(event.date)}</Text>
-                      </View>
-                    </View>
-                  );
-                }
 
-                const redemption = event.redemption!;
-                const pack = redemption.targetType === 'decoration' ? decorModel(redemption.packId) : STICKER_PACKS.find((item) => item.id === redemption.packId);
-                const sourceCredits = redemption.creditIds
-                  .map((creditId) => rewardsById.get(creditId))
-                  .filter((reward): reward is RewardRecord => Boolean(reward));
-                const usedCount = redemption.creditIds.length;
-                const amount = usedCount > 0 ? `-${usedCount}` : '';
+                          <Text style={[styles.delta, { color: accent }]}>+1</Text>
+                        </>
+                      );
 
-                return (
-                  <View key={event.id} style={styles.eventRow}>
-                    <View style={styles.rail}>
-                      <View style={[styles.dot, styles.redeemDot, { borderColor: accent }]} />
-                      {!isLast ? <View style={[styles.line, { backgroundColor: border }]} /> : null}
-                    </View>
-                    <View style={[styles.eventBody, isLast && styles.eventBodyLast]}>
-                      <View style={styles.eventHeading}>
-                        <View style={styles.eventCopy}>
-                          <Text style={[styles.eventTitle, { color: ink }]}>
-                            {pack?.name ?? 'Conjunto liberado'}
+                      if (book) {
+                        return (
+                          <Pressable
+                            key={event.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Abrir ${book.title}`}
+                            onPress={() => {
+                              if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                              router.push({
+                                pathname: '/book-progress',
+                                params: { bookId: book.id },
+                              });
+                            }}
+                            style={({ pressed }) => [
+                              styles.row,
+                              !isLast && { borderBottomColor: subtleBorder },
+                              isLast && styles.rowLast,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            {content}
+                          </Pressable>
+                        );
+                      }
+
+                      return (
+                        <View
+                          key={event.id}
+                          style={[
+                            styles.row,
+                            !isLast && { borderBottomColor: subtleBorder },
+                            isLast && styles.rowLast,
+                          ]}
+                        >
+                          {content}
+                        </View>
+                      );
+                    }
+
+                    const redemption = event.redemption!;
+                    const isDecor = redemption.targetType === 'decoration';
+                    const model = isDecor ? decorModel(redemption.packId) : undefined;
+                    const pack = !isDecor
+                      ? STICKER_PACKS.find((item) => item.id === redemption.packId)
+                      : undefined;
+                    const itemName = model?.name ?? pack?.name ?? 'Item liberado';
+                    const previewSrc = isDecor
+                      ? DECOR_PREVIEWS[redemption.packId]
+                      : pack?.stickers[0]
+                        ? STICKER_ASSETS[pack.stickers[0].id]
+                        : undefined;
+                    const usedCount = redemption.creditIds.length;
+
+                    const itemTone = model
+                      ? resolveWorldTone(resolveDecorWorld(model.collection, model.genres), night)
+                      : pack
+                        ? resolveWorldTone(resolveStickerPackWorld(pack.id, pack.genres), night)
+                        : heroTone;
+
+                    const originLabel =
+                      redemption.targetType === 'seasonal'
+                        ? 'Presente de Natal'
+                        : redemption.milestoneId
+                          ? 'Marco de leitura'
+                          : usedCount > 0
+                            ? isDecor
+                              ? 'Peça da sala'
+                              : 'Stickers'
+                            : 'Preservado';
+
+                    const detailParts = [originLabel, dayLabel || null].filter(Boolean);
+
+                    return (
+                      <View
+                        key={event.id}
+                        style={[
+                          styles.row,
+                          !isLast && { borderBottomColor: subtleBorder },
+                          isLast && styles.rowLast,
+                        ]}
+                      >
+                        <View style={styles.artSlot}>
+                          {previewSrc ? (
+                            <Image
+                              source={previewSrc}
+                              contentFit="contain"
+                              style={styles.itemThumb}
+                              accessible={false}
+                            />
+                          ) : (
+                            <Ionicons
+                              name={isDecor ? 'cube-outline' : 'albums-outline'}
+                              size={20}
+                              color={muted}
+                              accessible={false}
+                            />
+                          )}
+                        </View>
+
+                        <View style={styles.rowCopy}>
+                          <Text numberOfLines={1} style={[styles.rowTitle, { color: ink }]}>
+                            {itemName}
                           </Text>
-                          <Text style={[styles.eventDetail, { color: muted }]}>
-                            {redemption.targetType === 'seasonal' ? 'Presente gratuito de Natal' : usedCount > 0
-                              ? `Liberado com ${usedCount} ${creditWord(usedCount)}`
-                              : 'Conjunto preservado na atualização'}
+                          <Text numberOfLines={1} style={[styles.rowSub, { color: muted }]}>
+                            {detailParts.join(' · ')}
                           </Text>
                         </View>
-                        {amount ? (
-                          <Text style={[styles.amount, { color: ink }]}>{amount}</Text>
-                        ) : null}
+
+                        {usedCount > 0 ? (
+                          <Text style={[styles.delta, { color: ink }]}>-{usedCount}</Text>
+                        ) : (
+                          <Ionicons
+                            name="checkmark"
+                            size={17}
+                            color={itemTone.accent}
+                            accessible={false}
+                          />
+                        )}
                       </View>
-                      {sourceCredits.map((credit) => (
-                        <Text key={credit.workId} style={[styles.source, { color: muted }]}>
-                          {getCreditTypeLabel(credit)} · {credit.title || 'Leitura concluída'}
-                        </Text>
-                      ))}
-                      {redemption.waivedCredits ? (
-                        <Text style={[styles.source, { color: accent }]}>
-                          {redemption.waivedCredits}{' '}
-                          {redemption.waivedCredits === 1
-                            ? 'crédito compensado'
-                            : 'créditos compensados'}{' '}
-                          na atualização
-                        </Text>
-                      ) : null}
-                      <Text style={[styles.date, { color: muted }]}>{formatDate(event.date)}</Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          ) : (
-            <View style={[styles.emptyHistoryCard, { backgroundColor: surface, borderColor: border }]}>
-              <Text style={[styles.emptyHistory, { color: muted }]}>
-                Conclua sua primeira leitura para começar a acumular créditos.
-              </Text>
-            </View>
-          )}
-        </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: {
+    flex: 1,
+  },
+  headerFilterIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterDot: {
+    position: 'absolute',
+    top: 9,
+    right: 8,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
   content: {
     width: '100%',
     maxWidth: 620,
     alignSelf: 'center',
     paddingHorizontal: 20,
-    paddingTop: 14,
-    gap: 22,
+    paddingTop: 8,
+    gap: 18,
   },
-  heroCard: {
-    borderRadius: radii.large,
+  balanceCard: {
+    borderRadius: 22,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 22,
-    paddingHorizontal: 20,
+    padding: 18,
+    gap: 14,
+    overflow: 'hidden',
+  },
+  balanceHeroRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 16,
   },
   balanceNumber: {
     fontFamily: typography.editorial,
-    fontSize: 52,
-    lineHeight: 60,
+    fontSize: 46,
+    lineHeight: 50,
     fontVariant: ['tabular-nums'],
   },
-  balanceLabel: {
-    fontSize: 15.5,
-    fontWeight: '600',
-    lineHeight: 21,
+  balanceCopyCol: {
+    flex: 1,
+    gap: 2,
   },
-  balanceHint: {
+  balanceLabel: {
+    fontFamily: typography.editorial,
+    fontSize: 20,
+    lineHeight: 25,
+  },
+  balanceSub: {
     fontSize: 13.5,
     lineHeight: 19,
-    textAlign: 'center',
-    marginTop: 4,
-    maxWidth: 290,
   },
-  sectionBlock: {
-    gap: 10,
-  },
-  sectionTitle: {
-    fontFamily: typography.editorial,
-    fontSize: 21,
-    lineHeight: 27,
-    paddingHorizontal: 2,
-  },
-  insetCard: {
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  balanceRow: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+  balanceFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
-  balanceRowCopy: {
+  balanceStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  statText: {
+    fontSize: 13,
+  },
+  statNum: {
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  statDot: {
+    fontSize: 13,
+  },
+  libraryTap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  libraryTapText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  activeFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: -6,
+  },
+  activeFilterText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  activeFilterClear: {
+    paddingVertical: 4,
+    paddingLeft: 10,
+  },
+  activeFilterClearText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  emptyFiltered: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 32,
+  },
+  emptyFilteredText: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  clearBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  clearBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  groups: {
+    gap: 18,
+  },
+  monthGroup: {
+    gap: 4,
+  },
+  monthHeading: {
+    fontSize: 13,
+    fontWeight: '600',
+    paddingHorizontal: 2,
+    paddingBottom: 2,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  rowLast: {
+    borderBottomWidth: 0,
+  },
+  artSlot: {
+    width: 40,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookThumb: {
+    width: 30,
+    height: 42,
+    borderRadius: 4,
+  },
+  itemThumb: {
+    width: 40,
+    height: 40,
+  },
+  rowCopy: {
     flex: 1,
     gap: 2,
   },
   rowTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontFamily: typography.editorial,
+    fontSize: 17,
+    lineHeight: 22,
   },
-  rowSubtitle: {
+  rowSub: {
     fontSize: 12.5,
     lineHeight: 17,
   },
-  rowCount: {
+  delta: {
     fontSize: 15,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  emptyBalanceBlock: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  emptyBalanceText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  libraryLinkRow: {
-    minHeight: 46,
-    paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  libraryLinkText: {
-    flex: 1,
-    fontSize: 14.5,
     fontWeight: '600',
-  },
-  historyHeading: {
-    gap: 3,
-    paddingHorizontal: 2,
-  },
-  description: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-  migrationCard: {
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  migrationText: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  timelineCard: {
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  eventRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 12,
-  },
-  rail: {
-    width: 14,
-    alignItems: 'center',
-  },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: radii.full,
-    marginTop: 5,
-  },
-  redeemDot: {
-    backgroundColor: 'transparent',
-    borderWidth: 2,
-  },
-  line: {
-    position: 'absolute',
-    top: 16,
-    bottom: 0,
-    width: StyleSheet.hairlineWidth,
-  },
-  eventBody: {
-    flex: 1,
-    gap: 4,
-    paddingBottom: 20,
-  },
-  eventBodyLast: {
-    paddingBottom: 2,
-  },
-  eventHeading: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  eventCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  eventTitle: {
-    fontSize: 14.5,
-    lineHeight: 20,
-    fontWeight: '600',
-  },
-  eventDetail: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  amount: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    minWidth: 24,
+    textAlign: 'right',
   },
-  source: {
-    fontSize: 12.5,
-    lineHeight: 17,
+  pressed: {
+    opacity: 0.72,
   },
-  date: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 2,
-  },
-  emptyHistoryCard: {
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-  },
-  emptyHistory: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  pressed: { opacity: 0.72 },
 });

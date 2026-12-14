@@ -1,3 +1,4 @@
+import { type ProfileTheme } from '@/src/profile-theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { isLibraryStorageScope, useLibraryStore } from '@/src/store/library-store';
@@ -101,7 +102,7 @@ export async function connectCommunity(account: string) {
     if (useCommunity.getState().account === account) useCommunity.setState({ failed: true });
   }
 }
-export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' | 'library_visible' | 'library_selection'>>) {
+export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' | 'library_visible' | 'library_selection'>>, profileTheme?: ProfileTheme) {
   const { profile, account, ready } = useCommunity.getState();
   if (!profile || !account || !ready || !isLibraryStorageScope(`user:${account}`)) throw Error('unavailable');
   const { visible, progress, library_visible: libraryVisible = true } = { ...profile, ...settings };
@@ -135,6 +136,7 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
       progress,
       name: name.trim().slice(0, 50) || 'Leitor(a)',
       bio: bio.slice(0, 280),
+      profileTheme: profileTheme ?? state.profile.profileTheme ?? 'default',
       banner: state.profile.banner?.storagePath,
       attribution: state.profile.bioAttribution,
       featured: library.favoriteBookIds?.slice(0, 3) ?? [],

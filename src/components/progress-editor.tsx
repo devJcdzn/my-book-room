@@ -1,11 +1,10 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { AppTextInput } from '@/src/components/app-text-input';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/src/components/primary-button';
-import { resolveAmbience } from '@/src/types/ambience';
-import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 
 type Props = {
@@ -17,9 +16,9 @@ type Props = {
 };
 
 export function ProgressEditor({ book, completionLocked, showIdentity = true, onChangePage, onComplete }: Props) {
+  const styles = useStyles();
   const [draftPage, setDraftPage] = useState<string>();
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
+  const isNight = useAppTheme().isNight;
 
   const pageText = draftPage ?? String(book.currentPage);
   const progress = book.totalPages > 0 ? Math.min(1, Math.max(0, book.currentPage / book.totalPages)) : 0;
@@ -119,7 +118,7 @@ export function ProgressEditor({ book, completionLocked, showIdentity = true, on
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   container: { gap: 14 },
   headingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   titleBlock: { flex: 1, gap: 2 },
@@ -155,4 +154,4 @@ const styles = StyleSheet.create({
   completed: { color: colors.sageDark, fontSize: 14, fontWeight: '600', textAlign: 'center', paddingVertical: 4 },
   darkText: { color: darkTheme.text },
   darkMutedText: { color: darkTheme.textMuted },
-});
+}));

@@ -1,6 +1,7 @@
 import { BETA_UNLOCK_ALL } from '@/src/config/features';
 import { CommunityLifecycle } from '@/src/components/community-access';
 import { ChristmasGiftLaunchDialog } from '@/src/components/christmas-gift-sheet';
+import { MilestoneRewardModal } from '@/src/components/celebrations/milestone-reward-modal';
 import { trackEvent } from '@/src/services/analytics';
 import { HomeWidgetsLifecycle } from '@/src/components/home-widgets-lifecycle';
 import { MonthlyWrappedLaunchDialog } from '@/src/components/wrapped/monthly-wrapped-launch-dialog';
@@ -21,12 +22,15 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ScreenBackButton } from '@/src/components/screen-header';
 import { useLibraryAppearance } from '@/src/hooks/use-library-appearance';
-import { resolveAmbience } from '@/src/types/ambience';
+import { useRoomPhase } from '@/src/hooks/use-room-phase';
+import { roomThemes, surfaceTheme } from '@/src/components/area-theme';
 import { CollectionPurchasesLifecycle } from '@/src/services/collection-purchases';
 import { AnalyticsProvider } from '@/src/providers/analytics-provider';
 import { AuthProvider, useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme } from '@/src/theme';
+import { AppThemeContext, appTheme } from '@/src/app-theme';
+import { visibleTheme } from '@/src/profile-theme';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SplashScreen.setOptions({
@@ -138,16 +142,25 @@ export default function RootLayout() {
   const pathname = usePathname();
   const hasHydrated = useLibraryStore((state) => state._hasHydrated);
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const { isDarkSurface: libraryIsDark } = useLibraryAppearance();
+  const { isDarkSurface: libraryIsDark, palette: libraryPalette } = useLibraryAppearance();
   const onboardingStatus = useLibraryStore((state) => state.onboardingStatus);
   const router = useRouter();
-  const isNight = resolveAmbience(ambienceMode) === 'night';
+  const phase = useRoomPhase(ambienceMode);
+  const roomNight = phase === 'night';
+  const edition = useLibraryStore(state => state.profile.profileTheme);
+  const plus = useCollectionPurchases(state => state.plus);
+  const appearance = appTheme(visibleTheme(edition, plus), roomNight);
+  const { colors, darkTheme, isNight } = appearance;
   const isBookshelfRoute =
     pathname === '/books'
     || pathname === '/(tabs)/books'
     || pathname === '/books/appearance'
     || pathname === '/(tabs)/books/appearance';
-  const statusBarLight = isBookshelfRoute ? libraryIsDark : isNight;
+  const overlayTheme = useMemo(() => {
+    if (pathname === '/') return roomThemes[phase];
+    return isBookshelfRoute ? surfaceTheme(libraryPalette) : appearance;
+  }, [pathname, phase, isBookshelfRoute, libraryPalette, appearance]);
+  const statusBarLight = isBookshelfRoute ? libraryIsDark : (pathname === '/' || isNight);
   const completingBookId = useLibraryStore((state) => state.completingBookId);
   const coverRewardBookId = useLibraryStore((state) => state.coverRewardBookId);
 
@@ -193,7 +206,7 @@ export default function RootLayout() {
         border: colors.line,
       },
     };
-  }, [isNight]);
+  }, [colors, darkTheme, isNight]);
 
   if (!hasHydrated) return null;
 
@@ -210,6 +223,7 @@ export default function RootLayout() {
       <AnalyticsProvider>
       <OnboardingRedirect />
       <OnboardingRewardRedirect />
+      <AppThemeContext.Provider value={appearance}>
       <ThemeProvider value={theme}>
         <StatusBar animated style={statusBarLight ? 'light' : 'dark'} />
         <Stack
@@ -300,12 +314,16 @@ export default function RootLayout() {
           }}
         />
         </Stack>
-        <SaveFeedback />
-        {!BETA_UNLOCK_ALL && <PlusUnlock />}
-        <MonthlyWrappedLaunchDialog />
-        <ChristmasGiftLaunchDialog />
-        <AppDialog enabled={pathname !== '/account' && pathname !== '/book-reward' && pathname !== '/reading-session'} />
+        <AppThemeContext.Provider value={overlayTheme}>
+          <SaveFeedback />
+          {!BETA_UNLOCK_ALL && <PlusUnlock />}
+          <MonthlyWrappedLaunchDialog />
+          <ChristmasGiftLaunchDialog />
+          <MilestoneRewardModal />
+          <AppDialog enabled={pathname !== '/account' && pathname !== '/book-reward' && pathname !== '/reading-session'} />
+        </AppThemeContext.Provider>
       </ThemeProvider>
+      </AppThemeContext.Provider>
       </AnalyticsProvider>
     </AuthProvider>
     </GestureHandlerRootView>

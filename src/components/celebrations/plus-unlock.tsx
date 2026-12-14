@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -23,9 +24,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { getCelebrationWorld, resolveWorldTone } from '@/src/components/celebrations/theme-worlds';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { useCollectionPurchases } from '@/src/services/collection-access';
-import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
 import { PLUS_FEATURES, type PlusFeature } from '@/src/utils/plus-paywall';
 
 function PlusSpark({
@@ -69,8 +68,7 @@ function PlusUnlockScene({
   feature?: PlusFeature | null;
   onClose: () => void;
 }) {
-  const ambience = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambience) === 'night';
+  const isNight = useAppTheme().isNight;
   const reducedMotion = useReducedMotion();
 
   const world = useMemo(() => getCelebrationWorld('botanical-plus'), []);

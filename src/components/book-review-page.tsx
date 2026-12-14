@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import { BookCover } from '@/src/components/book-cover';
 import { BookRatingInput, formatRating } from '@/src/components/book-rating';
 import { CompletionDatePicker } from '@/src/components/completion-date-picker';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 import { GENRES, type Genre } from '@/src/utils/sticker-rewards';
 import { bookRatingCategories, type BookCategoryRatings } from '@/src/utils/book-rating';
@@ -68,6 +69,8 @@ export function BookReviewPage({
   pageCountError?: string;
   error?: string;
 }) {
+  const { colors, darkTheme, reading } = useAppTheme();
+  const styles = useStyles();
   const [rating, setRating] = useState(initialRating);
   const [categoryRatings, setCategoryRatings] = useState(initialCategories);
   const [date, setDate] = useState(initialDate);
@@ -170,7 +173,7 @@ export function BookReviewPage({
               onChangeText={onPageCountChange}
               placeholder="Ex.: 320"
               placeholderTextColor={palette.muted}
-              style={[styles.pageCountInput, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }]}
+              style={[styles.pageCountInput, { backgroundColor: palette.surface, borderColor: reading.inputBorder, color: palette.text }]}
               value={pageCount ?? ''}
             />
             <FieldError isNight={isNight} message={pageCountError} />
@@ -279,6 +282,8 @@ export function BookReviewPage({
 }
 
 const ReviewShelf = memo(function ReviewShelf({ book }: { book: Book }) {
+  const { colors } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={styles.shelf} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={styles.wood} />
@@ -305,6 +310,8 @@ export function FavoriteHeart({ selected, isNight, onChange, inRating = false }:
   isNight: boolean;
   onChange: (next: boolean) => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const color = isNight ? darkTheme.danger : colors.danger;
   return (
     <Pressable accessibilityRole="togglebutton" accessibilityState={{ checked: selected }}
@@ -345,7 +352,7 @@ function RatingHeart({ selected, color }: { selected: boolean; color: string }) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, flexGrow: 1 },
   footer: { marginTop: 'auto', paddingTop: 20 },
   save: { borderRadius: radii.full, minHeight: 52 },
@@ -383,4 +390,4 @@ const styles = StyleSheet.create({
   categoryName: { flexGrow: 1, flexBasis: 112, paddingRight: 6 },
   categoryStars: { flexGrow: 1, flexBasis: 198 },
   clear: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32, minWidth: 52 },
-});
+}));

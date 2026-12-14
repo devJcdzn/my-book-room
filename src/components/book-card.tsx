@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { formatRating } from '@/src/components/book-rating';
 import { showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,9 +8,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp, LinearTransition } from 'react-native-reanimated';
 
 import { BookCover } from '@/src/components/book-cover';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 
 type Props = {
@@ -19,6 +19,8 @@ type Props = {
 };
 
 export function BookCard({ book, index, isActiveOnDesk }: Props) {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const updateProgress = useLibraryStore((state) => state.updateProgress);
   const selectActiveBook = useLibraryStore((state) => state.selectActiveBook);
   const removeBook = useLibraryStore((state) => state.removeBook);
@@ -69,8 +71,6 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
     );
   };
 
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
 
   const handleComplete = () => {
     triggerHaptic();
@@ -186,7 +186,7 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
                   onPress={handleComplete}
                   style={styles.finishBtn}
                 >
-                  <Ionicons color={colors.white} name="checkmark" size={13} />
+                  <Ionicons color={styles.finishBtnText.color} name="checkmark" size={13} />
                   <Text style={styles.finishBtnText}>Concluir</Text>
                 </Pressable>
               ) : (
@@ -206,7 +206,7 @@ export function BookCard({ book, index, isActiveOnDesk }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme, isNight }) => StyleSheet.create({
   cardContainer: {
     marginVertical: 4,
   },
@@ -415,10 +415,10 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: radii.small,
     borderCurve: 'continuous',
-    backgroundColor: colors.terracotta,
+    backgroundColor: isNight ? darkTheme.primary : colors.terracotta,
   },
   finishBtnText: {
-    color: colors.white,
+    color: isNight ? darkTheme.actionText : colors.white,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -473,4 +473,4 @@ const styles = StyleSheet.create({
   darkStepBtn: {
     backgroundColor: darkTheme.surfaceElevated,
   },
-});
+}));

@@ -1,9 +1,9 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
-import { colors, darkTheme } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 import { bookRatingCategories, ratingAtPosition } from '@/src/utils/book-rating';
 
@@ -15,6 +15,7 @@ export function BookRatingInput({ value, label = 'Avaliação geral', size = 38,
   onChange: (value: number | undefined) => void;
   isNight: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const [width, setWidth] = useState(0);
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const update = (x: number) => {
@@ -81,6 +82,7 @@ function StarGlyph({ fill, size, color }: { fill: 0 | 0.5 | 1; size: number; col
 }
 
 export function BookRatingBreakdown({ book, isNight }: { book: Pick<Book, 'categoryRatings'>; isNight: boolean }) {
+  const { colors, darkTheme } = useAppTheme();
   const color = isNight ? darkTheme.textMuted : colors.muted;
   return bookRatingCategories.map(({ id, label, icon }) => {
     const value = book.categoryRatings?.[id];

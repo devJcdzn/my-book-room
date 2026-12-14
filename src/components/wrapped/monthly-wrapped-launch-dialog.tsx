@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -20,14 +21,14 @@ import {
 import { useLibraryStore } from '@/src/store/library-store';
 import { useNotifications } from '@/src/store/notification-store';
 import { useRoomEditor } from '@/src/store/room-editor-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { formatReadingDuration } from '@/src/utils/reading-session';
 
 const PENDING_DEEP_LINK_KEY = 'nookly:pending-deep-link';
 const SETTLE_DELAY_MS = 550;
 
 export function MonthlyWrappedLaunchDialog() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const { width: windowWidth } = useWindowDimensions();
   const pathname = usePathname();
   const { isLoading: isAuthLoading } = useAuth();
@@ -45,7 +46,6 @@ export function MonthlyWrappedLaunchDialog() {
   const completingBookId = useLibraryStore((state) => state.completingBookId);
   const coverRewardBookId = useLibraryStore((state) => state.coverRewardBookId);
   const activeReadingTimer = useLibraryStore((state) => state.activeReadingTimer);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
 
   const notificationHydrated = useNotifications((state) => state.hydrated);
   const notificationInvitation = useNotifications((state) => state.invitation);
@@ -167,7 +167,6 @@ export function MonthlyWrappedLaunchDialog() {
 
   if ((!visible && !closingToOpen) || !activeWrapped || !activeWrapped.hasActivity) return null;
 
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const paper = isNight ? darkTheme.surface : colors.paper;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;

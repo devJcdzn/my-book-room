@@ -1,3 +1,4 @@
+import { resolveSceneAmbience } from '@/src/types/ambience';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -14,7 +15,6 @@ import { openCommunity, useCommunityPalette } from '../community';
 
 import { LibraryWallpaper } from '../library-wallpaper';
 import { resolveActiveLibraryPalette } from '@/src/library-palette';
-import { resolveSceneAmbience } from '@/src/types/ambience';
 import { typography } from '@/src/theme';
 import { visitorPhoto, visitorArtwork, type SharedScan } from '@/src/utils/community';
 
@@ -58,14 +58,14 @@ export function CommunityRoom({ room, target }: { room: CommunitySnapshot; targe
     appearance &&
     resolveActiveLibraryPalette(
       appearance.backgroundId,
-      resolveSceneAmbience(room.roomAppearance.ambienceMode),
+      resolveAmbience(room.roomAppearance.ambienceMode),
       appearance,
     );
   const palette = theme?.tokens;
   const open = () => {
     if (visible) openCommunity('library', target);
   };
-  const ambience = resolveAmbience(room.roomAppearance.ambienceMode);
+  const ambience = resolveSceneAmbience(room.roomAppearance.ambienceMode);
   return (
     <View style={{ flex: 1 }}>
       <IsometricScene

@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useCommunity } from '@/src/services/community';
 import { supabase } from '@/src/services/supabase';
@@ -15,10 +16,10 @@ import { BookCover } from '@/src/components/book-cover';
 import { BookRatingBreakdown, RatingStars } from '@/src/components/book-rating';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 
 export default function BookCompletionActivity() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const { bookId, completionId, edit, share } = useLocalSearchParams<{ bookId: string; completionId: string; edit?: string; share?: string }>();
   const book = useLibraryStore(state => state.books.find(item => item.id === bookId));
   const completion = completionId ? book?.completions?.find(item => item.id === completionId)
@@ -26,7 +27,6 @@ export default function BookCompletionActivity() {
       id: '', date: book.completedOn ?? '', rating: book.rating, notes: book.notes,
       categoryRatings: book.categoryRatings, createdAt: undefined,
     } : undefined;
-  const isNight = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const [sharing, setSharing] = useState(share === '1');
   const [editing, setEditing] = useState(edit === '1');
   const text = isNight ? darkTheme.text : colors.ink;

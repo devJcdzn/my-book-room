@@ -263,7 +263,7 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
                 const showDay = prev?.day !== item.day;
                 const showMonth = distinctMonths > 1 && prev?.day.slice(0, 7) !== item.day.slice(0, 7);
                 const dt = parseEntryDate(item.day);
-                const notePalette = item.kind === 'note' ? getReadingNotePalette(item.color, palette.isDark) : undefined;
+                const notePalette = item.kind === 'note' ? getReadingNotePalette(item.color) : undefined;
                 const noteLines = timeline.items.length <= 2 ? 4 : isFeed ? 2 : 3;
 
                 return (
@@ -338,7 +338,7 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
                                 <Ionicons
                                   name={item.isFavorite ? 'star' : 'bookmark-outline'}
                                   size={10}
-                                  color={palette.accent}
+                                  color={notePalette?.accent ?? palette.accent}
                                   accessible={false}
                                 />
                                 <Text {...cardText} numberOfLines={1} style={[styles.noteLabel, { color: notePalette?.muted ?? palette.muted }]}>

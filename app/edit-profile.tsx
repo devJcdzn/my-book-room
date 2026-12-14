@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { FieldError } from '@/src/components/app-text-input';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { PrimaryButton } from '@/src/components/primary-button';
@@ -6,8 +7,7 @@ import { ScreenHeader } from '@/src/components/screen-header';
 import { useAuth, USERNAME_PATTERN } from '@/src/providers/auth-provider';
 import { trackEvent } from '@/src/services/analytics';
 import { PROFILE_LIMITS, useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
@@ -46,11 +46,10 @@ export default function EditProfileScreen() {
 }
 
 function EditProfileForm() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const profile = useLibraryStore((state) => state.profile);
   const updateProfile = useLibraryStore((state) => state.updateProfile);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
 
   const { user, username, saveUsername, checkUsernameAvailability } = useAuth();
   const [usernameDraft, setUsernameDraft] = useState<string>();

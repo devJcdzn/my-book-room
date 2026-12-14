@@ -36,6 +36,7 @@ test('analytics: disabled, privacy allowlist, stable routes and account isolatio
     trackEvent('plus_purchase_started', { plan: 'annual', product_id: 'nookly_pro_yearly', feature: 'routine', price: 'private' });
     trackEvent('onboarding_path_selected', { path: 'organize', name: 'private' });
     trackEvent('onboarding_account_action', { action: 'connected', surface: 'main_flow', email: 'private' });
+    trackEvent('milestone_claimed', { milestone_id: 'memories_3', choice_id: 'study-ink-quill', reward_kind: 'decoration', secret: 'private' });
     await flushAnalytics();
     assert.deepEqual(calls.find((call) => call.kind === 'plus_purchase_started')?.value, {
       platform: 'ios', app_version: '1.1.2', user_type: 'guest', plan: 'annual', product_id: 'nookly_pro_yearly', feature: 'routine',
@@ -45,6 +46,9 @@ test('analytics: disabled, privacy allowlist, stable routes and account isolatio
     });
     assert.deepEqual(calls.find((call) => call.kind === 'onboarding_account_action')?.value, {
       platform: 'ios', app_version: '1.1.2', user_type: 'guest', action: 'connected', surface: 'main_flow',
+    });
+    assert.deepEqual(calls.find((call) => call.kind === 'milestone_claimed')?.value, {
+      platform: 'ios', app_version: '1.1.2', user_type: 'guest', milestone_id: 'memories_3', choice_id: 'study-ink-quill', reward_kind: 'decoration',
     });
 
     setAnalyticsAttribution({ acquisition_source: 'apple_ads', acquisition_medium: 'paid_search', campaign_id: 12 });

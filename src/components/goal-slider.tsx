@@ -1,10 +1,12 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, darkTheme } from '@/src/theme';
 
 export function GoalSlider({ value, maximum, isNight, onChange }: {
   value: number; maximum: number; isNight: boolean; onChange: (value: number) => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const [sliderWidth, setSliderWidth] = useState(0);
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const sliderProgress = (value - 1) / (maximum - 1);
@@ -41,7 +43,7 @@ export function GoalSlider({ value, maximum, isNight, onChange }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   goalRange: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
   goalLimit: { color: colors.muted, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] },
   goalSlider: { height: 42, paddingHorizontal: 12, justifyContent: 'center' },
@@ -49,4 +51,4 @@ const styles = StyleSheet.create({
   goalFill: { height: 6, borderRadius: 3 },
   goalThumb: { position: 'absolute', marginLeft: -12, width: 24, height: 24, borderRadius: 12, borderWidth: 3, borderColor: colors.paper },
   darkMutedText: { color: darkTheme.textMuted },
-});
+}));

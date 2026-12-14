@@ -7,18 +7,19 @@ export const nooklyWordmark = { fontWeight: '600', tracking: -0.05 } as const;
 export const colors = {
   ink: '#32251F',
   inkSoft: '#504138',
-  muted: '#71645A',
+  muted: '#706359',
   mutedLight: '#776B63',
   cream: '#F6EFE5',
   paper: '#FAF5EE',
   softFill: '#EFE6D8',
   sunsetBackdrop: '#D8B5A3',
   line: '#E3D7C7',
+  inputBorder: '#887866',
   lineSubtle: 'rgba(50, 37, 31, 0.07)',
   terracotta: '#B65A3D',
   terracottaDark: '#8C3F2B',
   terracottaSoft: 'rgba(182, 90, 61, 0.09)',
-  danger: '#B64135',
+  danger: '#A4342A',
   plusGold: '#BC853E',
   plusGoldDark: '#A56B2C',
   plusGoldLight: '#EDC47D',
@@ -29,20 +30,20 @@ export const colors = {
 };
 
 export const darkTheme = {
-  bg: '#24211F',
-  surface: '#312B28',
-  surfaceElevated: '#393330',
-  border: '#665146',
+  bg: '#191717',
+  surface: '#292523',
+  surfaceElevated: '#35302C',
+  border: '#5D5147',
   borderSubtle: 'rgba(238, 229, 216, 0.08)',
-  text: '#F6EFE5',
-  textMuted: '#C6B7A9',
-  textSubtle: '#B5A496',
-  inputBg: '#2B2725',
-  inputBorder: '#807268',
-  primary: '#EBDACA',
-  selection: '#364137',
-  selectionText: '#D4E2C8',
-  accent: '#D99573',
+  text: '#F8EFE0',
+  textMuted: '#D2C3B1',
+  textSubtle: '#B8A996',
+  inputBg: '#211E1C',
+  inputBorder: '#958371',
+  primary: '#EED9B8',
+  selection: '#344334',
+  selectionText: '#DDEACB',
+  accent: '#E9AE7C',
   accentDark: '#8F543F',
   danger: '#EE9B8D',
   actionText: '#211C18',
@@ -73,22 +74,13 @@ export const controls = {
   pageValue: { minWidth: 54, paddingVertical: 0, fontSize: 20, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },
 } satisfies Record<string, ViewStyle | TextStyle>;
 
-const NIGHT_NOTE_COLORS = [
-  { surface: '#383329', border: '#5C5039' },
-  { surface: '#352C34', border: '#594652' },
-  { surface: '#3B3028', border: '#604C3B' },
-  { surface: '#2E352B', border: '#4A5841' },
-  { surface: '#3B2D2A', border: '#614840' },
-  { surface: '#2B3537', border: '#46595C' },
-];
+// Persisted colors identify the paper. Keep them stable across palette changes.
+const noteSurfaces = ['#FFE399', '#F5C7E2', '#FFCEA0', '#C5E5AD', '#FFBDB1', '#AFE1EC'];
+const notePalettes = READING_NOTE_COLORS.map((id, index) => ({
+  id, surface: noteSurfaces[index], border: 'rgba(50,37,31,0.18)',
+  text: colors.ink, muted: colors.inkSoft, accent: '#673D25',
+}));
 
-export function getReadingNotePalette(color: string, isNight: boolean) {
-  const index = READING_NOTE_COLORS.findIndex((value) => value === color);
-  const night = NIGHT_NOTE_COLORS[index < 0 ? 0 : index];
-  return {
-    surface: isNight ? night.surface : color,
-    border: isNight ? night.border : 'rgba(50,37,31,0.12)',
-    text: isNight ? darkTheme.text : colors.ink,
-    muted: isNight ? darkTheme.textMuted : colors.inkSoft,
-  };
+export function getReadingNotePalette(color: string) {
+  return notePalettes.find(paper => paper.id === color) ?? notePalettes[0];
 }

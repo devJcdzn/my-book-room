@@ -8,6 +8,10 @@
   ],
   "rewrites": [
     {
+      "source": "/android",
+      "destination": "/android.html"
+    },
+    {
       "source": "/reservar-usuario",
       "destination": "/reservar-usuario.html"
     },

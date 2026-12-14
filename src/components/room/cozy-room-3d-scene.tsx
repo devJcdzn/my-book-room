@@ -16,7 +16,7 @@ import { Renderer, loadGLTexture } from '@/src/components/three-gl';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { parseRoomModel } from '@/src/components/room/parse-room-model';
 
 import { getWallPalette, getFloorPalette } from '@/src/types/room-customization';
 import { cacheAvatar } from '@/src/services/profile-avatar';
@@ -128,7 +128,7 @@ function loadModel(source: number, cache: RoomModelCache): Promise<THREE.Group> 
     await asset.downloadAsync();
     if (!asset.localUri) throw new Error('Não foi possível baixar um modelo do quarto.');
     const buffer = await new File(asset.localUri).arrayBuffer();
-    const gltf = await new GLTFLoader().parseAsync(buffer, '');
+    const gltf = await parseRoomModel(buffer);
     if (!gltf.scene) throw new Error(`O arquivo ${asset.name} não contém uma cena GLB.`);
     return gltf.scene;
   })().catch(error => {

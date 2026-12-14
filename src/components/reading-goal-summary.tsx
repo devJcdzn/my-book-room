@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { hasPlusAccess } from '@/src/config/features';
@@ -9,7 +10,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
 import { annualProgress, goalUnits, habitProgress, routineProgress } from '@/src/utils/reading-goal';
 
@@ -22,6 +23,7 @@ function buildArcPath(cx: number, cy: number, radius: number, startDeg: number, 
 }
 
 export function ReadingGoalRing({ night, size = 34 }: { night: boolean; size?: number }) {
+  const { colors, darkTheme } = useAppTheme();
   const annualGoal = useLibraryStore(state => state.profile.annualGoal);
   const books = useLibraryStore(state => state.books);
 
@@ -106,6 +108,7 @@ export function ReadingGoalRing({ night, size = 34 }: { night: boolean; size?: n
 const WEEK_LABELS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] as const;
 
 export function ReadingGoalSummary({ night, compact = false }: { night: boolean; compact?: boolean }) {
+  const { colors, darkTheme } = useAppTheme();
   const openPlus = useOpenPlus('routine');
   const habitGoalsEnabled = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const profile = useLibraryStore(state => state.profile);

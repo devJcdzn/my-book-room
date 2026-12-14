@@ -225,3 +225,13 @@ test('guia avança à meta só depois de salvar uma leitura manual do livro esco
   assert.equal(useLibraryStore.getState().onboardingStep, TOUR.goal);
   assert.equal(useLibraryStore.getState().activeReadingTimer, undefined);
 }));
+
+test('Sugere o nome pelo horário local de início da leitura', async () => {
+  const { suggestedSessionName } = await import('../src/utils/reading-session');
+  for (const [hour, period] of [[0, 'madrugada'], [5, 'madrugada'], [6, 'manhã'], [11, 'manhã'],
+    [12, 'tarde'], [17, 'tarde'], [18, 'noite'], [23, 'noite']] as const) {
+    const start = new Date(2026, 11, 13, hour, 0).toISOString();
+    assert.equal(suggestedSessionName(start), 'Leitura da ' + period);
+  }
+  assert.equal(suggestedSessionName(''), 'Sessão de leitura');
+});

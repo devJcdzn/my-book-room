@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -6,6 +7,7 @@ import { memo, useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
+  useWindowDimensions,
   Pressable,
   StyleSheet,
   Text,
@@ -18,12 +20,13 @@ import { BookCover } from '@/src/components/book-cover';
 import { chooseProfile } from '@/src/components/community-access';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
-import { ProfileAvatar, useProfilePhoto } from '@/src/components/profile-avatar';
+import { isGoldTheme, profileIsDark, profilePalette, type ProfileTheme } from '@/src/profile-theme';
+import { EditionStats, ProfileAvatar, ProfileCard, profileBadges, useProfilePhoto } from '@/src/components/profile-avatar';
 import { useAuth } from '@/src/providers/auth-provider';
 import { postRoom, useCommunity } from '@/src/services/community';
 import { captureShareImage, shareToInstagramOrSystem } from '@/src/services/share-room';
 import type { Profile } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 
 export const PROFILE_METRIC_TONES = {
@@ -45,6 +48,7 @@ type ShareableBook = Pick<Book, 'id' | 'title' | 'coverUrl' | 'coverColor' | 'ar
 
 export function ProfileShareSheet({
   visible,
+  edition,
   isNight,
   profile,
   username,
@@ -56,6 +60,7 @@ export function ProfileShareSheet({
   onClose,
 }: {
   visible: boolean;
+  edition: ProfileTheme;
   isNight: boolean;
   profile: Profile;
   username?: string;
@@ -66,6 +71,8 @@ export function ProfileShareSheet({
   favoriteBooks: ShareableBook[];
   onClose: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { user } = useAuth();
   const communityProfile = useCommunity((state) => state.profile);
   const cardRef = useRef<View>(null);
@@ -74,12 +81,14 @@ export function ProfileShareSheet({
   const [busy, setBusy] = useState<'image' | 'feed' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
-  const surface = isNight ? darkTheme.surface : colors.paper;
-  const softSurface = isNight ? darkTheme.surfaceElevated : colors.softFill;
-  const ink = isNight ? darkTheme.text : colors.ink;
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const line = isNight ? darkTheme.border : colors.line;
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const palette = profilePalette(edition);
+  const dark = profileIsDark(edition, isNight);
+  const surface = palette?.surface ?? (dark ? darkTheme.surface : colors.paper);
+  const softSurface = palette?.bg ?? (dark ? darkTheme.surfaceElevated : colors.softFill);
+  const ink = palette?.ink ?? (dark ? darkTheme.text : colors.ink);
+  const muted = palette?.muted ?? (dark ? darkTheme.textMuted : colors.muted);
+  const line = palette?.line ?? (dark ? darkTheme.border : colors.line);
+  const accent = palette?.accent ?? (dark ? darkTheme.selectionText : colors.sageDark);
 
   const isPublic = Boolean(user && communityProfile?.visible);
 
@@ -176,16 +185,55 @@ export function ProfileShareSheet({
       title="Compartilhar perfil"
       onClose={onClose}
       onDismiss={handleDismiss}
+      hasForm
+      footer={visible && (
+        <View style={styles.actionsWrap}>
+          <PrimaryButton
+            label={busy === 'image' ? 'Preparando imagem…' : 'Compartilhar imagem'}
+            loading={busy === 'image'}
+            disabled={Boolean(busy)}
+            isNight={dark}
+            backgroundColor={palette?.accent}
+            textColor={palette?.bg}
+            onPress={() => {
+              void handleShareImage();
+            }}
+          />
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Publicar perfil no feed da comunidade"
+            disabled={Boolean(busy)}
+            onPress={handlePostToFeed}
+            style={({ pressed }) => [
+              styles.secondaryBtn,
+              { backgroundColor: softSurface, borderColor: line },
+              pressed && styles.pressed,
+            ]}
+          >
+            {busy === 'feed' ? (
+              <ActivityIndicator size="small" color={accent} />
+            ) : (
+              <Ionicons name="paper-plane-outline" size={17} color={accent} accessible={false} />
+            )}
+            <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
+              Postar no feed
+            </Text>
+          </Pressable>
+        </View>
+      )}
+      borderColor={palette?.line}
       backgroundColor={surface}
       textColor={ink}
       mutedColor={muted}
     >
       {visible ? (
         <View style={styles.body}>
-          {/* Paper Editorial Poster — captures cleanly at 1080px without duplicate DOM */}
           <View ref={cardRef} collapsable={false} style={styles.posterShadowWrap}>
             <ProfileSharePoster
               profile={profile}
+              edition={edition}
+              dark={dark}
               username={username}
               totalPages={totalPages}
               completedBooks={completedBooks}
@@ -199,46 +247,12 @@ export function ProfileShareSheet({
             <Text
               style={[
                 styles.feedback,
-                { color: feedback.kind === 'error' ? (isNight ? darkTheme.danger : colors.danger) : accent },
+                { color: feedback.kind === 'error' ? (dark ? darkTheme.danger : colors.danger) : accent },
               ]}
             >
               {feedback.text}
             </Text>
           ) : null}
-
-          {/* Clean 2-action footer: Share Image (primary) + Post to Feed (secondary) */}
-          <View style={styles.actionsWrap}>
-            <PrimaryButton
-              label={busy === 'image' ? 'Preparando imagem…' : 'Compartilhar imagem'}
-              loading={busy === 'image'}
-              disabled={Boolean(busy)}
-              isNight={isNight}
-              onPress={() => {
-                void handleShareImage();
-              }}
-            />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Publicar perfil no feed da comunidade"
-              disabled={Boolean(busy)}
-              onPress={handlePostToFeed}
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                { backgroundColor: softSurface, borderColor: line },
-                pressed && styles.pressed,
-              ]}
-            >
-              {busy === 'feed' ? (
-                <ActivityIndicator size="small" color={accent} />
-              ) : (
-                <Ionicons name="paper-plane-outline" size={17} color={accent} accessible={false} />
-              )}
-              <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
-                Postar no feed
-              </Text>
-            </Pressable>
-          </View>
         </View>
       ) : null}
     </LibrarySheet>
@@ -246,6 +260,8 @@ export function ProfileShareSheet({
 }
 
 const ProfileSharePoster = memo(function ProfileSharePoster({
+  edition,
+  dark,
   profile,
   username,
   totalPages,
@@ -254,6 +270,8 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
   noteCount,
   favoriteBooks,
 }: {
+  edition: ProfileTheme;
+  dark: boolean;
   profile: Profile;
   username?: string;
   totalPages: number;
@@ -262,18 +280,34 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
   noteCount: number;
   favoriteBooks: ShareableBook[];
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const banner = useProfilePhoto(profile.banner);
-  const completedTone = PROFILE_METRIC_TONES.completed.light;
-  const collectionTone = PROFILE_METRIC_TONES.collection.light;
-  const memoriesTone = PROFILE_METRIC_TONES.memories.light;
+  const { width, fontScale } = useWindowDimensions();
+  const palette = profilePalette(edition);
+  const bg = palette?.bg ?? (dark ? darkTheme.bg : colors.cream);
+  const ink = palette?.ink ?? (dark ? darkTheme.text : colors.ink);
+  const muted = palette?.muted ?? (dark ? darkTheme.textMuted : colors.muted);
+  const accent = palette?.accent ?? (dark ? darkTheme.selectionText : colors.sageDark);
+  const line = palette?.line ?? (dark ? darkTheme.border : colors.line);
+  const portrait = (
+    <ProfileAvatar avatar={profile.avatar} name={profile.name} size={60}
+      fallbackColor={palette?.surface ?? (dark ? darkTheme.selection : colors.sageSoft)}
+      fallbackTextColor={accent} />
+  );
+  const metrics = [
+    [PROFILE_METRIC_TONES.completed, completedBooks, completedBooks === 1 ? 'concluído' : 'concluídos'],
+    [PROFILE_METRIC_TONES.collection, totalBooks, 'no acervo'],
+    [PROFILE_METRIC_TONES.memories, noteCount, noteCount === 1 ? 'memória' : 'memórias'],
+  ] as const;
 
   return (
-    <View style={styles.poster}>
-      {/* Generous top banner */}
-      <View style={styles.posterBanner}>
+    <View style={[styles.poster, { backgroundColor: bg, borderColor: line }]}>
+      <View style={[styles.posterBanner, { backgroundColor: palette?.surface ?? (dark ? darkTheme.inputBg : colors.softFill) }]}>
         {banner.uri ? (
           <Image
             source={{ uri: banner.uri }}
+            onError={banner.onError}
             contentFit="cover"
             style={StyleSheet.absoluteFill}
           />
@@ -281,121 +315,102 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
       </View>
 
       <View style={styles.posterContent}>
-        {/* Clean identity header with breathing room below banner */}
-        <View style={styles.posterHeader}>
-          <View style={styles.posterAvatarRing}>
-            <ProfileAvatar
-              avatar={profile.avatar}
-              name={profile.name}
-              size={60}
-              fallbackColor={colors.sageSoft}
-              fallbackTextColor={colors.sageDark}
-            />
-          </View>
-          <View style={styles.posterIdentityText}>
-            <Text numberOfLines={1} style={styles.posterName}>
-              {profile.name.trim() || 'Leitor(a)'}
-            </Text>
-            {username ? (
-              <Text numberOfLines={1} style={styles.posterHandle}>
-                @{username}
-              </Text>
+        {palette ? (
+          <>
+            <View style={{ marginTop: -26 }}>
+              <ProfileCard edition={edition} isNight={dark} name={profile.name.trim() || 'Leitor(a)'}
+                username={username} bio={profile.bio} bioAttribution={profile.bioAttribution}
+                plus avatar={profileBadges(portrait, true, dark).avatar} />
+            </View>
+            <EditionStats edition={edition} palette={palette} large={width < 390 || fontScale > 1.15}
+              stats={[
+                [edition === 'notebook' || isGoldTheme(edition) ? 'Páginas lidas' : 'Páginas', totalPages],
+                ['Concluídos', completedBooks], ['Acervo', totalBooks], ['Memórias', noteCount],
+              ]} />
+          </>
+        ) : (
+          <>
+            <View style={styles.posterHeader}>
+              <View style={[styles.posterAvatarRing, { borderColor: bg, backgroundColor: bg }]}>{portrait}</View>
+              <View style={styles.posterIdentityText}>
+                <Text numberOfLines={1} style={[styles.posterName, { color: ink }]}>
+                  {profile.name.trim() || 'Leitor(a)'}
+                </Text>
+                {username ? (
+                  <Text numberOfLines={1} style={[styles.posterHandle, { color: muted }]}>
+                    @{username}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            {/* Editorial margin-ruled quote */}
+            {profile.bio.trim() ? (
+              <View style={[styles.posterQuoteWrap, dark && { borderLeftColor: darkTheme.accent }]}>
+                <Text numberOfLines={3} style={[styles.posterQuote, { color: ink }]}>
+                  “{profile.bio.trim()}”
+                </Text>
+                {profile.bioAttribution.trim() ? (
+                  <Text numberOfLines={1} style={[styles.posterAttribution, { color: muted }]}>
+                    — {profile.bioAttribution.trim()}
+                  </Text>
+                ) : null}
+              </View>
             ) : null}
-          </View>
-        </View>
 
-        {/* Editorial margin-ruled quote */}
-        {profile.bio.trim() ? (
-          <View style={styles.posterQuoteWrap}>
-            <Text numberOfLines={3} style={styles.posterQuote}>
-              “{profile.bio.trim()}”
-            </Text>
-            {profile.bioAttribution.trim() ? (
-              <Text numberOfLines={1} style={styles.posterAttribution}>
-                — {profile.bioAttribution.trim()}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+            {/* Unified reading stats block */}
+            <View style={styles.posterStats}>
+              <View style={[styles.posterPagesBar, dark && { backgroundColor: darkTheme.selection }]}>
+                <View style={[styles.posterPagesIcon, dark && { backgroundColor: darkTheme.surface }]}>
+                  <Ionicons name="book-outline" size={14} color={accent} accessible={false} />
+                </View>
+                <Text style={[styles.posterPagesValue, { color: ink }]}>
+                  {totalPages.toLocaleString('pt-BR')}
+                </Text>
+                <Text style={[styles.posterPagesLabel, { color: muted }]}>
+                  {totalPages === 1 ? 'página lida' : 'páginas lidas'}
+                </Text>
+              </View>
 
-        {/* Unified reading stats block */}
-        <View style={styles.posterStats}>
-          <View style={styles.posterPagesBar}>
-            <View style={styles.posterPagesIcon}>
-              <Ionicons name="book-outline" size={14} color={colors.sageDark} accessible={false} />
+              <View style={styles.posterMetricsRow}>
+                {metrics.map(([tones, value, label]) => {
+                  const tone = tones[dark ? 'dark' : 'light'];
+                  return (
+                    <View key={label} style={[styles.posterMetricTile, { backgroundColor: tone.bg, borderColor: tone.border }]}>
+                      <Text style={[styles.posterMetricNum, { color: tone.accent }]}>{value.toLocaleString('pt-BR')}</Text>
+                      <Text numberOfLines={1} style={[styles.posterMetricLabel, { color: muted }]}>{label}</Text>
+                    </View>
+                  );
+                })}
+              </View>
             </View>
-            <Text style={styles.posterPagesValue}>
-              {totalPages.toLocaleString('pt-BR')}
-            </Text>
-            <Text style={styles.posterPagesLabel}>
-              {totalPages === 1 ? 'página lida' : 'páginas lidas'}
-            </Text>
-          </View>
-
-          <View style={styles.posterMetricsRow}>
-            <View
-              style={[
-                styles.posterMetricTile,
-                { backgroundColor: completedTone.bg, borderColor: completedTone.border },
-              ]}
-            >
-              <Text style={[styles.posterMetricNum, { color: completedTone.accent }]}>
-                {completedBooks.toLocaleString('pt-BR')}
-              </Text>
-              <Text numberOfLines={1} style={styles.posterMetricLabel}>
-                {completedBooks === 1 ? 'concluído' : 'concluídos'}
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.posterMetricTile,
-                { backgroundColor: collectionTone.bg, borderColor: collectionTone.border },
-              ]}
-            >
-              <Text style={[styles.posterMetricNum, { color: collectionTone.accent }]}>
-                {totalBooks.toLocaleString('pt-BR')}
-              </Text>
-              <Text numberOfLines={1} style={styles.posterMetricLabel}>
-                no acervo
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.posterMetricTile,
-                { backgroundColor: memoriesTone.bg, borderColor: memoriesTone.border },
-              ]}
-            >
-              <Text style={[styles.posterMetricNum, { color: memoriesTone.accent }]}>
-                {noteCount.toLocaleString('pt-BR')}
-              </Text>
-              <Text numberOfLines={1} style={styles.posterMetricLabel}>
-                {noteCount === 1 ? 'memória' : 'memórias'}
-              </Text>
-            </View>
-          </View>
-        </View>
+          </>
+        )}
 
         {/* Featured books strip if present */}
         {favoriteBooks.length > 0 ? (
-          <View style={styles.posterFavorites}>
-            {favoriteBooks.slice(0, 3).map((book) => (
+          <View style={[styles.posterFavorites,
+            edition === 'notebook' && { justifyContent: 'flex-start' },
+            edition === 'bound' && { borderBottomWidth: 4, borderColor: line },
+          ]}>
+            {favoriteBooks.slice(0, 3).map((book, index) => (
               <BookCover
                 key={book.id}
                 color={book.coverColor}
                 coverUrl={book.coverUrl}
                 artwork={book.artwork}
-                style={styles.posterFavCover}
+                style={[styles.posterFavCover, edition === 'night' && {
+                  transform: [{ rotate: `${(index - (favoriteBooks.length - 1) / 2) * 8}deg` }],
+                }]}
               />
             ))}
           </View>
         ) : null}
 
         {/* Editorial colophon */}
-        <View style={styles.posterFooter}>
-          <Text style={styles.posterBrand}>Nookly</Text>
-          <Text numberOfLines={1} style={styles.posterUrl}>
+        <View style={[styles.posterFooter, { borderTopColor: line }]}>
+          <Text style={[styles.posterBrand, { color: ink }]}>Nookly</Text>
+          <Text numberOfLines={1} style={[styles.posterUrl, { color: muted }]}>
             nooklyapp.site
           </Text>
         </View>
@@ -404,7 +419,7 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
   );
 });
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   body: {
     gap: 16,
     paddingTop: 4,
@@ -584,6 +599,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   actionsWrap: {
+    paddingTop: 6,
     gap: 10,
   },
   secondaryBtn: {
@@ -604,4 +620,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   pressed: controls.buttonPressed,
-});
+}));

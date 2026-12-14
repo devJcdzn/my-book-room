@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { plusFeature } from '@/src/utils/plus-paywall';
 import { ContextualPlusPaywall } from '@/src/components/contextual-plus-paywall';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -9,8 +10,6 @@ import { useAuth } from '@/src/providers/auth-provider';
 import { useCollectionPurchases, PLUS_OFFERING } from '@/src/services/collection-access';
 import { hasPlusAccess } from '@/src/config/features';
 import { useLibraryStore } from '@/src/store/library-store';
-import { getLibraryPalette } from '@/src/library-palette';
-import { resolveAmbience } from '@/src/types/ambience';
 
 export default function PlusScreen() {
   const { from, feature } = useLocalSearchParams<{ from?: string; feature?: string }>();
@@ -21,7 +20,7 @@ export default function PlusScreen() {
   const ready = useCollectionPurchases(state => state.ready);
   const checked = useCollectionPurchases(state => state.checked);
   const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
-  const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
+  const { isNight: night, reading } = useAppTheme();
   const [offering, setOffering] = useState<PurchasesOffering>();
   const [error, setError] = useState('');
 
@@ -50,10 +49,9 @@ export default function PlusScreen() {
   if (plus) return null;
 
   const message = error || (!ready && checked ? 'Os planos estão indisponíveis nesta versão do app.' : '');
-  const sageBg = getLibraryPalette('sage')[night ? 'dark' : 'light'].background;
 
   return (
-    <View style={{ flex: 1, backgroundColor: sageBg }}>
+    <View style={{ flex: 1, backgroundColor: reading.background }}>
       <Stack.Screen options={{ headerShown: false, presentation: 'card', gestureEnabled: false }} />
       <ContextualPlusPaywall
         feature={context}

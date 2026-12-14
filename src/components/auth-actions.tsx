@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { router } from 'expo-router';
@@ -6,9 +7,11 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { ACCOUNT_SYNC_ENABLED, GOOGLE_SIGN_IN_VISIBLE } from '@/src/config/features';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, typography } from '@/src/theme';
+import { typography } from '@/src/theme';
 
 export function AuthActions({ isNight, showDescription = true, indicatorColor, accentColor }: { isNight: boolean; showDescription?: boolean; indicatorColor?: string; accentColor?: string }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { user, isAuthenticating, isLoading, errorMessage, signInWithApple, signInWithGoogle, syncStatus, retrySync } = useAuth();
   const pending = useLibraryStore(state => Boolean(state.profile.avatar?.pending || state.roomLayout.pieces.some(piece => piece.photo?.pending)));
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -59,7 +62,7 @@ export function AuthActions({ isNight, showDescription = true, indicatorColor, a
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   panel: { gap: 12, padding: 16, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineSubtle },
   nightPanel: { backgroundColor: darkTheme.surface, borderColor: darkTheme.borderSubtle },
   connectedPanel: { padding: 0, gap: 0, overflow: 'hidden', borderColor: colors.line },
@@ -75,4 +78,4 @@ const styles = StyleSheet.create({
   appleButton: { width: '100%', height: 44 },
   googleButton: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, borderCurve: 'continuous', borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   buttonText: { fontFamily: typography.ui, fontSize: 15, fontWeight: '600' },
-});
+}));

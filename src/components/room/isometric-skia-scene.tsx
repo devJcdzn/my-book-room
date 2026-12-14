@@ -1,3 +1,6 @@
+import { RoomGarden } from './room-garden';
+import { gardenInk, gardenPalettes } from './garden-palette';
+import { useRoomPhase } from '@/src/hooks/use-room-phase';
 import type { PublicSharedRoomSnapshot } from '@/src/services/shared-room-hub';
 import type { Book } from '@/src/types/book';
 import { ScreenBackButton } from '../screen-header';
@@ -7,6 +10,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Circle, Oval, ColorMatrix, Group, Image as SkiaImage, Paint, Path, RadialGradient, Rect, Skia, vec, useCanvasRef, useImage, type SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -24,9 +29,9 @@ import { registerRoomSnapshotHandler, clearRoomSnapshotCache, ROOM_STORY_FRAME_C
 import { useRoomEditor } from '@/src/store/room-editor-store';
 import { findNikoRoute, nikoTravelDuration, NIKO_CURIOUS_MS, NIKO_JUMP_MS, NIKO_REST_MS, NIKO_STEP_MS, NIKO_YAWN_MS } from "./niko-route";
 import { getReadingTimerElapsedMs, useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, nooklyWordmark, radii } from '@/src/theme';
-import { AMBIENCE_ICONS, AMBIENCE_LABELS, AMBIENCE_THEMES, isSunsetAmbience, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
-import { projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
+import { nooklyWordmark, radii } from '@/src/theme';
+import { AMBIENCE_ICONS, AMBIENCE_LABELS, AMBIENCE_THEMES, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
+import { gardenTransformAt, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
 import { roomPieceMoveStep, pieceBounds, roomFurnitureScale, roomFloorLift, roomWallHeight, transformRoomPoint, type RoomPiece } from '@/src/types/room-layout';
 
 type SceneProps = {
@@ -507,11 +512,14 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const [snapshotMode, setSnapshotMode] = useState(false);
   const [ambienceOverride, setAmbienceOverride] = useState<SceneAmbience | null>(null);
   const renderLampOn = isLampOn || (snapshotMode && ambienceOverride === 'night');
-  const [ambienceTime, setAmbienceTime] = useState(() => new Date());
-  const isNight = resolveAmbience(ambienceMode, ambienceTime) === 'night';
-  const isSunset = isSunsetAmbience(ambienceMode, ambienceTime);
+
+  const focused = useIsFocused();
+  const scene = useRoomPhase(ambienceMode);
+  const garden = gardenPalettes[scene];
+  const isNight = scene === 'night';
+  const isSunset = scene === 'sunset';
   const captureNight = ambienceOverride ? ambienceOverride === 'night' : isNight;
-  const captureSunset = ambienceOverride ? ambienceOverride === 'sunset' : isSunset;
+
   const [rotation, setRotation] = useState(0);
   const rotationStart = useSharedValue(0);
   const rotationValue = useSharedValue(0);
@@ -531,18 +539,6 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     surfaceGeneration.current++;
   }, [props.retryVersion]);
   const [isActive, setIsActive] = useState(AppState.currentState === 'active');
-  useEffect(() => {
-    if (!isActive || ambienceMode !== 'auto') return;
-    let timer: ReturnType<typeof setTimeout>;
-    const update = () => {
-      const now = new Date();
-      setAmbienceTime(now);
-      timer = setTimeout(update, 60_000 - (now.getSeconds() * 1000 + now.getMilliseconds()));
-    };
-    update();
-    return () => clearTimeout(timer);
-  }, [ambienceMode, isActive]);
-
   const shelfLayout = visit ? savedLayout : editor.draft ?? savedLayout;
   const shelfCapacity = shelfLayout.pieces.reduce((total, support) => total + roomSupportSurfaces(support)
     .filter(area => area.books)
@@ -694,6 +690,13 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       { scale: cameraZoom.get() * focusScale.get() * layoutScale.get() },
     ],
   }));
+  const gardenTransform = useDerivedValue(() => gardenTransformAt(
+    width / 2 + cameraX.get(),
+    originY + cameraY.get() + focusOffset.get() + layoutOffset.get(),
+    tile * framingRoomSize * cameraZoom.get() * focusScale.get() * layoutScale.get(),
+  ));
+  const captureTransform = useMemo(() => gardenTransformAt(width / 2, captureOriginY, captureTile * framingRoomSize),
+    [width, captureOriginY, captureTile, framingRoomSize]);
   const pieces = layout.pieces;
   const latest = useRef<SceneState | null>(null);
   const [roomModelCache] = useState<RoomModelCache>(() => new Map());
@@ -1090,16 +1093,16 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const lampPiece = pieces.find((piece) => piece.category === 'lamp');
 
   const roomControlSurface = {
-    backgroundColor: isNight ? darkTheme.surface : colors.paper,
-    borderColor: isNight ? darkTheme.border : colors.line,
+    backgroundColor: garden.surface,
+    borderColor: garden.line,
   };
   const roomControl = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress: () => void, value?: string) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
       accessibilityValue={value ? { text: value } : undefined} onPress={onPress}
       style={styles.control}>
       {({ pressed }) => (
-        <View style={[styles.controlGlyph, pressed && { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft }]}>
-          <Ionicons name={icon} size={19} color={value ? (isNight ? darkTheme.selectionText : colors.sageDark) : (isNight ? darkTheme.text : colors.ink)} accessible={false} />
+        <View style={[styles.controlGlyph, pressed && { backgroundColor: garden.raised }]}>
+          <Ionicons name={icon} size={19} color={value ? garden.accent : gardenInk.text} accessible={false} />
         </View>
       )}
     </Pressable>
@@ -1113,8 +1116,12 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
           ? current
           : { width: nextWidth, height: nextHeight });
       }}
-      style={[styles.container, { backgroundColor: isNight ? darkTheme.bg : isSunset ? colors.sunsetBackdrop : colors.softFill }]}
+      style={[styles.container, { backgroundColor: garden.edge }]}
     >
+      {focused && <StatusBar style="light" />}
+      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+        <RoomGarden width={width} height={height} phase={scene} rotation={rotation} transform={gardenTransform} reduced={reduceMotion} />
+      </Canvas>
       <GestureDetector gesture={sceneGesture}>
       <View ref={canvasRef} collapsable={false} style={StyleSheet.absoluteFill}>
         <Animated.View style={[StyleSheet.absoluteFill, cameraStyle]}>
@@ -1174,7 +1181,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       {snapshotMode && (
         <Canvas pointerEvents="none" ref={snapshotCanvas} style={{ position: 'absolute', width, height: renderHeight, opacity: 0 }}>
             {glSnapshotImage ? <>
-              <Path path={polygon([{x:0,y:0},{x:width,y:0},{x:width,y:renderHeight},{x:0,y:renderHeight}])} color={captureNight ? darkTheme.bg : captureSunset ? colors.sunsetBackdrop : colors.softFill} />
+              <RoomGarden width={width} height={renderHeight} phase={ambienceOverride ?? scene} rotation={0} transform={captureTransform} reduced />
               <SkiaImage image={glSnapshotImage} x={0} y={0} width={width} height={renderHeight} fit="fill" />
             </> : null}
             {snapshotMode && exportFrame !== undefined && (
@@ -1199,7 +1206,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       {!panelOpen && !timer ? (
         <View style={[styles.header, { top: insets.top + 8, left: insets.left + 18, right: insets.right + 18 }]}>
           {visit && <ScreenBackButton isNight={isNight} onPress={visit.onBack} />}
-          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.title, isNight && styles.titleNight, visit && {marginLeft:10}]}>{visit ? '@'+visit.room.publicProfile.handle : 'nookly'}</Text>
+          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[styles.title, visit && {marginLeft:10}]}>{visit ? '@'+visit.room.publicProfile.handle : 'nookly'}</Text>
           <View style={[styles.controlGroup, roomControlSurface]}>
             {roomControl('Alternar iluminação', AMBIENCE_ICONS[ambienceMode], cycleAmbience,
               AMBIENCE_LABELS[ambienceMode])}
@@ -1210,7 +1217,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
             {props.onShare && roomControl('Compartilhar quarto', 'share-outline', props.onShare)}
           </View>
         </View>
-      ) : panelOpen ? <RoomEditorPanel posterBookId={props.posterBookId} unlockedCollection={props.unlockedCollection} onUnlockTargetHandled={props.onUnlockTargetHandled} isNight={isNight} onClose={closeEdit} panelHeight={editorPanelHeight} progress={editorPanelProgress} onPanelOpen={handleEditorPanelOpen} /> : null}
+      ) : panelOpen ? <RoomEditorPanel posterBookId={props.posterBookId} unlockedCollection={props.unlockedCollection} onUnlockTargetHandled={props.onUnlockTargetHandled} isNight onClose={closeEdit} panelHeight={editorPanelHeight} progress={editorPanelProgress} onPanelOpen={handleEditorPanelOpen} /> : null}
 
     </View>
   );
@@ -1226,6 +1233,5 @@ const styles = StyleSheet.create({
   controlDivider: { width: StyleSheet.hairlineWidth, height: 20, alignSelf: 'center' },
   control: { width: 44, height: 44, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
   controlGlyph: { width: 32, height: 32, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'left', color: colors.ink, fontSize: 22, fontWeight: nooklyWordmark.fontWeight, letterSpacing: 22 * nooklyWordmark.tracking },
-  titleNight: { color: darkTheme.text },
+  title: { flex: 1, textAlign: 'left', color: gardenInk.text, fontSize: 22, fontWeight: nooklyWordmark.fontWeight, letterSpacing: 22 * nooklyWordmark.tracking },
 });

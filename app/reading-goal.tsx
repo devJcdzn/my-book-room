@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { hasPlusAccess } from '@/src/config/features';
 import { GoalSlider } from '@/src/components/goal-slider';
@@ -13,8 +14,7 @@ import { AppTextInput } from '@/src/components/app-text-input';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { localDateKey } from '@/src/utils/reading-days';
 import { annualProgress, type HabitUnit, type AnnualGoal, type HabitGoal } from '@/src/utils/reading-goal';
 
@@ -28,13 +28,13 @@ type DailyGoalUnit = Exclude<HabitUnit, 'sessions'> | 'annual';
 const goalIcons = { minutes: 'time-outline', pages: 'book-outline', sessions: 'timer-outline', annual: 'calendar-outline' } as const;
 
 export default function ReadingGoalScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const habitGoalsEnabled = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const profile = useLibraryStore(state => state.profile);
   const books = useLibraryStore(state => state.books);
   const { mode, cycle } = useLocalSearchParams<{ mode?: string; cycle?: string }>();
   const annual = mode !== 'habit';
   const saved = annual ? profile.annualGoal : profile.habitGoal;
-  const isNight = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const { fontScale } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
 

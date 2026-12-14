@@ -1,18 +1,21 @@
+import { useAppTheme } from '@/src/app-theme';
 import { BETA_UNLOCK_ALL } from '@/src/config/features';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { showMenu } from '@/src/components/app-dialog';
+import { DevRewardsPreviewSection } from '@/src/components/celebrations/dev-rewards-preview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AMBIENCE_ICONS, AMBIENCE_LABELS, resolveAmbience } from '@/src/types/ambience';
+import { AMBIENCE_ICONS, AMBIENCE_LABELS } from '@/src/types/ambience';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useCommunity } from '@/src/services/community';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 
 export default function SettingsScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const setAmbienceMode = useLibraryStore((state) => state.setAmbienceMode);
@@ -21,7 +24,6 @@ export default function SettingsScreen() {
   const plusDetails = useCollectionPurchases((state) => state.plusDetails);
   const owned = useCollectionPurchases((state) => state.owned);
   const communityProfile = useCommunity((state) => state.profile);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const palette = {
     background: isNight ? darkTheme.bg : colors.cream,
     surface: isNight ? darkTheme.surface : colors.paper,
@@ -225,6 +227,8 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={palette.muted} />
         </Pressable>
       </View>
+
+      {__DEV__ ? <DevRewardsPreviewSection isNight={isNight} palette={palette} /> : null}
     </ScrollView>
   );
 }

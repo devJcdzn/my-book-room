@@ -1,6 +1,6 @@
 import { roomSupportSurfaces } from '../src/types/room-supports';
 import { useRoomEditor } from '../src/store/room-editor-store';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { parseRoomModel } from '../src/components/room/parse-room-model';
 import { captureRoomSnapshot, clearRoomSnapshotCache, registerRoomSnapshotHandler } from '../src/services/room-snapshot-service';
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '../src/types/isometric-projection';
+import { gardenTransformAt, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '../src/types/isometric-projection';
 import {
   PLANT_VARIANTS,
   roomPlantScale,
@@ -495,11 +495,24 @@ test('rotated furniture uses its oriented footprint, allowing separated diagonal
 });
 
 
+test('loads a room GLB when React Native provides no userAgent', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { product: 'ReactNative' } });
+  try {
+    const bytes = readFileSync('output/room-collections/library-seat.glb');
+    const model = await parseRoomModel(Uint8Array.from(bytes).buffer);
+    assert.ok(model.scene.children.length > 0);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  }
+});
+
 test('the real exported chair and table outlines touch the wall without entering it at every 45 degree angle', async () => {
   const layout = createDefaultRoomLayout();
   for (const [category, modelId] of [['seat', 'library-seat'], ['desk', 'library-desk'], ['seat', 'atelier-seat'], ['desk', 'atelier-desk'], ['seat', 'observatory-seat'], ['desk', 'observatory-desk'], ['bookcase', 'observatory-bookcase'], ['lamp', 'observatory-lamp'], ['bookcase', 'atelier-bookcase'], ['lamp', 'atelier-lamp'], ['desk', 'teahouse-desk'], ['seat', 'teahouse-seat'], ['bookcase', 'teahouse-bookcase'], ['lamp', 'teahouse-lamp'], ...PLANT_VARIANTS.map(plant => ['plant', plant.id] as const)] as const) {
     const bytes = readFileSync(join(process.cwd(), `output/room-collections/${modelId}.glb`));
-    const model = (await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')).scene;
+    const model = (await parseRoomModel(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))).scene;
     for (let turn = 0; turn < 8; turn++) {
       const piece = constrainRoomPieceToWalls({ ...layout.pieces.find(piece => piece.category === category)!, modelId, surface: "floor", supportId: undefined, supportSurfaceId: undefined, rotation: turn * Math.PI / 4, position: [-9, 0, -9] }, 6);
       model.scale.setScalar(category === "plant" ? roomPlantScale(piece) : roomFurnitureScale(piece));
@@ -779,5 +792,26 @@ test('wall subtile nudges preserve height and horizontal placement after saving'
     assert.equal(Math.round(Math.abs(moved.position[axis] - piece.position[axis]) * 100), 10);
     const saved = normalizeRoomLayout({ ...layout, pieces: layout.pieces.map(item => item.id === piece.id ? moved : item) });
     assert.deepEqual(saved.pieces.find(item => item.id === piece.id)?.position, moved.position);
+  }
+});
+
+test('Jardim acompanha os quatro cantos do piso no editor, na sala e na captura quadrada', () => {
+  for (const [width, height, zoom, rotation, dx, dy] of [
+    [320, 700, .9, -.73, 0, 0], [768, 1024, 4, .73, 70, -50],
+    [390, 844, .62, .3, 0, -120], [390, 390, 1, 0, 0, 0],
+  ]) {
+    for (const size of [6, 8, 10, 12]) {
+      const tile = (width - 24) / (size + .2);
+      const originY = height * .55;
+      const [left, top, scale] = gardenTransformAt(width / 2 + dx, originY + dy, tile * size * zoom);
+      for (const [x, y] of [[-300, 0], [0, -150], [300, 0], [0, 150]]) {
+        const world = unprojectScreenDelta(x, y, 600 / size, 1);
+        const point = projectRoomPoint({ ...world, y: 0 }, { width, height, originY }, tile, { x: dx, y: dy, zoom, rotation });
+        const u = x * Math.cos(rotation) + 2 * y * Math.sin(rotation);
+        const v = y * Math.cos(rotation) - x * Math.sin(rotation) / 2;
+        assert.ok(Math.abs(point.x - left.translateX! - u * scale.scale!) < 1e-6);
+        assert.ok(Math.abs(point.y - top.translateY! - v * scale.scale!) < 1e-6);
+      }
+    }
   }
 });

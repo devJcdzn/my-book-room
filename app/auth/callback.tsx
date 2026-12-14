@@ -1,11 +1,12 @@
+import { useAppTheme } from '@/src/app-theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors } from '@/src/theme';
 
 export default function AuthCallback() {
+  const { reading } = useAppTheme();
   const { code, sb_flow_id: flowId } = useLocalSearchParams<{ code?: string; sb_flow_id?: string }>();
   const { completeOAuth } = useAuth();
   useEffect(() => {
@@ -19,5 +20,5 @@ export default function AuthCallback() {
     });
     return () => { active = false; };
   }, [code, flowId, completeOAuth]);
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream }}><ActivityIndicator color={colors.terracotta} /></View>;
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: reading.background }}><ActivityIndicator color={reading.accent} /></View>;
 }

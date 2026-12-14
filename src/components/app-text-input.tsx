@@ -1,25 +1,24 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { useContext, useState, type Ref } from 'react';
 import { Platform, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native';
 
 import { FormFocusContext } from '@/src/components/form-scroll-view';
-import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 
-export const formFieldStyles = StyleSheet.create({
-  field: { ...controls.input, borderRadius: radii.medium, borderColor: colors.line, backgroundColor: colors.softFill },
+export const useFormFieldStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
+  field: { ...controls.input, borderRadius: radii.medium, borderColor: colors.inputBorder, backgroundColor: colors.softFill },
   night: { borderColor: darkTheme.inputBorder, backgroundColor: darkTheme.inputBg },
-});
+}));
 
 export function AppTextInput({
   invalid = false, ref, style, onFocus, onBlur, editable = true, accessibilityState,
   keyboardAppearance, selectionColor, placeholderTextColor, multiline, textAlignVertical, ...props
 }: TextInputProps & { ref?: Ref<TextInput>; invalid?: boolean }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
   const revealFocus = useContext(FormFocusContext);
   const [focused, setFocused] = useState(false);
-  const ambience = useLibraryStore(state => state.ambienceMode);
   const isNight = keyboardAppearance === 'dark' ||
-    (keyboardAppearance !== 'light' && resolveAmbience(ambience) === 'night');
+    (keyboardAppearance !== 'light' && appNight);
   const accent = selectionColor ?? (isNight ? darkTheme.selectionText : colors.sageDark);
   const frame = StyleSheet.flatten(style);
   const hasBorder = Boolean(frame?.borderWidth || frame?.borderBottomWidth);
@@ -50,6 +49,7 @@ export function AppTextInput({
 }
 
 export function FieldError({ message, isNight }: { message?: string; isNight: boolean }) {
+  const { colors, darkTheme } = useAppTheme();
   if (!message) return null;
   return (
     <Text accessibilityRole="alert" accessibilityLiveRegion="polite"

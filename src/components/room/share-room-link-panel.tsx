@@ -41,19 +41,19 @@ export type ShareRoomLinkPalette = {
   danger: string;
 };
 
-export function defaultLinkPalette(isNight: boolean): ShareRoomLinkPalette {
+export function defaultLinkPalette(isNight: boolean, dark = darkTheme): ShareRoomLinkPalette {
   return isNight
     ? {
         isDark: true,
-        surface: darkTheme.surfaceElevated,
-        surfaceElevated: darkTheme.bg,
-        border: darkTheme.border,
-        text: darkTheme.text,
-        muted: darkTheme.textMuted,
-        accent: darkTheme.accent,
-        onAccent: darkTheme.actionText,
-        accentSoft: darkTheme.selection,
-        danger: darkTheme.danger,
+        surface: dark.surfaceElevated,
+        surfaceElevated: dark.bg,
+        border: dark.border,
+        text: dark.text,
+        muted: dark.textMuted,
+        accent: dark.accent,
+        onAccent: dark.actionText,
+        accentSoft: dark.selection,
+        danger: dark.danger,
       }
     : {
         isDark: false,
@@ -355,7 +355,7 @@ export function ShareRoomLinkBody({
             <View
               style={[
                 styles.statusDot,
-                { backgroundColor: published ? colors.sage : palette.muted },
+                { backgroundColor: published ? palette.accent : palette.muted },
               ]}
             />
             <Text style={[styles.statusText, { color: palette.text }]}>
@@ -401,9 +401,9 @@ export function ShareRoomLinkBody({
               <Ionicons
                 name={copied ? 'checkmark' : 'copy-outline'}
                 size={14}
-                color={copied ? colors.sageDark : palette.text}
+                color={copied ? palette.accent : palette.text}
               />
-              <Text style={[styles.copyChipText, { color: copied ? colors.sageDark : palette.text }]}>
+              <Text style={[styles.copyChipText, { color: copied ? palette.accent : palette.text }]}>
                 {copied ? 'Copiado' : 'Copiar'}
               </Text>
             </Pressable>
@@ -415,7 +415,7 @@ export function ShareRoomLinkBody({
         </Text>
 
         {statusNotice ? (
-          <Text style={[styles.noticeText, { color: palette.isDark ? darkTheme.selectionText : colors.sageDark }]}>
+          <Text style={[styles.noticeText, { color: palette.accent }]}>
             {statusNotice}
           </Text>
         ) : null}

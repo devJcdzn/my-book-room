@@ -1,3 +1,4 @@
+import { profileIsDark, profilePalette, visibleTheme, type ProfileTheme } from '@/src/profile-theme';
 import { MenuView } from '@expo/ui/community/menu';
 import { libraryStyles as lib } from './(tabs)/books';
 import { router, Stack, useLocalSearchParams, useFocusEffect } from 'expo-router';
@@ -36,7 +37,7 @@ import { ProfilePage } from './(tabs)/profile';
 import { VisitorShelves } from '@/src/components/room/visitor-shelves';
 import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { resolveActiveLibraryPalette } from '@/src/library-palette';
-import { resolveSceneAmbience, type AmbienceMode } from '@/src/types/ambience';
+import { resolveAmbience, type AmbienceMode } from '@/src/types/ambience';
 import { ScreenHeader, ScreenBackButton } from '@/src/components/screen-header';
 import { type Person, social, useCommunity, syncCommunity } from '@/src/services/community';
 import { sanitizePublicCoverUrl, type CommunityLibrary, type PublicSharedLibraryAppearance } from '@/src/services/shared-room-hub';
@@ -46,6 +47,7 @@ import { radii, typography } from '@/src/theme';
 
 type Reader = Person & {
   banner?: string;
+  profileTheme?: ProfileTheme;
   attribution?: string;
   featured: PublicBook[];
   pages: number | null;
@@ -176,13 +178,18 @@ export default function CommunityScreen() {
   const refresh = () => void load();
   const act = (action: string, enabled: boolean, id = target) =>
     void social(action, { enabled, target: id }).then(refresh).catch(failure);
+  const edition = visibleTheme(reader?.profileTheme, reader?.isPlus === true);
+  const profileNight = profileIsDark(edition, p.night);
+  const profileColors = profilePalette(edition);
+  const profileAccent = profileColors?.accent ?? p.accent;
+  const profileBackground = profileColors?.bg ?? p.background;
   const banner = useCommunityImage(reader?.id ?? '', reader?.banner);
   const appearance = view === 'library' ? reader?.appearance : undefined;
   const theme =
     appearance && reader
       ? resolveActiveLibraryPalette(
           appearance.backgroundId,
-          resolveSceneAmbience(reader.ambience ?? 'auto'),
+          resolveAmbience(reader.ambience ?? 'auto'),
           appearance,
         )
       : undefined;
@@ -190,9 +197,9 @@ export default function CommunityScreen() {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
-        <ProfilePage
+        <ProfilePage edition={edition}
           visiting
-          isNight={p.night}
+          isNight={profileNight}
           pages={reader.pages}
           completed={reader.completed}
           count={reader.libraryVisible ? reader.count : undefined}
@@ -208,16 +215,16 @@ export default function CommunityScreen() {
                 />
               )}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <ScreenBackButton isNight={p.night} onPress={() => router.back()} />
+                <ScreenBackButton isNight={profileNight} palette={profileColors} onPress={() => router.back()} />
                 {target !== account && (
-                  <View style={{ backgroundColor: p.surface, borderRadius: 24 }}>
-                    <ReaderOptions id={reader.id} />
+                  <View style={{ backgroundColor: profileColors?.surface ?? p.surface, borderRadius: 24 }}>
+                    <ReaderOptions night={profileNight} id={reader.id} tint={profileAccent} />
                   </View>
                 )}
               </View>
             </>
           }
-          identity={<Identity person={reader} heading attribution={reader.attribution} />}
+          identity={<Identity person={reader} heading edition={edition} attribution={reader.attribution} />}
           interactions={
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Pressable
@@ -231,8 +238,8 @@ export default function CommunityScreen() {
                   borderRadius: radii.full,
                   marginRight: 20,
                   borderWidth: 1,
-                  borderColor: p.accent,
-                  backgroundColor: target === account || reader.following ? 'transparent' : p.accent,
+                  borderColor: profileAccent,
+                  backgroundColor: target === account || reader.following ? 'transparent' : profileAccent,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -245,19 +252,20 @@ export default function CommunityScreen() {
                     target === account ? 'people-outline' : reader.following ? 'checkmark' : 'person-add-outline'
                   }
                   size={19}
-                  color={target === account || reader.following ? p.accent : p.background}
+                  color={target === account || reader.following ? profileAccent : profileBackground}
                 />
                 <Text
                   style={{
                     fontWeight: '600',
                     fontSize: 16,
-                    color: target === account || reader.following ? p.accent : p.background,
+                    color: target === account || reader.following ? profileAccent : profileBackground,
                   }}
                 >
                   {target === account ? 'Ver seguidores' : reader.following ? 'Seguindo' : 'Seguir'}
                 </Text>
               </Pressable>
               <Like
+                tint={profileColors?.accent}
                 liked={reader.liked}
                 count={reader.likes}
                 save={async (enabled) => {

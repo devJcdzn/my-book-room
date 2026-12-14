@@ -1,3 +1,4 @@
+import type { NavigationProp } from 'expo-router/react-navigation';
 import { DiscoveryTip, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import { ReadingGoalRing } from '@/src/components/reading-goal-summary';
@@ -7,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import * as StoreReview from 'expo-store-review';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,15 +16,16 @@ import Animated, { FadeInDown, FadeOut, ReduceMotion } from 'react-native-reanim
 
 import { BookCover } from '@/src/components/book-cover';
 import { LibrarySheet } from '@/src/components/library-sheet';
-import { IsometricScene, resolveAmbience } from '@/src/components/room/isometric-skia-scene';
+import { IsometricScene } from '@/src/components/room/isometric-skia-scene';
 import { RoomLoading, type RoomLoadingPhase } from '@/src/components/room/room-loading';
 import { ShareRoomModal } from '@/src/components/room/share-room-modal';
 import { refreshRoomWidget } from '@/src/services/home-widgets';
 import { captureRoomSnapshot } from '@/src/services/room-snapshot-service';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { colors, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
-import { isSunsetAmbience } from '@/src/types/ambience';
+import { gardenInk, gardenPalettes } from '@/src/components/room/garden-palette';
+import { useRoomPhase } from '@/src/hooks/use-room-phase';
 
 const tapFeedback = () => {
   if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -31,13 +33,16 @@ const tapFeedback = () => {
 
 const reviewPromptKey = 'nookly_review_prompted';
 
+type RoomParams = {
+  posterBookId?: string;
+  unlockedCollection?: string;
+  openShare?: string;
+};
+
 export default function RoomScreen() {
-  const { posterBookId, unlockedCollection, openShare } = useLocalSearchParams<{
-    posterBookId?: string;
-    unlockedCollection?: string;
-    openShare?: string;
-  }>();
-  const clearUnlockTarget = useCallback(() => router.setParams({ posterBookId: undefined, unlockedCollection: undefined }), []);
+  const navigation = useNavigation<NavigationProp<{ Room: RoomParams }>>();
+  const { posterBookId, unlockedCollection, openShare } = useLocalSearchParams<RoomParams>();
+  const clearUnlockTarget = useCallback(() => navigation.setParams({ posterBookId: undefined, unlockedCollection: undefined }), [navigation]);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [readingCelebration, setReadingCelebration] = useState(0);
@@ -57,7 +62,7 @@ export default function RoomScreen() {
     let raf2: number | undefined;
     if (openShare && handledShareToken.current !== openShare) {
       handledShareToken.current = openShare;
-      router.setParams({ openShare: undefined });
+      navigation.setParams({ openShare: undefined });
       // Wait two frames so the tab's native GL/Skia surface is fully attached to the window.
       raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => setIsShareModalOpen(true));
@@ -69,7 +74,7 @@ export default function RoomScreen() {
       pendingReading.current = null;
       setReadingAction(undefined);
     };
-  }, [openShare]));
+  }, [openShare, navigation]));
   const [readingDockTop, setReadingDockTop] = useState<number | null>(null);
   const books = useLibraryStore((state) => state.books);
   const deskBookIds = useLibraryStore((state) => state.deskBookIds);
@@ -131,9 +136,9 @@ export default function RoomScreen() {
     };
   }, [readingSessions.length]));
 
-  const resolvedAmbience = resolveAmbience(ambienceMode);
-  const backdrop = resolvedAmbience === 'night' ? darkTheme.bg
-    : isSunsetAmbience(ambienceMode) ? colors.sunsetBackdrop : colors.softFill;
+  const phase = useRoomPhase(ambienceMode);
+  const garden = gardenPalettes[phase];
+  const backdrop = garden.edge;
   const updateDockBounds = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.y;
     setReadingDockTop(current => current === next ? current : next);
@@ -190,12 +195,12 @@ export default function RoomScreen() {
   const dockAvailableWidth = width - insets.left - insets.right - 32;
   const dockWidth = Math.min(dockAvailableWidth, 420);
 
-  const dockTextColor = resolvedAmbience === 'night' ? darkTheme.text : colors.ink;
-  const dockNight = resolvedAmbience === 'night';
-  const dockLine = dockNight ? darkTheme.border : colors.line;
-  const dockAccent = dockNight ? darkTheme.selectionText : colors.sageDark;
-  const dockMuted = dockNight ? darkTheme.textMuted : colors.muted;
-  const dockSelection = dockNight ? darkTheme.selection : colors.sageSoft;
+  const dockTextColor = gardenInk.text;
+  const dockNight = phase === 'night';
+  const dockLine = garden.line;
+  const dockAccent = garden.accent;
+  const dockMuted = gardenInk.muted;
+  const dockSelection = garden.raised;
   const selectableBooks = deskBooks.length ? deskBooks : referenceBook ? [referenceBook] : [];
   const selectReadingBook = (bookId: string) => {
     if (!readingAction || pendingReading.current) return;
@@ -284,7 +289,7 @@ export default function RoomScreen() {
           ]}
         >
           <RoomLoading
-            ambience={resolvedAmbience}
+            ambience={phase}
             isSlow={isLoadingSlow && !isSceneReady}
             onRetry={retryScene}
             phase={loadingPhase}
@@ -318,7 +323,7 @@ export default function RoomScreen() {
             </View>
           )}
         {!showLoading && <DiscoveryTip area="room" night={dockNight}>Decore a sala com as coleções. Em Insights, acompanhe seu ritmo e veja quanto falta para terminar cada livro.</DiscoveryTip>}
-          <View style={[styles.recentReadingDock, { width: dockWidth, backgroundColor: dockNight ? darkTheme.surface : colors.paper, borderColor: dockLine }]}>
+          <View style={[styles.recentReadingDock, { width: dockWidth, backgroundColor: garden.surface, borderColor: dockLine }]}>
             <View style={styles.resumeBar}>
               {referenceBook ? (
                 <>
@@ -344,7 +349,7 @@ export default function RoomScreen() {
                   </Pressable>
                   <View style={styles.resumeActionsCluster}>
                     <View style={styles.resumeUtilities}>
-                      {!showLoading ? <ReadingGoalRing night={dockNight} size={34} /> : null}
+                      {!showLoading ? <ReadingGoalRing night size={34} /> : null}
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Registrar leitura"
@@ -352,7 +357,7 @@ export default function RoomScreen() {
                         onPress={() => requestReading('register')}
                         style={({ pressed }) => [
                           styles.utilityAction,
-                          { backgroundColor: dockNight ? darkTheme.surfaceElevated : colors.softFill },
+                          { backgroundColor: garden.raised },
                           pressed && { backgroundColor: dockSelection },
                         ]}
                       >
@@ -364,9 +369,9 @@ export default function RoomScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Ler'}
                         onPress={() => requestReading('read')}
-                        style={({ pressed }) => [styles.resumeAction, { backgroundColor: dockNight ? darkTheme.primary : colors.sageDark }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
+                        style={({ pressed }) => [styles.resumeAction, { backgroundColor: gardenInk.play }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
                       >
-                        <Ionicons name="play" color={dockNight ? darkTheme.actionText : colors.paper} size={18} style={styles.playIcon} accessible={false} />
+                        <Ionicons name="play" color={garden.surface} size={18} style={styles.playIcon} accessible={false} />
                       </Pressable>
                     </TourSpotlight>
                   </View>
@@ -376,7 +381,7 @@ export default function RoomScreen() {
                   <Pressable accessibilityRole="button" onPress={books.length ? openLibrary : () => router.push('/books/catalog')} style={styles.emptyDeskAction}>
                     <Text style={[styles.resumeTitle, { color: dockAccent }]}>{books.length ? 'Escolher próxima leitura' : 'Adicionar meu primeiro livro'}</Text>
                   </Pressable>
-                  {!showLoading ? <ReadingGoalRing night={dockNight} size={36} /> : null}
+                  {!showLoading ? <ReadingGoalRing night size={36} /> : null}
                 </>
               )}
             </View>
@@ -384,13 +389,13 @@ export default function RoomScreen() {
         </View>
       ) : null}
 
-      {activeTimer && <RoomReadingSession key={activeTimer.id} timer={activeTimer} isNight={dockNight}
+      {activeTimer && <RoomReadingSession key={activeTimer.id} timer={activeTimer} onLayout={updateDockBounds}
         top={insets.top + 12} bottom={Math.max(insets.bottom, 12) + 8} />}
 
       <LibrarySheet visible={readingAction !== undefined} onDismiss={openSelectedReading}
         title={readingAction === 'register' ? 'Registrar leitura' : activeTimer ? 'Retomar sessão' : 'Iniciar leitura'}
         onClose={() => setReadingAction(undefined)}
-        backgroundColor={dockNight ? darkTheme.surface : colors.paper}
+        backgroundColor={garden.surface}
         textColor={dockTextColor} mutedColor={dockMuted}>
         <View style={styles.bookChoices}>
           {selectableBooks.map(book => {

@@ -2,6 +2,7 @@
 begin;
 do $$
 declare
+  edition text;
   a uuid:=gen_random_uuid();
   b uuid:=gen_random_uuid();
   pa jsonb;
@@ -61,6 +62,14 @@ begin
   assert (public.community('profile',pb)->>'count')::int=150;
   assert public.community_banner(a||'/cover.jpg');
   assert public.community_profile('profile',pb)#>>'{featured,0,id}'='3';
+  assert public.community_profile('profile',pb)->>'profileTheme'='default';
+  foreach edition in array array['night','bound','notebook','gold','goldDark','default'] loop
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    perform public.community_profile('sync',args||jsonb_build_object('profileTheme',edition));
+    perform public.community_profile('sync',args);
+    perform set_config('request.jwt.claim.sub',b::text,true);
+    assert public.community_profile('profile',pb)->>'profileTheme'=edition;
+  end loop;
   perform set_config('request.jwt.claim.sub',a::text,true);
   perform public.community_profile('settings', args||'{"libraryVisible":false,"pagesRead":7500}'::jsonb);
   perform public.community('sync',args);

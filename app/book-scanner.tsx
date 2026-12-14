@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { postStart } from '@/src/services/community';
 import { TOUR } from '@/src/utils/onboarding';
 import { selectTourBook, TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
@@ -14,7 +15,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWi
 import type { ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppTextInput, FieldError, formFieldStyles } from '@/src/components/app-text-input';
+import { AppTextInput, FieldError, useFormFieldStyles } from '@/src/components/app-text-input';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { BookJacketSheet } from '@/src/components/book-jacket-sheet';
 import { SpineInspection } from '@/src/components/spine-inspection';
@@ -25,8 +26,7 @@ import { searchScannerBookSources } from '@/src/services/book-search';
 import { isValidIsbn, normalizeIsbn } from '@/src/services/open-library';
 import { getPreferredCatalogLocale } from '@/src/utils/book-key';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { spineMeetsResolution, type BookFace } from '@/src/types/book-artwork';
 import { scanIdentifiers } from '@/src/utils/book-scan-identifiers';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
@@ -58,11 +58,13 @@ function validCorners(points: number[]) {
 }
 
 export default function BookScanner() {
+  const { colors, darkTheme, isNight: night } = useAppTheme();
+  const formFieldStyles = useFormFieldStyles();
+  const styles = useStyles();
   const { shelfId, status, bookId, face, query, from } = useLocalSearchParams<{ shelfId?: string; status?: string; bookId?: string; face?: string; query?: string; from?: string }>();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({ width: 0, height: 0, frameHeight: 0, centerY: 0 });
-  const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const scanning = useRef(false);
@@ -777,7 +779,7 @@ export default function BookScanner() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 12, gap: 16 },
   editorHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 8 },
   editorTitle: { flex: 1, textAlign: 'center', fontFamily: typography.editorial, fontSize: 25 },
@@ -828,4 +830,4 @@ const styles = StyleSheet.create({
   dashedGuide: { flex: 1, borderWidth: 2, borderColor: 'white', borderRadius: 10, borderStyle: 'dashed' },
   cropLine: { position: 'absolute', height: 2, backgroundColor: colors.white },
   point: { position: 'absolute', width: 16, height: 16, borderRadius: 8, borderColor: colors.white, borderWidth: 2, backgroundColor: colors.sageDark },
-});
+}));

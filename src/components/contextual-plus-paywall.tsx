@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -9,11 +10,10 @@ import type { PurchasesOffering } from 'react-native-purchases';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { showAlert } from '@/src/components/app-dialog';
 import { PlusPendingRelease, type PlusReleaseState } from '@/src/components/plus-pending-release';
-import { getLibraryPalette } from '@/src/library-palette';
 import { completePlusPurchase, confirmPlusPurchase, getPlusPurchaseDiagnostics, type PlusPurchaseDiagnostics } from '@/src/services/collection-purchases';
 import { trackEvent } from '@/src/services/analytics';
 import { useCollectionPurchases } from '@/src/services/collection-access';
-import { colors, controls, darkTheme, nooklyWordmark, radii, typography } from '@/src/theme';
+import { controls, nooklyWordmark, radii, typography } from '@/src/theme';
 import { PLUS_FEATURES, PLUS_GENERAL_PAYWALL, type PlusFeature, type PlusOutcome } from '@/src/utils/plus-paywall';
 
 const FEATURE_HERO_ART = {
@@ -41,6 +41,7 @@ export function ContextualPlusPaywall({
   accountId: string | null;
   onClose: () => void;
 }) {
+  const { colors, darkTheme, reading } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [period, setPeriod] = useState<'annual' | 'monthly'>('annual');
   const [compareWithPlus, setCompareWithPlus] = useState(true);
@@ -63,17 +64,10 @@ export function ContextualPlusPaywall({
   const copy = specific ?? PLUS_GENERAL_PAYWALL;
 
   // Distinctive Botanical Sage Canvas from Nookly's Library Palette
-  const sageTheme = getLibraryPalette('sage')[night ? 'dark' : 'light'];
-  const pageBg = sageTheme.background;
-  const surface = sageTheme.surface;
-  const softSurface = sageTheme.mutedSurface;
-  const ink = sageTheme.text;
-  const muted = sageTheme.mutedText;
-  const border = sageTheme.border;
-  const line = sageTheme.border;
+  const { background: pageBg, surface, surfaceAlt: softSurface, text: ink, muted, border } = reading;
+  const line = border;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   const selection = night ? darkTheme.selection : colors.sageSoft;
-  const terracotta = night ? darkTheme.accent : colors.terracotta;
 
   const selected = offering?.[period];
 
@@ -296,8 +290,8 @@ export function ContextualPlusPaywall({
                     ]}
                   >
                     {isAnnual && (
-                      <View style={[styles.planBadge, { backgroundColor: terracotta }]}>
-                        <Text style={styles.planBadgeText}>Mais escolhido</Text>
+                      <View style={[styles.planBadge, { backgroundColor: reading.accent }]}>
+                        <Text style={[styles.planBadgeText, { color: reading.actionText }]}>Mais escolhido</Text>
                       </View>
                     )}
                     <View style={styles.planHeaderRow}>
@@ -580,7 +574,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
   },
   planBadgeText: {
-    color: colors.white,
     fontSize: 10,
     fontWeight: '700',
   },

@@ -1,3 +1,4 @@
+import { makeThemeStyles } from '@/src/app-theme';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Renderer } from '@/src/components/three-gl';
@@ -34,7 +35,7 @@ import {
 } from '@/src/utils/book-details-palette';
 import { BookCover } from '@/src/components/book-cover';
 import { createTexturedBook } from '@/src/components/textured-book-model';
-import { colors, controls, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 
 const faces = [
@@ -65,6 +66,7 @@ export function BookModelPreview({
   progressLabel?: string;
   footer?: ReactNode | ((lighting: PreviewLighting) => ReactNode);
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const compact = height - insets.top - insets.bottom < 560;
@@ -354,7 +356,7 @@ export function BookModelPreview({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   fullscreen: { flex: 1, backgroundColor: 'transparent', alignItems: 'center' },
   actions: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 8 },
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
@@ -398,4 +400,4 @@ const styles = StyleSheet.create({
   title: { marginTop: 14, fontFamily: typography.editorial, fontSize: 24, textAlign: 'center' },
   author: { marginTop: 4, marginBottom: 18, textAlign: 'center', fontSize: 13.5 },
   hint: { flexShrink: 1, fontSize: 13 },
-});
+}));

@@ -1,3 +1,5 @@
+import { surfaceTheme } from '@/src/components/area-theme';
+import { AppThemeContext } from '@/src/app-theme';
 import { postStart } from '@/src/services/community';
 import { DiscoveryTip, selectTourBook, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
@@ -5,8 +7,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useIsFocused } from 'expo-router/react-navigation';
+import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { type NavigationProp, useIsFocused } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -34,7 +36,7 @@ import {
 
 import { MenuView } from '@expo/ui/community/menu';
 import { showAlert } from '@/src/components/app-dialog';
-import { AppTextInput, formFieldStyles } from '@/src/components/app-text-input';
+import { AppTextInput, useFormFieldStyles } from '@/src/components/app-text-input';
 import { BookModelPreview } from '@/src/components/book-model-preview';
 import type { PreviewLighting } from '@/src/utils/book-details-palette';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
@@ -99,7 +101,20 @@ const SHELF_LAYOUT = LinearTransition.duration(210)
   .reduceMotion(ReduceMotion.System);
 const spineAspectCache = new Map<string, number>();
 
+type BooksParams = { editAppearance?: string };
+
 export default function BooksScreen() {
+  const appearance = useLibraryAppearance();
+  const theme = useMemo(() => surfaceTheme(appearance.palette), [appearance.palette]);
+  return (
+    <AppThemeContext.Provider value={theme}>
+      <Bookshelf appearance={appearance} />
+    </AppThemeContext.Provider>
+  );
+}
+
+function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
+  const formFieldStyles = useFormFieldStyles();
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -127,13 +142,13 @@ export default function BooksScreen() {
   const reorderLibraryBook = useLibraryStore((state) => state.reorderLibraryBook);
   const moveLibraryShelfProp = useLibraryStore((state) => state.moveLibraryShelfProp);
 
-  const appearance = useLibraryAppearance();
   const toggleLibraryLights = useCallback(() => {
     if (collection) saveCollection(collection, { ...appearance, lightsOn: !appearance.lightsOn });
     else useLibraryStore.getState().toggleLibraryLights();
   }, [collection, appearance]);
   const editing = useAppearanceEditor(state => !!state.draft);
-  const { editAppearance } = useLocalSearchParams<{ editAppearance?: string }>();
+  const navigation = useNavigation<NavigationProp<{ Books: BooksParams }>>();
+  const { editAppearance } = useLocalSearchParams<BooksParams>();
   const startEditing = useCallback(() => useAppearanceEditor.setState({ draft: appearance }), [appearance]);
   const closeEditor = useCallback(() => {
     setEdits(undefined);
@@ -141,10 +156,10 @@ export default function BooksScreen() {
   }, []);
   useEffect(() => {
     if (focused && editAppearance === '1') {
-      router.setParams({ editAppearance: undefined });
+      navigation.setParams({ editAppearance: undefined });
       startEditing();
     }
-  }, [focused, editAppearance, startEditing]);
+  }, [focused, editAppearance, startEditing, navigation]);
   useFocusEffect(useCallback(() => {
     if (!editing) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -1,6 +1,7 @@
+import { useAppTheme } from '@/src/app-theme';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { radii, typography } from '@/src/theme';
 
 const WEEKDAY_LETTERS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
 const WEEKDAY_NAMES = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
@@ -43,6 +44,7 @@ export function ReadingRhythmCard({
   peakHour: number | null;
   night: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const surface = night ? darkTheme.surface : colors.paper;
   const ink = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;

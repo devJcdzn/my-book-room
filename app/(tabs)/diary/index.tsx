@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { StickerRow } from '@/src/components/sticker-picker';
 import { getStickerProgress } from '@/src/utils/sticker-rewards';
 import { localDateKey, parseReadingDate } from '@/src/utils/reading-days';
@@ -14,20 +15,19 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimen
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, getReadingNotePalette, radii, typography } from '@/src/theme';
+import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import type { ReadingEntry } from '@/src/types/book';
 import { READING_NOTE_COLORS, getReadingNoteText, readingNoteSearchKey } from '@/src/utils/reading-note';
 
-type DiaryItem = { entry: ReadingEntry; bookId: string; title: string; author: string; folderLabel?: string; content: string };
+type DiaryItem = { entry: ReadingEntry; noteColor: string; bookId: string; title: string; author: string; folderLabel?: string; content: string };
 
 type NoteSearch = { favorites?: boolean; book?: string; collection?: string; tags: string[]; days?: number; from: string; to: string };
 const emptyNoteSearch: NoteSearch = { tags: [], from: '', to: '' };
 
-const formatDate = (value: string) => new Intl.DateTimeFormat('pt-BR', {
+const fullNoteDate = new Intl.DateTimeFormat('pt-BR', {
   day: 'numeric', month: 'short', year: 'numeric',
-}).format(new Date(value));
+});
 
 const shortNoteDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
 
@@ -40,6 +40,8 @@ const estimateCardHeight = (item: DiaryItem) => {
 };
 
 export default function DiaryScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const columnCount = width < 360 || fontScale > 1.2 ? 1 : 2;
@@ -48,9 +50,7 @@ export default function DiaryScreen() {
   const stickerRewards = useLibraryStore((state) => state.stickerRewards);
   const stickerRedemptions = useLibraryStore((state) => state.stickerRedemptions);
   const toggleFavorite = useLibraryStore((state) => state.toggleReadingEntryFavorite);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
-  const { creditBalance } = getStickerProgress(stickerRewards, stickerRedemptions);
+  const { creditBalance } = useMemo(() => getStickerProgress(stickerRewards, stickerRedemptions), [stickerRewards, stickerRedemptions]);
   const availableStickerChoices = creditBalance.total;
   const [showSearchFilters, setShowSearchFilters] = useState(false);
   const [search, setSearch] = useState<NoteSearch>(emptyNoteSearch);
@@ -83,35 +83,50 @@ export default function DiaryScreen() {
   const [folderEditor, setFolderEditor] = useState<typeof readingFolders[number] | 'new'>();
   const [activeSection, setActiveSection] = useState<'notes' | 'collections'>('notes');
 
-  const entries = useMemo(() => books.flatMap((book) => (book.readingEntries ?? []).map((entry) => {
-    const folderName = readingFolders.find((folder) => folder.id === entry.folderId)?.name.trim();
-    const reservedFolderNames = ['todos', 'geral', 'favoritos'];
-    const folderLabel = folderName && !reservedFolderNames.includes(folderName.toLocaleLowerCase('pt-BR')) ? folderName : undefined;
-    const content = getReadingNoteText(entry);
-    return {
-      entry,
-      bookId: book.id,
-      title: book.title,
-      author: book.author,
-      folderLabel,
-      content,
-    };
-  })).sort((a, b) => b.entry.createdAt.localeCompare(a.entry.createdAt)), [books, readingFolders]);
+  const entries = useMemo(() => {
+    const folders = new Map(readingFolders.map(folder => [folder.id, folder.name.trim()]));
+    const sorted = books.flatMap((book) => (book.readingEntries ?? []).map((entry) => {
+      const folderName = entry.folderId ? folders.get(entry.folderId) : undefined;
+      const reservedFolderNames = ['todos', 'geral', 'favoritos'];
+      const folderLabel = folderName && !reservedFolderNames.includes(folderName.toLocaleLowerCase('pt-BR')) ? folderName : undefined;
+      const content = getReadingNoteText(entry);
+      return {
+        entry,
+        bookId: book.id,
+        title: book.title,
+        author: book.author,
+        folderLabel,
+        content,
+      };
+    })).sort((a, b) => b.entry.createdAt.localeCompare(a.entry.createdAt));
+    return sorted.map((item, index) => ({
+      ...item, noteColor: item.entry.color ?? READING_NOTE_COLORS[index % READING_NOTE_COLORS.length],
+    }));
+  }, [books, readingFolders]);
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { entry: { folderId } } of entries) {
+      if (folderId) counts.set(folderId, (counts.get(folderId) ?? 0) + 1);
+    }
+    return counts;
+  }, [entries]);
   const visibleEntries = useMemo(() => {
     const terms = readingNoteSearchKey(query).split(/\s+/).filter(Boolean);
     const cutoff = new Date();
     if (search.days) cutoff.setDate(cutoff.getDate() - search.days + 1);
     const from = search.days ? localDateKey(cutoff) : parseReadingDate(search.from);
     const to = parseReadingDate(search.to);
+    const collection = readingFolders.find(folder => folder.id === search.collection);
+    if (!terms.length && !search.favorites && !search.book && !collection && !from && !to && !search.tags.length) return entries;
     return entries.filter(item => {
-      const date = localDateKey(new Date(item.entry.createdAt));
-      const tags = (item.entry.tags ?? []).map(readingNoteSearchKey);
-      const searchable = readingNoteSearchKey([
+      const date = from || to ? localDateKey(new Date(item.entry.createdAt)) : '';
+      const tags = search.tags.length ? (item.entry.tags ?? []).map(readingNoteSearchKey) : [];
+      const searchable = terms.length ? readingNoteSearchKey([
         item.folderLabel, item.entry.title, item.entry.text, item.title, item.author, ...(item.entry.tags ?? []),
-      ].join(' '));
+      ].join(' ')) : '';
       return (!search.favorites || item.entry.isFavorite)
         && (!search.book || item.bookId === search.book)
-        && (!search.collection || !readingFolders.some(folder => folder.id === search.collection) || item.entry.folderId === search.collection)
+        && (!collection || item.entry.folderId === collection.id)
         && (!from || date >= from)
         && (!to || date <= to)
         && search.tags.every(tag => tags.includes(tag))
@@ -154,13 +169,13 @@ export default function DiaryScreen() {
   });
 
   const renderNote = (item: DiaryItem, featured = false) => {
-    const noteColor = item.entry.color ?? READING_NOTE_COLORS[entries.findIndex((entry) => entry.entry.id === item.entry.id) % READING_NOTE_COLORS.length];
-    const notePalette = getReadingNotePalette(noteColor, isNight);
+    const { noteColor } = item;
+    const notePalette = getReadingNotePalette(noteColor);
     return (
       <View key={item.entry.id} style={[styles.entryCard, { backgroundColor: notePalette.surface, borderColor: notePalette.border }]}>
         <Pressable
           accessibilityHint="Abre esta memória para editar"
-          accessibilityLabel={`${item.folderLabel ? `${item.folderLabel}. ` : ''}${item.content}. Livro: ${item.title}${item.entry.page ? `, página ${item.entry.page}` : ''}. ${formatDate(item.entry.createdAt)}`}
+          accessibilityLabel={`${item.folderLabel ? `${item.folderLabel}. ` : ''}${item.content}. Livro: ${item.title}${item.entry.page ? `, página ${item.entry.page}` : ''}. ${fullNoteDate.format(new Date(item.entry.createdAt))}`}
           accessibilityRole="button"
           onPress={() => cardPress(item, noteColor)}
           style={({ pressed }) => [styles.entryContent, pressed && styles.entryCardPressed]}
@@ -191,7 +206,7 @@ export default function DiaryScreen() {
           onPress={() => handleToggleFavorite(item)}
           style={({ pressed }) => [styles.favoriteButton, pressed && styles.favoritePressed]}
         >
-          <Ionicons color={item.entry.isFavorite ? (isNight ? darkTheme.selectionText : colors.sageDark) : notePalette.muted}
+          <Ionicons color={item.entry.isFavorite ? notePalette.accent : notePalette.muted}
             name={item.entry.isFavorite ? 'star' : 'star-outline'} size={17} />
         </Pressable>
       </View>
@@ -360,7 +375,7 @@ export default function DiaryScreen() {
                 {Array.from({ length: columnCount }, (_, columnIndex) => (
                   <View key={columnIndex} style={styles.column}>
                     {readingFolders.filter((_, index) => index % columnCount === columnIndex).map(folder => {
-                      const count = entries.filter(item => item.entry.folderId === folder.id).length;
+                      const count = folderCounts.get(folder.id) ?? 0;
                       return (
                         <View key={folder.id}>
                           <Pressable accessibilityRole="button"
@@ -479,6 +494,8 @@ function FilterChip({ isNight, label, selected, onPress }: {
   selected: boolean;
   onPress: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const backgroundColor = selected
     ? (isNight ? darkTheme.selection : colors.sageSoft)
@@ -496,7 +513,7 @@ function FilterChip({ isNight, label, selected, onPress }: {
 
 const tabTransition = FadeIn.duration(90).reduceMotion(ReduceMotion.System);
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   header: { minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
   stickerHeaderButton: { position: 'absolute', right: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, borderRadius: radii.full, borderWidth: StyleSheet.hairlineWidth },
   stickerHeaderLabel: { fontSize: 13, fontWeight: '600' },
@@ -520,7 +537,7 @@ const styles = StyleSheet.create({
   searchFilters: { gap: 18, paddingVertical: 8 },
   searchFilterGroup: { gap: 8 },
   searchFilterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  searchWrap: { minHeight: controls.input.minHeight, paddingHorizontal: controls.input.paddingHorizontal, borderWidth: controls.input.borderWidth, borderColor: colors.line, borderRadius: radii.medium, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.paper },
+  searchWrap: { minHeight: controls.input.minHeight, paddingHorizontal: controls.input.paddingHorizontal, borderWidth: controls.input.borderWidth, borderColor: colors.inputBorder, borderRadius: radii.medium, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.paper },
   darkSearchWrap: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
   searchInput: { flex: 1, alignSelf: 'stretch', minHeight: controls.input.minHeight - 2 * controls.input.borderWidth, paddingVertical: 0, color: colors.ink, fontSize: controls.input.fontSize },
   clearSearch: { ...controls.iconButton, marginRight: -8 },
@@ -541,8 +558,8 @@ const styles = StyleSheet.create({
   entryMetadata: { gap: 2 },
   bookTitle: { color: colors.ink, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   entryDate: { color: colors.inkSoft, fontSize: 11, lineHeight: 15 },
-  folderNameInput: { ...controls.input, borderRadius: radii.medium, borderCurve: 'continuous', borderColor: colors.line, color: colors.ink, backgroundColor: colors.softFill },
+  folderNameInput: { ...controls.input, borderRadius: radii.medium, borderCurve: 'continuous', borderColor: colors.inputBorder, color: colors.ink, backgroundColor: colors.softFill },
   folderNameInputNight: { color: darkTheme.text, backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
   colorLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   createFolderButton: { ...controls.button, marginTop: 3, backgroundColor: colors.ink },
-});
+}));

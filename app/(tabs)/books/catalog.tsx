@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { selectTourBook, TourHint, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import { AppTextInput } from '@/src/components/app-text-input';
@@ -11,10 +12,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { ScreenHeader } from '@/src/components/screen-header';
 import { CatalogBookGrid } from '@/src/components/catalog-book-grid';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
-import { resolveAmbience } from '@/src/types/ambience';
 import { useBookSearch } from '@/src/hooks/use-book-search';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { BookSearchResult } from '@/src/types/book';
 
 const categories = [
@@ -26,6 +26,8 @@ const categories = [
 ];
 
 export default function CatalogScreen() {
+  const { colors, darkTheme, isNight } = useAppTheme();
+  const styles = useStyles();
   const { from, query: initialQuery, shelfId, status: targetStatus } = useLocalSearchParams<{ from?: string; query?: string; shelfId?: string; status?: string }>();
   const [query, setQuery] = useState(typeof initialQuery === 'string' ? initialQuery : '');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -33,8 +35,6 @@ export default function CatalogScreen() {
   const insets = useSafeAreaInsets();
   const category = categories[categoryIndex];
   const books = useLibraryStore((state) => state.books);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const accent = isNight ? darkTheme.selectionText : colors.sageDark;
   const { error, hasMore, loadMore, loadMoreError, results, retry, status } = useBookSearch(query.trim() ? query : category.query);
   const savedBooks = useMemo(() => {
@@ -224,11 +224,11 @@ export default function CatalogScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
   content: { paddingHorizontal: 20, paddingTop: 8, gap: 20 },
-  searchField: { minHeight: controls.input.minHeight, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: controls.input.paddingHorizontal, borderRadius: radii.medium, borderCurve: 'continuous', borderWidth: controls.input.borderWidth, borderColor: colors.line, backgroundColor: colors.paper },
+  searchField: { minHeight: controls.input.minHeight, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: controls.input.paddingHorizontal, borderRadius: radii.medium, borderCurve: 'continuous', borderWidth: controls.input.borderWidth, borderColor: colors.inputBorder, backgroundColor: colors.paper },
   darkSearchField: { backgroundColor: darkTheme.inputBg, borderColor: darkTheme.inputBorder },
   searchInput: { flex: 1, alignSelf: 'stretch', minHeight: controls.input.minHeight - 2 * controls.input.borderWidth, paddingVertical: 0, color: colors.ink, fontSize: controls.input.fontSize },
   darkSearchInput: { color: darkTheme.text },
@@ -259,4 +259,4 @@ const styles = StyleSheet.create({
   darkCategory: { backgroundColor: darkTheme.surface, borderColor: darkTheme.border },
   categoryText: { color: colors.inkSoft, fontSize: 13, fontWeight: '500' },
   pressed: controls.buttonPressed,
-});
+}));

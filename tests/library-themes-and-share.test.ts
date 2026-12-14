@@ -478,3 +478,28 @@ test('bibliotecas guardam posições e aparência sem duplicar livros ou alterar
     useLibraryStore.setState(original);
   }
 });
+
+test('interface e sala acompanham a noite sem escurecer o ocaso', async () => {
+  const { resolveAmbience, resolveSceneAmbience } = await import('../src/types/ambience');
+  const evening = new Date(2026, 11, 13, 21);
+  const morning = new Date(2026, 11, 13, 9);
+  assert.equal(resolveSceneAmbience('auto', evening), 'night');
+  assert.equal(resolveSceneAmbience('night', morning), 'night');
+  assert.equal(resolveSceneAmbience('auto', morning), 'day');
+  assert.equal(resolveSceneAmbience('auto', new Date(2026, 11, 13, 16)), 'sunset');
+  assert.equal(resolveAmbience('auto', evening), 'night');
+  assert.equal(resolveAmbience('night', morning), 'night');
+  assert.equal(resolveAmbience('auto', morning), 'day');
+  assert.equal(resolveAmbience('sunset', evening), 'day');
+  assert.equal(resolveAmbience('day', evening), 'day');
+});
+
+test('a edição do perfil mantém seu contraste independentemente da sala', async () => {
+  const { profilePalette, profileIsDark } = await import('../src/profile-theme');
+  for (const night of [true, false]) {
+    assert.equal(profileIsDark('default', night), night);
+    for (const id of ['gold', 'notebook'] as const) assert.equal(profileIsDark(id, night), false);
+    for (const id of ['goldDark', 'night', 'bound'] as const) assert.equal(profileIsDark(id, night), true);
+  }
+  assert.notEqual(profilePalette('gold')?.bg, profilePalette('goldDark')?.bg);
+});

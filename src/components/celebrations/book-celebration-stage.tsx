@@ -1,3 +1,4 @@
+import { makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer } from '@/src/components/three-gl';
@@ -18,7 +19,7 @@ import * as THREE from 'three';
 
 import { BookCover } from '@/src/components/book-cover';
 import { createTexturedBook } from '@/src/components/textured-book-model';
-import { colors, typography } from '@/src/theme';
+import { typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 import { bookThickness } from '@/src/types/book-artwork';
 import type { BookCelebrationPalette } from '@/src/utils/book-celebration-palette';
@@ -32,6 +33,7 @@ function RewardSpark({
   progress: SharedValue<number>;
   color: string;
 }) {
+  const styles = useStyles();
   const angle = (index / 12) * Math.PI * 2;
   const motion = useAnimatedStyle(() => {
     const value = progress.value;
@@ -70,6 +72,7 @@ function ScannedBook3DViewport({
   reducedMotion: boolean;
   onFailed: () => void;
 }) {
+  const styles = useStyles();
   const thickness = bookThickness(book.totalPages);
   const touchRef = useRef({ x: 0, y: 0 });
   const runtimeRef = useRef<{
@@ -270,6 +273,7 @@ export function BookCelebrationStage({
   stageWidth?: number;
   onReplay: () => void;
 }) {
+  const styles = useStyles();
   const [glFailed, setGlFailed] = useState(false);
 
   const reveal = useSharedValue(reducedMotion ? 1 : 0);
@@ -409,7 +413,7 @@ export function BookCelebrationStage({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   artwork: {
     height: 288,
     justifyContent: 'center',
@@ -476,11 +480,11 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   fallbackTitle: {
-    color: colors.white,
+    color: colors.paper,
     fontFamily: typography.editorial,
     fontSize: 22,
     textAlign: 'center',
     padding: 14,
     backgroundColor: colors.ink,
   },
-});
+}));

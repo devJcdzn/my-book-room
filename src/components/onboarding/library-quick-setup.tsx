@@ -16,7 +16,7 @@ import {
 } from '@/src/library-palette';
 import { DEFAULT_LIBRARY_NAME, useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, radii, typography } from '@/src/theme';
-import { resolveSceneAmbience } from '@/src/types/ambience';
+import { resolveAmbience } from '@/src/types/ambience';
 import { CHRISTMAS_LIBRARY_PROPS } from '@/src/utils/christmas-rewards';
 
 type StageBook = {
@@ -235,7 +235,7 @@ export function OnboardingThemeControls({
   mutedColor: string;
   accentColor: string;
 }) {
-  const ambience = resolveSceneAmbience(useLibraryStore((state) => state.ambienceMode));
+  const ambience = resolveAmbience(useLibraryStore((state) => state.ambienceMode));
   const applyThemePreset = useLibraryStore((state) => state.applyLibraryThemePreset);
   const setShelfStyleId = useLibraryStore((state) => state.setLibraryShelfStyleId);
   const setFairyLights = useLibraryStore((state) => state.setLibraryFairyLights);

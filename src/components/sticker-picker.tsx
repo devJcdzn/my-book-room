@@ -1,8 +1,10 @@
+import { useAppTheme } from '@/src/app-theme';
+import type { profilePalette } from '@/src/profile-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -13,9 +15,11 @@ import {
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { DECOR_PREVIEWS } from '@/src/components/room/room-decor-assets';
 import { STICKER_ASSETS } from '@/src/components/sticker-assets';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { radii, typography } from '@/src/theme';
+import { evaluateMilestones, READING_MILESTONES } from '@/src/utils/reading-milestones';
 import {
   getStickerProgress,
   STICKER_PACKS,
@@ -95,6 +99,7 @@ function StickerPickerContent({
   isNight: boolean;
   onNavigateRewards: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const rewards = useLibraryStore((s) => s.stickerRewards);
   const redemptions = useLibraryStore((s) => s.stickerRedemptions);
   const { unlockedPackIds, lockedCount, creditBalance } = getStickerProgress(rewards, redemptions);
@@ -132,8 +137,8 @@ function StickerPickerContent({
           <Ionicons name="gift-outline" size={18} color={accent} accessible={false} />
           <Text style={[styles.unlockBannerText, { color: ink }]}>
             {creditBalance.total === 1
-              ? '1 crédito disponível para liberar stickers'
-              : `${creditBalance.total} créditos disponíveis para liberar stickers`}
+              ? '1 escolha livre para liberar stickers'
+              : `${creditBalance.total} escolhas livres para liberar stickers`}
           </Text>
           <Ionicons name="chevron-forward" size={16} color={accent} accessible={false} />
         </Pressable>
@@ -196,7 +201,7 @@ function StickerPickerContent({
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="sparkles-outline" size={17} color={accent} accessible={false} />
+          <Ionicons name="albums-outline" size={17} color={accent} accessible={false} />
           <Text style={[styles.moreText, { color: accent }]}>
             Ver todos os conjuntos ({unlockedPacks.length}/{STICKER_PACKS.length})
           </Text>
@@ -213,7 +218,7 @@ export function StickerPickerSheet({
   value,
   onChange,
   limit = 3,
-  isNight = false,
+  isNight: nightOverride,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -222,6 +227,8 @@ export function StickerPickerSheet({
   limit?: number;
   isNight?: boolean;
 }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightOverride ?? appNight;
   const { height } = useWindowDimensions();
 
   const ink = isNight ? darkTheme.text : colors.ink;
@@ -271,7 +278,7 @@ export function StickerPickerSheet({
         isNight={isNight}
         onNavigateRewards={() => {
           onClose();
-          router.push('/sticker-rewards');
+          router.push({ pathname: '/sticker-rewards', params: { tab: 'stickers' } });
         }}
       />
     </LibrarySheet>
@@ -283,7 +290,7 @@ export function StickerPicker({
   value,
   onChange,
   limit = 1,
-  isNight = false,
+  isNight: nightOverride,
   inline = false,
   onBeforeNavigate,
 }: {
@@ -294,6 +301,8 @@ export function StickerPicker({
   inline?: boolean;
   onBeforeNavigate?: () => void;
 }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightOverride ?? appNight;
   const [open, setOpen] = useState(false);
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
@@ -354,7 +363,7 @@ export function StickerPicker({
             onNavigateRewards={() => {
               setOpen(false);
               onBeforeNavigate?.();
-              router.push('/sticker-rewards');
+              router.push({ pathname: '/sticker-rewards', params: { tab: 'stickers' } });
             }}
           />
           {value.length > 0 ? (
@@ -391,7 +400,7 @@ export function StickerOnboardingCard({
   title,
   description,
   stickerIds = ['estudo-encantado/book-with-clasp'],
-  isNight = false,
+  isNight: nightOverride,
   tintedSurface,
   tintedBorder,
   onPress,
@@ -406,6 +415,8 @@ export function StickerOnboardingCard({
   onPress: () => void;
   onDismiss: () => void;
 }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightOverride ?? appNight;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
   const surface = tintedSurface ?? (isNight ? darkTheme.surface : colors.paper);
@@ -447,22 +458,59 @@ export function StickerOnboardingCard({
   );
 }
 
-/** Compact editorial card for Profile */
-export function StickerRewardsLink({ isNight = false }: { isNight?: boolean }) {
+/** Compact editorial card for Profile: Marcos e mimos */
+export function StickerRewardsLink({ isNight: nightOverride, palette }: { isNight?: boolean; palette?: ReturnType<typeof profilePalette> }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightOverride ?? appNight;
+  const books = useLibraryStore((state) => state.books);
+  const readingSessions = useLibraryStore((state) => state.readingSessions);
+  const readingDays = useLibraryStore((state) => state.readingDays);
+  const annualGoal = useLibraryStore((state) => state.profile.annualGoal);
+  const onboardingFrameUnlocked = useLibraryStore((state) => state.onboardingFrameUnlocked);
+  const claimedMilestones = useLibraryStore((state) => state.claimedMilestones);
   const rewards = useLibraryStore((state) => state.stickerRewards);
   const redemptions = useLibraryStore((state) => state.stickerRedemptions);
-  const { unlockedCount, totalPacks, creditBalance } = getStickerProgress(rewards, redemptions);
 
-  const ink = isNight ? darkTheme.text : colors.ink;
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const surface = isNight ? darkTheme.surface : colors.paper;
-  const border = isNight ? darkTheme.border : colors.line;
+  const { unlockedCount, creditBalance } = useMemo(
+    () => getStickerProgress(rewards, redemptions),
+    [rewards, redemptions],
+  );
+  const { pending, claimed } = useMemo(
+    () =>
+      evaluateMilestones({
+        books,
+        readingSessions,
+        readingDays,
+        annualGoal,
+        claimedMilestones,
+      }),
+    [annualGoal, books, claimedMilestones, readingDays, readingSessions],
+  );
+
+  const totalMilestones = READING_MILESTONES.length + 1; // +1 for Marco 1 (onboarding frame)
+  const completedMilestones = claimed.length + (onboardingFrameUnlocked ? 1 : 0);
+  const hasPending = pending.length > 0;
+  const highlight = hasPending || creditBalance.total > 0;
+
+  const subtitle = hasPending
+    ? pending.length === 1
+      ? '1 marco pronto para escolher'
+      : `${pending.length} marcos prontos para escolher`
+    : creditBalance.total > 0
+      ? `${creditBalance.total} ${creditBalance.total === 1 ? 'escolha livre' : 'escolhas livres'} · ${completedMilestones} de ${totalMilestones} marcos`
+      : `${completedMilestones} de ${totalMilestones} marcos · ${unlockedCount} ${unlockedCount === 1 ? 'conjunto' : 'conjuntos'}`;
+
+  const ink = palette?.ink ?? (isNight ? darkTheme.text : colors.ink);
+  const muted = palette?.muted ?? (isNight ? darkTheme.textMuted : colors.muted);
+  const accent = palette?.accent ?? (isNight ? darkTheme.selectionText : colors.sageDark);
+  const surface = palette?.surface ?? (isNight ? darkTheme.surface : colors.paper);
+  const border = palette?.line ?? (isNight ? darkTheme.border : colors.line);
+  const dotColor = palette?.accent ?? (isNight ? darkTheme.accent : colors.terracotta);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Abrir meus stickers"
+      accessibilityLabel={`Abrir Marcos e mimos. ${subtitle}`}
       onPress={() => router.push('/sticker-rewards')}
       style={({ pressed }) => [
         styles.profileCard,
@@ -471,29 +519,39 @@ export function StickerRewardsLink({ isNight = false }: { isNight?: boolean }) {
       ]}
     >
       <View style={styles.profileCopy}>
-        <Text style={[styles.profileTitle, { color: ink }]}>Stickers</Text>
+        <View style={styles.profileTitleRow}>
+          <Text style={[styles.profileTitle, { color: ink }]}>Marcos e mimos</Text>
+          {hasPending ? (
+            <View style={[styles.pendingDot, { backgroundColor: dotColor }]} />
+          ) : null}
+        </View>
         <Text
           numberOfLines={1}
           style={[
             styles.profileSubtitle,
-            { color: creditBalance.total > 0 ? accent : muted },
-            creditBalance.total > 0 && styles.profileSubtitleHighlight,
+            { color: highlight ? accent : muted },
+            highlight && styles.profileSubtitleHighlight,
           ]}
         >
-          {creditBalance.total > 0
-            ? `${creditBalance.total} ${creditBalance.total === 1 ? 'crédito de leitura' : 'créditos de leitura'}`
-            : `${unlockedCount} de ${totalPacks} conjuntos liberados`}
+          {subtitle}
         </Text>
       </View>
-      <StickerRow
-        ids={[
-          'estudo-encantado/book-with-clasp',
-          'jardim-lunar/crescent-moon',
-          'mare-mitologica/wave-spiral',
-        ]}
-        size={32}
-        gap={4}
-      />
+      <View style={styles.profilePreviewRow}>
+        <Image
+          source={DECOR_PREVIEWS['study-ink-quill']}
+          contentFit="contain"
+          style={styles.profileDecorThumb}
+          accessible={false}
+        />
+        <StickerRow
+          ids={[
+            'jardim-lunar/crescent-moon',
+            'mare-mitologica/wave-spiral',
+          ]}
+          size={30}
+          gap={3}
+        />
+      </View>
       <Ionicons name="chevron-forward" size={18} color={muted} accessible={false} />
     </Pressable>
   );
@@ -628,8 +686,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   profileCopy: { flex: 1, gap: 2 },
+  profileTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   profileTitle: { fontSize: 16, fontWeight: '600' },
+  pendingDot: { width: 7, height: 7, borderRadius: 3.5 },
   profileSubtitle: { fontSize: 13 },
   profileSubtitleHighlight: { fontWeight: '600' },
+  profilePreviewRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  profileDecorThumb: { width: 32, height: 32 },
   pressed: { opacity: 0.75 },
 });

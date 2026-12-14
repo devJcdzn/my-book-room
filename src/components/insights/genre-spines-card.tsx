@@ -1,9 +1,10 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { GenreBreakdownResult } from '@/src/utils/reading-insights';
 import type { Genre } from '@/src/utils/sticker-rewards';
 
@@ -33,6 +34,7 @@ export function GenreSpinesCard({
   periodLabel: string;
   night: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const [scope, setScope] = useState<'period' | 'all'>(() =>
     periodBreakdown.items.length > 0 ? 'period' : 'all',
   );

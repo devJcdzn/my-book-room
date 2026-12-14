@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
@@ -6,7 +7,6 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { cropScanImage, faceLabels, type ScanImage } from '@/src/services/book-scan';
-import { colors, darkTheme } from '@/src/theme';
 
 type Jacket = Record<'back' | 'spine' | 'cover', ScanImage>;
 
@@ -17,6 +17,8 @@ export function BookJacketSheet({ image, thickness, night, onClose, onApply }: {
   onClose: () => void;
   onApply: (faces: Jacket) => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { height } = useWindowDimensions();
   const ratio = image.width / image.height;
   const half = Math.min(0.14, thickness / ratio / 2);
@@ -99,9 +101,9 @@ export function BookJacketSheet({ image, thickness, night, onClose, onApply }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   line: { position: 'absolute', top: 0, bottom: 0, width: 44, marginLeft: -22 },
   guide: { position: 'absolute', top: 22, bottom: 22, left: 21, width: 2, backgroundColor: colors.paper, boxShadow: '0 0 2px black' },
   handle: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: colors.paper,
     borderWidth: 1, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-});
+}));

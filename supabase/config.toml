@@ -409,3 +409,6 @@ verify_jwt = false
 
 [functions.search-books]
 verify_jwt = false
+
+[functions.android-beta-waitlist]
+verify_jwt = false

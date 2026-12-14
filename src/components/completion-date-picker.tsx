@@ -1,8 +1,9 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, controls, darkTheme, typography } from '@/src/theme';
+import { controls, typography } from '@/src/theme';
 import { localDateKey } from '@/src/utils/reading-days';
 
 const weekdays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -14,6 +15,7 @@ export function CompletionDatePicker({ date, onChange, isNight }: {
   onChange: (date: string) => void;
   isNight: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const [yearPage, setYearPage] = useState<number>();
   const [month, setMonth] = useState(() => date ? new Date(`${date}T12:00:00`) : new Date());
   const now = new Date();

@@ -76,3 +76,31 @@ test('recupera fotos por versão e após mudança da pasta de documentos', async
   await assert.rejects(uploadAvatar(client, owner, missing, 'room-photos'), /Escolha novamente/);
   assert.equal(requests.length, 1);
 });
+
+test('perfil preserva os temas disponíveis e ignora temas desconhecidos', async () => {
+  const { normalizePersistedState } = await import('../src/store/library-store');
+  const profile = { name: 'Ana', bio: 'Ler', profileTheme: 'gold' };
+  for (const profileTheme of ['night', 'bound', 'notebook', 'gold', 'goldDark']) {
+    assert.equal(normalizePersistedState({ profile: { ...profile, profileTheme } }).profile.profileTheme, profileTheme);
+  }
+  for (const profileTheme of [undefined, 'default', 'invalid']) {
+    const saved = normalizePersistedState({ profile: { ...profile, profileTheme } }).profile;
+    assert.equal(saved.profileTheme, undefined);
+    assert.equal(saved.bio, profile.bio);
+  }
+});
+
+test('vitrine mantém a proporção da capa e da lombada em espaços estreitos', async () => {
+  const { fitProfileBook } = await import('../src/profile-theme');
+  for (const width of [68, 90, 110]) {
+    for (const aspect of [0.48, 0.66, 0.8, 1.2]) {
+      for (const spine of [0, 0.14, 0.3]) {
+        const book = fitProfileBook(width, 132, aspect, spine);
+        assert.ok(book.height <= 132);
+        assert.ok(book.coverWidth + book.spineWidth + (spine ? 3 : 0) <= width + 1e-6);
+        assert.ok(Math.abs(book.coverWidth / book.height - aspect) < 1e-6);
+        assert.ok(Math.abs(book.spineWidth / book.height - spine) < 1e-6);
+      }
+    }
+  }
+});

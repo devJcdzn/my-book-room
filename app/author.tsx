@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -20,11 +21,9 @@ import { ScreenHeader } from '@/src/components/screen-header';
 import { bookSeriesService } from '@/src/services/book-series';
 import { authorKey as nameKey, matchWorks } from '@/src/services/library-import';
 import { deriveBookColor, useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book, BookSearchResult } from '@/src/types/book';
 import { cleanAuthorBio, formatAuthorLifespan, getAuthorInitials } from '@/src/utils/author-bio';
-import { getReadingControlsPalette } from '@/src/utils/reading-session';
 
 type Works = Awaited<ReturnType<typeof bookSeriesService.getAuthorMoreWorks>>;
 
@@ -68,12 +67,11 @@ async function fetchAuthorProfile(
 }
 
 export default function AuthorScreen() {
+  const { colors, darkTheme, isNight, reading: palette } = useAppTheme();
+  const styles = useStyles();
   const { name = '', authorKey } = useLocalSearchParams<{ name: string; authorKey?: string }>();
   const insets = useSafeAreaInsets();
   const books = useLibraryStore((s) => s.books);
-  const ambienceMode = useLibraryStore((s) => s.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
-  const palette = getReadingControlsPalette(isNight);
 
   const [info, setInfo] = useState<AuthorProfileInfo>();
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -548,7 +546,7 @@ export default function AuthorScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   screen: {
     flex: 1,
   },
@@ -840,4 +838,4 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: 'center',
   },
-});
+}));

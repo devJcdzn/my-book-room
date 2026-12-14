@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { StickerPicker, StickerRow } from './sticker-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
@@ -7,10 +8,10 @@ import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { showAlert } from '@/src/components/app-dialog';
-import { AppTextInput, formFieldStyles } from '@/src/components/app-text-input';
+import { AppTextInput, useFormFieldStyles } from '@/src/components/app-text-input';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii } from '@/src/theme';
+import { controls, radii } from '@/src/theme';
 import type { ReadingFolder } from '@/src/types/book';
 import { READING_FOLDER_COLORS } from '@/src/utils/reading-note';
 
@@ -30,6 +31,8 @@ export function FolderCover({ folder, isNight, width }: {
   isNight: boolean;
   width: number;
 }) {
+  const { colors } = useAppTheme();
+  const styles = useStyles();
   const palette = READING_FOLDER_COLORS.find(item => item.id === folder.colorId);
   const position = folder.stickerPosition ?? (folder.coverImage ? 'right' : 'center');
   const tint = palette ? (isNight ? palette.dark : palette.light) : folder.colorId;
@@ -57,6 +60,9 @@ export function CollectionEditor({ folder, isNight, onClose }: {
   isNight: boolean;
   onClose: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const formFieldStyles = useFormFieldStyles();
+  const styles = useStyles();
   const { height } = useWindowDimensions();
   const [name, setName] = useState(folder?.name ?? '');
   const [colorId, setColorId] = useState(folder?.colorId ?? READING_FOLDER_COLORS[0].id);
@@ -175,7 +181,7 @@ export function CollectionEditor({ folder, isNight, onClose }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   tab: { width: '45%', height: '35%', borderRadius: radii.small },
   back: { position: 'absolute', top: '12%', bottom: 0, width: '100%', borderRadius: radii.small },
   sheet: { position: 'absolute', top: '17%', left: '6%', width: '88%', height: '60%', borderRadius: 5 },
@@ -190,4 +196,4 @@ const styles = StyleSheet.create({
   moreColors: { flexDirection: 'row', gap: 8 },
   swatchCheck: { textShadowColor: colors.ink, textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-});
+}));

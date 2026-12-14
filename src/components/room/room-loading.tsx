@@ -6,10 +6,12 @@ import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { cancelAnimation, Easing, useDerivedValue, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import scene from '@/assets/room-loading-scene.json';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { gardenInk, gardenPalettes } from './garden-palette';
+import type { SceneAmbience } from '@/src/types/ambience';
+import { radii, typography } from '@/src/theme';
 
 export type RoomLoadingPhase = 'library' | 'furniture' | 'lighting';
-export type RoomLoadingAmbience = 'day' | 'night';
+export type RoomLoadingAmbience = SceneAmbience;
 type RoomLoadingProps = { ambience: RoomLoadingAmbience; phase: RoomLoadingPhase; isSlow: boolean; onRetry: () => void };
 type ScenePart = { id: string; delay: number; paths: { d: string; fill: string; stroke?: string }[] };
 const DURATION = 2800;
@@ -67,24 +69,23 @@ export function RoomAssembly({ welcome = false, lit = true, maxSize = 320 }: { w
 }
 
 export function RoomLoading({ ambience, phase, isSlow, onRetry }: RoomLoadingProps) {
-  const night = ambience === 'night';
-  const muted = night ? darkTheme.textMuted : colors.muted;
+  const garden = gardenPalettes[ambience];
   const labels = { library: 'Carregando sua biblioteca', furniture: 'Preparando os móveis', lighting: 'Finalizando a iluminação' };
-  return <View style={[styles.overlay, { backgroundColor: night ? darkTheme.bg : colors.softFill }]}>
+  return <View style={[styles.overlay, { backgroundColor: garden.surface }]}>
     <View style={styles.content}>
       <RoomAssembly />
       <View style={styles.copy} accessibilityLiveRegion="polite">
-        <Text accessibilityRole="header" style={[styles.title, { color: night ? darkTheme.text : colors.ink }]}>
+        <Text accessibilityRole="header" style={[styles.title, { color: gardenInk.text }]}>
           {isSlow ? 'Está demorando um pouco' : 'Preparando seu cantinho'}
         </Text>
-        <Text style={[styles.subtitle, { color: muted }]}>
+        <Text style={[styles.subtitle, { color: gardenInk.muted }]}>
           {isSlow ? 'Você pode tentar carregar a sala novamente.' : labels[phase]}
         </Text>
       </View>
       {isSlow ? <Pressable accessibilityRole="button" accessibilityLabel="Tentar carregar a sala novamente" onPress={onRetry}
-        style={({ pressed }) => [styles.retry, { backgroundColor: night ? darkTheme.primary : colors.ink }, pressed && styles.pressed]}>
-        <Ionicons color={night ? darkTheme.actionText : colors.paper} name="refresh-outline" size={17} accessible={false} />
-        <Text style={[styles.retryLabel, { color: night ? darkTheme.actionText : colors.paper }]}>Tentar novamente</Text>
+        style={({ pressed }) => [styles.retry, { backgroundColor: gardenInk.play }, pressed && styles.pressed]}>
+        <Ionicons color={garden.surface} name="refresh-outline" size={17} accessible={false} />
+        <Text style={[styles.retryLabel, { color: garden.surface }]}>Tentar novamente</Text>
       </Pressable> : null}
     </View>
   </View>;

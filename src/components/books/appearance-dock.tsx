@@ -44,7 +44,7 @@ import {
 } from '@/src/library-palette';
 import { useLibraryStore } from '@/src/store/library-store';
 import { colors, controls, radii, typography } from '@/src/theme';
-import { resolveSceneAmbience } from '@/src/types/ambience';
+import { resolveAmbience } from '@/src/types/ambience';
 import { hexToRgba } from '@/src/utils/book-details-palette';
 import { CHRISTMAS_LIBRARY_PROPS, hasChristmasGift } from '@/src/utils/christmas-rewards';
 import { ShelfProp } from './shelf-props';
@@ -96,7 +96,7 @@ export function AppearanceDock({
   const reducedMotion = useReducedMotion();
 
   const claimed = useLibraryStore((state) => hasChristmasGift(state.stickerRedemptions));
-  const ambience = resolveSceneAmbience(useLibraryStore((state) => state.ambienceMode));
+  const ambience = resolveAmbience(useLibraryStore((state) => state.ambienceMode));
   const { palette, sceneAmbience, isDarkSurface, shelfProps, lightsOn, fairyLightsActive } = appearance;
   const contrast = useMemo(() => getLibrarySheetContrast(palette), [palette]);
 

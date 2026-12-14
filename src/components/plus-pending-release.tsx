@@ -1,3 +1,4 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -5,9 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/src/components/primary-button';
 import { TransitionModal } from '@/src/components/transition-modal';
-import { getLibraryPalette } from '@/src/library-palette';
 import type { PlusPurchaseDiagnostics } from '@/src/services/collection-purchases';
-import { colors, darkTheme, radii, typography } from '@/src/theme';
+import { radii, typography } from '@/src/theme';
 
 export type PlusReleaseState = 'checking' | 'delayed' | 'approval';
 
@@ -42,8 +42,8 @@ export function PlusPendingRelease({
   onRetry: () => void;
   onDismiss: () => void;
 }) {
+  const { colors, darkTheme, reading } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const sage = getLibraryPalette('sage')[night ? 'dark' : 'light'];
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   const iconFill = night ? darkTheme.selection : colors.sageSoft;
   const copy = COPY[state ?? 'checking'];
@@ -59,18 +59,18 @@ export function PlusPendingRelease({
       <View style={styles.overlay} accessibilityViewIsModal>
         <View
           accessibilityLiveRegion="polite"
-          style={[styles.sheet, { backgroundColor: sage.surface, borderColor: sage.border, paddingBottom: Math.max(insets.bottom, 18) + 6 }]}
+          style={[styles.sheet, { backgroundColor: reading.surface, borderColor: reading.border, paddingBottom: Math.max(insets.bottom, 18) + 6 }]}
         >
-          <View style={[styles.grabber, { backgroundColor: sage.border }]} />
+          <View style={[styles.grabber, { backgroundColor: reading.border }]} />
           <Image source={require('@/assets/onboarding/niko-reading.webp')} contentFit="contain" style={styles.art} accessible={false} />
 
           <View style={styles.heading}>
             <Text style={[styles.eyebrow, { color: accent }]}>{copy.eyebrow}</Text>
-            <Text accessibilityRole="header" style={[styles.title, { color: sage.text }]}>{copy.title}</Text>
-            <Text style={[styles.message, { color: sage.mutedText }]}>{copy.message}</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: reading.text }]}>{copy.title}</Text>
+            <Text style={[styles.message, { color: reading.muted }]}>{copy.message}</Text>
           </View>
 
-          <View style={[styles.steps, { backgroundColor: sage.mutedSurface }]}>
+          <View style={[styles.steps, { backgroundColor: reading.surfaceAlt }]}>
             {steps.map(step => (
               <View key={step.label} style={styles.step}>
                 <View style={[styles.stepIcon, { backgroundColor: step.status === 'done' ? accent : iconFill }]}>
@@ -82,19 +82,19 @@ export function PlusPendingRelease({
                     <Ionicons name="time-outline" size={14} color={accent} accessible={false} />
                   )}
                 </View>
-                <Text style={[styles.stepLabel, { color: step.status === 'done' ? sage.text : sage.mutedText }]}>{step.label}</Text>
+                <Text style={[styles.stepLabel, { color: step.status === 'done' ? reading.text : reading.muted }]}>{step.label}</Text>
               </View>
             ))}
           </View>
 
           {__DEV__ && state === 'delayed' && diagnostics ? (
-            <Text selectable style={[styles.debug, { color: sage.mutedText, borderColor: sage.border }]}>
+            <Text selectable style={[styles.debug, { color: reading.muted, borderColor: reading.border }]}>
               {`DEV · entitlement esperado: ${diagnostics.entitlement}\nativos: ${diagnostics.activeEntitlements.join(', ') || 'nenhum'}\nassinaturas: ${diagnostics.activeSubscriptions.join(', ') || 'nenhuma'}\nprodutos: ${diagnostics.purchasedProducts.join(', ') || 'nenhum'}`}
             </Text>
           ) : null}
 
           {checking ? (
-            <Text style={[styles.hint, { color: sage.mutedText }]}>Não feche o app por um instante.</Text>
+            <Text style={[styles.hint, { color: reading.muted }]}>Não feche o app por um instante.</Text>
           ) : (
             <View style={styles.actions}>
               <PrimaryButton label="Verificar novamente" onPress={onRetry} isNight={night} />

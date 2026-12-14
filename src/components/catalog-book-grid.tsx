@@ -1,9 +1,10 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { BookCover } from '@/src/components/book-cover';
 import { extractSeriesSignal } from '@/src/services/book-series';
-import { colors, darkTheme, radii } from '@/src/theme';
+import { radii } from '@/src/theme';
 import type { LibraryPalette } from '@/src/library-palette';
 import type { Book, BookSearchResult } from '@/src/types/book';
 
@@ -20,6 +21,8 @@ export function CatalogBookGrid({
   palette?: LibraryPalette['light'];
   savedBooks: ReadonlyMap<string, Book>;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const twoColumns = width < 360 || fontScale > 1.2;
   return (
@@ -87,7 +90,7 @@ export function CatalogBookGrid({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 22 },
   book: { width: '31%', gap: 4, position: 'relative' },
   bookWide: { width: '47%' },
@@ -116,4 +119,4 @@ const styles = StyleSheet.create({
   darkText: { color: darkTheme.text },
   darkMuted: { color: darkTheme.textMuted },
   pressed: { opacity: 0.68, transform: [{ scale: 0.98 }] },
-});
+}));

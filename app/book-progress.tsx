@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { selectTourBook } from '@/src/components/onboarding-tour';
 import { postCompletion, postStart } from '@/src/services/community';
 import { localDateKey } from '@/src/utils/reading-days';
@@ -37,7 +38,6 @@ import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { SpineInspection } from '@/src/components/spine-inspection';
 import { BookCover } from '@/src/components/book-cover';
-import { resolveAmbience } from '@/src/types/ambience';
 import { genresFromSubjects, suggestedGenres, type Genre } from '@/src/utils/sticker-rewards';
 import { bookCatalogClient } from '@/src/services/book-catalog';
 import { isValidIsbn, normalizeIsbn, openLibraryClient, type OpenLibraryBookDetails } from '@/src/services/open-library';
@@ -49,7 +49,7 @@ import {
   matchLibraryBookToCollectionItem,
 } from '@/src/services/book-series';
 import { deriveBookColor, useLibraryStore } from '@/src/store/library-store';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 import type { Book, BookCollection, BookSearchResult, BookSeriesMembership } from '@/src/types/book';
 
 const pageLimit = 99_999;
@@ -83,6 +83,8 @@ const amazonSearchUrlForBook = (book: Pick<Book, 'title' | 'author' | 'isbn'>) =
 };
 
 export default function BookProgressPage() {
+  const { colors, darkTheme, isNight, reading } = useAppTheme();
+  const styles = useStyles();
   const params = useLocalSearchParams<{
     bookId?: string | string[];
     complete?: string;
@@ -152,8 +154,6 @@ export default function BookProgressPage() {
   const completeBook = useLibraryStore((state) => state.completeBook);
   const setBookGenres = useLibraryStore((state) => state.setBookGenres);
   const requestCompletion = useLibraryStore((state) => state.requestCompletion);
-  const ambienceMode = useLibraryStore((state) => state.ambienceMode);
-  const isNight = resolveAmbience(ambienceMode) === 'night';
   const savedBook = books.find((item) => item.id === bookId)
     ?? (previewResult ? books.find((item) => item.openLibraryWorkKey === previewResult.workKey) : undefined);
   const previewBook = useMemo<Book | undefined>(() => previewResult && !savedBook ? {
@@ -941,7 +941,7 @@ export default function BookProgressPage() {
                     onSubmitEditing={() => commitPage()}
                     returnKeyType="done"
                     selectTextOnFocus
-                    style={[styles.pageInput, { color: cardPalette.text, borderColor: cardPalette.border }]}
+                    style={[styles.pageInput, { color: cardPalette.text, borderColor: reading.inputBorder }]}
                     value={pageDraft ?? String(book.currentPage)}
                   />
                   <Text style={[styles.pageTotal, { color: cardPalette.muted }]}>/ {book.totalPages} págs</Text>
@@ -996,7 +996,7 @@ export default function BookProgressPage() {
                   onSubmitEditing={saveTotalPages}
                   returnKeyType="done"
                   selectTextOnFocus
-                  style={[styles.totalInput, { borderColor: cardPalette.border, color: cardPalette.text }]}
+                  style={[styles.totalInput, { borderColor: reading.inputBorder, color: cardPalette.text }]}
                   value={totalDraft}
                 />
                 <Pressable accessibilityRole="button" onPress={saveTotalPages} style={styles.totalSaveButton}>
@@ -1174,7 +1174,7 @@ export default function BookProgressPage() {
                 placeholder="Ex.: 320"
                 placeholderTextColor={palette.muted}
                 returnKeyType="done"
-                style={[styles.pageCountPromptInput, { color: palette.text, backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}
+                style={[styles.pageCountPromptInput, { color: palette.text, backgroundColor: palette.surfaceStrong, borderColor: reading.inputBorder }]}
                 value={pageCountDraft}
               />
               <FieldError isNight={palette.isDark} message={pageCountError} />
@@ -1315,6 +1315,8 @@ function BookOptionsMenu({
   onEditTotal: () => void;
   onRemove: () => void;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   const [androidIcons, setAndroidIcons] = useState<Partial<Record<BookMenuSymbol, MenuAction['image']>>>({});
 
   useEffect(() => {
@@ -1352,6 +1354,7 @@ function BookOptionsMenu({
 
   return (
     <MenuView
+      style={styles.menuTrigger}
       colorScheme={isNight ? 'dark' : 'light'}
       actions={actions}
       onPressAction={({ nativeEvent }) => {
@@ -1396,6 +1399,8 @@ function RoundButton({
   accent?: boolean;
   disabled?: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel}
@@ -1439,6 +1444,7 @@ function BibliographicDetails({
   palette: { text: string; muted: string; border: string; surfaceStrong: string };
   withTopDivider?: boolean;
 }) {
+  const styles = useStyles();
   const facts = [
     localPages > 0 ? ['Páginas', String(localPages)] : undefined,
     details.publishers.length ? ['Editora', details.publishers.join(', ')] : undefined,
@@ -1470,7 +1476,7 @@ function BibliographicDetails({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: 14, paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52 },
@@ -1635,7 +1641,7 @@ const styles = StyleSheet.create({
   sheetGrabber: { width: 44, height: 5, alignSelf: 'center', marginBottom: 16, borderRadius: 3, backgroundColor: 'rgba(120, 108, 98, 0.36)' },
   pageCountScroll: { flexGrow: 0, flexShrink: 1 },
   pageCountSheet: { maxHeight: '100%', paddingHorizontal: 22, paddingTop: 10, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: 'continuous' },
-  pageCountPromptInput: { ...controls.input, minHeight: 52, marginBottom: 4, borderColor: '#E5D8C8', color: colors.ink, backgroundColor: '#F2E8D9' },
+  pageCountPromptInput: { ...controls.input, minHeight: 52, marginBottom: 4 },
   previewFooter: { paddingHorizontal: 22, paddingTop: 10 },
   wantToReadButton: { ...controls.button, flexDirection: 'row', gap: 8, borderWidth: 1 },
   wantToReadLabel: { fontSize: 15, fontWeight: '600' },
@@ -1671,4 +1677,4 @@ const styles = StyleSheet.create({
   statusSheetCopy: { flex: 1, gap: 2 },
   statusSheetTitle: { fontSize: 15, fontWeight: '600', lineHeight: 20 },
   statusSheetSubtitle: { fontSize: 12, lineHeight: 16 },
-});
+}));

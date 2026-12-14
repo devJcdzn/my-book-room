@@ -1,3 +1,4 @@
+import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import { insightsMonthOffset } from '@/src/utils/notifications';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
@@ -21,8 +22,7 @@ import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { MonthlyWrappedBanner, WrappedHistoryLink } from '@/src/components/wrapped/monthly-wrapped-banner';
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { useLibraryStore } from '@/src/store/library-store';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
-import { resolveAmbience } from '@/src/types/ambience';
+import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
 import {
   estimateRemainingReadingSeconds,
@@ -52,8 +52,9 @@ const formatShortWeekRange = (first: Date, last: Date) => {
   return `${first.getDate()} de ${shortMonth(first)}. – ${last.getDate()} de ${shortMonth(last)}.`;
 };
 
-
 export default function ReadingInsightsScreen() {
+  const { colors, darkTheme, isNight: night } = useAppTheme();
+  const styles = useStyles();
   const { month } = useLocalSearchParams<{ month?: string }>();
   const wrappedAvailability = useMonthlyWrappedAvailability();
   const [sharing, setSharing] = useState(false);
@@ -72,7 +73,6 @@ export default function ReadingInsightsScreen() {
   const [annualMonth, setAnnualMonth] = useState<number>();
   const sessions = useLibraryStore(state => state.readingSessions);
   const books = useLibraryStore(state => state.books);
-  const night = resolveAmbience(useLibraryStore(state => state.ambienceMode)) === 'night';
   const insets = useSafeAreaInsets();
   const [todayKey, setTodayKey] = useState(() => localDateKey(new Date()));
 
@@ -743,7 +743,7 @@ function duration(seconds: number) {
   return [minutes >= 60 && `${Math.floor(minutes / 60)}h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: 6 },
   headerActionBtn: { borderWidth: StyleSheet.hairlineWidth },
   content: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
@@ -853,4 +853,4 @@ const styles = StyleSheet.create({
   estimateTitle: { fontSize: 15.5, fontWeight: '600', lineHeight: 20 },
   estimateMeta: { fontSize: 13 },
   estimateHint: { fontSize: 13, lineHeight: 18, marginTop: 4 },
-});
+}));

@@ -1,8 +1,9 @@
+import { useAppTheme } from '@/src/app-theme';
 import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, darkTheme, radii } from '@/src/theme';
+import { radii } from '@/src/theme';
 import type { InsightsPeriod } from '@/src/utils/reading-insights';
 
 export type InsightsMetricKey = 'totalPages' | 'totalSeconds' | 'sessionCount';
@@ -49,6 +50,7 @@ export function StackedBooksChart({
   night: boolean;
   formatValue: (value: number) => string;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const columns = useMemo<ColumnBucket[]>(() => {
     if (period === 'year') {
       return values.map((value, index) => {

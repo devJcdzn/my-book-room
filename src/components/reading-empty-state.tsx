@@ -1,7 +1,8 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import { controls, radii, typography } from '@/src/theme';
 
 export function ReadingEmptyState({
   isNight,
@@ -24,6 +25,7 @@ export function ReadingEmptyState({
   onPress?: () => void;
   compact?: boolean;
 }) {
+  const { colors, darkTheme } = useAppTheme();
   const surface = isNight ? darkTheme.surface : colors.paper;
   const well = isNight ? darkTheme.surfaceElevated : colors.softFill;
   const border = isNight ? darkTheme.border : colors.line;
