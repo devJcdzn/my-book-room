@@ -1,6 +1,6 @@
 export type IsometricCamera = { x: number; y: number; zoom: number; rotation?: number };
 
-// A pending angle must commit before we send the latest gesture sample to JS.
+// Only one GL submission in flight. Keep the latest gesture sample until it returns.
 export function nextOrbitAngle(target: number, requested: number, committed: number) {
   'worklet';
   return requested === committed && target !== committed ? target : null;
@@ -12,6 +12,7 @@ export function projectRoomPoint(
   tile: number,
   camera: IsometricCamera,
 ) {
+  'worklet';
   // Match the camera orbit: screen-right is (sin azimuth, 0, -cos azimuth).
   const angle = -(camera.rotation ?? 0);
   const x = point.x * Math.cos(angle) - point.z * Math.sin(angle);
@@ -43,4 +44,14 @@ export function unprojectWallDelta(dx: number, dy: number, tile: number, zoom: n
 export function gardenTransformAt(x: number, y: number, floorWidth: number) {
   'worklet';
   return [{ translateX: x }, { translateY: y }, { scale: floorWidth / 600 }];
+}
+
+// Shift an upright sprite from its neutral projection without rotating its artwork.
+export function orbitOffset(x: number, z: number, tile: number, angle: number) {
+  'worklet';
+  const dx = (x - z) * tile / 2;
+  const dy = (x + z) * tile / 4;
+  const cos = Math.cos(angle) - 1;
+  const sin = Math.sin(angle);
+  return { x: dx * cos + 2 * dy * sin, y: dy * cos - dx * sin / 2 };
 }

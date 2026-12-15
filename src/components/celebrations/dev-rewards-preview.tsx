@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ import {
   resolveWorldTone,
 } from '@/src/components/celebrations/theme-worlds';
 import { UnlockRevealStage } from '@/src/components/celebrations/unlock-reveal-stage';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { radii, typography } from '@/src/theme';
 import { decorModel, type DecorModel } from '@/src/types/room-decor';
@@ -137,6 +139,7 @@ export function DevRewardsPreviewSection({
     title: string;
     description: string;
     icon: keyof typeof Ionicons.glyphMap;
+    trailingIcon: keyof typeof Ionicons.glyphMap;
     onPress: () => void;
   }[] = [
     {
@@ -144,6 +147,7 @@ export function DevRewardsPreviewSection({
       title: 'Diálogo de marco (escolha dupla)',
       description: 'Testa qualquer marco e abre a revelação sem salvar dados',
       icon: 'gift-outline',
+      trailingIcon: 'play-outline',
       onPress: openMilestoneMenu,
     },
     {
@@ -151,6 +155,7 @@ export function DevRewardsPreviewSection({
       title: 'Evento / Liberação especial',
       description: 'Modelo pronto para campanhas sazonais e presentes especiais',
       icon: 'calendar-outline',
+      trailingIcon: 'play-outline',
       onPress: openEventMenu,
     },
     {
@@ -158,6 +163,7 @@ export function DevRewardsPreviewSection({
       title: 'Animação · Objeto da sala',
       description: 'Visualiza a revelação 60fps sem desbloquear nada',
       icon: 'cube-outline',
+      trailingIcon: 'play-outline',
       onPress: openDecorMenu,
     },
     {
@@ -165,6 +171,7 @@ export function DevRewardsPreviewSection({
       title: 'Animação · Pacote de stickers',
       description: 'Visualiza a silhueta, o sunburst e o leque sem desbloquear nada',
       icon: 'albums-outline',
+      trailingIcon: 'play-outline',
       onPress: openPackMenu,
     },
     {
@@ -172,9 +179,21 @@ export function DevRewardsPreviewSection({
       title: 'Animação · Quadro pós-onboarding',
       description: 'Visualiza a revelação do Marco 1 (Boas-vindas)',
       icon: 'image-outline',
+      trailingIcon: 'play-outline',
       onPress: () => {
         haptic();
         setPreviewFrame(true);
+      },
+    },
+    {
+      id: 'all-previews',
+      title: 'Central completa de animações',
+      description: 'Abre coleções da sala, Nookly+, todos os stickers e conclusão de livro',
+      icon: 'grid-outline',
+      trailingIcon: 'chevron-forward',
+      onPress: () => {
+        haptic();
+        router.push('/collection-unlock-preview');
       },
     },
   ];
@@ -191,11 +210,11 @@ export function DevRewardsPreviewSection({
           </View>
         </View>
 
-        <View
-          style={[
-            styles.group,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}
+        <TactileCard
+          isNight={isNight}
+          radius={radii.large}
+          backgroundColor={palette.surface}
+          borderColor={palette.border}
         >
           {rows.map((row, index) => (
             <View key={row.id}>
@@ -207,8 +226,14 @@ export function DevRewardsPreviewSection({
                 onPress={row.onPress}
                 style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               >
-                <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}>
-                  <Ionicons name={row.icon} size={19} color={palette.accent} accessible={false} />
+                <View
+                  style={[
+                    styles.rowIcon,
+                    { backgroundColor: palette.selection },
+                    tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
+                  ]}
+                >
+                  <Ionicons name={row.icon} size={18} color={palette.accent} accessible={false} />
                 </View>
                 <View style={styles.copy}>
                   <Text style={[styles.label, { color: palette.text }]}>{row.title}</Text>
@@ -216,11 +241,11 @@ export function DevRewardsPreviewSection({
                     {row.description}
                   </Text>
                 </View>
-                <Ionicons name="play-outline" size={18} color={palette.muted} accessible={false} />
+                <Ionicons name={row.trailingIcon} size={18} color={palette.muted} accessible={false} />
               </Pressable>
             </View>
           ))}
-        </View>
+        </TactileCard>
       </View>
 
       <DecorUnlock
@@ -290,12 +315,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.7,
   },
-  group: {
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   row: {
     minHeight: 68,
     padding: 14,
@@ -304,9 +323,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.small,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
@@ -314,6 +333,6 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   label: { fontFamily: typography.ui, fontSize: 15, fontWeight: '600' },
   description: { fontSize: 13, lineHeight: 19 },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 64, marginRight: 14 },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 66, marginRight: 14 },
   pressed: { opacity: 0.72 },
 });

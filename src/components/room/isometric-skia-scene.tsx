@@ -15,7 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +31,7 @@ import { findNikoRoute, nikoTravelDuration, NIKO_CURIOUS_MS, NIKO_JUMP_MS, NIKO_
 import { getReadingTimerElapsedMs, useLibraryStore } from '@/src/store/library-store';
 import { nooklyWordmark, radii } from '@/src/theme';
 import { AMBIENCE_ICONS, AMBIENCE_LABELS, AMBIENCE_THEMES, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
-import { gardenTransformAt, nextOrbitAngle, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
+import { gardenTransformAt, nextOrbitAngle, orbitOffset, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
 import { roomPieceMoveStep, pieceBounds, roomFurnitureScale, roomFloorLift, roomWallHeight, transformRoomPoint, type RoomPiece } from '@/src/types/room-layout';
 
 type SceneProps = {
@@ -67,6 +67,7 @@ type SceneState = {
   originY: number;
   tile: number;
   camera: Camera;
+  orbit?: SharedValue<number>;
   onOpenBook: (id: string) => void;
   onOpenLibrary: () => void;
   onPieceSelect: (id: string | null) => void;
@@ -89,6 +90,7 @@ const LAMP_DUST = [
 ] as const;
 
 function polygon(points: { x: number; y: number }[]) {
+  'worklet';
   const path = Skia.PathBuilder.Make();
   if (points.length) {
     path.moveTo(points[0].x, points[0].y);
@@ -104,20 +106,23 @@ function point(x: number, y: number, z: number, state: Pick<SceneState, 'width' 
 
 function LampDustParticle({
   base,
+  orbit,
   phase,
   index,
   tile,
   night,
 }: {
-  base: { x: number; y: number };
+  base: { x: number; y: number; worldX: number; worldZ: number };
+  orbit?: SharedValue<number>;
   phase: SharedValue<number>;
   index: number;
   tile: number;
   night: boolean;
 }) {
   const drift = useDerivedValue(() => (phase.value / (2 * Math.PI) * (index % 2 + 1) + index * 0.37) % 1);
-  const x = useDerivedValue(() => base.x + Math.sin(drift.value * 2 * Math.PI + index) * tile * 0.055);
-  const y = useDerivedValue(() => base.y + (0.5 - drift.value) * tile * 0.28);
+  const shift = useDerivedValue(() => orbitOffset(base.worldX, base.worldZ, tile, orbit?.get() ?? 0));
+  const x = useDerivedValue(() => base.x + shift.get().x + Math.sin(drift.value * 2 * Math.PI + index) * tile * 0.055);
+  const y = useDerivedValue(() => base.y + shift.get().y + (0.5 - drift.value) * tile * 0.28);
   const opacity = useDerivedValue(() => (night ? 0.43 : 0.30) * Math.sin(Math.PI * drift.value) ** 2);
   return (
     <Circle cx={x} cy={y} r={Math.max(0.65, tile * (index % 3 === 0 ? 0.015 : 0.010))} color={night ? "#FFE3AC" : "#AC7944"} opacity={opacity} />
@@ -151,30 +156,56 @@ function LampAtmosphere({
     transformPoint([bulbX * lampScale + x, (bulbHeight * lampScale + y) * Math.sqrt(2 / 3), z], piece, state));
   if (!active) return null;
   return <>
-    {particlePoints.map((base, index) => <LampDustParticle key={index} base={base} phase={phase} index={index} tile={state.tile} night={night} />)}
+    {particlePoints.map((base, index) => <LampDustParticle key={index} orbit={state.orbit} base={base} phase={phase} index={index} tile={state.tile} night={night} />)}
   </>;
 }
 
 function transformPoint(pointValue: [number, number, number], piece: RoomPiece, state: SceneState) {
   const world = transformRoomPoint(pointValue, piece);
-  return point(world[0], world[1], world[2], state);
+  return { ...point(world[0], world[1], world[2], state), worldX: world[0], worldZ: world[2] };
 }
 
 const CAT_CROPS = [[60, 80, 331, 258], [49, 70, 322, 258], [40, 77, 312, 258], [30, 77, 302, 258], [60, 55, 331, 232], [49, 50, 322, 234], [40, 50, 313, 234], [31, 54, 302, 234], [70, 18, 322, 271], [58, 16, 313, 271], [49, 18, 304, 271], [40, 19, 294, 271], [60, 0, 320, 202], [49, 0, 312, 201], [40, 0, 302, 202], [31, 0, 293, 202]];
+function useSpriteOrbit(state: SceneState, x: number, z: number) {
+  const { tile, orbit } = state;
+  return useDerivedValue(() => {
+    const shift = orbitOffset(x, z, tile, orbit?.get() ?? 0);
+    return [{ translateX: shift.x }, { translateY: shift.y }];
+  });
+}
+
 function CatSprite({ piece, state, catVariant, night, animate, exportPhase, atlas, fallback }: {
   piece: RoomPiece; state: SceneState; catVariant: string; night: boolean; animate: boolean;
   exportPhase?: number; atlas: SkImage | null; fallback: SkImage | null;
 }) {
-  const quarter = ((Math.round((piece.rotation + state.camera.rotation) / (Math.PI / 2)) % 4) + 4) % 4;
-  const [x0, y0, x1, y1] = CAT_CROPS[quarter * 4];
-  const scale = state.tile * state.camera.zoom * 0.40 / (x1 - x0);
+  const transform = useSpriteOrbit(state, piece.position[0], piece.position[2]);
+  const { orbit } = state;
+  const facing = piece.rotation;
+  const spriteWidth = state.tile * state.camera.zoom * 0.40;
+  const atlasHeight = atlas?.height() ?? 0;
   const cushion = state.pieces.find(item => item.category === "pillow");
   const height = 0.09 + (cushion ? roomFloorLift(state.pieces, cushion) : 0);
   const anchor = point(piece.position[0], height, piece.position[2], state);
-  const left = anchor.x - (x1 - x0) * scale / 2;
-  const top = anchor.y - (y1 - y0) * scale * 0.96;
-  const headX = left + (x1 - x0) * scale * (quarter % 2 === 0 ? 0.23 : 0.77);
-  const headY = top + (y1 - y0) * scale * 0.12;
+  const quarter = useDerivedValue(() =>
+    ((Math.round((facing + (orbit?.get() ?? 0)) / (Math.PI / 2)) % 4) + 4) % 4);
+  const crop = useDerivedValue(() => {
+    const row = quarter.get();
+    const [x, y, right, bottom] = CAT_CROPS[row * 4];
+    return { x, y: y + row * atlasHeight / 4, width: right - x, height: bottom - y };
+  });
+  const placement = useDerivedValue(() => {
+    const rect = crop.get();
+    const scale = spriteWidth / rect.width;
+    return [
+      { translateX: anchor.x - spriteWidth / 2 - rect.x * scale },
+      { translateY: anchor.y - (rect.height * 0.96 + rect.y) * scale },
+      { scale },
+    ];
+  });
+  const head = useDerivedValue(() => [
+    { translateX: anchor.x + spriteWidth * (quarter.get() % 2 === 0 ? -0.27 : 0.27) },
+    { translateY: anchor.y - crop.get().height * spriteWidth / crop.get().width * 0.84 },
+  ]);
   const phase = useSharedValue(0);
   useEffect(() => {
     cancelAnimation(phase);
@@ -183,28 +214,36 @@ function CatSprite({ piece, state, catVariant, night, animate, exportPhase, atla
     return () => cancelAnimation(phase);
   }, [animate, phase]);
   const breathing = useDerivedValue(() => [{ scaleY: 1 + 0.055 * (1 - Math.cos((exportPhase ?? phase.value) * Math.PI * 2)) / 2 }]);
-  const atlasY = y0 + quarter * ((atlas?.height() ?? 0) / 4);
   const matrix = nikoCoatMatrix(catVariant, night);
-  if (!atlas) return fallback ? (
-    <SkiaImage image={fallback} x={left} y={top} width={(x1 - x0) * scale} height={(y1 - y0) * scale} fit="contain">
-      <ColorMatrix matrix={matrix} />
-    </SkiaImage>
-  ) : null;
-  return <>
-  <Oval x={anchor.x - state.tile * 0.19} y={anchor.y - state.tile * 0.045}
-    width={state.tile * 0.38} height={state.tile * 0.09} color="#24180f32" />
-  <Group origin={{ x: anchor.x, y: anchor.y }} transform={breathing}>
-  <Group clip={{ x: left, y: top, width: (x1-x0)*scale, height: (y1-y0)*scale }}>
-    <SkiaImage image={atlas} x={left-x0*scale} y={top-atlasY*scale} width={atlas.width()*scale} height={atlas.height()*scale} fit="fill">
-      <ColorMatrix matrix={matrix} />
-    </SkiaImage>
-  </Group>
-  </Group>
-  {animate ? [0, 1, 2].map(index => <SleepZ key={index} phase={phase} index={index} x={headX} y={headY} tile={state.tile} night={night} />) : null}
-  </>;
+  if (!atlas) {
+    const [x, y, right, bottom] = CAT_CROPS[((Math.round(facing / (Math.PI / 2)) % 4 + 4) % 4) * 4];
+    const fallbackHeight = spriteWidth * (bottom - y) / (right - x);
+    return fallback ? (
+      <Group transform={transform}>
+        <SkiaImage image={fallback} x={anchor.x - spriteWidth / 2} y={anchor.y - fallbackHeight * 0.96}
+          width={spriteWidth} height={fallbackHeight} fit="contain">
+          <ColorMatrix matrix={matrix} />
+        </SkiaImage>
+      </Group>
+    ) : null;
+  }
+  return <Group transform={transform}>
+    <Oval x={anchor.x - state.tile * 0.19} y={anchor.y - state.tile * 0.045}
+      width={state.tile * 0.38} height={state.tile * 0.09} color="#24180f32" />
+    <Group origin={anchor} transform={breathing}>
+      <Group transform={placement} clip={crop}>
+        <SkiaImage image={atlas} x={0} y={0} width={atlas.width()} height={atlasHeight} fit="fill">
+          <ColorMatrix matrix={matrix} />
+        </SkiaImage>
+      </Group>
+    </Group>
+    {animate && <Group transform={head}>
+      {[0, 1, 2].map(index => <SleepZ key={index} phase={phase} index={index} x={0} y={0} tile={state.tile} night={night} />)}
+    </Group>}
+  </Group>;
 }
 
-function nikoOcclusion(state: SceneState) {
+function nikoBounds(pieces: RoomPiece[]) {
   // Model-space bounds measured from the desk meshes, before the display scale.
   const deskSupports: Record<string, [number, number, number, number, number]> = {
     'isometric-desk': [0.69, 0.81, 0.29, 0.41, 0.898],
@@ -214,13 +253,11 @@ function nikoOcclusion(state: SceneState) {
     'observatory-desk': [0.61, 0.81, 0.245, 0.355, 0.875],
     'teahouse-desk': [0.58, 0.72, 0, 0.36, 0.441],
   };
-  const angle = -(state.camera.rotation ?? 0);
-  const depth = (x: number, z: number) => x * (Math.cos(angle) + Math.sin(angle)) + z * (Math.cos(angle) - Math.sin(angle));
-  const boxes = state.pieces.filter(piece => piece.surface === 'floor' && ['desk', 'seat', 'bookcase'].includes(piece.category))
+  return pieces.filter(piece => piece.surface === 'floor' && ['desk', 'seat', 'bookcase'].includes(piece.category))
     .flatMap(piece => {
       const { min, max } = pieceBounds(piece);
       const isDesk = piece.category === 'desk';
-      const lift = roomFloorLift(state.pieces, piece);
+      const lift = roomFloorLift(pieces, piece);
       const top = max[1] * Math.sqrt(2 / 3) + lift;
       const bottom = isDesk ? top - 0.12 : lift;
       const bounds = [{ min: [min[0], bottom, min[2]], max: [max[0], top, max[2]] }];
@@ -250,31 +287,41 @@ function nikoOcclusion(state: SceneState) {
       }
       return bounds.map(({ min, max }) => {
         const corners = [min[1], max[1]].flatMap(y => [[min[0], min[2]], [max[0], min[2]], [max[0], max[2]], [min[0], max[2]]]
-          .map(([x, z]) => {
-            const world = transformRoomPoint([x, y, z], piece);
-            return point(world[0], world[1], world[2], state);
-          }));
-        const faces = [[0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7], [4,5,6,7]];
-        const path = faces.map(face => {
-          const vertices = face.map(index => corners[index]);
-          const area = vertices.reduce((sum, vertex, index) => {
-            const next = vertices[(index + 1) % vertices.length];
-            return sum + vertex.x * next.y - next.x * vertex.y;
-          }, 0);
-          if (area < 0) vertices.reverse();
-          return `M${vertices.map(vertex => `${vertex.x},${vertex.y}`).join('L')}Z`;
-        }).join('');
-        const frontDepth = Math.max(...[[min[0], min[2]], [max[0], min[2]], [max[0], max[2]], [min[0], max[2]]]
-          .map(([x, z]) => {
-            const world = transformRoomPoint([x, 0, z], piece);
-            return depth(world[0], world[2]);
-          }));
-        return { depth: frontDepth, top: max[1] + piece.position[1], path };
+          .map(([x, z]) => transformRoomPoint([x, y, z], piece)));
+        return { corners, top: max[1] + piece.position[1] };
       });
     });
-  return (position: { x: number; y: number; z: number }) => boxes
-    .filter(box => position.y < box.top - 0.001 && box.depth > depth(position.x, position.z))
-    .map(box => box.path).join('') || undefined;
+}
+
+function useNikoClip(state: SceneState, sleeping: boolean, world: { x: number; y: number; z: number }) {
+  const { pieces, orbit, width, height, originY, tile } = state;
+  const boxes = useMemo(() => sleeping ? [] : nikoBounds(pieces), [pieces, sleeping]);
+  return useDerivedValue(() => {
+    if (!boxes.length) return undefined;
+    const rotation = orbit?.get() ?? 0;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const depth = (x: number, z: number) => x * (cos - sin) + z * (cos + sin);
+    const catDepth = depth(world.x, world.z);
+    const path = Skia.PathBuilder.Make();
+    for (const box of boxes) {
+      if (world.y >= box.top - 0.001 || !box.corners.some(([x, , z]) => depth(x, z) > catDepth)) continue;
+      const corners = box.corners.map(([x, y, z]) => projectRoomPoint({ x, y, z },
+        { width, height, originY }, tile, { x: 0, y: 0, zoom: 1, rotation }));
+      for (const face of [[0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7], [4,5,6,7]]) {
+        const vertices = face.map(index => corners[index]);
+        const area = vertices.reduce((sum, vertex, index) => {
+          const next = vertices[(index + 1) % vertices.length];
+          return sum + vertex.x * next.y - next.x * vertex.y;
+        }, 0);
+        if (area < 0) vertices.reverse();
+        path.moveTo(vertices[0].x, vertices[0].y);
+        for (let i = 1; i < 4; i++) path.lineTo(vertices[i].x, vertices[i].y);
+        path.close();
+      }
+    }
+    return path.build();
+  });
 }
 
 function nikoCoatMatrix(variant: string, night: boolean) {
@@ -308,7 +355,6 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
   const end = travel > 0 ? NIKO_REST_MS + NIKO_YAWN_MS + travel : NIKO_CURIOUS_MS;
   const [elapsed, setElapsed] = useState(-1);
   const showSleeping = !atlas || Boolean(sleeping && (elapsed < 0 || elapsed >= end));
-  const occlusionAt = useMemo(() => showSleeping ? null : nikoOcclusion(state), [showSleeping, state]);
   useAnimatedReaction(
     () => {
       const time = clock.value;
@@ -342,7 +388,7 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
     const ratio = progress - index;
     const dx = (to.x - from.x) * (returning ? -1 : 1);
     const dy = (to.y - from.y) * (returning ? -1 : 1);
-    const row = (dy < 0 ? 2 : 0) + (dx > 0 ? 1 : 0);
+
     const moving = going || (returning && progress > 0);
     const jumping = moving && index === steps - 1 && route[steps].y > 0;
     const jumpPhase = returning ? 1 - ratio : ratio;
@@ -363,7 +409,10 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
       y: floorFrom.y + (floorTo.y - floorFrom.y) * positionRatio + rise / (tile * Math.sqrt(3 / 8) * state.camera.zoom),
       z: floorFrom.z + (floorTo.z - floorFrom.z) * positionRatio,
     };
-    return { world, x: from.x + (to.x - from.x) * positionRatio, y: from.y + (to.y - from.y) * positionRatio, row, column, walking: moving && !jumping, walkColumn: Math.floor(positionTime / (NIKO_STEP_MS / 4)) % 4, jumping, jumpColumn, hop: rise, breath, returning };
+    const direction = returning ? -1 : 1;
+    const stepX = (floorTo.x - floorFrom.x) * direction;
+    const stepZ = (floorTo.z - floorFrom.z) * direction;
+    return { world, dx, dy, stepX, stepZ, x: from.x + (to.x - from.x) * positionRatio, y: from.y + (to.y - from.y) * positionRatio, column, walking: moving && !jumping, walkColumn: Math.floor(positionTime / (NIKO_STEP_MS / 4)) % 4, jumping, jumpColumn, hop: rise, breath, returning };
   })();
 
   const restingOnDesk = frame.column === 3 && points.length > 1 && route[route.length - 1].y > 0;
@@ -375,8 +424,16 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
       sleepPhase.set(0);
     };
   }, [animateSleep, restingOnDesk, sleepPhase]);
-  // The atlas cells share a baseline, but the upright poses fill less of each cell.
-  const poseScale = frame.walking && walkAtlas ? (frame.row >= 2 ? 1.18 : 1.09)
+  const { orbit } = state;
+  const { stepX, stepZ, dx, dy } = frame;
+  const row = useDerivedValue(() => {
+    if (showSleeping) return 0;
+    const shift = orbitOffset(stepX, stepZ, tile, orbit?.get() ?? 0);
+    return (dy + shift.y < 0 ? 2 : 0) + (dx + shift.x > 0 ? 1 : 0);
+  });
+  const walking = Boolean(frame.walking && walkAtlas);
+  const walkScale = useDerivedValue(() => [{ scale: walking && row.get() >= 2 ? 1.18 / 1.09 : 1 }]);
+  const poseScale = walking ? 1.09
     : frame.jumping && (frame.returning ? descentAtlas : jumpAtlas)
       ? 1.11
       : 1;
@@ -386,27 +443,33 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
   const shadowWidth = 75 * scale / poseScale;
   const shadowHeight = 15 * scale / poseScale;
   const matrix = nikoCoatMatrix(variant, night);
-  if (!atlas || !occlusionAt) return <>{sleeping}</>;
-  const occlusion = occlusionAt(frame.world);
+  const occlusion = useNikoClip(state, showSleeping, frame.world);
+  const transform = useSpriteOrbit(state, frame.world.x, frame.world.z);
   const transitionAtlas = frame.returning ? descentAtlas : jumpAtlas;
   const useTransition = frame.jumping && transitionAtlas;
   const useWalk = frame.walking && walkAtlas;
   const image = useTransition || useWalk || atlas;
   const column = useTransition ? frame.jumpColumn : useWalk ? frame.walkColumn : frame.column;
-  const row = useTransition ? 1 - frame.row % 2 : frame.row;
+  const transition = Boolean(useTransition);
+  const imageY = useDerivedValue(() => top - (transition ? 1 - row.get() % 2 : row.get()) * 112 * scale);
+  if (!image || showSleeping) return <>{sleeping}</>;
   return <Group clip={occlusion} invertClip>
-    <Oval x={frame.x - shadowWidth / 2} y={frame.y - shadowHeight / 2}
-      width={shadowWidth} height={shadowHeight} color="#24180f38" />
-    <Group origin={{ x: frame.x, y: frame.y }} transform={[{ scaleY: 1 + frame.breath / (108 * scale) }]}
-      clip={{ x: left, y: top, width: 128 * scale, height: 112 * scale }}>
-      <SkiaImage image={image} x={left - column * 128 * scale} y={top - row * 112 * scale}
-        width={image.width() * scale} height={image.height() * scale} fit="fill">
-        <ColorMatrix matrix={matrix} />
-      </SkiaImage>
+    <Group transform={transform}>
+      <Oval x={frame.x - shadowWidth / 2} y={frame.y - shadowHeight / 2}
+        width={shadowWidth} height={shadowHeight} color="#24180f38" />
+      <Group origin={{ x: frame.x, y: frame.y }} transform={walkScale}>
+        <Group origin={{ x: frame.x, y: frame.y }} transform={[{ scaleY: 1 + frame.breath / (108 * scale) }]}
+          clip={{ x: left, y: top, width: 128 * scale, height: 112 * scale }}>
+          <SkiaImage image={image} x={left - column * 128 * scale} y={imageY}
+            width={image.width() * scale} height={image.height() * scale} fit="fill">
+            <ColorMatrix matrix={matrix} />
+          </SkiaImage>
+        </Group>
+      </Group>
+      {animateSleep && restingOnDesk ? [0, 1, 2].map(index =>
+        <SleepZ key={index} phase={sleepPhase} index={index} x={frame.x} y={top} tile={tile} night={night} />
+      ) : null}
     </Group>
-    {animateSleep && restingOnDesk ? [0, 1, 2].map(index =>
-      <SleepZ key={index} phase={sleepPhase} index={index} x={frame.x} y={top} tile={tile} night={night} />
-    ) : null}
   </Group>;
 }
 
@@ -428,15 +491,27 @@ function SleepZ({ phase, index, x, y, tile, night }: { phase: SharedValue<number
   </Group>;
 }
 
-function footprintPath(piece: RoomPiece, state: SceneState) {
+function OrbitOutline({ points, state, color, strokeWidth, opacity }: {
+  points: [number, number, number][]; state: SceneState; color: string; strokeWidth: number; opacity: number;
+}) {
+  const { orbit, width, height, originY, tile } = state;
+  const path = useDerivedValue(() => {
+    const rotation = orbit?.get() ?? 0;
+    return polygon(points.map(([x, y, z]) => projectRoomPoint({ x, y, z },
+      { width, height, originY }, tile, { x: 0, y: 0, zoom: 1, rotation })));
+  });
+  return <Path path={path} color={color} opacity={opacity} style="stroke" strokeWidth={strokeWidth} />;
+}
+
+function footprintCorners(piece: RoomPiece, state: SceneState) {
   if (piece.surface !== 'floor' && piece.surface !== 'support') return null;
   piece = worldRoomPiece(piece, state.pieces);
   const bounds = pieceBounds(piece);
-  const corner = (x: number, z: number) => transformPoint([x, 0.025, z], piece, state);
-  return polygon([
+  const corner = (x: number, z: number) => transformRoomPoint([x, 0.025, z], piece);
+  return [
     corner(bounds.min[0], bounds.min[2]), corner(bounds.max[0], bounds.min[2]),
     corner(bounds.max[0], bounds.max[2]), corner(bounds.min[0], bounds.max[2]),
-  ]);
+  ];
 }
 
 function hitPiece(x: number, y: number, state: SceneState) {
@@ -525,26 +600,64 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const isSunset = scene === 'sunset';
   const captureNight = ambienceOverride ? ambienceOverride === 'night' : isNight;
 
-  const [rotation, setRotation] = useState(0);
+  const roomSceneRef = useRef<CozyRoom3DHandle>(null);
+  const latest = useRef<SceneState | null>(null);
+  const orbitAngle = useRef(0);
   const rotationStart = useSharedValue(0);
   const rotationValue = useSharedValue(0);
-  // Touch samples can arrive faster than React commits the GL and Skia layers.
-  // Keep only the newest target while an orbit update is in flight.
   const requestedAngle = useSharedValue(0);
   const committedAngle = useSharedValue(0);
-  useLayoutEffect(() => {
-    committedAngle.set(rotation);
-  }, [committedAngle, rotation]);
+  // Sampling is enabled only during multi-touch gestures in development.
+  const orbitStats = useRef({ gestures: 0, start: 0, frames: 0, cost: 0 });
+  const uiFrames = useSharedValue(0);
+  const monitor = useFrameCallback(useCallback(() => {
+    'worklet';
+    uiFrames.set(uiFrames.get() + 1);
+  }, [uiFrames]), false);
+  const measureGesture = useCallback((starting: boolean) => {
+    const stats = orbitStats.current;
+    if (starting) {
+      if (stats.gestures++ > 0) return;
+      stats.start = performance.now();
+      stats.frames = stats.cost = 0;
+      uiFrames.set(0);
+      monitor.setActive(true);
+      return;
+    }
+    if (!stats.gestures || --stats.gestures > 0) return;
+    monitor.setActive(false);
+    const seconds = (performance.now() - stats.start) / 1000;
+    if (seconds > 0.25) {
+      console.info('[Room] Gesture', {
+        uiFps: Math.round(uiFrames.get() / seconds),
+        orbitUpdatesPerSecond: Math.round(stats.frames / seconds),
+        averageOrbitJsMs: stats.frames ? +(stats.cost / stats.frames).toFixed(2) : 0,
+      });
+    }
+  }, [monitor, uiFrames]);
+  const submitOrbit = useCallback((angle: number) => {
+    const start = __DEV__ ? performance.now() : 0;
+    orbitAngle.current = angle;
+    if (latest.current) latest.current.camera.rotation = angle;
+    roomSceneRef.current?.orbit();
+    // Publish to all Skia layers after GL submission, without a React render.
+    committedAngle.set(angle);
+    if (__DEV__ && orbitStats.current.gestures) {
+      const stats = orbitStats.current;
+      stats.frames++;
+      stats.cost += performance.now() - start;
+    }
+  }, [committedAngle]);
   useAnimatedReaction(
     () => [rotationValue.get(), committedAngle.get()],
     ([target, committed]) => {
       const next = nextOrbitAngle(target, requestedAngle.get(), committed);
       if (next === null) return;
       requestedAngle.set(next);
-      runOnJS(setRotation)(next);
+      runOnJS(submitOrbit)(next);
     },
   );
-  const camera = { x: 0, y: 0, zoom: 1, rotation };
+  const camera = { x: 0, y: 0, zoom: 1, rotation: 0 };
   const cameraX = useSharedValue(0);
   const cameraY = useSharedValue(0);
   const cameraZoom = useSharedValue(DEFAULT_ZOOM);
@@ -722,9 +835,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const captureTransform = useMemo(() => gardenTransformAt(width / 2, captureOriginY + snapshotTop, captureTile * framingRoomSize),
     [width, captureOriginY, snapshotTop, captureTile, framingRoomSize]);
   const pieces = layout.pieces;
-  const latest = useRef<SceneState | null>(null);
   const [roomModelCache] = useState<RoomModelCache>(() => new Map());
-  const roomSceneRef = useRef<CozyRoom3DHandle>(null);
   useEffect(() => {
     if (props.readingCelebration) roomSceneRef.current?.celebrateReading();
   }, [props.readingCelebration]);
@@ -751,7 +862,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   }, [onSurfaceRecovery, visit]);
   const gesture = useRef({ startX: 0, startY: 0, startZoom: 1, startCamera: { x: 0, y: 0 }, selected: null as RoomPiece | null });
   const state: SceneState = {
-    pieces, draft: panelOpen,
+    pieces, draft: panelOpen, orbit: committedAngle,
     width, height, originY, tile, camera, catVariant: catId, isLampOn, invalid: editor.invalid, onOpenBook: props.onOpenBook, onOpenLibrary: props.onOpenLibrary,
     onPieceSelect: editor.select,
     onPieceMove: (id, x, z, y) => {
@@ -764,7 +875,9 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     },
     deskBookIds, referenceBookId, books: roomBooks,
   };
-  useEffect(() => { latest.current = state; });
+  useLayoutEffect(() => {
+    latest.current = { ...state, camera: { ...state.camera, rotation: orbitAngle.current } };
+  });
 
   const frameEditorPreview = useCallback(() => {
     const spring = { damping: 30, stiffness: 300, overshootClamping: true, reduceMotion: ReduceMotion.System };
@@ -941,6 +1054,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       });
     const pinch = Gesture.Pinch()
       .onStart(() => {
+        if (__DEV__) runOnJS(measureGesture)(true);
         cancelAnimation(cameraZoom);
         pinchStartZoom.set(cameraZoom.value);
       })
@@ -948,17 +1062,20 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
         const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartZoom.value * event.scale));
         cameraZoom.set(zoom);
         constrainPan(cameraX.get(), cameraY.get(), zoom);
-      });
+      })
+      .onEnd(() => { if (__DEV__) runOnJS(measureGesture)(false); });
     const rotate = Gesture.Rotation()
+      .onStart(() => { if (__DEV__) runOnJS(measureGesture)(true); })
       .onBegin(() => { rotationStart.set(rotationValue.value); })
       .onUpdate(event => {
         const angle = Math.max(-Math.PI / 4 + 0.05, Math.min(Math.PI / 4 - 0.05, rotationStart.value + event.rotation));
         rotationValue.set(angle);
-      });
+      })
+      .onEnd(() => { if (__DEV__) runOnJS(measureGesture)(false); });
     const tap = Gesture.Tap().maxDistance(8)
       .onEnd((event, success) => { if (success) runOnJS(tapTouch)(event.x, event.y, cameraX.get(), cameraY.get() + focusOffset.get() + layoutOffset.get(), cameraZoom.get() * focusScale.get() * layoutScale.get()); });
     return Gesture.Race(Gesture.Simultaneous(pan, pinch, rotate), tap);
-  }, [panelOpen, editor.cameraMode, beginTouch, moveTouch, endTouch, tapTouch, cameraX, cameraY, cameraZoom, panStartX, panStartY, pinchStartZoom, rotationStart, rotationValue, tile, framingRoomSize, width, wallScreenHeight, focusOffset, focusScale, layoutOffset, layoutScale, animatedFrameHeight]);
+  }, [panelOpen, editor.cameraMode, beginTouch, moveTouch, endTouch, tapTouch, cameraX, cameraY, cameraZoom, panStartX, panStartY, pinchStartZoom, rotationStart, rotationValue, measureGesture, tile, framingRoomSize, width, wallScreenHeight, focusOffset, focusScale, layoutOffset, layoutScale, animatedFrameHeight]);
   /* eslint-enable react-hooks/refs */
 
   const beginEdit = () => {
@@ -1009,7 +1126,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   }, [captureTile, captureOriginY, renderHeight, width]);
 
   const captureState: SceneState = {
-    ...state, height: renderHeight, tile: captureTile, originY: captureOriginY,
+    ...state, orbit: undefined, height: renderHeight, tile: captureTile, originY: captureOriginY,
     camera: { x: 0, y: 0, zoom: 1, rotation: 0 }, isLampOn: renderLampOn,
   };
 
@@ -1107,16 +1224,16 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     else useLibraryStore.getState().setAmbienceMode(next[ambienceMode]);
   };
   const selectedPiece = pieces.find((piece) => piece.id === editor.selectedId);
-  const selectedFootprint = panelOpen && selectedPiece ? footprintPath(selectedPiece, state) : null;
+  const selectedFootprint = panelOpen && selectedPiece ? footprintCorners(selectedPiece, state) : null;
   const supportHighlights = panelOpen && selectedPiece?.surface === 'support' ? pieces.flatMap(support => roomSupportSurfaces(support).filter(area => {
     const b = pieceBounds(selectedPiece);
     return b.max[1] <= area.clearance && b.max[0] - b.min[0] <= area.x1-area.x0 && b.max[2]-b.min[2] <= area.z1-area.z0;
   }).map(area => {
     const corners = [[area.x0, area.z0], [area.x1, area.z0], [area.x1, area.z1], [area.x0, area.z1]].map(([x,z]) => {
       const probe: RoomPiece = { ...selectedPiece, supportId: support.id, supportSurfaceId: area.id, position: [x, area.height, z] };
-      return point(...worldRoomPiece(probe, pieces).position, state);
+      return worldRoomPiece(probe, pieces).position;
     });
-    return { id: support.id + area.id, path: polygon(corners) };
+    return { id: support.id + area.id, corners };
   })) : [];
   const lampPiece = pieces.find((piece) => piece.category === 'lamp');
 
@@ -1148,7 +1265,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     >
       {focused && <StatusBar style="light" />}
       <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-        <RoomGarden width={width} height={height} phase={scene} rotation={rotation} transform={gardenTransform} reduced={reduceMotion} />
+        <RoomGarden width={width} height={height} phase={scene} rotation={committedAngle} transform={gardenTransform} reduced={reduceMotion} />
       </Canvas>
       <GestureDetector gesture={sceneGesture}>
       <View ref={canvasRef} collapsable={false} style={StyleSheet.absoluteFill}>
@@ -1167,7 +1284,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
             height={height}
             originY={originY}
             tile={tile}
-            rotation={rotation}
+            orbitAngle={orbitAngle}
             isNight={isNight}
             isSunset={isSunset}
             isLampOn={isLampOn}
@@ -1200,15 +1317,15 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
                 sleeping={<CatSprite piece={cat} state={state} catVariant={catId} night={isNight}
                   animate={isActive && !panelOpen && !reduceMotion} atlas={catAtlas} fallback={catFallback} />} /> : null}
             </Group>
-            {supportHighlights.map(area => <Path key={area.id} path={area.path} color="#71805B" opacity={.5} style="stroke" strokeWidth={1.5} />)}
-              {selectedFootprint ? <Path path={selectedFootprint} color={editor.invalid ? '#bf4e43' : '#738b5e'} style="stroke" strokeWidth={2} opacity={0.92} /> : null}
+            {supportHighlights.map(area => <OrbitOutline key={area.id} points={area.corners} state={state} color="#71805B" opacity={.5} strokeWidth={1.5} />)}
+              {selectedFootprint ? <OrbitOutline points={selectedFootprint} state={state} color={editor.invalid ? '#bf4e43' : '#738b5e'} strokeWidth={2} opacity={0.92} /> : null}
           </Canvas>
         </Animated.View>
       </View>
       </GestureDetector>
       {snapshotMode && (
         <Canvas pointerEvents="none" ref={snapshotCanvas} style={{ position: 'absolute', width, height: snapshotHeight, opacity: 0 }}>
-          <RoomGarden width={width} height={snapshotHeight} phase={ambienceOverride ?? scene} rotation={0} transform={captureTransform} reduced />
+          <RoomGarden width={width} height={snapshotHeight} phase={ambienceOverride ?? scene} transform={captureTransform} reduced />
           <Group transform={[{ translateY: snapshotTop }]}>
             {glSnapshotImage ? <SkiaImage image={glSnapshotImage} x={0} y={0} width={width} height={renderHeight} fit="fill" /> : null}
             {snapshotMode && exportFrame !== undefined && (

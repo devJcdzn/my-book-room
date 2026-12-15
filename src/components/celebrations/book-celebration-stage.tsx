@@ -1,62 +1,74 @@
 import { makeThemeStyles } from '@/src/app-theme';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import {
+  Canvas,
+  Circle,
+  Group,
+  Path,
+  RadialGradient,
+  Skia,
+  vec,
+} from '@shopify/react-native-skia';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer } from '@/src/components/three-gl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withDelay,
   withSequence,
   withSpring,
   withTiming,
-  type SharedValue,
 } from 'react-native-reanimated';
 import * as THREE from 'three';
 
 import { BookCover } from '@/src/components/book-cover';
+import {
+  buildBookplateGlintPath,
+  safeRgba,
+} from '@/src/components/celebrations/event-dialog-chrome';
 import { createTexturedBook } from '@/src/components/textured-book-model';
 import { typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 import { bookThickness } from '@/src/types/book-artwork';
 import type { BookCelebrationPalette } from '@/src/utils/book-celebration-palette';
 
-function RewardSpark({
-  index,
-  progress,
-  color,
-}: {
-  index: number;
-  progress: SharedValue<number>;
-  color: string;
-}) {
-  const styles = useStyles();
-  const angle = (index / 12) * Math.PI * 2;
-  const motion = useAnimatedStyle(() => {
-    const value = progress.value;
-    return {
-      opacity: Math.sin(value * Math.PI),
-      transform: [
-        { translateX: Math.cos(angle) * (85 + value * 80) },
-        { translateY: Math.sin(angle) * (110 + value * 70) - 24 + value * value * 24 },
-        { rotate: `${index * 30 + value * 110}deg` },
-        { scale: Math.sin(value * Math.PI) },
-      ],
-    };
-  });
+type BookParticleSeed = {
+  angle: number;
+  dist: number;
+  size: number;
+  diamond: boolean;
+  primary: boolean;
+};
 
-  return (
-    <Animated.View pointerEvents="none" accessible={false} style={[styles.spark, motion]}>
-      <Ionicons
-        name={index % 3 ? 'sparkles' : 'ellipse'}
-        size={index % 3 ? 13 : 5}
-        color={color}
-      />
-    </Animated.View>
-  );
+const BOOK_PARTICLES: readonly BookParticleSeed[] = Array.from({ length: 18 }, (_, i) => ({
+  angle: (i / 18) * Math.PI * 2 - Math.PI / 2,
+  dist: 108 + (i % 3) * 28,
+  size: i % 2 === 0 ? 5.8 : 2.4,
+  diamond: i % 2 === 0,
+  primary: i % 2 === 0,
+}));
+
+function computeBookParticle(
+  seed: BookParticleSeed,
+  burst: number,
+  cx: number,
+  cy: number,
+) {
+  'worklet';
+  const ease = 1 - (1 - burst) ** 3;
+  const x = cx + Math.cos(seed.angle) * seed.dist * ease;
+  const y = cy + Math.sin(seed.angle) * seed.dist * ease + burst * burst * 16;
+  const scale = burst < 0.2 ? burst / 0.2 : Math.max(0, 1 - (burst - 0.2) / 0.8);
+  return [
+    { translateX: x },
+    { translateY: y },
+    { rotate: burst * 0.9 },
+    { scale: Math.max(0, scale) },
+  ];
 }
 
 function ScannedBook3DViewport({
@@ -257,6 +269,11 @@ function ScannedBook3DViewport({
   );
 }
 
+const STAGE_SIZE = 320;
+const STAGE_HEIGHT = 296;
+const CX = STAGE_SIZE / 2;
+const CY = STAGE_HEIGHT / 2;
+
 export function BookCelebrationStage({
   book,
   palette,
@@ -280,40 +297,57 @@ export function BookCelebrationStage({
   const pop = useSharedValue(1);
   const frame = useSharedValue(reducedMotion ? 1 : 0);
   const burst = useSharedValue(0);
+  const ring = useSharedValue(0);
+  const sheen = useSharedValue(reducedMotion ? 1 : 0);
+
+  const haloPath = useMemo(() => {
+    const p = Skia.Path.Make();
+    p.addCircle(CX, CY, 134);
+    return p;
+  }, []);
+  const diamondPath = useMemo(() => buildBookplateGlintPath(5.8), []);
 
   useEffect(() => {
-    [reveal, pop, frame, burst].forEach(cancelAnimation);
+    [reveal, pop, frame, burst, ring, sheen].forEach(cancelAnimation);
     reveal.set(reducedMotion ? 1 : 0);
     pop.set(1);
     frame.set(reducedMotion ? 1 : 0);
     burst.set(0);
+    ring.set(0);
+    sheen.set(reducedMotion ? 1 : 0);
 
     if (reducedMotion) return;
 
     reveal.set(
-      withDelay(180, withTiming(1, { duration: 960, easing: Easing.inOut(Easing.cubic) })),
+      withDelay(150, withTiming(1, { duration: 880, easing: Easing.inOut(Easing.cubic) })),
     );
     pop.set(
       withSequence(
-        withTiming(0.94, { duration: 200 }),
-        withDelay(380, withSpring(1.08, { damping: 10, stiffness: 160 })),
-        withTiming(1.02, { duration: 280 }),
+        withTiming(0.94, { duration: 180 }),
+        withDelay(340, withSpring(1.07, { damping: 10, stiffness: 165 })),
+        withTiming(1.01, { duration: 260 }),
       ),
     );
-    frame.set(withDelay(720, withSpring(1, { damping: 12, stiffness: 150 })));
+    frame.set(withDelay(640, withSpring(1, { damping: 12, stiffness: 155 })));
     burst.set(
-      withDelay(820, withTiming(1, { duration: 1200, easing: Easing.out(Easing.cubic) })),
+      withDelay(720, withTiming(1, { duration: 960, easing: Easing.out(Easing.cubic) })),
+    );
+    ring.set(
+      withDelay(720, withTiming(1, { duration: 640, easing: Easing.out(Easing.cubic) })),
+    );
+    sheen.set(
+      withDelay(820, withTiming(1, { duration: 540, easing: Easing.out(Easing.cubic) })),
     );
 
     return () => {
-      [reveal, pop, frame, burst].forEach(cancelAnimation);
+      [reveal, pop, frame, burst, ring, sheen].forEach(cancelAnimation);
     };
-  }, [burst, frame, playCount, pop, reducedMotion, reveal]);
+  }, [burst, frame, playCount, pop, reducedMotion, reveal, ring, sheen]);
 
   const bookMotion = useAnimatedStyle(() => ({
     opacity: 1 - reveal.value,
     transform: [
-      { translateY: reveal.value * 35 },
+      { translateY: reveal.value * 32 },
       { rotate: `${-8 * reveal.value}deg` },
       { scale: 1 - reveal.value * 0.12 },
     ],
@@ -321,7 +355,7 @@ export function BookCelebrationStage({
 
   const coverMotion = useAnimatedStyle(() => ({
     transform: [
-      { translateY: -30 * reveal.value },
+      { translateY: -26 * reveal.value },
       { rotate: `${Math.sin(reveal.value * Math.PI) * -4}deg` },
       { scale: pop.value },
     ],
@@ -329,32 +363,112 @@ export function BookCelebrationStage({
 
   const frameMotion = useAnimatedStyle(() => ({
     opacity: Math.min(1, frame.value),
-    transform: [{ scale: 1.28 - frame.value * 0.28 }],
+    transform: [{ scale: 1.24 - frame.value * 0.24 }],
   }));
 
-  const glowMotion = useAnimatedStyle(() => ({
-    opacity: reducedMotion ? 0.14 : 0.14 * frame.value + 0.14 * Math.sin(burst.value * Math.PI),
-    transform: [{ scale: 0.82 + frame.value * 0.18 + burst.value * 0.18 }],
-  }));
+  const sheenStyle = useAnimatedStyle(() => {
+    const p = sheen.get();
+    if (reducedMotion || p <= 0.01 || p >= 0.99) return { opacity: 0 };
+    return {
+      opacity: Math.sin(p * Math.PI) * 0.42,
+      transform: [{ translateX: -160 + p * 320 }, { rotate: '22deg' }],
+    };
+  });
+
+  // Skia derived values for Ex-Libris halo, radial bloom, shockwave & burst particles
+  const glowOpacity = useDerivedValue(() =>
+    reducedMotion ? 0.55 : 0.35 + frame.get() * 0.3 + Math.sin(burst.get() * Math.PI) * 0.25,
+  );
+  const haloEnd = useDerivedValue(() => Math.min(1, frame.get() * 1.1));
+  const haloOpacity = useDerivedValue(() => Math.min(0.42, frame.get() * 0.42));
+  const ringRadius = useDerivedValue(() => 48 + ring.get() * 112);
+  const ringOpacity = useDerivedValue(() => (1 - ring.get()) * (ring.get() > 0.01 ? 0.5 : 0));
+  const burstOpacity = useDerivedValue(() =>
+    burst.get() > 0.01 && burst.get() < 0.99 ? 0.88 : 0,
+  );
+
+  const p0 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[0], burst.get(), CX, CY));
+  const p1 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[1], burst.get(), CX, CY));
+  const p2 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[2], burst.get(), CX, CY));
+  const p3 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[3], burst.get(), CX, CY));
+  const p4 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[4], burst.get(), CX, CY));
+  const p5 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[5], burst.get(), CX, CY));
+  const p6 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[6], burst.get(), CX, CY));
+  const p7 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[7], burst.get(), CX, CY));
+  const p8 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[8], burst.get(), CX, CY));
+  const p9 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[9], burst.get(), CX, CY));
+  const p10 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[10], burst.get(), CX, CY));
+  const p11 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[11], burst.get(), CX, CY));
+  const p12 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[12], burst.get(), CX, CY));
+  const p13 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[13], burst.get(), CX, CY));
+  const p14 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[14], burst.get(), CX, CY));
+  const p15 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[15], burst.get(), CX, CY));
+  const p16 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[16], burst.get(), CX, CY));
+  const p17 = useDerivedValue(() => computeBookParticle(BOOK_PARTICLES[17], burst.get(), CX, CY));
+  const particleTransforms = [
+    p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17,
+  ];
+
+  const glowCore = safeRgba(palette.primary, 0.24, 'rgba(182, 90, 61, 0.24)');
+  const glowMid = safeRgba(palette.accent, 0.08, 'rgba(182, 90, 61, 0.08)');
+  const haloColor = safeRgba(palette.accent, 0.45, palette.accent);
 
   const show3D = isScanned && !glFailed;
 
   return (
     <View style={styles.artwork}>
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.glow, { backgroundColor: palette.primary }, glowMotion]}
-      />
-      {!reducedMotion
-        ? Array.from({ length: 12 }, (_, index) => (
-            <RewardSpark
-              key={index}
-              index={index}
-              progress={burst}
-              color={index % 2 ? palette.sparkPrimary : palette.sparkSecondary}
-            />
-          ))
-        : null}
+      {/* 60fps Skia Ex-Libris backdrop (replaces legacy Ionicons sparkles) */}
+      <View pointerEvents="none" style={styles.canvasWrap}>
+        <Canvas style={styles.canvas}>
+          <Group opacity={glowOpacity}>
+            <Circle cx={CX} cy={CY} r={146}>
+              <RadialGradient
+                c={vec(CX, CY)}
+                r={146}
+                colors={[glowCore, glowMid, 'rgba(0,0,0,0)']}
+                positions={[0, 0.55, 1]}
+              />
+            </Circle>
+          </Group>
+
+          <Path
+            path={haloPath}
+            color={haloColor}
+            style="stroke"
+            strokeWidth={1}
+            strokeCap="round"
+            opacity={haloOpacity}
+            end={haloEnd}
+          />
+
+          <Circle
+            cx={CX}
+            cy={CY}
+            r={ringRadius}
+            color={palette.sparkSecondary}
+            style="stroke"
+            strokeWidth={3}
+            opacity={ringOpacity}
+          />
+
+          {!reducedMotion ? (
+            <Group opacity={burstOpacity}>
+              {BOOK_PARTICLES.map((seed, idx) => {
+                const color = seed.primary ? palette.sparkPrimary : palette.sparkSecondary;
+                return (
+                  <Group key={`bp-${idx}`} transform={particleTransforms[idx]}>
+                    {seed.diamond ? (
+                      <Path path={diamondPath} color={color} />
+                    ) : (
+                      <Circle cx={0} cy={0} r={seed.size} color={color} />
+                    )}
+                  </Group>
+                );
+              })}
+            </Group>
+          ) : null}
+        </Canvas>
+      </View>
 
       {show3D ? (
         <ScannedBook3DViewport
@@ -394,17 +508,20 @@ export function BookCelebrationStage({
                   frameMotion,
                 ]}
               />
-              <BookCover
-                bookId={book.id}
-                color={book.coverColor}
-                coverUrl={book.coverUrl}
-                artwork={book.artwork}
-                style={styles.cover}
-              >
-                {!book.coverUrl && !book.artwork?.faces.cover ? (
-                  <Text style={styles.fallbackTitle}>{book.title}</Text>
-                ) : null}
-              </BookCover>
+              <View style={styles.coverClip}>
+                <BookCover
+                  bookId={book.id}
+                  color={book.coverColor}
+                  coverUrl={book.coverUrl}
+                  artwork={book.artwork}
+                  style={styles.cover}
+                >
+                  {!book.coverUrl && !book.artwork?.faces.cover ? (
+                    <Text style={styles.fallbackTitle}>{book.title}</Text>
+                  ) : null}
+                </BookCover>
+                <Animated.View pointerEvents="none" style={[styles.sheenBand, sheenStyle]} />
+              </View>
             </Pressable>
           </Animated.View>
         </>
@@ -413,78 +530,87 @@ export function BookCelebrationStage({
   );
 }
 
-const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
-  artwork: {
-    height: 288,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  glow: {
-    position: 'absolute',
-    width: 256,
-    height: 256,
-    borderRadius: 128,
-  },
-  spark: {
-    position: 'absolute',
-    left: '50%',
-    top: '50%',
-    width: 14,
-    height: 14,
-    marginLeft: -7,
-    marginTop: -7,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  glViewport: {
-    width: 280,
-    height: 288,
-  },
-  posterTouch: {
-    flex: 1,
-  },
-  book: {
-    position: 'absolute',
-    width: 172,
-    height: 258,
-    borderRadius: 6,
-    paddingLeft: 6,
-  },
-  pages: {
-    position: 'absolute',
-    right: -6,
-    top: 5,
-    bottom: 5,
-    width: 6,
-    backgroundColor: colors.softFill,
-    borderTopRightRadius: 3,
-    borderBottomRightRadius: 3,
-  },
-  poster: {
-    width: 172,
-    height: 258,
-  },
-  cover: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 3,
-  },
-  frame: {
-    position: 'absolute',
-    top: -14,
-    bottom: -14,
-    left: -14,
-    right: -14,
-    borderWidth: 6,
-    borderRadius: 4,
-  },
-  fallbackTitle: {
-    color: colors.paper,
-    fontFamily: typography.editorial,
-    fontSize: 22,
-    textAlign: 'center',
-    padding: 14,
-    backgroundColor: colors.ink,
-  },
-}));
+const useStyles = makeThemeStyles(({ colors }) =>
+  StyleSheet.create({
+    artwork: {
+      height: STAGE_HEIGHT,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    canvasWrap: {
+      position: 'absolute',
+      width: STAGE_SIZE,
+      height: STAGE_HEIGHT,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    canvas: {
+      width: STAGE_SIZE,
+      height: STAGE_HEIGHT,
+    },
+    glViewport: {
+      width: 280,
+      height: STAGE_HEIGHT,
+    },
+    posterTouch: {
+      flex: 1,
+    },
+    book: {
+      position: 'absolute',
+      width: 172,
+      height: 258,
+      borderRadius: 6,
+      paddingLeft: 6,
+    },
+    pages: {
+      position: 'absolute',
+      right: -6,
+      top: 5,
+      bottom: 5,
+      width: 6,
+      backgroundColor: colors.softFill,
+      borderTopRightRadius: 3,
+      borderBottomRightRadius: 3,
+    },
+    poster: {
+      width: 172,
+      height: 258,
+    },
+    coverClip: {
+      flex: 1,
+      borderRadius: 4,
+      overflow: 'hidden',
+    },
+    cover: {
+      width: '100%',
+      height: '100%',
+      borderRadius: 3,
+    },
+    sheenBand: {
+      position: 'absolute',
+      top: -40,
+      bottom: -40,
+      width: 56,
+      backgroundColor: 'rgba(255, 250, 240, 0.72)',
+    },
+    frame: {
+      position: 'absolute',
+      top: -14,
+      bottom: -14,
+      left: -14,
+      right: -14,
+      borderWidth: 6,
+      borderRadius: 6,
+      boxShadow: '0px 10px 26px rgba(0, 0, 0, 0.16)',
+    },
+    fallbackTitle: {
+      color: colors.paper,
+      fontFamily: typography.editorial,
+      fontSize: 22,
+      textAlign: 'center',
+      padding: 14,
+      backgroundColor: colors.ink,
+    },
+  }),
+);

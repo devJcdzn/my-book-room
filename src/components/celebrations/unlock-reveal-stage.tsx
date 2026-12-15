@@ -3,6 +3,7 @@ import {
   Canvas,
   Circle,
   Group,
+  Line,
   LinearGradient,
   Path,
   RadialGradient,
@@ -31,36 +32,68 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  buildBookplateGlintPath,
+  mixHex,
+  parseHex,
+  safeRgba,
+  TactileCloseButton,
+} from '@/src/components/celebrations/event-dialog-chrome';
 import type { WorldTone } from '@/src/components/celebrations/theme-worlds';
-import { controls, radii, typography } from '@/src/theme';
-import { hexToRgba } from '@/src/utils/book-details-palette';
+import { PrimaryButton } from '@/src/components/primary-button';
+import { controls, typography } from '@/src/theme';
 
-const RAY_COUNT = 16;
-const ANTICIPATION_MS = 1680;
-const SPOTLIGHT_HOLD_MS = 680;
+const RAY_COUNT = 12;
+const ANTICIPATION_MS = 1050;
+const SPOTLIGHT_HOLD_MS = 460;
 
-type ColumnSpec = {
+type DustSeed = {
   xFrac: number;
-  widthFrac: number;
-  heightFrac: number;
-  startY: number;
+  startYFrac: number;
+  driftX: number;
   speed: number;
-  light: boolean;
+  radius: number;
   alpha: number;
 };
 
-// 9 tall vertical parallax light columns rising smoothly during Beat 1
-const VERTICAL_COLUMNS: readonly ColumnSpec[] = [
-  { xFrac: 0.02, widthFrac: 0.11, heightFrac: 0.56, startY: 0.88, speed: 1.55, light: false, alpha: 0.22 },
-  { xFrac: 0.14, widthFrac: 0.08, heightFrac: 0.62, startY: 1.16, speed: 1.88, light: true, alpha: 0.19 },
-  { xFrac: 0.24, widthFrac: 0.13, heightFrac: 0.54, startY: 0.56, speed: 1.48, light: true, alpha: 0.16 },
-  { xFrac: 0.39, widthFrac: 0.09, heightFrac: 0.66, startY: 1.06, speed: 1.96, light: false, alpha: 0.24 },
-  { xFrac: 0.50, widthFrac: 0.11, heightFrac: 0.50, startY: 0.46, speed: 1.68, light: true, alpha: 0.24 },
-  { xFrac: 0.63, widthFrac: 0.08, heightFrac: 0.60, startY: 1.24, speed: 1.92, light: false, alpha: 0.20 },
-  { xFrac: 0.72, widthFrac: 0.14, heightFrac: 0.58, startY: 0.74, speed: 1.52, light: true, alpha: 0.21 },
-  { xFrac: 0.87, widthFrac: 0.07, heightFrac: 0.52, startY: 1.02, speed: 1.78, light: false, alpha: 0.22 },
-  { xFrac: 0.93, widthFrac: 0.09, heightFrac: 0.60, startY: 0.62, speed: 1.62, light: true, alpha: 0.18 },
+// 12 delicate ascending literary dust motes during Act 1 anticipation
+const DUST_SEEDS: readonly DustSeed[] = [
+  { xFrac: 0.14, startYFrac: 0.72, driftX: 8, speed: 0.24, radius: 2.0, alpha: 0.42 },
+  { xFrac: 0.24, startYFrac: 0.62, driftX: -10, speed: 0.31, radius: 1.5, alpha: 0.34 },
+  { xFrac: 0.32, startYFrac: 0.78, driftX: 6, speed: 0.27, radius: 2.2, alpha: 0.38 },
+  { xFrac: 0.41, startYFrac: 0.68, driftX: -7, speed: 0.35, radius: 1.6, alpha: 0.44 },
+  { xFrac: 0.58, startYFrac: 0.74, driftX: 9, speed: 0.29, radius: 1.8, alpha: 0.36 },
+  { xFrac: 0.67, startYFrac: 0.64, driftX: -8, speed: 0.33, radius: 2.1, alpha: 0.40 },
+  { xFrac: 0.76, startYFrac: 0.76, driftX: 11, speed: 0.25, radius: 1.5, alpha: 0.32 },
+  { xFrac: 0.85, startYFrac: 0.66, driftX: -9, speed: 0.30, radius: 2.0, alpha: 0.38 },
+  { xFrac: 0.21, startYFrac: 0.46, driftX: 7, speed: 0.22, radius: 1.4, alpha: 0.28 },
+  { xFrac: 0.36, startYFrac: 0.38, driftX: -6, speed: 0.26, radius: 1.7, alpha: 0.30 },
+  { xFrac: 0.64, startYFrac: 0.40, driftX: 7, speed: 0.25, radius: 1.6, alpha: 0.30 },
+  { xFrac: 0.80, startYFrac: 0.48, driftX: -8, speed: 0.23, radius: 1.4, alpha: 0.28 },
 ];
+
+type BurstParticleSeed = {
+  angle: number;
+  dist: number;
+  size: number;
+  kind: 'diamond' | 'dot';
+  spin: number;
+  tone: 'gold' | 'accent';
+};
+
+// 20 celebratory organic bookplate particles bursting radially on Act 2
+const BURST_PARTICLES: readonly BurstParticleSeed[] = Array.from({ length: 20 }, (_, i) => {
+  const baseAngle = (i / 20) * Math.PI * 2 - Math.PI / 2;
+  const jitter = ((i % 3) - 1) * 0.14;
+  return {
+    angle: baseAngle + jitter,
+    dist: 112 + (i % 4) * 28,
+    size: i % 3 === 0 ? 6.8 : i % 2 === 0 ? 4.8 : 2.6,
+    kind: i % 2 === 0 ? 'diamond' : 'dot',
+    spin: (i % 2 === 0 ? 1 : -1) * (0.6 + (i % 3) * 0.35),
+    tone: i % 3 === 1 ? 'accent' : 'gold',
+  };
+});
 
 type GlintSeed = {
   angle: number;
@@ -70,54 +103,50 @@ type GlintSeed = {
   driftPhase: number;
 };
 
-// Asymmetric, refined literary dust motes & delicate bookplate glints (no clipart stars)
+// Asymmetric refined resting bookplate glints in Act 3
 const GLINT_SEEDS: readonly GlintSeed[] = [
-  { angle: -2.28, dist: 142, size: 7.5, kind: 'diamond', driftPhase: 1 },
-  { angle: -1.18, dist: 158, size: 3.2, kind: 'dot', driftPhase: -1 },
-  { angle: -0.52, dist: 148, size: 6.5, kind: 'diamond', driftPhase: 1 },
+  { angle: -2.28, dist: 142, size: 7.2, kind: 'diamond', driftPhase: 1 },
+  { angle: -1.18, dist: 158, size: 3.0, kind: 'dot', driftPhase: -1 },
+  { angle: -0.52, dist: 148, size: 6.2, kind: 'diamond', driftPhase: 1 },
   { angle: 0.28, dist: 164, size: 2.8, kind: 'dot', driftPhase: -1 },
-  { angle: 2.38, dist: 152, size: 7, kind: 'diamond', driftPhase: -1 },
-  { angle: 2.94, dist: 138, size: 3, kind: 'dot', driftPhase: 1 },
+  { angle: 2.38, dist: 152, size: 6.8, kind: 'diamond', driftPhase: -1 },
+  { angle: 2.94, dist: 138, size: 2.8, kind: 'dot', driftPhase: 1 },
 ];
 
-function parseHex(hex: string): [number, number, number] | null {
-  const clean = hex.trim();
-  if (!/^#[\da-f]{6}$/i.test(clean)) return null;
-  return [
-    parseInt(clean.slice(1, 3), 16),
-    parseInt(clean.slice(3, 5), 16),
-    parseInt(clean.slice(5, 7), 16),
-  ];
-}
-
-function mixHex(a: string, b: string, t: number): string {
-  const rgbA = parseHex(a);
-  const rgbB = parseHex(b);
-  if (!rgbA || !rgbB) return a;
-  const clamped = Math.max(0, Math.min(1, t));
-  const toHex = (v: number) => Math.round(v).toString(16).padStart(2, '0');
-  const r = rgbA[0] + (rgbB[0] - rgbA[0]) * clamped;
-  const g = rgbA[1] + (rgbB[1] - rgbA[1]) * clamped;
-  const bl = rgbA[2] + (rgbB[2] - rgbA[2]) * clamped;
-  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
-}
-
-function safeRgba(color: string, alpha: number, fallback: string) {
-  return /^#[\da-f]{6}$/i.test(color) ? hexToRgba(color, alpha) : fallback;
-}
-
-function computeColumnY(
-  startY: number,
-  speed: number,
-  heightFrac: number,
-  progress: number,
-  viewportHeight: number,
+function computeDustTransform(
+  seed: DustSeed,
+  p: number,
+  width: number,
+  height: number,
 ) {
   'worklet';
-  const span = 1 + heightFrac;
-  const raw = (startY - progress * speed) % span;
-  const wrapped = raw < -heightFrac ? raw + span : raw;
-  return wrapped * viewportHeight;
+  const x = seed.xFrac * width + Math.sin(p * Math.PI * 1.4) * seed.driftX;
+  const y = (seed.startYFrac - p * seed.speed) * height;
+  return [{ translateX: x }, { translateY: y }];
+}
+
+function computeBurstTransform(
+  seed: BurstParticleSeed,
+  b: number,
+  stageCenterX: number,
+  stageCenterY: number,
+  settleOffset: number,
+) {
+  'worklet';
+  const easeOut = 1 - (1 - b) ** 3;
+  const x = stageCenterX + Math.cos(seed.angle) * seed.dist * easeOut;
+  const y =
+    stageCenterY -
+    settleOffset +
+    Math.sin(seed.angle) * seed.dist * easeOut +
+    b * b * 18;
+  const scale = b < 0.22 ? b / 0.22 : Math.max(0, 1 - (b - 0.22) / 0.78);
+  return [
+    { translateX: x },
+    { translateY: y },
+    { rotate: b * seed.spin },
+    { scale: Math.max(0, scale) },
+  ];
 }
 
 function computeGlintTransform(
@@ -137,7 +166,7 @@ function computeGlintTransform(
     { translateX: stageCenterX + Math.cos(angle) * dist * burst },
     {
       translateY:
-        stageCenterY - s * 24 + Math.sin(angle) * dist * burst + (f - 0.5) * 8 * driftPhase,
+        stageCenterY - s * 22 + Math.sin(angle) * dist * burst + (f - 0.5) * 8 * driftPhase,
     },
     { scale: Math.max(0, Math.min(1, r * 1.15)) },
   ];
@@ -148,7 +177,7 @@ function buildSunburstPath(radius: number) {
   const wedgeAngle = (Math.PI * 2) / (RAY_COUNT * 2);
   for (let i = 0; i < RAY_COUNT; i++) {
     const start = i * wedgeAngle * 2;
-    const end = start + wedgeAngle;
+    const end = start + wedgeAngle * 0.92;
     path.moveTo(0, 0);
     path.lineTo(Math.cos(start) * radius, Math.sin(start) * radius);
     path.lineTo(Math.cos(end) * radius, Math.sin(end) * radius);
@@ -157,18 +186,9 @@ function buildSunburstPath(radius: number) {
   return path;
 }
 
-function buildDelicateGlintPath(size: number) {
+function buildChargeCirclePath(radius: number) {
   const path = Skia.Path.Make();
-  const inner = size * 0.22;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i * Math.PI) / 4 - Math.PI / 2;
-    const r = i % 2 === 0 ? size : inner;
-    const x = Math.cos(angle) * r;
-    const y = Math.sin(angle) * r;
-    if (i === 0) path.moveTo(x, y);
-    else path.lineTo(x, y);
-  }
-  path.close();
+  path.addCircle(0, 0, radius);
   return path;
 }
 
@@ -176,45 +196,55 @@ function resolveStagePalette(tone: WorldTone, isNight: boolean) {
   const baseAccent = parseHex(tone.accent) ? tone.accent : '#536149';
   const secondary = parseHex(tone.secondaryAccent) ? tone.secondaryAccent : '#C4923E';
 
-  // Beat 1: Deep velvety thematic anticipation backdrop
+  // Act 1: Deep atmospheric atelier anticipation backdrop
   const anticipationBg = isNight
-    ? mixHex(baseAccent, '#110E0C', 0.72)
-    : mixHex(baseAccent, '#191412', 0.50);
-  const columnLight = mixHex(baseAccent, '#FFF8E8', isNight ? 0.44 : 0.60);
-  const columnDeep = mixHex(anticipationBg, '#070606', 0.46);
+    ? mixHex(baseAccent, '#110E0C', 0.74)
+    : mixHex(baseAccent, '#191412', 0.54);
+  const anticipationGlow = safeRgba(
+    mixHex(secondary, '#FBE2A4', 0.45),
+    isNight ? 0.34 : 0.40,
+    'rgba(245, 210, 140, 0.35)',
+  );
+  const chargeRingColor = safeRgba(
+    mixHex(secondary, '#FAF0D6', 0.60),
+    0.58,
+    'rgba(250, 240, 214, 0.58)',
+  );
+  const dustColor = mixHex(secondary, '#FAF0D6', 0.65);
   const silhouetteTint = mixHex(anticipationBg, '#090706', 0.64);
 
-  // Beat 2 & 3: Warm analogous atmosphere + soft-feathered radial sunburst rays (no muddy flat stripes)
+  // Act 2 & 3: Warm studio atmosphere + feathered volumetric sunburst
   const revealBase = isNight
     ? mixHex(baseAccent, '#181411', 0.80)
     : mixHex(tone.stageBg, '#F6EDD9', 0.58);
-  const sunburstCenter = isNight
-    ? mixHex(secondary, '#5E4728', 0.44)
-    : '#FFF9EB';
+  const sunburstCenter = isNight ? mixHex(secondary, '#5E4728', 0.44) : '#FFF9EB';
   const sunburstMid = isNight
     ? mixHex(baseAccent, '#262018', 0.70)
     : mixHex(secondary, '#F4DFB0', 0.64);
   const rayPeak = safeRgba(
     mixHex(secondary, '#F7DF9C', isNight ? 0.45 : 0.35),
-    isNight ? 0.34 : 0.42,
-    'rgba(235, 198, 120, 0.36)',
+    isNight ? 0.32 : 0.40,
+    'rgba(235, 198, 120, 0.34)',
   );
   const rayMid = safeRgba(
     mixHex(secondary, '#E8C57B', 0.5),
-    isNight ? 0.14 : 0.18,
+    isNight ? 0.13 : 0.17,
     'rgba(220, 180, 105, 0.15)',
   );
   const rayFade = safeRgba(secondary, 0, 'rgba(220, 180, 105, 0)');
 
-  // Delicate architectural bookplate halo & light motes
+  // Engraved medallion & bookplate ticks
   const medallionStroke = safeRgba(
     mixHex(secondary, '#FAF0D6', 0.4),
-    isNight ? 0.24 : 0.28,
-    'rgba(214, 184, 122, 0.25)',
+    isNight ? 0.26 : 0.30,
+    'rgba(214, 184, 122, 0.28)',
   );
   const glintColor = isNight
     ? mixHex(secondary, '#F8E3AE', 0.55)
     : mixHex(baseAccent, '#B88435', 0.55);
+  const burstAccentColor = isNight
+    ? mixHex(baseAccent, '#FAF0D6', 0.45)
+    : mixHex(baseAccent, '#5E4320', 0.25);
 
   const revealInk = isNight ? '#FAF3E7' : '#2A201A';
   const revealMuted = isNight ? '#CBC0B0' : '#594A3F';
@@ -228,8 +258,9 @@ function resolveStagePalette(tone: WorldTone, isNight: boolean) {
 
   return {
     anticipationBg,
-    columnLight,
-    columnDeep,
+    anticipationGlow,
+    chargeRingColor,
+    dustColor,
     silhouetteTint,
     revealBase,
     sunburstCenter,
@@ -239,6 +270,7 @@ function resolveStagePalette(tone: WorldTone, isNight: boolean) {
     rayFade,
     medallionStroke,
     glintColor,
+    burstAccentColor,
     revealInk,
     revealMuted,
     eyebrowText,
@@ -247,7 +279,8 @@ function resolveStagePalette(tone: WorldTone, isNight: boolean) {
     contactShadowMid,
     actionBg: tone.actionBg,
     actionText: tone.actionText,
-    flashColor: isNight ? '#FBEAD0' : '#FFFDF7',
+    bloomPeak: isNight ? 'rgba(251, 234, 208, 0.42)' : 'rgba(255, 252, 244, 0.72)',
+    bloomMid: isNight ? 'rgba(247, 223, 172, 0.16)' : 'rgba(255, 246, 224, 0.32)',
     ringColor: isNight ? '#F7DFAC' : '#FFF8E4',
     bottomFadeTop: isNight ? 'rgba(24, 20, 17, 0)' : 'rgba(246, 237, 217, 0)',
     bottomFadeEnd: isNight ? 'rgba(24, 20, 17, 0.90)' : 'rgba(246, 237, 217, 0.92)',
@@ -272,6 +305,8 @@ export function UnlockRevealStage({
   onClose,
   playKey = 0,
   headerBadge,
+  onReplay,
+  replayLabel = 'Rever animação',
 }: {
   tone: WorldTone;
   isNight: boolean;
@@ -285,6 +320,8 @@ export function UnlockRevealStage({
   onClose?: () => void;
   playKey?: number;
   headerBadge?: ReactNode;
+  onReplay?: () => void;
+  replayLabel?: string;
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -295,17 +332,20 @@ export function UnlockRevealStage({
   const revealTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hapticTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  // Shared UI-thread clocks (Reanimated v4 .get()/.set()) — zero JS bridge stutter between beats
-  const columnsProgress = useSharedValue(0);
-  const silhouetteScale = useSharedValue(reducedMotion ? 1 : 0.22);
+  // Shared UI-thread clocks (Reanimated v4 .get()/.set())
+  const anticipation = useSharedValue(0);
+  const silhouetteScale = useSharedValue(reducedMotion ? 1 : 0.28);
   const silhouetteSquash = useSharedValue(0);
   const silhouetteSway = useSharedValue(0);
   const reveal = useSharedValue(reducedMotion ? 1 : 0);
   const revealCut = useSharedValue(reducedMotion ? 1 : 0);
   const heroLeap = useSharedValue(0);
   const heroTilt = useSharedValue(0);
-  const flash = useSharedValue(0);
+  const sheenProgress = useSharedValue(reducedMotion ? 1 : 0);
+  const bloom = useSharedValue(0);
+  const burst = useSharedValue(0);
   const ring = useSharedValue(0);
+  const ringSecondary = useSharedValue(0);
   const raysSpin = useSharedValue(0);
   const settle = useSharedValue(reducedMotion ? 1 : 0);
   const ambientFloat = useSharedValue(0);
@@ -315,8 +355,11 @@ export function UnlockRevealStage({
   const sunburstRadius = Math.hypot(width, height) * 0.82;
 
   const sunburstPath = useMemo(() => buildSunburstPath(sunburstRadius), [sunburstRadius]);
+  const chargeOuterPath = useMemo(() => buildChargeCirclePath(108), []);
+  const chargeInnerPath = useMemo(() => buildChargeCirclePath(94), []);
+  const burstDiamondPath = useMemo(() => buildBookplateGlintPath(6.5), []);
   const glintPaths = useMemo(
-    () => GLINT_SEEDS.map((g) => (g.kind === 'diamond' ? buildDelicateGlintPath(g.size) : null)),
+    () => GLINT_SEEDS.map((g) => (g.kind === 'diamond' ? buildBookplateGlintPath(g.size) : null)),
     [],
   );
 
@@ -335,27 +378,24 @@ export function UnlockRevealStage({
     (delayMs: number) => {
       const wrap = <T,>(anim: T): T => (delayMs > 0 ? (withDelay(delayMs, anim as never) as T) : anim);
 
-      // Instant, seamless Skia backdrop cut right under the flash peak
-      revealCut.set(wrap(withTiming(1, { duration: 110, easing: Easing.out(Easing.quad) })));
+      revealCut.set(wrap(withTiming(1, { duration: 100, easing: Easing.out(Easing.quad) })));
 
-      // True physics spring pop (no piecewise kinks — natural overshoot ~1.16 -> 1.0)
       reveal.set(
         wrap(
           withSpring(1, {
             damping: 11,
-            stiffness: 175,
-            mass: 0.76,
+            stiffness: 185,
+            mass: 0.74,
             reduceMotion: ReduceMotion.System,
           }),
         ),
       );
 
-      // Elastic upward launch with real velocity so the collectible floats cleanly into place
       heroLeap.set(
         wrap(
           withSequence(
-            withTiming(-24, { duration: 185, easing: Easing.out(Easing.cubic) }),
-            withSpring(0, { damping: 12, stiffness: 145, mass: 0.8 }),
+            withTiming(-26, { duration: 170, easing: Easing.out(Easing.cubic) }),
+            withSpring(0, { damping: 12, stiffness: 150, mass: 0.78 }),
           ),
         ),
       );
@@ -363,30 +403,37 @@ export function UnlockRevealStage({
       heroTilt.set(
         wrap(
           withSequence(
-            withTiming(-1, { duration: 130, easing: Easing.out(Easing.quad) }),
-            withSpring(0, { damping: 10, stiffness: 150, mass: 0.72 }),
+            withTiming(-1, { duration: 120, easing: Easing.out(Easing.quad) }),
+            withSpring(0, { damping: 10, stiffness: 155, mass: 0.72 }),
           ),
         ),
       );
 
-      flash.set(
+      bloom.set(
         wrap(
           withSequence(
-            withTiming(1, { duration: 95, easing: Easing.out(Easing.quad) }),
-            withTiming(0, { duration: 480, easing: Easing.out(Easing.cubic) }),
+            withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) }),
+            withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) }),
           ),
         ),
       );
 
-      ring.set(
-        wrap(withTiming(1, { duration: 600, easing: Easing.out(Easing.cubic) })),
+      burst.set(wrap(withTiming(1, { duration: 880, easing: Easing.out(Easing.cubic) })));
+
+      ring.set(wrap(withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) })));
+      ringSecondary.set(
+        withDelay(delayMs + 85, withTiming(1, { duration: 680, easing: Easing.out(Easing.cubic) })),
+      );
+
+      sheenProgress.set(
+        withDelay(delayMs + 140, withTiming(1, { duration: 540, easing: Easing.out(Easing.cubic) })),
       );
 
       settle.set(
         withDelay(
           delayMs + SPOTLIGHT_HOLD_MS,
           withTiming(1, {
-            duration: 500,
+            duration: 460,
             easing: Easing.out(Easing.cubic),
             reduceMotion: ReduceMotion.System,
           }),
@@ -396,7 +443,7 @@ export function UnlockRevealStage({
       raysSpin.set(
         wrap(
           withRepeat(
-            withTiming(Math.PI * 2, { duration: 24000, easing: Easing.linear }),
+            withTiming(Math.PI * 2, { duration: 30000, easing: Easing.linear }),
             -1,
             false,
           ),
@@ -405,7 +452,7 @@ export function UnlockRevealStage({
 
       ambientFloat.set(
         withDelay(
-          delayMs + 380,
+          delayMs + 340,
           withRepeat(
             withSequence(
               withTiming(1, { duration: 2100, easing: Easing.inOut(Easing.sin) }),
@@ -417,7 +464,20 @@ export function UnlockRevealStage({
         ),
       );
     },
-    [ambientFloat, flash, heroLeap, heroTilt, raysSpin, reveal, revealCut, ring, settle],
+    [
+      ambientFloat,
+      bloom,
+      burst,
+      heroLeap,
+      heroTilt,
+      raysSpin,
+      reveal,
+      revealCut,
+      ring,
+      ringSecondary,
+      settle,
+      sheenProgress,
+    ],
   );
 
   const handleSkipToReveal = useCallback(() => {
@@ -427,6 +487,7 @@ export function UnlockRevealStage({
     if (Platform.OS === 'ios') {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
+    cancelAnimation(anticipation);
     cancelAnimation(silhouetteScale);
     cancelAnimation(silhouetteSquash);
     cancelAnimation(silhouetteSway);
@@ -434,8 +495,11 @@ export function UnlockRevealStage({
     cancelAnimation(revealCut);
     cancelAnimation(heroLeap);
     cancelAnimation(heroTilt);
-    cancelAnimation(flash);
+    cancelAnimation(sheenProgress);
+    cancelAnimation(bloom);
+    cancelAnimation(burst);
     cancelAnimation(ring);
+    cancelAnimation(ringSecondary);
     cancelAnimation(raysSpin);
     cancelAnimation(settle);
     cancelAnimation(ambientFloat);
@@ -443,11 +507,16 @@ export function UnlockRevealStage({
     silhouetteSway.set(0);
     silhouetteSquash.set(0);
     ring.set(0);
+    ringSecondary.set(0);
+    burst.set(0);
+    sheenProgress.set(0);
     scheduleBurstValues(0);
   }, [
     ambientFloat,
+    anticipation,
+    bloom,
+    burst,
     clearTimers,
-    flash,
     heroLeap,
     heroTilt,
     playKey,
@@ -456,8 +525,10 @@ export function UnlockRevealStage({
     revealCut,
     revealed,
     ring,
+    ringSecondary,
     scheduleBurstValues,
     settle,
+    sheenProgress,
     silhouetteScale,
     silhouetteSquash,
     silhouetteSway,
@@ -465,7 +536,7 @@ export function UnlockRevealStage({
 
   useEffect(() => {
     clearTimers();
-    cancelAnimation(columnsProgress);
+    cancelAnimation(anticipation);
     cancelAnimation(silhouetteScale);
     cancelAnimation(silhouetteSquash);
     cancelAnimation(silhouetteSway);
@@ -473,50 +544,58 @@ export function UnlockRevealStage({
     cancelAnimation(revealCut);
     cancelAnimation(heroLeap);
     cancelAnimation(heroTilt);
-    cancelAnimation(flash);
+    cancelAnimation(sheenProgress);
+    cancelAnimation(bloom);
+    cancelAnimation(burst);
     cancelAnimation(ring);
+    cancelAnimation(ringSecondary);
     cancelAnimation(raysSpin);
     cancelAnimation(settle);
     cancelAnimation(ambientFloat);
 
     if (reducedMotion) {
+      anticipation.set(1);
       silhouetteScale.set(1);
       reveal.set(1);
       revealCut.set(1);
       heroLeap.set(0);
-      flash.set(0);
+      sheenProgress.set(1);
+      bloom.set(0);
+      burst.set(1);
       ring.set(1);
+      ringSecondary.set(1);
       settle.set(1);
       return clearTimers;
     }
 
-    columnsProgress.set(0);
-    silhouetteScale.set(0.22);
+    anticipation.set(0);
+    silhouetteScale.set(0.28);
     silhouetteSquash.set(0);
     silhouetteSway.set(0);
     reveal.set(0);
     revealCut.set(0);
-    heroLeap.set(28);
+    heroLeap.set(24);
     heroTilt.set(0);
-    flash.set(0);
+    sheenProgress.set(0);
+    bloom.set(0);
+    burst.set(0);
     ring.set(0);
+    ringSecondary.set(0);
     raysSpin.set(0);
     settle.set(0);
     ambientFloat.set(0);
 
-    // Beat 1 (~1.68s): Silky continuous columns + smooth organic zoom into pre-burst squash
-    columnsProgress.set(
-      withTiming(2.1, { duration: ANTICIPATION_MS + 180, easing: Easing.linear }),
-    );
+    // Act 1 (~1.05s): Converging light, rising dust motes, Ex-Libris ring tracing & pre-burst squash
+    anticipation.set(withTiming(1, { duration: ANTICIPATION_MS, easing: Easing.out(Easing.cubic) }));
 
     silhouetteScale.set(
       withSequence(
-        withTiming(1.06, {
-          duration: ANTICIPATION_MS - 240,
+        withTiming(1.04, {
+          duration: ANTICIPATION_MS - 210,
           easing: Easing.bezier(0.22, 0.78, 0.36, 1),
         }),
-        withTiming(0.84, {
-          duration: 240,
+        withTiming(0.86, {
+          duration: 210,
           easing: Easing.inOut(Easing.cubic),
         }),
       ),
@@ -524,28 +603,26 @@ export function UnlockRevealStage({
 
     silhouetteSquash.set(
       withDelay(
-        ANTICIPATION_MS - 250,
-        withTiming(1, { duration: 250, easing: Easing.inOut(Easing.cubic) }),
+        ANTICIPATION_MS - 210,
+        withTiming(1, { duration: 210, easing: Easing.inOut(Easing.cubic) }),
       ),
     );
 
     silhouetteSway.set(
       withSequence(
-        withTiming(-0.7, { duration: 360, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.8, { duration: 360, easing: Easing.inOut(Easing.sin) }),
-        withTiming(-0.6, { duration: 320, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.45, { duration: 280, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 340, easing: Easing.out(Easing.cubic) }),
+        withTiming(-0.6, { duration: 260, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.7, { duration: 280, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-0.45, { duration: 250, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }),
       ),
     );
 
-    // Schedule Beat 2 & Beat 3 directly on UI thread so the cut has zero frame latency!
     scheduleBurstValues(ANTICIPATION_MS);
 
     if (Platform.OS === 'ios') {
       hapticTimersRef.current.push(
-        setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 420),
-        setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), ANTICIPATION_MS - 240),
+        setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 300),
+        setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), ANTICIPATION_MS - 220),
         setTimeout(() => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success), ANTICIPATION_MS),
       );
     }
@@ -556,7 +633,7 @@ export function UnlockRevealStage({
 
     return () => {
       clearTimers();
-      cancelAnimation(columnsProgress);
+      cancelAnimation(anticipation);
       cancelAnimation(silhouetteScale);
       cancelAnimation(silhouetteSquash);
       cancelAnimation(silhouetteSway);
@@ -564,17 +641,21 @@ export function UnlockRevealStage({
       cancelAnimation(revealCut);
       cancelAnimation(heroLeap);
       cancelAnimation(heroTilt);
-      cancelAnimation(flash);
+      cancelAnimation(sheenProgress);
+      cancelAnimation(bloom);
+      cancelAnimation(burst);
       cancelAnimation(ring);
+      cancelAnimation(ringSecondary);
       cancelAnimation(raysSpin);
       cancelAnimation(settle);
       cancelAnimation(ambientFloat);
     };
   }, [
     ambientFloat,
+    anticipation,
+    bloom,
+    burst,
     clearTimers,
-    columnsProgress,
-    flash,
     heroLeap,
     heroTilt,
     playKey,
@@ -583,35 +664,43 @@ export function UnlockRevealStage({
     reveal,
     revealCut,
     ring,
+    ringSecondary,
     scheduleBurstValues,
     settle,
+    sheenProgress,
     silhouetteScale,
     silhouetteSquash,
     silhouetteSway,
   ]);
 
   // Skia derived values
-  const columnsOpacity = useDerivedValue(() => Math.max(0, 1 - revealCut.get() * 1.4));
+  const act1Opacity = useDerivedValue(() => Math.max(0, 1 - revealCut.get() * 1.6));
+  const act1SpotlightRadius = useDerivedValue(() => 70 + anticipation.get() * 170);
+  const chargeRingEnd = useDerivedValue(() => Math.min(1, anticipation.get() * 1.12));
+  const chargeInnerEnd = useDerivedValue(() => Math.max(0, Math.min(1, (anticipation.get() - 0.14) * 1.25)));
   const revealBgOpacity = useDerivedValue(() => revealCut.get());
 
   const raysTransform = useDerivedValue(() => {
     const r = Math.max(0, Math.min(1.06, reveal.get()));
-    const scale = 0.22 + r * 0.78;
+    const scale = 0.24 + r * 0.76;
     return [
       { translateX: stageCenterX },
-      { translateY: stageCenterY - settle.get() * 24 },
+      { translateY: stageCenterY - settle.get() * 22 },
       { rotate: raysSpin.get() },
       { scale },
     ];
   });
   const raysOpacity = useDerivedValue(() => Math.max(0, Math.min(1, reveal.get())));
 
-  const medallionCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 24));
+  const medallionCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 22));
   const medallionOuterR = useDerivedValue(() => 108 + Math.max(0, Math.min(1.08, reveal.get())) * 22);
   const medallionInnerR = useDerivedValue(() => 94 + Math.max(0, Math.min(1.08, reveal.get())) * 20);
   const medallionOpacity = useDerivedValue(() => Math.max(0, Math.min(1, reveal.get() * 0.9)));
+  const medallionGroupTransform = useDerivedValue(() => [
+    { translateX: stageCenterX },
+    { translateY: stageCenterY - settle.get() * 22 },
+  ]);
 
-  // True elliptically-feathered Skia shadow (squashed circular radial gradient -> zero hard edges)
   const shadowTransform = useDerivedValue(() => {
     const r = revealCut.get();
     const sc = silhouetteScale.get();
@@ -619,7 +708,7 @@ export function UnlockRevealStage({
     const growth = r > 0.1 ? 0.9 + Math.min(1, reveal.get()) * 0.14 - bob * 0.008 : 0.36 + sc * 0.52;
     return [
       { translateX: stageCenterX },
-      { translateY: stageCenterY + 104 - settle.get() * 22 },
+      { translateY: stageCenterY + 104 - settle.get() * 20 },
       { scaleX: growth },
       { scaleY: growth * 0.24 },
     ];
@@ -631,85 +720,89 @@ export function UnlockRevealStage({
   });
   const shadowGradientCenter = useMemo(() => vec(0, 0), []);
 
-  const flashOpacity = useDerivedValue(() => flash.get() * (isNight ? 0.46 : 0.68));
-  const ringRadius = useDerivedValue(() => 28 + ring.get() * Math.max(width, height) * 0.56);
-  const ringOpacity = useDerivedValue(() => (1 - ring.get()) * (ring.get() > 0.01 ? 0.48 : 0));
-  const ringCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 24));
+  const bloomCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 22));
+  const bloomRadius = useDerivedValue(() => 80 + bloom.get() * Math.max(width, height) * 0.72);
+  const bloomOpacity = useDerivedValue(() => bloom.get());
 
-  const glowCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 24));
+  const ringRadius = useDerivedValue(() => 34 + ring.get() * Math.max(width, height) * 0.52);
+  const ringOpacity = useDerivedValue(() => (1 - ring.get()) * (ring.get() > 0.01 ? 0.52 : 0));
+  const ringSecondaryRadius = useDerivedValue(() => 24 + ringSecondary.get() * Math.max(width, height) * 0.58);
+  const ringSecondaryOpacity = useDerivedValue(() => (1 - ringSecondary.get()) * (ringSecondary.get() > 0.01 ? 0.24 : 0));
+  const ringCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 22));
+
+  const glowCenter = useDerivedValue(() => vec(stageCenterX, stageCenterY - settle.get() * 22));
   const glowRadius = useDerivedValue(() => Math.max(width, height) * 0.72);
   const rayGradientCenter = useMemo(() => vec(0, 0), []);
   const rayGradientRadius = sunburstRadius * 0.78;
 
-  // 9 looping vertical columns
-  const col0Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[0].startY, VERTICAL_COLUMNS[0].speed, VERTICAL_COLUMNS[0].heightFrac, columnsProgress.get(), height),
-  );
-  const col1Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[1].startY, VERTICAL_COLUMNS[1].speed, VERTICAL_COLUMNS[1].heightFrac, columnsProgress.get(), height),
-  );
-  const col2Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[2].startY, VERTICAL_COLUMNS[2].speed, VERTICAL_COLUMNS[2].heightFrac, columnsProgress.get(), height),
-  );
-  const col3Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[3].startY, VERTICAL_COLUMNS[3].speed, VERTICAL_COLUMNS[3].heightFrac, columnsProgress.get(), height),
-  );
-  const col4Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[4].startY, VERTICAL_COLUMNS[4].speed, VERTICAL_COLUMNS[4].heightFrac, columnsProgress.get(), height),
-  );
-  const col5Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[5].startY, VERTICAL_COLUMNS[5].speed, VERTICAL_COLUMNS[5].heightFrac, columnsProgress.get(), height),
-  );
-  const col6Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[6].startY, VERTICAL_COLUMNS[6].speed, VERTICAL_COLUMNS[6].heightFrac, columnsProgress.get(), height),
-  );
-  const col7Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[7].startY, VERTICAL_COLUMNS[7].speed, VERTICAL_COLUMNS[7].heightFrac, columnsProgress.get(), height),
-  );
-  const col8Y = useDerivedValue(() =>
-    computeColumnY(VERTICAL_COLUMNS[8].startY, VERTICAL_COLUMNS[8].speed, VERTICAL_COLUMNS[8].heightFrac, columnsProgress.get(), height),
-  );
-  const colYs = [col0Y, col1Y, col2Y, col3Y, col4Y, col5Y, col6Y, col7Y, col8Y];
+  // 12 Act 1 ascending dust motes
+  const d0 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[0], anticipation.get(), width, height));
+  const d1 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[1], anticipation.get(), width, height));
+  const d2 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[2], anticipation.get(), width, height));
+  const d3 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[3], anticipation.get(), width, height));
+  const d4 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[4], anticipation.get(), width, height));
+  const d5 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[5], anticipation.get(), width, height));
+  const d6 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[6], anticipation.get(), width, height));
+  const d7 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[7], anticipation.get(), width, height));
+  const d8 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[8], anticipation.get(), width, height));
+  const d9 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[9], anticipation.get(), width, height));
+  const d10 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[10], anticipation.get(), width, height));
+  const d11 = useDerivedValue(() => computeDustTransform(DUST_SEEDS[11], anticipation.get(), width, height));
+  const dustTransforms = [d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11];
 
-  // 6 refined glints & dust motes
+  // 20 Act 2 celebratory organic burst particles
+  const bp0 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[0], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp1 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[1], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp2 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[2], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp3 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[3], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp4 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[4], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp5 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[5], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp6 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[6], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp7 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[7], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp8 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[8], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp9 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[9], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp10 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[10], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp11 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[11], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp12 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[12], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp13 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[13], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp14 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[14], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp15 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[15], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp16 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[16], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp17 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[17], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp18 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[18], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const bp19 = useDerivedValue(() => computeBurstTransform(BURST_PARTICLES[19], burst.get(), stageCenterX, stageCenterY, settle.get() * 22));
+  const burstTransforms = [
+    bp0, bp1, bp2, bp3, bp4, bp5, bp6, bp7, bp8, bp9,
+    bp10, bp11, bp12, bp13, bp14, bp15, bp16, bp17, bp18, bp19,
+  ];
+  const burstGroupOpacity = useDerivedValue(() => (burst.get() > 0.01 && burst.get() < 0.99 ? 0.9 : 0));
+
+  // 6 resting bookplate glints in Act 3
   const glintsOpacity = useDerivedValue(() =>
     Math.max(0, Math.min(1, reveal.get() * 1.4)) * (isNight ? 0.58 : 0.48),
   );
-
-  const glint0 = useDerivedValue(() =>
-    computeGlintTransform(GLINT_SEEDS[0].angle, GLINT_SEEDS[0].dist, GLINT_SEEDS[0].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()),
-  );
-  const glint1 = useDerivedValue(() =>
-    computeGlintTransform(GLINT_SEEDS[1].angle, GLINT_SEEDS[1].dist, GLINT_SEEDS[1].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()),
-  );
-  const glint2 = useDerivedValue(() =>
-    computeGlintTransform(GLINT_SEEDS[2].angle, GLINT_SEEDS[2].dist, GLINT_SEEDS[2].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()),
-  );
-  const glint3 = useDerivedValue(() =>
-    computeGlintTransform(GLINT_SEEDS[3].angle, GLINT_SEEDS[3].dist, GLINT_SEEDS[3].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()),
-  );
-  const glint4 = useDerivedValue(() =>
-    computeGlintTransform(GLINT_SEEDS[4].angle, GLINT_SEEDS[4].dist, GLINT_SEEDS[4].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()),
-  );
-  const glint5 = useDerivedValue(() =>
-    computeGlintTransform(GLINT_SEEDS[5].angle, GLINT_SEEDS[5].dist, GLINT_SEEDS[5].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()),
-  );
+  const glint0 = useDerivedValue(() => computeGlintTransform(GLINT_SEEDS[0].angle, GLINT_SEEDS[0].dist, GLINT_SEEDS[0].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()));
+  const glint1 = useDerivedValue(() => computeGlintTransform(GLINT_SEEDS[1].angle, GLINT_SEEDS[1].dist, GLINT_SEEDS[1].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()));
+  const glint2 = useDerivedValue(() => computeGlintTransform(GLINT_SEEDS[2].angle, GLINT_SEEDS[2].dist, GLINT_SEEDS[2].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()));
+  const glint3 = useDerivedValue(() => computeGlintTransform(GLINT_SEEDS[3].angle, GLINT_SEEDS[3].dist, GLINT_SEEDS[3].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()));
+  const glint4 = useDerivedValue(() => computeGlintTransform(GLINT_SEEDS[4].angle, GLINT_SEEDS[4].dist, GLINT_SEEDS[4].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()));
+  const glint5 = useDerivedValue(() => computeGlintTransform(GLINT_SEEDS[5].angle, GLINT_SEEDS[5].dist, GLINT_SEEDS[5].driftPhase, stageCenterX, stageCenterY, reveal.get(), settle.get(), ambientFloat.get()));
   const glintTransforms = [glint0, glint1, glint2, glint3, glint4, glint5];
 
-  // Hero animated styles (pure continuous spring physics, zero piecewise kinks)
+  // Hero animated styles
   const silhouetteStyle = useAnimatedStyle(() => {
     const s = silhouetteScale.get();
     const sq = silhouetteSquash.get();
     const cut = revealCut.get();
-    const scaleX = s * (1 + sq * 0.14);
-    const scaleY = s * (1 - sq * 0.13);
+    const scaleX = s * (1 + sq * 0.12);
+    const scaleY = s * (1 - sq * 0.11);
     return {
-      opacity: Math.max(0, 1 - cut * 3),
+      opacity: Math.max(0, 1 - cut * 3.2),
       transform: [
-        { translateY: (1 - Math.min(1, s)) * 38 + sq * 10 },
+        { translateY: (1 - Math.min(1, s)) * 34 + sq * 9 },
         { scaleX },
         { scaleY },
-        { rotate: `${silhouetteSway.get() * 4.5}deg` },
+        { rotate: `${silhouetteSway.get() * 4}deg` },
       ],
     };
   });
@@ -721,11 +814,25 @@ export function UnlockRevealStage({
     const tilt = heroTilt.get();
     const bob = reducedMotion ? 0 : (ambientFloat.get() - 0.5) * 7;
     return {
-      opacity: Math.max(0, Math.min(1, revealCut.get() * 2.2)),
+      opacity: Math.max(0, Math.min(1, revealCut.get() * 2.4)),
       transform: [
-        { translateY: leap - s * 22 + bob },
+        { translateY: leap - s * 20 + bob },
         { scale: Math.max(0.32, 0.36 + r * 0.64) },
-        { rotate: `${tilt * 7.5}deg` },
+        { rotate: `${tilt * 6}deg` },
+      ],
+    };
+  });
+
+  const sheenStyle = useAnimatedStyle(() => {
+    const p = sheenProgress.get();
+    if (reducedMotion || p <= 0.01 || p >= 0.99) {
+      return { opacity: 0 };
+    }
+    return {
+      opacity: Math.sin(p * Math.PI) * (isNight ? 0.32 : 0.48),
+      transform: [
+        { translateX: -190 + p * 380 },
+        { rotate: '22deg' },
       ],
     };
   });
@@ -752,7 +859,7 @@ export function UnlockRevealStage({
   });
 
   const actionsStyle = useAnimatedStyle(() => {
-    const p = Math.max(0, Math.min(1, (settle.get() - 0.30) * 1.5));
+    const p = Math.max(0, Math.min(1, (settle.get() - 0.28) * 1.5));
     return {
       opacity: p,
       transform: [{ translateY: (1 - p) * 20 }],
@@ -761,6 +868,7 @@ export function UnlockRevealStage({
 
   const stageBottomGradientStart = useMemo(() => vec(0, height * 0.56), [height]);
   const stageBottomGradientEnd = useMemo(() => vec(0, height), [height]);
+  const act1Center = useMemo(() => vec(stageCenterX, stageCenterY), [stageCenterX, stageCenterY]);
 
   return (
     <Pressable
@@ -772,23 +880,46 @@ export function UnlockRevealStage({
 
       {/* Single 60fps GPU Skia Canvas */}
       <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {/* Beat 1: Deep thematic backdrop & rising parallax columns */}
+        {/* Act 1: Converging atelier spotlight, Ex-Libris tracing ring & rising dust */}
         <Rect x={0} y={0} width={width} height={height} color={palette.anticipationBg} />
-        <Group opacity={columnsOpacity}>
-          {VERTICAL_COLUMNS.map((col, idx) => (
-            <Rect
-              key={`col-${idx}`}
-              x={col.xFrac * width}
-              y={colYs[idx]}
-              width={col.widthFrac * width}
-              height={col.heightFrac * height}
-              color={col.light ? palette.columnLight : palette.columnDeep}
-              opacity={col.alpha}
+        <Group opacity={act1Opacity}>
+          <Circle c={act1Center} r={act1SpotlightRadius}>
+            <RadialGradient
+              c={act1Center}
+              r={240}
+              colors={[palette.anticipationGlow, 'rgba(0,0,0,0)']}
+              positions={[0, 1]}
             />
+          </Circle>
+
+          <Group transform={[{ translateX: stageCenterX }, { translateY: stageCenterY }]}>
+            <Path
+              path={chargeOuterPath}
+              color={palette.chargeRingColor}
+              style="stroke"
+              strokeWidth={1.3}
+              strokeCap="round"
+              end={chargeRingEnd}
+            />
+            <Path
+              path={chargeInnerPath}
+              color={palette.chargeRingColor}
+              style="stroke"
+              strokeWidth={0.75}
+              strokeCap="round"
+              opacity={0.65}
+              end={chargeInnerEnd}
+            />
+          </Group>
+
+          {DUST_SEEDS.map((seed, idx) => (
+            <Group key={`dust-${idx}`} transform={dustTransforms[idx]} opacity={seed.alpha}>
+              <Circle cx={0} cy={0} r={seed.radius} color={palette.dustColor} />
+            </Group>
           ))}
         </Group>
 
-        {/* Beat 2 & 3: Luminous warm atmosphere + radial-feathered sunburst rays */}
+        {/* Act 2 & 3: Luminous studio atmosphere + feathered radial sunburst */}
         <Group opacity={revealBgOpacity}>
           <Rect x={0} y={0} width={width} height={height} color={palette.revealBase} />
           <Rect x={0} y={0} width={width} height={height}>
@@ -800,7 +931,6 @@ export function UnlockRevealStage({
             />
           </Rect>
 
-          {/* Soft-feathered rotating sunburst wedges (radiant near center, dissolving cleanly at edges) */}
           <Group transform={raysTransform} opacity={raysOpacity}>
             <Path path={sunburstPath}>
               <RadialGradient
@@ -812,7 +942,7 @@ export function UnlockRevealStage({
             </Path>
           </Group>
 
-          {/* Subtle engraved literary medallion frame behind the collectible */}
+          {/* Engraved Ex-Libris double medallion & 4 cardinal hairlines */}
           <Group opacity={medallionOpacity}>
             <Circle
               c={medallionCenter}
@@ -829,9 +959,31 @@ export function UnlockRevealStage({
               strokeWidth={0.6}
               opacity={0.6}
             />
+            <Group transform={medallionGroupTransform}>
+              <Line p1={vec(0, -138)} p2={vec(0, -124)} color={palette.medallionStroke} strokeWidth={0.9} />
+              <Line p1={vec(0, 124)} p2={vec(0, 138)} color={palette.medallionStroke} strokeWidth={0.9} />
+              <Line p1={vec(-138, 0)} p2={vec(-124, 0)} color={palette.medallionStroke} strokeWidth={0.9} />
+              <Line p1={vec(124, 0)} p2={vec(138, 0)} color={palette.medallionStroke} strokeWidth={0.9} />
+            </Group>
           </Group>
 
-          {/* Delicate asymmetric light glints & dust motes */}
+          {/* Act 2: 20 radial bookplate burst particles */}
+          <Group opacity={burstGroupOpacity}>
+            {BURST_PARTICLES.map((seed, idx) => {
+              const color = seed.tone === 'gold' ? palette.glintColor : palette.burstAccentColor;
+              return (
+                <Group key={`burst-${idx}`} transform={burstTransforms[idx]}>
+                  {seed.kind === 'diamond' ? (
+                    <Path path={burstDiamondPath} color={color} />
+                  ) : (
+                    <Circle cx={0} cy={0} r={seed.size} color={color} />
+                  )}
+                </Group>
+              );
+            })}
+          </Group>
+
+          {/* Act 3: Asymmetric bookplate glints & dust motes */}
           <Group opacity={glintsOpacity}>
             {GLINT_SEEDS.map((glint, idx) => {
               const path = glintPaths[idx];
@@ -857,7 +1009,7 @@ export function UnlockRevealStage({
           </Rect>
         </Group>
 
-        {/* True elliptically-feathered contact shadow (zero hard edges) */}
+        {/* Elliptically-feathered contact shadow */}
         <Group transform={shadowTransform} opacity={shadowOpacity}>
           <Circle cx={0} cy={0} r={76}>
             <RadialGradient
@@ -869,19 +1021,34 @@ export function UnlockRevealStage({
           </Circle>
         </Group>
 
-        {/* Beat 2: Expanding impact shockwave ring */}
+        {/* Dual expanding shockwave rings */}
         <Circle
           c={ringCenter}
           r={ringRadius}
           color={palette.ringColor}
           style="stroke"
-          strokeWidth={10}
+          strokeWidth={3.5}
           opacity={ringOpacity}
         />
+        <Circle
+          c={ringCenter}
+          r={ringSecondaryRadius}
+          color={palette.ringColor}
+          style="stroke"
+          strokeWidth={14}
+          opacity={ringSecondaryOpacity}
+        />
 
-        {/* Beat 2: Brief warm bloom flash */}
-        <Group opacity={flashOpacity}>
-          <Rect x={0} y={0} width={width} height={height} color={palette.flashColor} />
+        {/* Warm radial bloom on cut (replaces flat white flash) */}
+        <Group opacity={bloomOpacity}>
+          <Circle c={bloomCenter} r={bloomRadius}>
+            <RadialGradient
+              c={bloomCenter}
+              r={Math.max(width, height) * 0.72}
+              colors={[palette.bloomPeak, palette.bloomMid, 'rgba(0,0,0,0)']}
+              positions={[0, 0.42, 1]}
+            />
+          </Circle>
         </Group>
       </Canvas>
 
@@ -892,29 +1059,13 @@ export function UnlockRevealStage({
       >
         <View style={styles.topSlot}>{headerBadge ?? null}</View>
         {onClose ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fechar"
-            hitSlop={10}
-            onPress={onClose}
-            style={({ pressed }) => [
-              styles.closeButton,
-              {
-                backgroundColor: safeRgba(tone.surface, isNight ? 0.72 : 0.86, tone.surface),
-                borderColor: tone.border,
-              },
-              pressed && controls.buttonPressed,
-            ]}
-          >
-            <Ionicons name="close" size={19} color={palette.revealInk} accessible={false} />
-          </Pressable>
+          <TactileCloseButton variant="surface" isNight={isNight} onPress={onClose} />
         ) : null}
       </Animated.View>
 
-      {/* Center Stage: Growing silhouette anticipation -> Full-color elastic hero */}
+      {/* Center Stage: Silhouette anticipation -> Full-color elastic hero + specular sheen */}
       <View style={styles.stageWrap} pointerEvents="box-none">
         <View style={styles.heroSlot}>
-          {/* Beat 1 Silhouette */}
           {heroImage ? (
             <Animated.View
               pointerEvents="none"
@@ -930,7 +1081,6 @@ export function UnlockRevealStage({
             </Animated.View>
           ) : null}
 
-          {/* Beat 2 & 3 Revealed Artwork */}
           <Animated.View style={[StyleSheet.absoluteFill, styles.heroLayer, revealedHeroStyle]}>
             {renderRevealedHero ? (
               renderRevealedHero(revealed)
@@ -942,11 +1092,16 @@ export function UnlockRevealStage({
                 accessibilityLabel={title}
               />
             ) : null}
+
+            {/* Diagonal specular sheen sweep across hero stage */}
+            <View pointerEvents="none" style={styles.sheenMask}>
+              <Animated.View style={[styles.sheenBand, sheenStyle]} />
+            </View>
           </Animated.View>
         </View>
       </View>
 
-      {/* Beat 3: Staggered Editorial Reveal Copy & Personalized Thematic Action */}
+      {/* Act 3: Editorial Copy & Tactile Actions */}
       <View
         pointerEvents={revealed ? 'box-none' : 'none'}
         style={[styles.footerWrap, { paddingBottom: Math.max(insets.bottom, 22) }]}
@@ -966,22 +1121,29 @@ export function UnlockRevealStage({
             </Text>
             <Text style={[styles.description, { color: palette.revealMuted }]}>{description}</Text>
           </Animated.View>
+
+          {onReplay && !reducedMotion ? (
+            <Animated.View style={titleStyle}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onReplay}
+                style={({ pressed }) => [styles.replayBtn, pressed && controls.buttonPressed]}
+              >
+                <Ionicons name="refresh-outline" size={14} color={palette.revealMuted} accessible={false} />
+                <Text style={[styles.replayText, { color: palette.revealMuted }]}>{replayLabel}</Text>
+              </Pressable>
+            </Animated.View>
+          ) : null}
         </View>
 
         <Animated.View style={[styles.actions, actionsStyle]}>
-          <Pressable
-            accessibilityRole="button"
+          <PrimaryButton
+            label={primaryAction.label}
             onPress={primaryAction.onPress}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              { backgroundColor: palette.actionBg },
-              pressed && controls.buttonPressed,
-            ]}
-          >
-            <Text style={[styles.primaryLabel, { color: palette.actionText }]}>
-              {primaryAction.label}
-            </Text>
-          </Pressable>
+            backgroundColor={palette.actionBg}
+            textColor={palette.actionText}
+            isNight={isNight}
+          />
           {secondaryAction ? (
             <Pressable
               accessibilityRole="button"
@@ -1014,14 +1176,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'flex-start',
   },
-  closeButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   stageWrap: {
     flex: 1,
     alignItems: 'center',
@@ -1042,10 +1196,25 @@ const styles = StyleSheet.create({
     width: 236,
     height: 236,
   },
+  sheenMask: {
+    position: 'absolute',
+    width: 248,
+    height: 248,
+    borderRadius: 124,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheenBand: {
+    width: 68,
+    height: 320,
+    backgroundColor: 'rgba(255, 250, 240, 0.7)',
+    borderRadius: 34,
+  },
   footerWrap: {
     paddingHorizontal: 24,
     paddingTop: 8,
-    gap: 20,
+    gap: 18,
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
@@ -1085,22 +1254,23 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 330,
   },
-  actions: {
-    gap: 6,
-  },
-  primaryButton: {
-    minHeight: 54,
-    borderRadius: radii.full,
-    paddingHorizontal: 24,
+  replayBtn: {
+    minHeight: 32,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
   },
-  primaryLabel: {
-    fontSize: 16,
-    fontWeight: '600',
+  replayText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  actions: {
+    gap: 8,
   },
   secondaryButton: {
-    minHeight: 44,
+    minHeight: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },

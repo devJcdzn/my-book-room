@@ -14,7 +14,7 @@ import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-
 import { File, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer } from '@/src/components/three-gl';
-import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
 import { parseRoomModel } from '@/src/components/room/parse-room-model';
@@ -49,7 +49,7 @@ const MODEL_ASSETS = {
 type ModelKey = keyof typeof MODEL_ASSETS;
 type RoomBook = { id: string; status: string; currentPage?: number; coverColor: string; coverUrl?: string; artwork?: BookArtwork; totalPages?: number; title?: string; author?: string; publisher?: string };
 export type RoomHit = { pieceId: string; category: RoomPiece['category']; bookId?: string };
-export type CozyRoom3DHandle = { celebrateReading: () => void; snapshot: (framing: Pick<Props, 'width' | 'height' | 'tile' | 'originY' | 'isLampOn'>, ambience?: SceneAmbience) => SkImage; hitTest: (x: number, y: number, width: number, height: number) => RoomHit | null };
+export type CozyRoom3DHandle = { orbit: () => void; celebrateReading: () => void; snapshot: (framing: Pick<Props, 'width' | 'height' | 'tile' | 'originY' | 'isLampOn'>, ambience?: SceneAmbience) => SkImage; hitTest: (x: number, y: number, width: number, height: number) => RoomHit | null };
 
 export type RoomModelCache = Map<number, Promise<THREE.Group>>;
 
@@ -65,7 +65,7 @@ type Props = {
   height: number;
   originY: number;
   tile: number;
-  rotation: number;
+  orbitAngle: React.RefObject<number>;
   isNight: boolean;
   isSunset: boolean;
   isLampOn: boolean;
@@ -440,7 +440,7 @@ function updateCamera(runtime: Runtime, props: Props) {
     camera.updateProjectionMatrix();
   }
 
-  const azimuth = Math.PI / 4 + props.rotation;
+  const azimuth = Math.PI / 4 + props.orbitAngle.current;
   const cos = Math.cos(azimuth);
   const sin = Math.sin(azimuth);
   const elevation = Math.PI / 6;
@@ -449,7 +449,7 @@ function updateCamera(runtime: Runtime, props: Props) {
   const radius = 24 * Math.cos(elevation);
   camera.position.set(radius * cos, 12, radius * sin).add(cameraTarget);
   camera.lookAt(cameraTarget);
-  runtime.cameraRotation = props.rotation;
+  runtime.cameraRotation = props.orbitAngle.current;
 }
 
 function setupShell(runtime: Runtime, props: Props) {
@@ -1024,6 +1024,12 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
   }, [photoKey]);
 
   useImperativeHandle(ref, () => ({
+    orbit() {
+      const current = runtime.current;
+      if (!current || current.cameraRotation === undefined || current.cameraRotation === latest.current.orbitAngle.current) return;
+      updateCamera(current, latest.current);
+      current.render('orbit');
+    },
     snapshot(framing, ambience) {
       const scene = runtime.current;
       if (!scene) throw new Error('A cena 3D ainda não está pronta.');
@@ -1034,7 +1040,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       setSRGBEncoding(target.texture);
       const pixels = new Uint8Array(size * size * 4);
       try {
-        updateScene(scene, { ...latest.current, ...framing, rotation: 0,
+        updateScene(scene, { ...latest.current, ...framing, orbitAngle: { current: 0 },
           isNight: ambience ? ambience === 'night' : latest.current.isNight,
           isSunset: ambience ? ambience === 'sunset' : latest.current.isSunset }, false);
         scene.renderer.setRenderTarget(target);
@@ -1193,14 +1199,6 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       latest.current.onError();
     }
   }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.referenceBookId, props.timerBookId, props.width, props.height, props.originY, props.tile, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
-
-  // Submit the camera before paint, alongside the Skia garden and sprites.
-  useLayoutEffect(() => {
-    const current = runtime.current;
-    if (!loaded || !current || current.cameraRotation === props.rotation) return;
-    updateCamera(current, latest.current);
-    current.render('orbit');
-  }, [loaded, props.rotation]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {

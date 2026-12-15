@@ -1,19 +1,9 @@
+import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  Canvas,
-  Circle,
-  Group,
-  Path,
-  RadialGradient,
-  Rect,
-  Skia,
-  vec,
-} from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { Image, type ImageSource } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -22,33 +12,32 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import Animated, {
-  Easing,
-  ReduceMotion,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ShelfProp } from '@/src/components/books/shelf-props';
 import {
+  DialogInlineError,
+  ExLibrisPosterBackdrop,
+  safeRgba,
+  TactileCloseButton,
+  useDialogCardEntrance,
+} from '@/src/components/celebrations/event-dialog-chrome';
+import {
   getCelebrationWorld,
   resolveWorldTone,
-  type WorldTone,
 } from '@/src/components/celebrations/theme-worlds';
 import { UnlockRevealStage } from '@/src/components/celebrations/unlock-reveal-stage';
+import { PrimaryButton } from '@/src/components/primary-button';
 import { DECOR_PREVIEWS } from '@/src/components/room/room-decor-assets';
 import { STICKER_ASSETS } from '@/src/components/sticker-assets';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { TransitionModal } from '@/src/components/transition-modal';
-import { colors, controls, darkTheme, radii, typography } from '@/src/theme';
+import type { ShelfPropId } from '@/src/library-palette';
+import { controls, typography } from '@/src/theme';
 import { decorModel } from '@/src/types/room-decor';
-import { hexToRgba } from '@/src/utils/book-details-palette';
 import { CHRISTMAS_STICKERS } from '@/src/utils/christmas-rewards';
 import { STICKER_PACKS } from '@/src/utils/sticker-rewards';
-import type { ShelfPropId } from '@/src/library-palette';
 
 export type SpecialEventRewardItem =
   | { kind: 'decoration'; id: string; label?: string }
@@ -145,129 +134,26 @@ export const SPECIAL_EVENT_PRESETS: Record<'natal-2026' | 'edicao-especial', Spe
   },
 };
 
-const HEADER_HEIGHT = 158;
-const HEADER_RAYS = 12;
-
-function parseHex(hex: string): [number, number, number] | null {
-  const clean = hex.trim();
-  if (!/^#[\da-f]{6}$/i.test(clean)) return null;
-  return [
-    parseInt(clean.slice(1, 3), 16),
-    parseInt(clean.slice(3, 5), 16),
-    parseInt(clean.slice(5, 7), 16),
-  ];
-}
-
-function mixHex(a: string, b: string, t: number): string {
-  const rgbA = parseHex(a);
-  const rgbB = parseHex(b);
-  if (!rgbA || !rgbB) return a;
-  const clamped = Math.max(0, Math.min(1, t));
-  const toHex = (v: number) => Math.round(v).toString(16).padStart(2, '0');
-  const r = rgbA[0] + (rgbB[0] - rgbA[0]) * clamped;
-  const g = rgbA[1] + (rgbB[1] - rgbA[1]) * clamped;
-  const bl = rgbA[2] + (rgbB[2] - rgbA[2]) * clamped;
-  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
-}
-
-function safeRgba(color: string, alpha: number, fallback: string) {
-  return /^#[\da-f]{6}$/i.test(color) ? hexToRgba(color, alpha) : fallback;
-}
-
-function buildHeaderSunburst(radius: number) {
-  const path = Skia.Path.Make();
-  const wedge = (Math.PI * 2) / (HEADER_RAYS * 2);
-  for (let i = 0; i < HEADER_RAYS; i++) {
-    const start = i * wedge * 2 - Math.PI / 2;
-    const end = start + wedge;
-    path.moveTo(0, 0);
-    path.lineTo(Math.cos(start) * radius, Math.sin(start) * radius);
-    path.lineTo(Math.cos(end) * radius, Math.sin(end) * radius);
-    path.close();
-  }
-  return path;
-}
-
-function buildTinyGlint(size: number) {
-  const path = Skia.Path.Make();
-  const inner = size * 0.26;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i * Math.PI) / 4 - Math.PI / 2;
-    const r = i % 2 === 0 ? size : inner;
-    const x = Math.cos(angle) * r;
-    const y = Math.sin(angle) * r;
-    if (i === 0) path.moveTo(x, y);
-    else path.lineTo(x, y);
-  }
-  path.close();
-  return path;
-}
-
-function EventHeaderBackdrop({
-  width,
-  height,
-  tone,
-  night,
-}: {
-  width: number;
-  height: number;
-  tone: WorldTone;
-  night: boolean;
-}) {
-  const sunburst = useMemo(
-    () => buildHeaderSunburst(Math.max(width, height) * 1.1),
-    [height, width],
-  );
-  const glintLg = useMemo(() => buildTinyGlint(6), []);
-  const glintSm = useMemo(() => buildTinyGlint(4), []);
-
-  const baseAccent = parseHex(tone.accent) ? tone.accent : '#536149';
-  const secondary = parseHex(tone.secondaryAccent) ? tone.secondaryAccent : '#C4923E';
-  const deepBg = mixHex(baseAccent, '#17120F', night ? 0.68 : 0.56);
-  const glowColor = safeRgba(mixHex(secondary, '#FBE2A4', 0.5), 0.30, 'rgba(245, 210, 140, 0.3)');
-  const rayColor = mixHex(secondary, '#F7D994', 0.45);
-  const glintColor = mixHex(secondary, '#FAF0D6', 0.65);
-  const centerX = width * 0.5;
-  const centerY = height * 1.08;
-
-  return (
-    <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Rect x={0} y={0} width={width} height={height} color={deepBg} />
-      <Circle c={vec(centerX, centerY)} r={Math.max(width * 0.65, 220)}>
-        <RadialGradient
-          c={vec(centerX, centerY)}
-          r={Math.max(width * 0.65, 220)}
-          colors={[glowColor, 'rgba(0,0,0,0)']}
-          positions={[0, 1]}
-        />
-      </Circle>
-      <Group transform={[{ translateX: centerX }, { translateY: centerY }]} opacity={0.14}>
-        <Path path={sunburst} color={rayColor} />
-      </Group>
-      <Group transform={[{ translateX: width - 54 }, { translateY: 66 }]} opacity={0.44}>
-        <Path path={glintLg} color={glintColor} />
-      </Group>
-      <Group transform={[{ translateX: width - 82 }, { translateY: 44 }]} opacity={0.30}>
-        <Path path={glintSm} color={glintColor} />
-      </Group>
-    </Canvas>
-  );
-}
-
 function EventItemPreview({
   item,
   accent,
-  softBg,
+  selectionBg,
+  border,
+  isNight,
+  solo,
 }: {
   item: SpecialEventRewardItem;
   accent: string;
-  softBg: string;
+  selectionBg: string;
+  border: string;
+  isNight: boolean;
+  solo?: boolean;
 }) {
+  const imageStyle = solo ? styles.itemImageSolo : styles.itemImage;
+
   if (item.kind === 'decoration') {
     const src = DECOR_PREVIEWS[item.id];
-    return src ? (
-      <Image source={src} contentFit="contain" style={styles.itemImage} accessible={false} />
-    ) : null;
+    return src ? <Image source={src} contentFit="contain" style={imageStyle} accessible={false} /> : null;
   }
   if (item.kind === 'sticker_pack') {
     const pack = STICKER_PACKS.find((p) => p.id === item.id);
@@ -282,10 +168,7 @@ function EventItemPreview({
               key={s.id}
               source={src}
               contentFit="contain"
-              style={[
-                styles.stickerImg,
-                idx === 1 && styles.stickerCenter,
-              ]}
+              style={[styles.stickerImg, idx === 1 && styles.stickerCenter]}
               accessible={false}
             />
           );
@@ -304,10 +187,7 @@ function EventItemPreview({
               key={id}
               source={src}
               contentFit="contain"
-              style={[
-                styles.stickerImg,
-                idx === 1 && styles.stickerCenter,
-              ]}
+              style={[styles.stickerImg, idx === 1 && styles.stickerCenter]}
               accessible={false}
             />
           );
@@ -324,14 +204,18 @@ function EventItemPreview({
   }
   if (item.kind === 'choice_bonus') {
     return (
-      <View style={[styles.bonusCircle, { backgroundColor: softBg }]}>
-        <Ionicons name="ticket-outline" size={26} color={accent} accessible={false} />
+      <View
+        style={[
+          styles.bonusSquircle,
+          { backgroundColor: selectionBg },
+          tactileReliefStyle(isNight, { borderColor: border, compact: true }),
+        ]}
+      >
+        <Ionicons name="ticket-outline" size={24} color={accent} accessible={false} />
       </View>
     );
   }
-  return (
-    <Image source={item.image} contentFit="contain" style={styles.itemImage} accessible={false} />
-  );
+  return <Image source={item.image} contentFit="contain" style={imageStyle} accessible={false} />;
 }
 
 function resolveItemLabel(item: SpecialEventRewardItem): string {
@@ -348,7 +232,7 @@ function resolveItemLabel(item: SpecialEventRewardItem): string {
 export function SpecialEventModal({
   visible,
   event,
-  isNight,
+  isNight: nightProp,
   claimed = false,
   busy = false,
   error,
@@ -367,18 +251,24 @@ export function SpecialEventModal({
   onRevealPrimary?: () => void;
   onClose: () => void;
 }) {
+  const { colors, darkTheme, isNight: appNight } = useAppTheme();
+  const isNight = nightProp ?? appNight;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = Boolean(useReducedMotion());
 
-  const [headerWidth, setHeaderWidth] = useState(() => Math.min(windowWidth - 32, 396));
+  const [headerSize, setHeaderSize] = useState(() => ({
+    width: Math.min(windowWidth - 32, 404),
+    height: 176,
+  }));
   const [revealingEvent, setRevealingEvent] = useState<SpecialEventConfig>();
   const pendingRevealRef = useRef<SpecialEventConfig | undefined>(undefined);
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const cardScale = useSharedValue(reducedMotion ? 1 : 0.92);
-  const cardOpacity = useSharedValue(reducedMotion ? 1 : 0);
-
   const dialogVisible = Boolean(visible && event);
+  const { cardAnimatedStyle, backdropAnimatedStyle } = useDialogCardEntrance(
+    dialogVisible,
+    reducedMotion,
+  );
 
   const tone = useMemo(
     () => resolveWorldTone(getCelebrationWorld(event?.worldId ?? 'teahouse'), isNight),
@@ -413,40 +303,16 @@ export function SpecialEventModal({
     return () => cancelAnimationFrame(frame);
   }, [dialogVisible, flushPendingReveal]);
 
-  useEffect(() => {
-    if (!dialogVisible) return;
-    if (reducedMotion) {
-      cardScale.set(1);
-      cardOpacity.set(1);
-      return;
-    }
-    cardScale.set(0.92);
-    cardOpacity.set(0);
-    cardOpacity.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }));
-    cardScale.set(
-      withSpring(1, {
-        damping: 16,
-        stiffness: 220,
-        mass: 0.78,
-        reduceMotion: ReduceMotion.System,
-      }),
-    );
-  }, [cardOpacity, cardScale, dialogVisible, reducedMotion]);
-
-  const cardAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: cardOpacity.get(),
-    transform: [
-      { scale: cardScale.get() },
-      { translateY: (1 - cardOpacity.get()) * 16 },
-    ],
-  }));
-
   const surface = isNight ? darkTheme.surface : colors.paper;
   const softFill = isNight ? darkTheme.surfaceElevated : colors.softFill;
   const border = isNight ? darkTheme.border : colors.line;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const dangerColor = isNight ? darkTheme.danger : colors.danger;
+  const glowColor = safeRgba(
+    tone.secondaryAccent || tone.accent,
+    isNight ? 0.16 : 0.13,
+    tone.glow,
+  );
 
   const handlePrimaryPress = async () => {
     if (!event || busy) return;
@@ -465,6 +331,9 @@ export function SpecialEventModal({
     }
   };
 
+  const itemCount = event?.items.length ?? 0;
+  const gridMode = itemCount === 1 ? 'solo' : itemCount === 2 ? 'pair' : itemCount === 3 ? 'trio' : 'many';
+
   return (
     <>
       <TransitionModal
@@ -476,7 +345,7 @@ export function SpecialEventModal({
         onDismiss={flushPendingReveal}
         statusBarTranslucent
       >
-        <View style={styles.overlay} accessibilityViewIsModal>
+        <Animated.View style={[styles.overlay, backdropAnimatedStyle]} accessibilityViewIsModal>
           <Pressable
             accessible={false}
             onPress={() => {
@@ -489,41 +358,45 @@ export function SpecialEventModal({
             <Animated.View
               style={[
                 styles.dialogCard,
+                tactileReliefStyle(isNight, { borderColor: border, flatShadow: true }),
                 {
                   backgroundColor: surface,
-                  borderColor: border,
                   maxHeight: windowHeight * 0.88,
                 },
                 cardAnimatedStyle,
               ]}
             >
-              {/* Bespoke Skia Poster Header (aligned with MilestoneRewardModal) */}
+              {/* Reactive Ex-Libris Skia Poster Header (never clips multi-line titles) */}
               <View
                 style={styles.posterHeader}
                 onLayout={(e) => {
                   const nextW = Math.round(e.nativeEvent.layout.width);
-                  if (nextW > 0 && nextW !== headerWidth) setHeaderWidth(nextW);
+                  const nextH = Math.round(e.nativeEvent.layout.height);
+                  if (
+                    nextW > 0 &&
+                    nextH > 0 &&
+                    (nextW !== headerSize.width || nextH !== headerSize.height)
+                  ) {
+                    setHeaderSize({ width: nextW, height: nextH });
+                  }
                 }}
               >
-                <EventHeaderBackdrop
-                  width={headerWidth}
-                  height={HEADER_HEIGHT}
+                <ExLibrisPosterBackdrop
+                  width={headerSize.width}
+                  height={headerSize.height}
                   tone={tone}
-                  night={isNight}
+                  isNight={isNight}
+                  reducedMotion={reducedMotion}
                 />
 
                 <View style={styles.headerTopRow}>
                   <Text style={styles.stampText}>{event.eyebrow.toUpperCase()}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Fechar"
+                  <TactileCloseButton
+                    variant="poster"
+                    isNight={isNight}
                     disabled={busy}
-                    hitSlop={10}
                     onPress={onClose}
-                    style={({ pressed }) => [styles.closeBtn, pressed && controls.buttonPressed]}
-                  >
-                    <Ionicons name="close" size={18} color="#FAF3E7" accessible={false} />
-                  </Pressable>
+                  />
                 </View>
 
                 <View style={styles.headerCopy}>
@@ -539,17 +412,58 @@ export function SpecialEventModal({
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.dialogBody}
               >
-                {/* Open bare-artwork reward showcase */}
-                <View style={styles.itemsRow}>
+                {/* Adaptive Tactile Pedestal Showcase */}
+                <View style={[styles.itemsGrid, gridMode === 'trio' && styles.itemsTrio]}>
                   {event.items.map((item, idx) => (
-                    <View key={`${event.id}-item-${idx}`} style={styles.itemSlot}>
-                      <View style={styles.itemArtWrap}>
-                        <EventItemPreview item={item} accent={tone.accent} softBg={softFill} />
+                    <TactileCard
+                      key={`${event.id}-item-${idx}`}
+                      compact
+                      isNight={isNight}
+                      radius={18}
+                      backgroundColor={softFill}
+                      borderColor={border}
+                      style={[
+                        styles.itemCard,
+                        gridMode === 'solo' && styles.itemCardSolo,
+                        gridMode === 'pair' && styles.itemCardPair,
+                        gridMode === 'trio' && styles.itemCardTrio,
+                        gridMode === 'many' && styles.itemCardMany,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.itemArtWrap,
+                          gridMode === 'solo' && styles.itemArtWrapSolo,
+                        ]}
+                      >
+                        <View
+                          pointerEvents="none"
+                          style={[
+                            styles.itemHalo,
+                            gridMode === 'solo' && styles.itemHaloSolo,
+                            { backgroundColor: glowColor },
+                          ]}
+                        />
+                        <EventItemPreview
+                          item={item}
+                          accent={tone.accent}
+                          selectionBg={tone.selectionBg}
+                          border={border}
+                          isNight={isNight}
+                          solo={gridMode === 'solo'}
+                        />
                       </View>
-                      <Text numberOfLines={2} style={[styles.itemLabel, { color: ink }]}>
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          styles.itemLabel,
+                          gridMode === 'solo' && styles.itemLabelSolo,
+                          { color: ink },
+                        ]}
+                      >
                         {resolveItemLabel(item)}
                       </Text>
-                    </View>
+                    </TactileCard>
                   ))}
                 </View>
 
@@ -557,37 +471,22 @@ export function SpecialEventModal({
                   <Text style={[styles.note, { color: muted }]}>{event.note}</Text>
                 ) : null}
 
-                {error ? (
-                  <Text accessibilityRole="alert" style={[styles.errorText, { color: dangerColor }]}>
-                    {error}
-                  </Text>
-                ) : null}
+                {error ? <DialogInlineError message={error} isNight={isNight} /> : null}
 
                 <View style={styles.dialogFooter}>
-                  <Pressable
-                    accessibilityRole="button"
+                  <PrimaryButton
+                    label={
+                      claimed
+                        ? (event.claimedLabel ?? 'Continuar')
+                        : (event.claimLabel ?? 'Resgatar presente')
+                    }
+                    loading={busy}
                     disabled={busy}
+                    backgroundColor={tone.actionBg}
+                    textColor={tone.actionText}
+                    isNight={isNight}
                     onPress={() => void handlePrimaryPress()}
-                    style={({ pressed }) => [
-                      styles.confirmButton,
-                      { backgroundColor: tone.actionBg },
-                      busy && controls.buttonDisabled,
-                      pressed && !busy && controls.buttonPressed,
-                    ]}
-                  >
-                    {busy ? (
-                      <ActivityIndicator color={tone.actionText} />
-                    ) : (
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.confirmLabel, { color: tone.actionText }]}
-                      >
-                        {claimed
-                          ? (event.claimedLabel ?? 'Continuar')
-                          : (event.claimLabel ?? 'Resgatar presente')}
-                      </Text>
-                    )}
-                  </Pressable>
+                  />
 
                   {!claimed ? (
                     <Pressable
@@ -605,7 +504,7 @@ export function SpecialEventModal({
               </ScrollView>
             </Animated.View>
           ) : null}
-        </View>
+        </Animated.View>
       </TransitionModal>
 
       {/* Unified 60fps Reveal Animation right after claiming */}
@@ -656,19 +555,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 24,
-    backgroundColor: 'rgba(18, 15, 13, 0.64)',
+    backgroundColor: 'rgba(18, 15, 13, 0.62)',
   },
   dialogCard: {
     width: '100%',
     maxWidth: 404,
-    borderRadius: 30,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    boxShadow: '0px 22px 48px rgba(0, 0, 0, 0.34)',
+    borderRadius: 28,
+    boxShadow: '0px 24px 54px rgba(0, 0, 0, 0.34)',
   },
   posterHeader: {
-    minHeight: HEADER_HEIGHT,
+    minHeight: 168,
     paddingHorizontal: 22,
     paddingTop: 18,
     paddingBottom: 20,
@@ -680,23 +576,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
   stampText: {
+    flex: 1,
     color: '#EAD5A2',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.1,
   },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(250, 243, 231, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headerCopy: {
-    gap: 5,
+    gap: 6,
   },
   headerTitle: {
     fontFamily: typography.editorial,
@@ -707,35 +597,73 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: 14,
     lineHeight: 20,
-    color: 'rgba(250, 243, 231, 0.84)',
+    color: 'rgba(250, 243, 231, 0.86)',
   },
   dialogBody: {
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 20,
-    gap: 16,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 18,
+    gap: 14,
   },
-  itemsRow: {
+  itemsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-evenly',
-    gap: 12,
+    gap: 10,
   },
-  itemSlot: {
-    width: '30%',
-    minWidth: 96,
+  itemsTrio: {
+    flexWrap: 'nowrap',
+  },
+  itemCard: {
+    paddingHorizontal: 10,
+    paddingTop: 12,
+    paddingBottom: 12,
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
+  itemCardSolo: {
+    width: '100%',
+    paddingVertical: 16,
+    gap: 10,
+  },
+  itemCardPair: {
+    flex: 1,
+  },
+  itemCardTrio: {
+    flex: 1,
+    minWidth: 0,
+  },
+  itemCardMany: {
+    width: '48%',
+    flexGrow: 1,
+  },
   itemArtWrap: {
-    height: 76,
+    height: 68,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  itemArtWrapSolo: {
+    height: 92,
+  },
+  itemHalo: {
+    position: 'absolute',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+  },
+  itemHaloSolo: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+  },
   itemImage: {
-    width: 74,
-    height: 74,
+    width: 64,
+    height: 64,
+  },
+  itemImageSolo: {
+    width: 88,
+    height: 88,
   },
   stickerCluster: {
     flexDirection: 'row',
@@ -743,31 +671,35 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stickerImg: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
     marginHorizontal: -8,
   },
   stickerCenter: {
-    width: 50,
-    height: 50,
+    width: 46,
+    height: 46,
     zIndex: 2,
     transform: [{ translateY: -3 }],
   },
   propWrap: {
-    transform: [{ scale: 0.9 }],
+    transform: [{ scale: 0.85 }],
   },
-  bonusCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  bonusSquircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   itemLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
     lineHeight: 16,
     textAlign: 'center',
+  },
+  itemLabelSolo: {
+    fontSize: 14,
+    lineHeight: 19,
   },
   note: {
     fontSize: 13,
@@ -775,25 +707,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 6,
   },
-  errorText: {
-    fontSize: 13,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
   dialogFooter: {
     marginTop: 2,
     gap: 6,
-  },
-  confirmButton: {
-    minHeight: 52,
-    borderRadius: radii.full,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmLabel: {
-    fontSize: 15.5,
-    fontWeight: '600',
   },
   laterButton: {
     minHeight: 42,

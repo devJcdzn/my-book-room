@@ -12,6 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppDialog } from '@/src/components/app-dialog';
 import { BookCelebrationStage } from '@/src/components/celebrations/book-celebration-stage';
 import { CompletionShareSheet } from '@/src/components/completion-share-sheet';
+import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { extractDominantCoverColor } from '@/src/services/cover-color';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -77,7 +79,7 @@ export default function BookRewardScreen() {
       if (process.env.EXPO_OS === 'ios') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
-    }, reducedMotion ? 0 : 950);
+    }, reducedMotion ? 0 : 850);
     return () => clearTimeout(haptic);
   }, [book?.id, book?.status, playCount, reducedMotion]);
 
@@ -104,11 +106,12 @@ export default function BookRewardScreen() {
               onPress={() => setSharing(true)}
               style={({ pressed }) => [
                 styles.iconAction,
-                { backgroundColor: palette.stageSurface, borderColor: palette.stageBorder },
+                { backgroundColor: palette.stageSurface },
+                tactileReliefStyle(isNight, { borderColor: palette.stageBorder, compact: true }),
                 pressed && styles.pressed,
               ]}
             >
-              <Ionicons name="share-outline" size={20} color={palette.ink} />
+              <Ionicons name="share-outline" size={19} color={palette.ink} />
             </Pressable>
           ) : null}
           <Pressable
@@ -117,11 +120,12 @@ export default function BookRewardScreen() {
             onPress={() => router.back()}
             style={({ pressed }) => [
               styles.iconAction,
-              { backgroundColor: palette.stageSurface, borderColor: palette.stageBorder },
+              { backgroundColor: palette.stageSurface },
+              tactileReliefStyle(isNight, { borderColor: palette.stageBorder, compact: true }),
               pressed && styles.pressed,
             ]}
           >
-            <Ionicons name="close" size={21} color={palette.ink} />
+            <Ionicons name="close" size={20} color={palette.ink} />
           </Pressable>
         </View>
 
@@ -144,7 +148,7 @@ export default function BookRewardScreen() {
             ) : null}
 
             <Animated.View
-              entering={reducedMotion ? undefined : FadeIn.delay(620).duration(380)}
+              entering={reducedMotion ? undefined : FadeIn.delay(560).duration(380)}
               style={styles.copy}
             >
               <Text
@@ -184,29 +188,45 @@ export default function BookRewardScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Ver suas escolhas. Você ganhou 1 escolha livre para seu cantinho"
                 onPress={() => router.push('/sticker-rewards')}
-                style={({ pressed }) => [
-                  styles.rewardCard,
-                  { backgroundColor: palette.stageSurface, borderColor: palette.stageBorder },
-                  pressed && styles.pressed,
-                ]}
+                style={({ pressed }) => [styles.rewardWrap, pressed && styles.pressed]}
               >
-                <View style={[styles.rewardIconWell, { backgroundColor: palette.selectionBg }]}>
-                  <Ionicons name="gift-outline" size={20} color={palette.accent} accessible={false} />
-                </View>
-                <View style={styles.rewardCopy}>
-                  <Text style={[styles.rewardTitle, { color: palette.ink }]}>
-                    +1 escolha para seu cantinho
-                  </Text>
-                  <Text style={[styles.rewardSubtitle, { color: palette.muted }]}>
-                    Use em qualquer peça 3D da sala ou pacote de stickers
-                  </Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={18}
-                  color={palette.muted}
-                  accessible={false}
-                />
+                <TactileCard
+                  compact
+                  isNight={isNight}
+                  radius={20}
+                  backgroundColor={palette.stageSurface}
+                  borderColor={palette.stageBorder}
+                  style={styles.rewardCard}
+                >
+                  <View
+                    style={[
+                      styles.rewardIconWell,
+                      { backgroundColor: palette.selectionBg },
+                      tactileReliefStyle(isNight, { borderColor: palette.stageBorder, compact: true }),
+                    ]}
+                  >
+                    <Ionicons
+                      name="gift-outline"
+                      size={19}
+                      color={palette.accent}
+                      accessible={false}
+                    />
+                  </View>
+                  <View style={styles.rewardCopy}>
+                    <Text style={[styles.rewardTitle, { color: palette.ink }]}>
+                      +1 escolha para seu cantinho
+                    </Text>
+                    <Text style={[styles.rewardSubtitle, { color: palette.muted }]}>
+                      Use em qualquer peça 3D da sala ou pacote de stickers
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={palette.muted}
+                    accessible={false}
+                  />
+                </TactileCard>
               </Pressable>
             </Animated.View>
           </>
@@ -224,22 +244,15 @@ export default function BookRewardScreen() {
             { backgroundColor: palette.stageBg, paddingBottom: Math.max(insets.bottom, 14) },
           ]}
         >
-          <Pressable
-            accessibilityRole="button"
+          <PrimaryButton
+            label="Personalizar pôster na sala"
+            backgroundColor={palette.actionBg}
+            textColor={palette.actionText}
+            isNight={isNight}
             onPress={() =>
               router.dismissTo({ pathname: '/', params: { posterBookId: book.id } })
             }
-            style={({ pressed }) => [
-              styles.action,
-              { backgroundColor: palette.actionBg },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="image-outline" size={19} color={palette.actionText} />
-            <Text style={[styles.actionLabel, { color: palette.actionText }]}>
-              Personalizar pôster na sala
-            </Text>
-          </Pressable>
+          />
 
           <Pressable
             accessibilityRole="button"
@@ -288,8 +301,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconAction: {
-    ...controls.iconButton,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   replay: {
     minHeight: 36,
@@ -297,7 +314,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: -12,
+    marginTop: -10,
   },
   replayText: {
     fontSize: 12,
@@ -339,22 +356,22 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '600',
   },
-  rewardCard: {
+  rewardWrap: {
     alignSelf: 'stretch',
+    marginTop: 6,
+  },
+  rewardCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    marginTop: 6,
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
   },
   rewardIconWell: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -383,16 +400,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 8,
     gap: 6,
-  },
-  action: {
-    ...controls.button,
-    flexDirection: 'row',
-    gap: 9,
-  },
-  actionLabel: {
-    ...controls.buttonText,
-    flexShrink: 1,
-    textAlign: 'center',
   },
   quietAction: {
     minHeight: 40,

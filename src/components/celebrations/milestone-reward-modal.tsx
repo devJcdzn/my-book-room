@@ -1,15 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  Canvas,
-  Circle,
-  Group,
-  Path,
-  RadialGradient,
-  Rect,
-  Skia,
-  vec,
-} from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
@@ -24,18 +14,22 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Animated, {
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
 import { DecorUnlock } from '@/src/components/celebrations/decor-unlock';
+import {
+  ExLibrisPosterBackdrop,
+  safeRgba,
+  TactileCloseButton,
+  useDialogCardEntrance,
+} from '@/src/components/celebrations/event-dialog-chrome';
 import { StickerPackUnlock } from '@/src/components/celebrations/sticker-pack-unlock';
 import {
   getCelebrationWorld,
@@ -45,14 +39,15 @@ import {
   type WorldTone,
 } from '@/src/components/celebrations/theme-worlds';
 import { UnlockRevealStage } from '@/src/components/celebrations/unlock-reveal-stage';
+import { PrimaryButton } from '@/src/components/primary-button';
 import { DECOR_PREVIEWS } from '@/src/components/room/room-decor-assets';
 import { STICKER_ASSETS } from '@/src/components/sticker-assets';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { trackEvent } from '@/src/services/analytics';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
 import { decorModel, type DecorModel } from '@/src/types/room-decor';
-import { hexToRgba } from '@/src/utils/book-details-palette';
 import {
   evaluateMilestones,
   isMilestoneOptionOwned,
@@ -78,13 +73,34 @@ export const useMilestonePrompt = create<{
   manualMilestoneId: undefined,
   previewMilestoneId: undefined,
   previewForceBonus: false,
-  openMilestone: (id) => set({ snoozed: false, manualMilestoneId: id, previewMilestoneId: undefined, previewForceBonus: false }),
+  openMilestone: (id) =>
+    set({
+      snoozed: false,
+      manualMilestoneId: id,
+      previewMilestoneId: undefined,
+      previewForceBonus: false,
+    }),
   openPreview: (id, forceBonus = false) => {
     if (!__DEV__) return;
-    set({ previewMilestoneId: id, previewForceBonus: forceBonus, manualMilestoneId: undefined });
+    set({
+      previewMilestoneId: id,
+      previewForceBonus: forceBonus,
+      manualMilestoneId: undefined,
+    });
   },
-  closeManual: () => set({ manualMilestoneId: undefined, previewMilestoneId: undefined, previewForceBonus: false }),
-  snooze: () => set({ snoozed: true, manualMilestoneId: undefined, previewMilestoneId: undefined, previewForceBonus: false }),
+  closeManual: () =>
+    set({
+      manualMilestoneId: undefined,
+      previewMilestoneId: undefined,
+      previewForceBonus: false,
+    }),
+  snooze: () =>
+    set({
+      snoozed: true,
+      manualMilestoneId: undefined,
+      previewMilestoneId: undefined,
+      previewForceBonus: false,
+    }),
 }));
 
 type CelebrationTarget =
@@ -92,36 +108,11 @@ type CelebrationTarget =
   | { kind: 'sticker_pack'; pack: StickerPack; eyebrow: string; preview?: boolean }
   | { kind: 'bonus_choice'; milestone: ReadingMilestone; preview?: boolean };
 
-const HEADER_HEIGHT = 158;
-const HEADER_RAYS = 12;
-
-function parseHex(hex: string): [number, number, number] | null {
-  const clean = hex.trim();
-  if (!/^#[\da-f]{6}$/i.test(clean)) return null;
-  return [
-    parseInt(clean.slice(1, 3), 16),
-    parseInt(clean.slice(3, 5), 16),
-    parseInt(clean.slice(5, 7), 16),
-  ];
-}
-
-function mixHex(a: string, b: string, t: number): string {
-  const rgbA = parseHex(a);
-  const rgbB = parseHex(b);
-  if (!rgbA || !rgbB) return a;
-  const clamped = Math.max(0, Math.min(1, t));
-  const toHex = (v: number) => Math.round(v).toString(16).padStart(2, '0');
-  const r = rgbA[0] + (rgbB[0] - rgbA[0]) * clamped;
-  const g = rgbA[1] + (rgbB[1] - rgbA[1]) * clamped;
-  const bl = rgbA[2] + (rgbB[2] - rgbA[2]) * clamped;
-  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
-}
-
-function safeRgba(color: string, alpha: number, fallback: string) {
-  return /^#[\da-f]{6}$/i.test(color) ? hexToRgba(color, alpha) : fallback;
-}
-
-function resolveOptionTone(option: MilestoneOption | undefined, milestoneId: MilestoneId, night: boolean): WorldTone {
+function resolveOptionTone(
+  option: MilestoneOption | undefined,
+  milestoneId: MilestoneId,
+  night: boolean,
+): WorldTone {
   if (option?.kind === 'decoration') {
     const model = decorModel(option.targetId);
     if (model) {
@@ -143,87 +134,6 @@ function resolveOptionTone(option: MilestoneOption | undefined, milestoneId: Mil
           ? 'mare-mitologica'
           : 'teahouse';
   return resolveWorldTone(getCelebrationWorld(fallbackWorldId), night);
-}
-
-function buildHeaderSunburst(radius: number) {
-  const path = Skia.Path.Make();
-  const wedge = (Math.PI * 2) / (HEADER_RAYS * 2);
-  for (let i = 0; i < HEADER_RAYS; i++) {
-    const start = i * wedge * 2 - Math.PI / 2;
-    const end = start + wedge;
-    path.moveTo(0, 0);
-    path.lineTo(Math.cos(start) * radius, Math.sin(start) * radius);
-    path.lineTo(Math.cos(end) * radius, Math.sin(end) * radius);
-    path.close();
-  }
-  return path;
-}
-
-function buildTinyStar(size: number) {
-  const path = Skia.Path.Make();
-  const inner = size * 0.34;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i * Math.PI) / 4 - Math.PI / 2;
-    const r = i % 2 === 0 ? size : inner;
-    const x = Math.cos(angle) * r;
-    const y = Math.sin(angle) * r;
-    if (i === 0) path.moveTo(x, y);
-    else path.lineTo(x, y);
-  }
-  path.close();
-  return path;
-}
-
-function ThematicDialogHeaderBackdrop({
-  width,
-  height,
-  tone,
-  night,
-}: {
-  width: number;
-  height: number;
-  tone: WorldTone;
-  night: boolean;
-}) {
-  const sunburst = useMemo(() => buildHeaderSunburst(Math.max(width, height) * 1.1), [height, width]);
-  const starLarge = useMemo(() => buildTinyStar(6.5), []);
-  const starSmall = useMemo(() => buildTinyStar(4.5), []);
-
-  const baseAccent = parseHex(tone.accent) ? tone.accent : '#536149';
-  const secondary = parseHex(tone.secondaryAccent) ? tone.secondaryAccent : '#C4923E';
-  const deepBg = mixHex(baseAccent, '#17120F', night ? 0.68 : 0.56);
-  const glowColor = safeRgba(mixHex(secondary, '#FBE2A4', 0.5), 0.32, 'rgba(245, 210, 140, 0.3)');
-  const rayColor = mixHex(secondary, '#F7D994', 0.45);
-  const starColor = mixHex(secondary, '#FAF0D6', 0.65);
-
-  const centerX = width * 0.5;
-  const centerY = height * 1.08;
-
-  return (
-    <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Rect x={0} y={0} width={width} height={height} color={deepBg} />
-      <Circle c={vec(centerX, centerY)} r={Math.max(width * 0.65, 220)}>
-        <RadialGradient
-          c={vec(centerX, centerY)}
-          r={Math.max(width * 0.65, 220)}
-          colors={[glowColor, 'rgba(0,0,0,0)']}
-          positions={[0, 1]}
-        />
-      </Circle>
-      <Group transform={[{ translateX: centerX }, { translateY: centerY }]} opacity={0.14}>
-        <Path path={sunburst} color={rayColor} />
-      </Group>
-      <Group transform={[{ translateX: width - 54 }, { translateY: 66 }]} opacity={0.48}>
-        <Path path={starLarge} color={starColor} />
-      </Group>
-      <Group transform={[{ translateX: width - 82 }, { translateY: 44 }]} opacity={0.32}>
-        <Path path={starSmall} color={starColor} />
-      </Group>
-      <Group transform={[{ translateX: 28 }, { translateY: height - 22 }]} opacity={0.28}>
-        <Path path={starSmall} color={starColor} />
-      </Group>
-    </Canvas>
-  );
 }
 
 function OptionPreview({
@@ -285,6 +195,115 @@ function OptionPreview({
   );
 }
 
+function MilestoneChoiceCard({
+  option,
+  owned,
+  selected,
+  optionTone,
+  softFill,
+  border,
+  ink,
+  muted,
+  night,
+  reducedMotion,
+  onSelect,
+}: {
+  option: MilestoneOption;
+  owned: boolean;
+  selected: boolean;
+  optionTone: WorldTone;
+  softFill: string;
+  border: string;
+  ink: string;
+  muted: string;
+  night: boolean;
+  reducedMotion: boolean;
+  onSelect: () => void;
+}) {
+  const scale = useSharedValue(selected ? 1.015 : 0.985);
+
+  useEffect(() => {
+    const target = owned ? 1 : selected ? 1.015 : 0.985;
+    if (reducedMotion) {
+      scale.set(1);
+      return;
+    }
+    scale.set(
+      withSpring(target, {
+        damping: 16,
+        stiffness: 240,
+        mass: 0.72,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [owned, reducedMotion, scale, selected]);
+
+  const cardMotion = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
+
+  const glowBg = safeRgba(
+    optionTone.secondaryAccent || optionTone.accent,
+    night ? 0.22 : 0.16,
+    optionTone.glow,
+  );
+
+  return (
+    <Animated.View style={[styles.choiceWrap, cardMotion]}>
+      <Pressable
+        accessibilityRole="radio"
+        accessibilityState={{ selected, disabled: owned }}
+        disabled={owned}
+        onPress={onSelect}
+        style={({ pressed }) => [
+          styles.choiceCard,
+          tactileReliefStyle(night, {
+            borderColor: selected ? optionTone.accent : border,
+            compact: true,
+          }),
+          {
+            backgroundColor: selected ? optionTone.selectionBg : softFill,
+            borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
+            opacity: owned ? 0.58 : 1,
+          },
+          selected && styles.choiceCardSelected,
+          pressed && !owned && styles.choiceCardPressed,
+        ]}
+      >
+        <View style={styles.choiceTopRow}>
+          {owned ? (
+            <View style={[styles.ownedPill, { borderColor: border }]}>
+              <Text style={[styles.ownedTag, { color: muted }]}>Já tem</Text>
+            </View>
+          ) : selected ? (
+            <View style={[styles.checkSquircle, { backgroundColor: optionTone.accent }]}>
+              <Ionicons
+                name="checkmark"
+                size={13}
+                color={night ? '#1A1613' : '#FAF5EE'}
+                accessible={false}
+              />
+            </View>
+          ) : (
+            <View style={[styles.emptySquircle, { borderColor: border }]} />
+          )}
+        </View>
+
+        <OptionPreview option={option} selected={selected} glowColor={glowBg} />
+
+        <View style={styles.choiceTextBlock}>
+          <Text numberOfLines={2} style={[styles.choiceTitle, { color: ink }]}>
+            {option.title}
+          </Text>
+          <Text numberOfLines={2} style={[styles.choiceSubtitle, { color: muted }]}>
+            {option.subtitle}
+          </Text>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export function PendingMilestoneBanner({ night }: { night: boolean }) {
   const { colors, darkTheme } = useAppTheme();
   const books = useLibraryStore((s) => s.books);
@@ -308,9 +327,11 @@ export function PendingMilestoneBanner({ night }: { night: boolean }) {
 
   if (!nextPending) return null;
 
-  const surface = night ? darkTheme.selection : colors.sageSoft;
+  const surface = night ? darkTheme.surface : colors.paper;
+  const border = night ? darkTheme.border : colors.line;
   const ink = night ? darkTheme.text : colors.ink;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
+  const badgeBg = night ? darkTheme.selection : colors.sageSoft;
 
   return (
     <Pressable
@@ -320,24 +341,37 @@ export function PendingMilestoneBanner({ night }: { night: boolean }) {
         if (Platform.OS === 'ios') void Haptics.selectionAsync();
         openMilestone(nextPending.id);
       }}
-      style={({ pressed }) => [
-        styles.banner,
-        { backgroundColor: surface },
-        pressed && controls.buttonPressed,
-      ]}
+      style={({ pressed }) => [styles.bannerWrap, pressed && styles.bannerPressed]}
     >
-      <Ionicons name="gift-outline" size={18} color={accent} accessible={false} />
-      <View style={styles.bannerCopy}>
-        <Text style={[styles.bannerTitle, { color: ink }]}>
-          {pending.length === 1
-            ? '1 recompensa pronta para escolher'
-            : `${pending.length} recompensas prontas para escolher`}
-        </Text>
-        <Text numberOfLines={1} style={[styles.bannerSub, { color: accent }]}>
-          {nextPending.title} · Toque para abrir
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={17} color={accent} accessible={false} />
+      <TactileCard
+        compact
+        isNight={night}
+        radius={18}
+        backgroundColor={surface}
+        borderColor={border}
+        style={styles.banner}
+      >
+        <View
+          style={[
+            styles.bannerBadge,
+            { backgroundColor: badgeBg },
+            tactileReliefStyle(night, { borderColor: border, compact: true }),
+          ]}
+        >
+          <Ionicons name="gift-outline" size={18} color={accent} accessible={false} />
+        </View>
+        <View style={styles.bannerCopy}>
+          <Text style={[styles.bannerTitle, { color: ink }]}>
+            {pending.length === 1
+              ? '1 recompensa pronta para escolher'
+              : `${pending.length} recompensas prontas para escolher`}
+          </Text>
+          <Text numberOfLines={1} style={[styles.bannerSub, { color: accent }]}>
+            {nextPending.title} · Toque para abrir
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={17} color={accent} accessible={false} />
+      </TactileCard>
     </Pressable>
   );
 }
@@ -346,7 +380,7 @@ export function MilestoneRewardModal() {
   const { colors, darkTheme, isNight: night } = useAppTheme();
   const pathname = usePathname();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = Boolean(useReducedMotion());
 
   const hydrated = useLibraryStore((s) => s._hasHydrated);
   const onboardingStatus = useLibraryStore((s) => s.onboardingStatus);
@@ -360,18 +394,25 @@ export function MilestoneRewardModal() {
   const claimedMilestones = useLibraryStore((s) => s.claimedMilestones);
   const claimMilestoneChoice = useLibraryStore((s) => s.claimMilestoneChoice);
 
-  const { snoozed, manualMilestoneId, previewMilestoneId, previewForceBonus, closeManual, snooze } = useMilestonePrompt();
+  const {
+    snoozed,
+    manualMilestoneId,
+    previewMilestoneId,
+    previewForceBonus,
+    closeManual,
+    snooze,
+  } = useMilestonePrompt();
   const isPreview = Boolean(__DEV__ && previewMilestoneId);
   const [selectedOptionId, setSelectedOptionId] = useState<string>();
   const [celebrating, setCelebrating] = useState<CelebrationTarget>();
-  const [headerWidth, setHeaderWidth] = useState(() => Math.min(windowWidth - 32, 396));
+  const [headerSize, setHeaderSize] = useState(() => ({
+    width: Math.min(windowWidth - 32, 404),
+    height: 176,
+  }));
 
   const pendingCelebrationRef = useRef<CelebrationTarget | undefined>(undefined);
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promptedRef = useRef<string | null>(null);
-
-  const cardScale = useSharedValue(reducedMotion ? 1 : 0.92);
-  const cardOpacity = useSharedValue(reducedMotion ? 1 : 0);
 
   const { nextPending } = useMemo(
     () =>
@@ -394,15 +435,22 @@ export function MilestoneRewardModal() {
     snoozed: snoozed || Boolean(celebrating),
   });
 
-  const activeMilestone: ReadingMilestone | undefined = isPreview && previewMilestoneId
-    ? MILESTONE_BY_ID[previewMilestoneId]
-    : manualMilestoneId
-      ? (!claimedMilestones[manualMilestoneId] ? MILESTONE_BY_ID[manualMilestoneId] : undefined)
-      : autoVisible
-        ? nextPending
-        : undefined;
+  const activeMilestone: ReadingMilestone | undefined =
+    isPreview && previewMilestoneId
+      ? MILESTONE_BY_ID[previewMilestoneId]
+      : manualMilestoneId
+        ? !claimedMilestones[manualMilestoneId]
+          ? MILESTONE_BY_ID[manualMilestoneId]
+          : undefined
+        : autoVisible
+          ? nextPending
+          : undefined;
 
   const dialogVisible = Boolean(activeMilestone);
+  const { cardAnimatedStyle, backdropAnimatedStyle } = useDialogCardEntrance(
+    dialogVisible,
+    reducedMotion,
+  );
 
   const flushPendingCelebration = useCallback(() => {
     const next = pendingCelebrationRef.current;
@@ -430,40 +478,13 @@ export function MilestoneRewardModal() {
     return () => cancelAnimationFrame(frame);
   }, [dialogVisible, flushPendingCelebration]);
 
-  // Entrance motion for the themed dialog card
-  useEffect(() => {
-    if (!dialogVisible) return;
-    if (reducedMotion) {
-      cardScale.set(1);
-      cardOpacity.set(1);
-      return;
-    }
-    cardScale.set(0.92);
-    cardOpacity.set(0);
-    cardOpacity.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }));
-    cardScale.set(
-      withSpring(1, {
-        damping: 16,
-        stiffness: 220,
-        mass: 0.78,
-        reduceMotion: ReduceMotion.System,
-      }),
-    );
-  }, [cardOpacity, cardScale, dialogVisible, reducedMotion]);
-
-  const cardAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: cardOpacity.get(),
-    transform: [
-      { scale: cardScale.get() },
-      { translateY: (1 - cardOpacity.get()) * 16 },
-    ],
-  }));
-
   const optionStates = useMemo(() => {
     if (!activeMilestone) return [];
     return activeMilestone.options.map((option) => ({
       option,
-      owned: isPreview ? Boolean(previewForceBonus) : isMilestoneOptionOwned(option, rewards, redemptions),
+      owned: isPreview
+        ? Boolean(previewForceBonus)
+        : isMilestoneOptionOwned(option, rewards, redemptions),
       tone: resolveOptionTone(option, activeMilestone.id, night),
     }));
   }, [activeMilestone, isPreview, night, previewForceBonus, redemptions, rewards]);
@@ -506,7 +527,11 @@ export function MilestoneRewardModal() {
 
     if (isPreview) {
       if (bothOwned) {
-        pendingCelebrationRef.current = { kind: 'bonus_choice', milestone: activeMilestone, preview: true };
+        pendingCelebrationRef.current = {
+          kind: 'bonus_choice',
+          milestone: activeMilestone,
+          preview: true,
+        };
       } else if (selectedEntry?.option.kind === 'decoration') {
         const model = decorModel(selectedEntry.option.targetId);
         if (model) {
@@ -566,7 +591,6 @@ export function MilestoneRewardModal() {
 
     setSelectedOptionId(undefined);
     closeManual();
-    // Safety net in case iOS skips onDismiss under reduced motion
     if (Platform.OS === 'ios') {
       fallbackTimerRef.current = setTimeout(flushPendingCelebration, 420);
     }
@@ -596,48 +620,56 @@ export function MilestoneRewardModal() {
         onDismiss={flushPendingCelebration}
         statusBarTranslucent
       >
-        <View style={styles.overlay} accessibilityViewIsModal>
-          <Pressable accessible={false} onPress={handleDismissDialog} style={StyleSheet.absoluteFill} />
+        <Animated.View style={[styles.overlay, backdropAnimatedStyle]} accessibilityViewIsModal>
+          <Pressable
+            accessible={false}
+            onPress={handleDismissDialog}
+            style={StyleSheet.absoluteFill}
+          />
 
           {activeMilestone ? (
             <Animated.View
               style={[
                 styles.dialogCard,
+                tactileReliefStyle(night, { borderColor: border, flatShadow: true }),
                 {
                   backgroundColor: surface,
-                  borderColor: border,
                   maxHeight: windowHeight * 0.88,
                 },
                 cardAnimatedStyle,
               ]}
             >
-              {/* Bespoke Skia Thematic Poster Header */}
+              {/* Reactive Ex-Libris Skia Poster Header */}
               <View
                 style={styles.posterHeader}
                 onLayout={(event) => {
                   const nextW = Math.round(event.nativeEvent.layout.width);
-                  if (nextW > 0 && nextW !== headerWidth) setHeaderWidth(nextW);
+                  const nextH = Math.round(event.nativeEvent.layout.height);
+                  if (
+                    nextW > 0 &&
+                    nextH > 0 &&
+                    (nextW !== headerSize.width || nextH !== headerSize.height)
+                  ) {
+                    setHeaderSize({ width: nextW, height: nextH });
+                  }
                 }}
               >
-                <ThematicDialogHeaderBackdrop
-                  width={headerWidth}
-                  height={HEADER_HEIGHT}
+                <ExLibrisPosterBackdrop
+                  width={headerSize.width}
+                  height={headerSize.height}
                   tone={activeTone}
-                  night={night}
+                  isNight={night}
+                  reducedMotion={reducedMotion}
                 />
 
                 <View style={styles.headerTopRow}>
                   <Text style={styles.stampText}>{activeMilestone.eyebrow.toUpperCase()}</Text>
-
-                  <Pressable
-                    accessibilityRole="button"
+                  <TactileCloseButton
+                    variant="poster"
+                    isNight={night}
                     accessibilityLabel="Escolher depois"
-                    hitSlop={10}
                     onPress={handleDismissDialog}
-                    style={({ pressed }) => [styles.closeBtn, pressed && controls.buttonPressed]}
-                  >
-                    <Ionicons name="close" size={18} color="#FAF3E7" accessible={false} />
-                  </Pressable>
+                  />
                 </View>
 
                 <View style={styles.headerCopy}>
@@ -648,29 +680,29 @@ export function MilestoneRewardModal() {
                 </View>
               </View>
 
-              {/* Generous Choice Stage */}
+              {/* Tactile Choice Stage */}
               <ScrollView
                 bounces={false}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.dialogBody}
               >
                 {bothOwned ? (
-                  <View
-                    style={[
-                      styles.bonusBox,
-                      {
-                        backgroundColor: softFill,
-                        borderColor: safeRgba(activeTone.accent, 0.35, border),
-                      },
-                    ]}
+                  <TactileCard
+                    compact
+                    isNight={night}
+                    radius={20}
+                    backgroundColor={softFill}
+                    borderColor={safeRgba(activeTone.accent, 0.38, border)}
+                    style={styles.bonusBox}
                   >
                     <View
                       style={[
-                        styles.bonusIconCircle,
+                        styles.bonusSquircle,
                         { backgroundColor: activeTone.selectionBg },
+                        tactileReliefStyle(night, { borderColor: border, compact: true }),
                       ]}
                     >
-                      <Ionicons name="gift-outline" size={26} color={activeTone.accent} accessible={false} />
+                      <Ionicons name="gift-outline" size={24} color={activeTone.accent} accessible={false} />
                     </View>
                     <Text style={[styles.bonusTitle, { color: ink }]}>
                       Você já tem estas duas peças
@@ -678,7 +710,7 @@ export function MilestoneRewardModal() {
                     <Text style={[styles.bonusCopy, { color: muted }]}>
                       Como reconhecimento por este marco, você ganha +1 escolha livre para resgatar qualquer objeto 3D ou pacote de stickers.
                     </Text>
-                  </View>
+                  </TactileCard>
                 ) : (
                   <>
                     <Text style={[styles.promptLead, { color: muted }]}>
@@ -686,74 +718,25 @@ export function MilestoneRewardModal() {
                     </Text>
 
                     <View style={styles.choiceGrid}>
-                      {optionStates.map(({ option, owned, tone: optionTone }) => {
-                        const selected = selectedEntry?.option.id === option.id;
-                        const glowBg = safeRgba(
-                          optionTone.secondaryAccent || optionTone.accent,
-                          night ? 0.2 : 0.16,
-                          optionTone.glow,
-                        );
-                        return (
-                          <Pressable
-                            key={option.id}
-                            accessibilityRole="radio"
-                            accessibilityState={{ selected, disabled: owned }}
-                            disabled={owned}
-                            onPress={() => {
-                              if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                              setSelectedOptionId(option.id);
-                            }}
-                            style={({ pressed }) => [
-                              styles.choiceCard,
-                              {
-                                backgroundColor: selected ? optionTone.selectionBg : softFill,
-                                borderColor: selected ? optionTone.accent : border,
-                                borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-                                opacity: owned ? 0.56 : 1,
-                              },
-                              selected && styles.choiceCardSelected,
-                              pressed && !owned && controls.buttonPressed,
-                            ]}
-                          >
-                            <View style={styles.choiceTopRow}>
-                              {owned ? (
-                                <Text style={[styles.ownedTag, { color: muted }]}>Já tem</Text>
-                              ) : selected ? (
-                                <View
-                                  style={[
-                                    styles.checkCircle,
-                                    { backgroundColor: optionTone.accent },
-                                  ]}
-                                >
-                                  <Ionicons
-                                    name="checkmark"
-                                    size={13}
-                                    color={night ? '#1A1613' : colors.paper}
-                                    accessible={false}
-                                  />
-                                </View>
-                              ) : (
-                                <View style={[styles.emptyCircle, { borderColor: border }]} />
-                              )}
-                            </View>
-
-                            <OptionPreview
-                              option={option}
-                              selected={selected}
-                              glowColor={glowBg}
-                            />
-
-                            <View style={styles.choiceTextBlock}>
-                              <Text numberOfLines={2} style={[styles.choiceTitle, { color: ink }]}>
-                                {option.title}
-                              </Text>
-                              <Text numberOfLines={2} style={[styles.choiceSubtitle, { color: muted }]}>
-                                {option.subtitle}
-                              </Text>
-                            </View>
-                          </Pressable>
-                        );
-                      })}
+                      {optionStates.map(({ option, owned, tone: optionTone }) => (
+                        <MilestoneChoiceCard
+                          key={option.id}
+                          option={option}
+                          owned={owned}
+                          selected={selectedEntry?.option.id === option.id}
+                          optionTone={optionTone}
+                          softFill={softFill}
+                          border={border}
+                          ink={ink}
+                          muted={muted}
+                          night={night}
+                          reducedMotion={reducedMotion}
+                          onSelect={() => {
+                            if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                            setSelectedOptionId(option.id);
+                          }}
+                        />
+                      ))}
                     </View>
 
                     <Text style={[styles.reassurance, { color: muted }]}>
@@ -762,24 +745,14 @@ export function MilestoneRewardModal() {
                   </>
                 )}
 
-                {/* Thematic Footer CTA */}
                 <View style={styles.dialogFooter}>
-                  <Pressable
-                    accessibilityRole="button"
+                  <PrimaryButton
+                    label={confirmLabel}
+                    backgroundColor={activeTone.actionBg}
+                    textColor={activeTone.actionText}
+                    isNight={night}
                     onPress={handleConfirm}
-                    style={({ pressed }) => [
-                      styles.confirmButton,
-                      { backgroundColor: activeTone.actionBg },
-                      pressed && controls.buttonPressed,
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.confirmLabel, { color: activeTone.actionText }]}
-                    >
-                      {confirmLabel}
-                    </Text>
-                  </Pressable>
+                  />
 
                   <Pressable
                     accessibilityRole="button"
@@ -794,7 +767,7 @@ export function MilestoneRewardModal() {
               </ScrollView>
             </Animated.View>
           ) : null}
-        </View>
+        </Animated.View>
       </TransitionModal>
 
       <DecorUnlock
@@ -854,14 +827,27 @@ export function MilestoneRewardModal() {
 }
 
 const styles = StyleSheet.create({
+  bannerWrap: {
+    marginBottom: 12,
+  },
+  bannerPressed: {
+    opacity: 0.92,
+    transform: [{ translateY: 1 }],
+  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: radii.large,
-    marginBottom: 12,
+  },
+  bannerBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bannerCopy: {
     flex: 1,
@@ -881,19 +867,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 24,
-    backgroundColor: 'rgba(18, 15, 13, 0.64)',
+    backgroundColor: 'rgba(18, 15, 13, 0.62)',
   },
   dialogCard: {
     width: '100%',
     maxWidth: 404,
-    borderRadius: 30,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    boxShadow: '0px 22px 48px rgba(0, 0, 0, 0.34)',
+    borderRadius: 28,
+    boxShadow: '0px 24px 54px rgba(0, 0, 0, 0.34)',
   },
   posterHeader: {
-    minHeight: HEADER_HEIGHT,
+    minHeight: 168,
     paddingHorizontal: 22,
     paddingTop: 18,
     paddingBottom: 20,
@@ -905,23 +888,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
   stampText: {
+    flex: 1,
     color: '#EAD5A2',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.1,
   },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(250, 243, 231, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headerCopy: {
-    gap: 5,
+    gap: 6,
   },
   headerTitle: {
     fontFamily: typography.editorial,
@@ -932,12 +909,12 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: 14,
     lineHeight: 20,
-    color: 'rgba(250, 243, 231, 0.84)',
+    color: 'rgba(250, 243, 231, 0.86)',
   },
   dialogBody: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 18,
-    paddingBottom: 20,
+    paddingBottom: 18,
     gap: 14,
   },
   promptLead: {
@@ -947,22 +924,28 @@ const styles = StyleSheet.create({
   },
   choiceGrid: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
+  },
+  choiceWrap: {
+    flex: 1,
   },
   choiceCard: {
     flex: 1,
-    minHeight: 232,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    paddingHorizontal: 12,
-    paddingTop: 12,
+    minHeight: 228,
+    borderRadius: 20,
+    paddingHorizontal: 11,
+    paddingTop: 11,
     paddingBottom: 14,
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
   choiceCardSelected: {
-    boxShadow: '0px 8px 20px rgba(0, 0, 0, 0.1)',
+    boxShadow: '0px 8px 20px rgba(0, 0, 0, 0.12)',
+  },
+  choiceCardPressed: {
+    opacity: 0.9,
+    transform: [{ translateY: 1 }],
   },
   choiceTopRow: {
     width: '100%',
@@ -971,56 +954,64 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     minHeight: 22,
   },
-  checkCircle: {
+  checkSquircle: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 8,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyCircle: {
+  emptySquircle: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 8,
+    borderCurve: 'continuous',
     borderWidth: 1.5,
   },
+  ownedPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   ownedTag: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
   },
   previewStage: {
     width: '100%',
-    height: 108,
+    height: 104,
     alignItems: 'center',
     justifyContent: 'center',
   },
   previewHalo: {
     position: 'absolute',
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
   },
   decorPreview: {
-    width: 104,
-    height: 104,
+    width: 100,
+    height: 100,
   },
   stickerPreviewCluster: {
-    height: 98,
+    height: 94,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
   stickerPreviewImg: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     marginHorizontal: -10,
   },
   stickerPreviewLeft: {
     transform: [{ rotate: '-10deg' }, { translateY: 6 }],
   },
   stickerPreviewCenter: {
-    width: 68,
-    height: 68,
+    width: 66,
+    height: 66,
     zIndex: 2,
     transform: [{ translateY: -4 }],
   },
@@ -1049,18 +1040,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   bonusBox: {
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 20,
     paddingVertical: 22,
     alignItems: 'center',
     gap: 10,
   },
-  bonusIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  bonusSquircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1078,17 +1067,6 @@ const styles = StyleSheet.create({
   dialogFooter: {
     marginTop: 4,
     gap: 6,
-  },
-  confirmButton: {
-    minHeight: 52,
-    borderRadius: radii.full,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmLabel: {
-    fontSize: 15.5,
-    fontWeight: '600',
   },
   laterButton: {
     minHeight: 42,

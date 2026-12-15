@@ -128,10 +128,25 @@ const plants = [
 
 type Transform = ReturnType<typeof gardenTransformAt>;
 type Props = {
-  width: number; height: number; phase: SceneAmbience; rotation: number;
+  width: number; height: number; phase: SceneAmbience; rotation?: SharedValue<number>;
   transform: Transform | SharedValue<Transform>;
   reduced?: boolean;
 };
+
+function GardenPlant({ plant, art, rotation, shade, sunset }: {
+  plant: number[]; art: SkPicture; rotation?: SharedValue<number>; shade: string; sunset: boolean;
+}) {
+  const [x, z, size] = plant;
+  const transform = useDerivedValue(() => {
+    const anchor = projectRoomPoint({ x, y: 0, z }, { width: 0, height: 0 }, 100,
+      { x: 0, y: 0, zoom: 1, rotation: rotation?.get() ?? 0 });
+    return [{ translateX: anchor.x }, { translateY: anchor.y }, { scale: size }];
+  });
+  return <Group transform={transform}>
+    <Oval x={-68} y={-12} width={sunset ? 210 : 140} height={30} color={shade} opacity={.34} />
+    <Picture picture={art} />
+  </Group>;
+}
 
 export const RoomGarden = memo(function RoomGarden({ width, height, phase, rotation, transform, reduced }: Props) {
   const art = useMemo(() => {
@@ -150,20 +165,18 @@ export const RoomGarden = memo(function RoomGarden({ width, height, phase, rotat
     grass.set(withTiming(palette.grass, timing));
     edge.set(withTiming(palette.edge, timing));
   }, [grass, edge, palette, reduced]);
+  const groundTransform = useDerivedValue(() => [
+    { scaleY: .5 }, { rotate: -(rotation?.get() ?? 0) }, { scaleY: 2 },
+  ]);
   const light = useDerivedValue(() => [grass.get(), edge.get()]);
   return <>
     <Fill><RadialGradient c={vec(width * .28, height * .43)} r={height * .7} colors={light} /></Fill>
     {art && <Group transform={transform}>
-      <Group transform={[{ scaleY: .5 }, { rotate: -rotation }, { scaleY: 2 }]}>
+      <Group transform={groundTransform}>
         <Picture picture={art.ground} />
       </Group>
-      {plants.map(([x, z, size], i) => {
-        const anchor = projectRoomPoint({ x, y: 0, z }, { width: 0, height: 0 }, 100, { x: 0, y: 0, zoom: 1, rotation });
-        return <Group key={i} transform={[{ translateX: anchor.x }, { translateY: anchor.y }, { scale: size }]}>
-          <Oval x={-68} y={-12} width={phase === 'sunset' ? 210 : 140} height={30} color={palette.shade} opacity={.34} />
-          <Picture picture={size >= 1 ? art.tree : art.bush} />
-        </Group>;
-      })}
+      {plants.map((plant, i) => <GardenPlant key={i} plant={plant} rotation={rotation}
+        art={plant[2] >= 1 ? art.tree : art.bush} shade={palette.shade} sunset={phase === 'sunset'} />)}
     </Group>}
     <Fill><LinearGradient start={vec(0, 0)} end={vec(0, height)}
       colors={['#0B1918C9', '#0B1918A8', '#0B191800', '#0B191800', '#0B191883']} positions={[0, .14, .29, .65, 1]} /></Fill>

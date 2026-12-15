@@ -9,7 +9,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { gardenTransformAt, nextOrbitAngle, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '../src/types/isometric-projection';
+import { gardenTransformAt, nextOrbitAngle, orbitOffset, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '../src/types/isometric-projection';
 import {
   PLANT_VARIANTS,
   roomPlantScale,
@@ -840,5 +840,22 @@ test('orbit converges to the final angle when touch events outpace rendering', (
     requested = nextOrbitAngle(target, requested, committed) ?? requested;
     assert.equal(requested, target);
     assert.equal(nextOrbitAngle(target, requested, requested), null);
+  }
+});
+
+test('upright Skia sprites follow the GL camera through orbit, translation and zoom', () => {
+  const viewport = { width: 393, height: 852, originY: 412 };
+  for (const zoom of [0.9, 1.1, 2, 4]) {
+    const camera = { x: 15, y: -20, zoom };
+    for (const position of [{ x: -2, y: 1.5, z: 2 }, { x: 1.4, y: 0.09, z: 2.7 }]) {
+      const base = projectRoomPoint(position, viewport, 60, camera);
+      for (let i = -73; i <= 73; i++) {
+        const rotation = i / 100;
+        const shift = orbitOffset(position.x, position.z, 60, rotation);
+        const target = projectRoomPoint(position, viewport, 60, { ...camera, rotation });
+        assert.ok(Math.abs(base.x + shift.x * zoom - target.x) < 1e-9);
+        assert.ok(Math.abs(base.y + shift.y * zoom - target.y) < 1e-9);
+      }
+    }
   }
 });

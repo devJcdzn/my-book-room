@@ -6,15 +6,23 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DecorUnlock } from '@/src/components/celebrations/decor-unlock';
+import { useMilestonePrompt } from '@/src/components/celebrations/milestone-reward-modal';
 import { PlusUnlock } from '@/src/components/celebrations/plus-unlock';
+import {
+  SPECIAL_EVENT_PRESETS,
+  SpecialEventModal,
+  type SpecialEventConfig,
+} from '@/src/components/celebrations/special-event-modal';
 import { StickerPackUnlock } from '@/src/components/celebrations/sticker-pack-unlock';
 import { CollectionUnlock } from '@/src/components/room/collection-unlock';
 import { ScreenHeader } from '@/src/components/screen-header';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { PAID_COLLECTIONS, type PaidCollection } from '@/src/services/collection-access';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
 import { DECOR_MODELS, type DecorModel } from '@/src/types/room-decor';
 import { hasScannedBookArtwork } from '@/src/utils/book-celebration-palette';
+import { READING_MILESTONES } from '@/src/utils/reading-milestones';
 import { STICKER_PACKS, type StickerPack } from '@/src/utils/sticker-rewards';
 
 // Animation preview hub (DEV only): never grants access, spends credits, or simulates purchases.
@@ -22,11 +30,13 @@ export default function CollectionUnlockPreview() {
   const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const books = useLibraryStore((state) => state.books);
+  const openMilestonePreview = useMilestonePrompt((state) => state.openPreview);
 
   const [collection, setCollection] = useState<PaidCollection>();
   const [stickerPack, setStickerPack] = useState<StickerPack>();
   const [plusOpen, setPlusOpen] = useState(false);
   const [decorModel, setDecorModel] = useState<DecorModel>();
+  const [specialEvent, setSpecialEvent] = useState<SpecialEventConfig>();
 
   if (!__DEV__) return <Redirect href="/" />;
 
@@ -34,7 +44,7 @@ export default function CollectionUnlockPreview() {
   const surface = isNight ? darkTheme.surface : colors.paper;
   const ink = isNight ? darkTheme.text : colors.ink;
   const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const border = isNight ? darkTheme.border : colors.lineSubtle;
+  const border = isNight ? darkTheme.border : colors.line;
 
   const themedDecor = DECOR_MODELS.filter((item) => item.cost > 0);
   const completedBooks = books.filter((book) => book.status === 'completed');
@@ -58,6 +68,54 @@ export default function CollectionUnlockPreview() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: ink }]}>Eventos e marcos</Text>
+          <View style={styles.grid}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setSpecialEvent(SPECIAL_EVENT_PRESETS['natal-2026'])}
+              style={({ pressed }) => [
+                styles.chip,
+                { backgroundColor: surface },
+                tactileReliefStyle(isNight, { borderColor: border, compact: true }),
+                pressed && controls.buttonPressed,
+              ]}
+            >
+              <Text style={[styles.chipText, { color: ink }]}>Natal no seu cantinho</Text>
+              <Text style={[styles.chipSub, { color: muted }]}>Evento sazonal</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setSpecialEvent(SPECIAL_EVENT_PRESETS['edicao-especial'])}
+              style={({ pressed }) => [
+                styles.chip,
+                { backgroundColor: surface },
+                tactileReliefStyle(isNight, { borderColor: border, compact: true }),
+                pressed && controls.buttonPressed,
+              ]}
+            >
+              <Text style={[styles.chipText, { color: ink }]}>Edição comemorativa</Text>
+              <Text style={[styles.chipSub, { color: muted }]}>Liberação especial</Text>
+            </Pressable>
+            {READING_MILESTONES.map((milestone) => (
+              <Pressable
+                key={milestone.id}
+                accessibilityRole="button"
+                onPress={() => openMilestonePreview(milestone.id, false)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
+                  pressed && controls.buttonPressed,
+                ]}
+              >
+                <Text style={[styles.chipText, { color: ink }]}>{milestone.title}</Text>
+                <Text style={[styles.chipSub, { color: muted }]}>{milestone.eyebrow}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: ink }]}>Coleções da sala</Text>
           <View style={styles.grid}>
             {(Object.keys(PAID_COLLECTIONS) as PaidCollection[]).map((id) => (
@@ -67,7 +125,8 @@ export default function CollectionUnlockPreview() {
                 onPress={() => setCollection(id)}
                 style={({ pressed }) => [
                   styles.chip,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
                   pressed && controls.buttonPressed,
                 ]}
               >
@@ -86,7 +145,8 @@ export default function CollectionUnlockPreview() {
                 onPress={() => setPlusOpen(true)}
                 style={({ pressed }) => [
                   styles.chip,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
                   pressed && controls.buttonPressed,
                 ]}
               >
@@ -106,7 +166,8 @@ export default function CollectionUnlockPreview() {
                 onPress={() => setStickerPack(pack)}
                 style={({ pressed }) => [
                   styles.chip,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
                   pressed && controls.buttonPressed,
                 ]}
               >
@@ -126,7 +187,8 @@ export default function CollectionUnlockPreview() {
                 onPress={() => setDecorModel(model)}
                 style={({ pressed }) => [
                   styles.chip,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
                   pressed && controls.buttonPressed,
                 ]}
               >
@@ -151,7 +213,8 @@ export default function CollectionUnlockPreview() {
                 }
                 style={({ pressed }) => [
                   styles.chip,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
                   pressed && controls.buttonPressed,
                 ]}
               >
@@ -172,7 +235,8 @@ export default function CollectionUnlockPreview() {
                 }
                 style={({ pressed }) => [
                   styles.chip,
-                  { backgroundColor: surface, borderColor: border },
+                  { backgroundColor: surface },
+                  tactileReliefStyle(isNight, { borderColor: border, compact: true }),
                   pressed && controls.buttonPressed,
                 ]}
               >
@@ -191,11 +255,15 @@ export default function CollectionUnlockPreview() {
         </View>
       </ScrollView>
 
-      <CollectionUnlock preview={collection} onPreviewClose={() => setCollection(undefined)} />
-      <PlusUnlock
-        preview={plusOpen}
-        onPreviewClose={() => setPlusOpen(false)}
+      <SpecialEventModal
+        visible={Boolean(specialEvent)}
+        event={specialEvent}
+        isNight={isNight}
+        onClaim={() => true}
+        onClose={() => setSpecialEvent(undefined)}
       />
+      <CollectionUnlock preview={collection} onPreviewClose={() => setCollection(undefined)} />
+      <PlusUnlock preview={plusOpen} onPreviewClose={() => setPlusOpen(false)} />
       <StickerPackUnlock
         pack={stickerPack}
         isNight={isNight}
@@ -221,9 +289,7 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: radii.large,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.medium,
     gap: 2,
   },
   chipText: { fontSize: 14, fontWeight: '600' },

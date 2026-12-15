@@ -5,10 +5,16 @@ import * as Haptics from 'expo-haptics';
 import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { useHasActiveAppDialog } from '@/src/components/app-dialog';
 import { BookCover } from '@/src/components/book-cover';
+import {
+  TactileCloseButton,
+  useDialogCardEntrance,
+} from '@/src/components/celebrations/event-dialog-chrome';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { TransitionModal } from '@/src/components/transition-modal';
 import { WrappedSwirlBackdrop } from '@/src/components/wrapped/wrapped-graphics';
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
@@ -30,6 +36,7 @@ const SETTLE_DELAY_MS = 550;
 export function MonthlyWrappedLaunchDialog() {
   const { colors, darkTheme, isNight } = useAppTheme();
   const { width: windowWidth } = useWindowDimensions();
+  const reducedMotion = Boolean(useReducedMotion());
   const pathname = usePathname();
   const { isLoading: isAuthLoading } = useAuth();
   const availability = useMonthlyWrappedAvailability();
@@ -41,7 +48,7 @@ export function MonthlyWrappedLaunchDialog() {
   const legacyReadingDays = useLibraryStore((state) => state.legacyReadingDays);
   const readingHistoryVersion = useLibraryStore((state) => state.readingHistoryVersion);
   const onboardingStatus = useLibraryStore((state) => state.onboardingStatus);
-  const onboardingPaywallPending = useLibraryStore(state => state.onboardingPaywallPending);
+  const onboardingPaywallPending = useLibraryStore((state) => state.onboardingPaywallPending);
   const onboardingRewardPending = useLibraryStore((state) => state.onboardingRewardPending);
   const completingBookId = useLibraryStore((state) => state.completingBookId);
   const coverRewardBookId = useLibraryStore((state) => state.coverRewardBookId);
@@ -55,30 +62,35 @@ export function MonthlyWrappedLaunchDialog() {
 
   const [readyToPresent, setReadyToPresent] = useState(false);
   const [closingToOpen, setClosingToOpen] = useState(false);
-  const [headerWidth, setHeaderWidth] = useState(() => Math.min(windowWidth - 48, 356));
+  const [headerSize, setHeaderSize] = useState(() => ({
+    width: Math.min(windowWidth - 48, 368),
+    height: 204,
+  }));
   const pendingOpenMonthRef = useRef<string | null>(null);
   const openFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const eligibleBase = !onboardingPaywallPending && shouldShowWrappedLaunchDialog({
-    isLoaded: availability.isLoaded,
-    previousMonthKey: availability.previousMonthKey,
-    hasPreviousMonthActivity: availability.hasPreviousMonthWrapped,
-    seenMonth: availability.seenMonth,
-    dialogHandledMonth: availability.dialogHandledMonth,
-    onboardingStatus,
-    onboardingRewardPending,
-    completingBookId,
-    coverRewardBookId,
-    notificationHydrated,
-    notificationInvitation,
-    hasPendingDeepLink: false,
-    hasActiveTimer: Boolean(activeReadingTimer),
-    hasUnlockedCollection,
-    isOrganizingRoom,
-    hasOpenDialog,
-    isAuthLoading,
-    pathname,
-  });
+  const eligibleBase =
+    !onboardingPaywallPending &&
+    shouldShowWrappedLaunchDialog({
+      isLoaded: availability.isLoaded,
+      previousMonthKey: availability.previousMonthKey,
+      hasPreviousMonthActivity: availability.hasPreviousMonthWrapped,
+      seenMonth: availability.seenMonth,
+      dialogHandledMonth: availability.dialogHandledMonth,
+      onboardingStatus,
+      onboardingRewardPending,
+      completingBookId,
+      coverRewardBookId,
+      notificationHydrated,
+      notificationInvitation,
+      hasPendingDeepLink: false,
+      hasActiveTimer: Boolean(activeReadingTimer),
+      hasUnlockedCollection,
+      isOrganizingRoom,
+      hasOpenDialog,
+      isAuthLoading,
+      pathname,
+    });
 
   const [prevEligible, setPrevEligible] = useState(eligibleBase);
   if (prevEligible !== eligibleBase) {
@@ -86,7 +98,6 @@ export function MonthlyWrappedLaunchDialog() {
     if (!eligibleBase) setReadyToPresent(false);
   }
 
-  // Wait briefly for the home screen & deep link queue to settle before presenting
   useEffect(() => {
     if (!eligibleBase) return;
 
@@ -132,6 +143,7 @@ export function MonthlyWrappedLaunchDialog() {
   }, []);
 
   const visible = eligibleBase && readyToPresent;
+  const { cardAnimatedStyle, backdropAnimatedStyle } = useDialogCardEntrance(visible, reducedMotion);
 
   // On Android (where Modal.onDismiss doesn't reliably fire), flush navigation after close
   useEffect(() => {
@@ -204,7 +216,6 @@ export function MonthlyWrappedLaunchDialog() {
     setClosingToOpen(true);
     availability.markSeen(availability.previousMonthKey);
     setReadyToPresent(false);
-    // Safety net in case iOS skips onDismiss under reduced motion
     if (Platform.OS === 'ios') {
       openFallbackTimerRef.current = setTimeout(flushPendingNavigation, 420);
     }
@@ -224,21 +235,35 @@ export function MonthlyWrappedLaunchDialog() {
       onDismiss={flushPendingNavigation}
       statusBarTranslucent
     >
-      <View style={styles.overlay} accessibilityViewIsModal>
+      <Animated.View style={[styles.overlay, backdropAnimatedStyle]} accessibilityViewIsModal>
         <Pressable accessible={false} onPress={handleDismiss} style={StyleSheet.absoluteFill} />
 
-        <View style={[styles.card, { backgroundColor: paper, borderColor: border }]}>
+        <Animated.View
+          style={[
+            styles.card,
+            tactileReliefStyle(isNight, { borderColor: border, flatShadow: true }),
+            { backgroundColor: paper },
+            cardAnimatedStyle,
+          ]}
+        >
           {/* Editorial Poster Header */}
           <View
             style={styles.posterHeader}
             onLayout={(event) => {
               const nextWidth = Math.round(event.nativeEvent.layout.width);
-              if (nextWidth > 0 && nextWidth !== headerWidth) setHeaderWidth(nextWidth);
+              const nextHeight = Math.round(event.nativeEvent.layout.height);
+              if (
+                nextWidth > 0 &&
+                nextHeight > 0 &&
+                (nextWidth !== headerSize.width || nextHeight !== headerSize.height)
+              ) {
+                setHeaderSize({ width: nextWidth, height: nextHeight });
+              }
             }}
           >
             <WrappedSwirlBackdrop
-              width={headerWidth}
-              height={196}
+              width={headerSize.width}
+              height={headerSize.height}
               stripeColor="#F3EFE6"
               ribbonColor="rgba(243, 239, 230, 0.24)"
               grainColor="#F3EFE6"
@@ -250,15 +275,12 @@ export function MonthlyWrappedLaunchDialog() {
                   EDIÇÃO DE {activeWrapped.monthName.toUpperCase()} · {activeWrapped.year}
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
+              <TactileCloseButton
+                variant="poster"
+                isNight={isNight}
                 accessibilityLabel="Fechar convite do Wrapped"
-                hitSlop={10}
                 onPress={handleDismiss}
-                style={({ pressed }) => [styles.closeBtn, pressed && controls.buttonPressed]}
-              >
-                <Ionicons name="close" size={17} color="#F3EFE6" accessible={false} />
-              </Pressable>
+              />
             </View>
 
             <View style={styles.coverStage}>
@@ -285,7 +307,7 @@ export function MonthlyWrappedLaunchDialog() {
                 </View>
               ) : (
                 <View style={styles.emblemWrap}>
-                  <Ionicons name="sparkles" size={28} color="#9BA8F2" accessible={false} />
+                  <Ionicons name="book-outline" size={28} color="#F3EFE6" accessible={false} />
                 </View>
               )}
             </View>
@@ -301,7 +323,14 @@ export function MonthlyWrappedLaunchDialog() {
               {activeWrapped.readingStatus.phrase}
             </Text>
 
-            <View style={[styles.summaryStrip, { backgroundColor: softPill, borderColor: border }]}>
+            <TactileCard
+              compact
+              isNight={isNight}
+              radius={16}
+              backgroundColor={softPill}
+              borderColor={border}
+              style={styles.summaryStrip}
+            >
               <Text style={[styles.statusLabel, { color: accent }]} numberOfLines={1}>
                 {activeWrapped.readingStatus.title}
               </Text>
@@ -310,7 +339,7 @@ export function MonthlyWrappedLaunchDialog() {
                   {previewParts.join(' · ')}
                 </Text>
               ) : null}
-            </View>
+            </TactileCard>
 
             <View style={styles.actions}>
               <PrimaryButton
@@ -328,8 +357,8 @@ export function MonthlyWrappedLaunchDialog() {
               </Pressable>
             </View>
           </View>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </TransitionModal>
   );
 }
@@ -339,25 +368,23 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-    backgroundColor: 'rgba(20, 17, 15, 0.56)',
+    padding: 20,
+    backgroundColor: 'rgba(18, 15, 13, 0.58)',
   },
   card: {
     width: '100%',
-    maxWidth: 356,
+    maxWidth: 372,
     borderRadius: 28,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    boxShadow: '0px 18px 42px rgba(0, 0, 0, 0.28)',
+    boxShadow: '0px 22px 48px rgba(0, 0, 0, 0.30)',
   },
   posterHeader: {
-    height: 196,
+    minHeight: 204,
     backgroundColor: '#171514',
     paddingHorizontal: 18,
     paddingTop: 16,
     paddingBottom: 18,
     justifyContent: 'space-between',
+    gap: 12,
     overflow: 'hidden',
   },
   headerTopRow: {
@@ -372,7 +399,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
     backgroundColor: 'rgba(243, 239, 230, 0.14)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(243, 239, 230, 0.22)',
+    borderColor: 'rgba(243, 239, 230, 0.24)',
+    flexShrink: 1,
   },
   editionStampText: {
     fontSize: 10.5,
@@ -380,19 +408,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
     color: '#F3EFE6',
   },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(243, 239, 230, 0.14)',
-  },
   coverStage: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 6,
+    paddingTop: 4,
   },
   coversRow: {
     flexDirection: 'row',
@@ -420,10 +439,11 @@ const styles = StyleSheet.create({
   emblemWrap: {
     width: 64,
     height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(155, 168, 242, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(155, 168, 242, 0.35)',
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(243, 239, 230, 0.14)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(243, 239, 230, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -445,9 +465,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   summaryStrip: {
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 11,
     alignItems: 'center',
