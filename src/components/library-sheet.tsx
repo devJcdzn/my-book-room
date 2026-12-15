@@ -16,6 +16,7 @@ export function LibrarySheet({
   header,
   headerAction,
   height,
+  fullHeight = false,
   hasForm = false,
   onClose,
   onDismiss,
@@ -33,6 +34,7 @@ export function LibrarySheet({
   header?: ReactNode;
   headerAction?: ReactNode;
   height?: number;
+  fullHeight?: boolean;
   hasForm?: boolean;
   onClose: () => void;
   onDismiss?: () => void;
@@ -71,7 +73,7 @@ export function LibrarySheet({
     <TransitionModal sheet onShow={onShow} onDismiss={onDismiss} onRequestClose={onClose} transparent visible={visible}>
       <View style={styles.overlay}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View style={[styles.sheet, { backgroundColor, borderColor: resolvedBorderColor, height, paddingBottom: Math.max(insets.bottom, 20) }]}>
+        <View style={[styles.sheet, { backgroundColor, borderColor: resolvedBorderColor, height, paddingBottom: Math.max(insets.bottom, 20) }, fullHeight && styles.fullHeight]}>
           <View style={[styles.grabber, { backgroundColor: grabberColor }]} />
           <View style={[styles.heading, { borderBottomColor: resolvedBorderColor }]}>
             {headerAction ? (
@@ -115,6 +117,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderCurve: 'continuous',
   },
+  fullHeight: { height: '98%', maxHeight: '98%' },
   grabber: { width: 40, height: 4, alignSelf: 'center', marginBottom: 14, borderRadius: 99, opacity: 0.48 },
   heading: {
     flexDirection: 'row',

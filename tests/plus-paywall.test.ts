@@ -44,7 +44,7 @@ async function fixture() {
     '@/src/services/supabase': `export const supabase = { functions: { invoke: async () => ({ error: null }) } };`,
     '@/src/components/app-dialog': 'export const showAlert = (title, message) => { globalThis.__plusSDK.lastAlert = { title, message }; };',
     '@/src/components/room/collection-unlock': 'export const CollectionUnlock = () => null;',
-    '@/src/config/features': 'export const IAP_ENABLED = true, COLLECTION_IAP_ENABLED = false;',
+    '@/src/config/features': 'export const isIapEnabled = () => true, useIapEnabled = () => true, COLLECTION_IAP_ENABLED = false;',
     '@/src/providers/auth-provider': 'export const useAuth = () => globalThis.__plusAuth;',
     'react-native-purchases': `
       const state = () => globalThis.__plusSDK;

@@ -197,6 +197,12 @@ test('seleção e layout da biblioteca compartilhável priorizam ativo/favoritos
   });
   assert.equal(mixedRows[0].items[0]?.face, 'spine');
   assert.equal(mixedRows[0].items[1]?.face, 'cover');
+
+  const front: Book = { ...scannedSpineBook, shelfFace: 'cover' };
+  assert.equal(estimateShelfBookWidth(front), SHELF_COVER_WIDTH);
+  const share = layoutShareShelves({ books: [front], shelfProps: [], format: 'story', displayMode: 'mixed' });
+  assert.equal(share.rows[0].items[0]?.face, 'cover');
+  assert.ok(estimateShelfBookWidth({ ...front, shelfFace: undefined }) < SHELF_COVER_WIDTH);
 });
 
 test('reordenação de livros e mimos funciona dentro da prateleira, entre prateleiras e persiste no backup', () => {

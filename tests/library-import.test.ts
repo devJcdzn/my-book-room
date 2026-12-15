@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { importChanges, parseLibrary, previewImports } from '../src/services/library-import';
+import { importChanges, parseLibrary, previewImports, readLibraryFile } from '../src/services/library-import';
 import {
   commitImportedBooks,
   deriveBookColor,
@@ -125,4 +125,57 @@ test('conversion CSV preserves supplied status and ignores invalid records', () 
   assert.equal(book.currentPage, 250);
   assert.equal(book.completedOn, undefined);
   assert.throws(() => parseLibrary('Title,Author\n"Livro,Ana'), /aspas/);
+});
+
+test('Android aceita IDs sem extensão para CSV e destaques Kindle', async () => {
+  const file = { uri: 'content://com.android.providers.downloads.documents/document/123', name: '123' };
+  const csv = await readLibraryFile({ ...file, text: async () => 'Título;Autor\nDuna;Frank Herbert' });
+  assert.equal(csv.data.rows[0].title, 'Duna');
+  const notes = await readLibraryFile({ ...file, text: async () => kindle });
+  assert.equal(notes.data.rows[0].title, 'O Hobbit');
+  const custom = await readLibraryFile({ ...file, text: async () => 'Obra;Escritor\nDuna;Herbert' });
+  assert.equal(parseLibrary(custom.source, { title: 0 }).rows[0].title, 'Duna');
+});
+
+test('importação rejeita binários e extensões locais incompatíveis', async () => {
+  const file = { uri: 'content://downloads/123', name: '123' };
+  for (const source of ['%PDF-1.7', 'PK\x03\x04', 'a\0b']) {
+    await assert.rejects(readLibraryFile({ ...file, text: async () => source }), /CSV, TXT ou HTML/);
+  }
+  await assert.rejects(
+    readLibraryFile({ uri: 'file:///a.zip', name: 'a.zip', text: async () => 'Title\nDuna' }),
+    /CSV, TXT ou HTML/,
+  );
+});
+
+test('Android e iOS geram a mesma prévia de CSV e Kindle', async () => {
+  const cases = [
+    ['CSV', '\uFEFFsep=;\r\nTítulo;Autor;Nota\r\nDuna;Herbert;4,5', 'Duna'],
+    ['csv', 'Title,Author\nDune,Herbert', 'Dune'],
+    ['txt', kindle, 'O Hobbit'],
+    ['html', '<html><div class="bookTitle">Duna</div><div class="noteHeading">Note - Location 3</div><div class="noteText">Teste</div></html>', 'Duna'],
+  ];
+  for (const [extension, source, title] of cases) {
+    const text = async () => source;
+    const name = `Minha biblioteca.${extension}`;
+    const ios = await readLibraryFile({ uri: `file:///tmp/Minha%20biblioteca.${extension}`, name, text });
+    const android = await readLibraryFile({ uri: 'content://drive/document/42', name: '42', text });
+    assert.deepEqual(android, ios);
+    assert.equal(android.data.rows[0].title, title);
+  }
+});
+
+test('uma coluna desconhecida exige associação manual antes de importar', async () => {
+  const { source, data } = await readLibraryFile({
+    uri: 'content://downloads/123', name: '123', text: async () => 'Obra\nDuna',
+  });
+  assert.equal(data.mapped.title, -1);
+  assert.equal(data.rows.length, 0);
+  assert.equal(parseLibrary(source, { title: 0 }).rows[0].title, 'Duna');
+});
+
+test('falha de leitura orienta cópia local apenas para provedores Android', async () => {
+  const text = async () => { throw Error('Acesso negado'); };
+  await assert.rejects(readLibraryFile({ uri: 'content://drive/1', name: '1', text }), /Downloads/);
+  await assert.rejects(readLibraryFile({ uri: 'file:///tmp/a.csv', name: 'a.csv', text }), /Acesso negado/);
 });

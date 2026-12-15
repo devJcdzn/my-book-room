@@ -8,7 +8,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/auth-provider';
-import { COLLECTION_IAP_ENABLED, IAP_ENABLED } from '@/src/config/features';
+import { COLLECTION_IAP_ENABLED, isIapEnabled, useIapEnabled } from '@/src/config/features';
 import { CollectionUnlock } from '@/src/components/room/collection-unlock';
 import {
   EMPTY_PLUS_DETAILS,
@@ -111,8 +111,9 @@ async function identify(userId: string | null, email?: string | null) {
 
 export function CollectionPurchasesLifecycle() {
   const { user, isLoading } = useAuth();
+  const iapEnabled = useIapEnabled();
   useEffect(() => {
-    if (!IAP_ENABLED || isLoading) return;
+    if (!iapEnabled || isLoading) return;
     const version = ++identityVersion;
     accountId = user?.id;
     pendingUnlock = null;
@@ -162,12 +163,12 @@ export function CollectionPurchasesLifecycle() {
       subscription.remove();
       if (refreshPurchases === refresh) refreshPurchases = null;
     };
-  }, [user?.id, user?.email, isLoading]);
-  return IAP_ENABLED ? <CollectionUnlock /> : null;
+  }, [user?.id, user?.email, isLoading, iapEnabled]);
+  return iapEnabled ? <CollectionUnlock /> : null;
 }
 
 export async function openCollectionPaywall(collection: PaidCollection) {
-  if (!COLLECTION_IAP_ENABLED || !IAP_ENABLED || useCollectionPurchases.getState().busy) return;
+  if (!COLLECTION_IAP_ENABLED || !isIapEnabled() || useCollectionPurchases.getState().busy) return;
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
   try {
@@ -197,7 +198,7 @@ export async function openCollectionPaywall(collection: PaidCollection) {
 }
 
 export async function restoreCollectionPurchases() {
-  if (!IAP_ENABLED || useCollectionPurchases.getState().busy) return;
+  if (!isIapEnabled() || useCollectionPurchases.getState().busy) return;
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
   try {
@@ -250,7 +251,7 @@ export function storeSubscriptionsUrl(
 }
 
 export async function refreshSubscriptionStatus() {
-  if (!IAP_ENABLED || useCollectionPurchases.getState().busy) return;
+  if (!isIapEnabled() || useCollectionPurchases.getState().busy) return;
   const version = identityVersion;
   try {
     await (refreshPurchases?.() ?? identityOperation);
@@ -271,7 +272,7 @@ export async function openSubscriptionManagement(): Promise<'opened' | 'test_sto
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
   try {
-    if (IAP_ENABLED) await (refreshPurchases?.() ?? identityOperation).catch(() => {});
+    if (isIapEnabled()) await (refreshPurchases?.() ?? identityOperation).catch(() => {});
     if (version !== identityVersion) return 'unavailable';
     const { ready, plusDetails } = useCollectionPurchases.getState();
 
@@ -299,7 +300,7 @@ export async function openSubscriptionManagement(): Promise<'opened' | 'test_sto
       return 'test_store';
     }
 
-    if (IAP_ENABLED && ready && Platform.OS === 'ios' && (!plusDetails.store || plusDetails.store === 'APP_STORE')) {
+    if (isIapEnabled() && ready && Platform.OS === 'ios' && (!plusDetails.store || plusDetails.store === 'APP_STORE')) {
       const { default: Purchases } = await import('react-native-purchases');
       try {
         await Purchases.showManageSubscriptions();
@@ -335,7 +336,7 @@ export async function requestPlusRefund(): Promise<'submitted' | 'cancelled' | '
   const version = identityVersion;
   useCollectionPurchases.setState({ busy: true });
   try {
-    if (IAP_ENABLED) await (refreshPurchases?.() ?? identityOperation).catch(() => {});
+    if (isIapEnabled()) await (refreshPurchases?.() ?? identityOperation).catch(() => {});
     if (version !== identityVersion) return 'unavailable';
     const { ready, plusDetails } = useCollectionPurchases.getState();
 
@@ -344,7 +345,7 @@ export async function requestPlusRefund(): Promise<'submitted' | 'cancelled' | '
       return 'unavailable';
     }
 
-    if (Platform.OS === 'ios' && IAP_ENABLED && ready) {
+    if (Platform.OS === 'ios' && isIapEnabled() && ready) {
       const { default: Purchases, REFUND_REQUEST_STATUS } = await import('react-native-purchases');
       const info = await Purchases.getCustomerInfo();
       const entitlement = info.entitlements?.all?.[PLUS_ENTITLEMENT] ?? info.entitlements?.active?.[PLUS_ENTITLEMENT];
@@ -391,7 +392,7 @@ export async function openPlusPaywall(feature?: PlusFeature) {
   try {
     await (refreshPurchases?.() ?? identityOperation);
     if (version !== identityVersion) return;
-    if (!IAP_ENABLED || !useCollectionPurchases.getState().ready) {
+    if (!isIapEnabled() || !useCollectionPurchases.getState().ready) {
       throw new Error('Assinaturas indisponíveis nesta versão do app.');
     }
     const { default: Purchases } = await import('react-native-purchases');
@@ -426,7 +427,7 @@ export async function completePlusPurchase(
   try {
     await (refreshPurchases?.() ?? identityOperation);
     if (version !== identityVersion || accountId !== expectedAccount) return 'stale';
-    if (!IAP_ENABLED || !useCollectionPurchases.getState().ready) throw new Error('Compras indisponíveis nesta versão do app.');
+    if (!isIapEnabled() || !useCollectionPurchases.getState().ready) throw new Error('Compras indisponíveis nesta versão do app.');
     const { default: Purchases } = await import('react-native-purchases');
     if (await Purchases.isAnonymous() || await Purchases.getAppUserID() !== expectedAccount) {
       throw new Error('Conecte sua conta novamente antes de continuar.');

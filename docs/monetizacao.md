@@ -1,6 +1,16 @@
 # Coleções e Nookly+
 
-Proposta para discussão, baseada no checkout de 11/10/2026. Não representa funcionalidades implementadas, preços aprovados ou produtos cadastrados nas lojas.
+## Ponto de retomada · 15/12/2026
+
+- Perfis EAS: `development` começa com tudo liberado e oferece um interruptor local para testar Nookly+ sem novo build; `closed-beta-android` mantém tudo liberado e compras desligadas; `production` bloqueia os recursos Plus sem entitlement e habilita a assinatura. Coleções são gratuitas em todos os perfis (`COLLECTION_IAP_ENABLED=false`).
+- Nookly+ implementado localmente — vitrine de três livros, selo com fita no perfil e na comunidade, metas de rotina, temas Edição de Ouro e Ouro escuro e planejamento individual de leitura.
+- O plano aceita prazo, páginas ou minutos. Usa sessões cronometradas para estimar tempo, sugere ritmos e redistribui páginas. A linha do tempo semanal aparece no editor, no livro e em Minhas metas. O backup é privado. Validar em aparelhos e sincronização real antes do lançamento.
+- Gratuitos — temas Padrão, Noturno, Encadernado e Caderno, meta anual, biblioteca, scanner, diário, sessões, estatísticas atuais, comunidade, sala, sincronização e todas as coleções.
+- Ideias para avaliar depois — bibliotecas personalizadas, insights avançados e redescoberta de memórias. Também discutimos lembretes contextuais, múltiplos cantinhos, widgets e retrospectivas especiais. Não há compromisso de lançamento desses itens.
+
+## Histórico da proposta de outubro
+
+As seções abaixo registram a proposta de 11/10/2026. Em caso de divergência, vale o ponto de retomada acima.
 
 ## Oferta
 

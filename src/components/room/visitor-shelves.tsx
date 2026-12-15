@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Shelf, libraryStyles as lib } from '@/app/(tabs)/books';
+import { useWindowDimensions } from 'react-native';
+import { Shelf } from '@/app/(tabs)/books';
 import { BookModelPreview } from '../book-model-preview';
 import { useLibraryStore } from '@/src/store/library-store';
 import { hasCommonBook } from '@/src/utils/community';
@@ -41,6 +41,7 @@ export function VisitorShelves({
       shelvesByRow.push(
         books.slice(index, index + slots).map((b) => ({
           ...b,
+          shelfFace: b.scan?.shelfFace,
           source: 'manual',
           currentPage: b.currentPage ?? 0,
           status: b.status ?? 'want-to-read',
@@ -100,42 +101,11 @@ export function VisitorShelves({
           book={preview}
           progressLabel={readingProgress(active)}
           onClose={() => setActive(undefined)}
-          footer={(lighting) => (
-            <View style={{ width: '100%', maxWidth: 380, gap: 10, alignItems: 'center' }}>
-              <View
-                style={[
-                  lib.previewDock,
-                  { backgroundColor: lighting.dockSurface, borderColor: lighting.dockBorder },
-                ]}
-              >
-                {owned ? (
-                  <View style={lib.previewDockButton}>
-                    <Text style={[lib.previewDockLabel, { color: lighting.text }]}>Na sua biblioteca</Text>
-                  </View>
-                ) : (
-                  <>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Adicionar à minha biblioteca como Lendo"
-                      style={[lib.previewDockButton, lib.previewDockPrimaryButton, { backgroundColor: lighting.primaryBg }]}
-                      onPress={() => savePublicBook(active, 'reading')}
-                    >
-                      <Text style={[lib.previewDockLabel, lib.previewDockPrimaryLabel, { color: lighting.primaryText }]}>
-                        Adicionar
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={lib.previewDockButton}
-                      onPress={() => savePublicBook(active, 'want-to-read')}
-                    >
-                      <Text style={[lib.previewDockLabel, { color: lighting.text }]}>Quero ler</Text>
-                    </Pressable>
-                  </>
-                )}
-              </View>
-            </View>
-          )}
+          actions={{
+            owned,
+            onAdd: () => savePublicBook(active, 'reading'),
+            onWant: () => savePublicBook(active, 'want-to-read'),
+          }}
         />
       )}
     </>

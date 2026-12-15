@@ -65,6 +65,25 @@ const statuses: Record<string, Status> = {
   concluido: 'completed',
 };
 
+export async function readLibraryFile(file: { uri: string; name: string; text(): Promise<string> }) {
+  // Android document providers can return an opaque ID instead of the original filename.
+  const fromProvider = file.uri.startsWith('content://');
+  const unsupported = 'Escolha um arquivo CSV, TXT ou HTML.';
+  if (!fromProvider && !/\.(csv|txt|html?)$/i.test(file.name)) throw Error(unsupported);
+
+  const source = await file.text().catch((error) => {
+    if (!fromProvider) throw error;
+    throw Error('Não foi possível ler o documento. Salve uma cópia em Downloads e selecione o arquivo novamente.');
+  });
+  if (source.includes('\0') || source.startsWith('%PDF-') || source.startsWith('PK\x03\x04')) {
+    throw Error(unsupported);
+  }
+  const data = parseLibrary(source);
+  if (!data.rows.length && !data.invalid) throw Error('O arquivo não contém registros.');
+  // An unknown single column still needs the manual title mapping before import.
+  return { source, data };
+}
+
 export function parseLibrary(raw: string, mapping: Mapping = {}) {
   const input = raw.replace(/^\uFEFF/, '').trim();
   const rows: ImportRow[] = [];
@@ -146,7 +165,9 @@ export function parseLibrary(raw: string, mapping: Mapping = {}) {
     rows.push(...grouped.values());
     if (!rows.length) throw Error('Nenhum destaque encontrado. Confira se o arquivo é do Kindle.');
   } else {
-    const csv = Papa.parse<string[]>(input, {
+    const separator = /^sep=([,;\t])(?:\r\n?|\n)/i.exec(input);
+    const csv = Papa.parse<string[]>(input.slice(separator?.[0].length ?? 0), {
+      delimiter: separator?.[1],
       skipEmptyLines: 'greedy',
       delimitersToGuess: [',', ';', '\t'],
     });

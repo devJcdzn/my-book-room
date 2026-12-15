@@ -7,36 +7,14 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true"
-      }
-    },
-    "preview": {
-      "distribution": "internal",
-      "channel": "preview",
-      "env": {
-        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true"
-      }
-    },
-    "sandbox": {
-      "extends": "development",
       "environment": "development",
       "env": {
-        "EXPO_PUBLIC_ENABLE_IAP": "true"
-      }
-    },
-    "beta-android": {
-      "distribution": "internal",
-      "channel": "preview",
-      "env": {
+        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
         "EXPO_PUBLIC_ENABLE_IAP": "false",
-        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true"
-      },
-      "android": {
-        "buildType": "apk"
+        "EXPO_PUBLIC_BETA_UNLOCK_ALL": "true"
       }
     },
-    "closed-android-beta": {
+    "closed-beta-android": {
       "autoIncrement": true,
       "channel": "preview",
       "distribution": "store",
@@ -45,22 +23,8 @@
         "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
         "EXPO_PUBLIC_ENABLE_ANALYTICS": "true",
         "EXPO_PUBLIC_RELEASE_TRACK": "closed",
-        "EXPO_PUBLIC_ENABLE_IAP": "false"
-      },
-      "android": {
-        "buildType": "app-bundle"
-      }
-    },
-    "internal-android": {
-      "autoIncrement": true,
-      "channel": "preview",
-      "distribution": "store",
-      "environment": "preview",
-      "env": {
-        "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
-        "EXPO_PUBLIC_ENABLE_ANALYTICS": "true",
-        "EXPO_PUBLIC_RELEASE_TRACK": "internal",
-        "EXPO_PUBLIC_ENABLE_IAP": "true"
+        "EXPO_PUBLIC_ENABLE_IAP": "false",
+        "EXPO_PUBLIC_BETA_UNLOCK_ALL": "true"
       },
       "android": {
         "buildType": "app-bundle"
@@ -73,15 +37,16 @@
         "EXPO_PUBLIC_ENABLE_ACCOUNT_SYNC": "true",
         "EXPO_PUBLIC_ENABLE_ANALYTICS": "true",
         "EXPO_PUBLIC_RELEASE_TRACK": "production",
-        "EXPO_PUBLIC_ENABLE_IAP": "true"
+        "EXPO_PUBLIC_ENABLE_IAP": "true",
+        "EXPO_PUBLIC_BETA_UNLOCK_ALL": "false"
       },
       "environment": "production"
     }
   },
   "submit": {
-    "internal-android": {
+    "closed-beta-android": {
       "android": {
-        "track": "internal",
+        "track": "alpha",
         "releaseStatus": "completed"
       }
     },

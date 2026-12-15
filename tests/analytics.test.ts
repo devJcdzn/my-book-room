@@ -130,7 +130,7 @@ test('analytics: Android store profiles distinguish release track and native bui
   const { build } = JSON.parse(readFileSync('eas.json', 'utf8'));
   assert.notEqual(build.development.env.EXPO_PUBLIC_ENABLE_ANALYTICS, 'true');
   for (const [profile, track] of Object.entries({
-    'closed-android-beta': 'closed', 'internal-android': 'internal', production: 'production',
+    'closed-beta-android': 'closed', production: 'production',
   })) {
     const { env } = build[profile];
     assert.equal(env.EXPO_PUBLIC_ENABLE_ANALYTICS, 'true');

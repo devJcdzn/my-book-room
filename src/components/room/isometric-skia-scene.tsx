@@ -23,7 +23,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { accessibleRoomLayout, lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
-import { IAP_ENABLED } from '@/src/config/features';
+import { useIapEnabled } from '@/src/config/features';
 import { useAuth } from '@/src/providers/auth-provider';
 import { RoomEditorPanel } from '@/src/components/room/room-editor-panel';
 import { CozyRoom3DScene, type CozyRoom3DHandle, type RoomModelCache } from '@/src/components/room/cozy-room-3d-scene';
@@ -355,10 +355,11 @@ function toCanvasPoint(x: number, y: number, translateX: number, translateY: num
 }
 
 export function IsometricSkiaScene(props: SceneProps) {
+  const iapEnabled = useIapEnabled();
   const hasHydrated = useLibraryStore(state => state._hasHydrated);
   const checked = useCollectionPurchases(state => state.checked);
   const { isLoading } = useAuth();
-  if (!props.visit && (!hasHydrated || (IAP_ENABLED && (isLoading || !checked)))) return <View style={styles.container} />;
+  if (!props.visit && (!hasHydrated || (iapEnabled && (isLoading || !checked)))) return <View style={styles.container} />;
   return <LoadedIsometricSkiaScene {...props} />;
 }
 

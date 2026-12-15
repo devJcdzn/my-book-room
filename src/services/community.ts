@@ -175,6 +175,7 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
                     roomId: roomIds.get(b.id),
                     scan: {
                       ...Object.fromEntries(faces),
+                      shelfFace: b.shelfFace,
                       aspect: b.artwork.aspect,
                       thickness: b.artwork.thickness,
                     },

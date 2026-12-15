@@ -1,16 +1,10 @@
-import { hasPlusAccess } from '@/src/config/features';
-import { useCollectionPurchases } from '@/src/services/collection-access';
-import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { useAppTheme } from '@/src/app-theme';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { memo, useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  PixelRatio,
   Platform,
-  useWindowDimensions,
-  Pressable,
   Share,
   StyleSheet,
   Text,
@@ -19,18 +13,15 @@ import {
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import { showAlert } from '@/src/components/app-dialog';
-import { BookCover } from '@/src/components/book-cover';
 import { chooseProfile } from '@/src/components/community-access';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
-import { isGoldTheme, profileIsDark, profilePalette, type ProfileTheme } from '@/src/profile-theme';
-import { EditionStats, ProfileAvatar, ProfileCard, profileBadges, useProfilePhoto } from '@/src/components/profile-avatar';
+import { profileIsDark, profilePalette, type ProfileTheme } from '@/src/profile-theme';
 import { useAuth } from '@/src/providers/auth-provider';
 import { postRoom, useCommunity } from '@/src/services/community';
 import { captureShareImage, shareToInstagramOrSystem } from '@/src/services/share-room';
 import type { Profile } from '@/src/store/library-store';
-import { controls, radii, typography } from '@/src/theme';
-import type { Book } from '@/src/types/book';
+import { radii, typography } from '@/src/theme';
 import { buildAppCommunityShareMessage } from '@/src/utils/deep-links';
 
 export const PROFILE_METRIC_TONES = {
@@ -48,7 +39,6 @@ export const PROFILE_METRIC_TONES = {
   },
 } as const;
 
-type ShareableBook = Pick<Book, 'id' | 'title' | 'coverUrl' | 'coverColor' | 'artwork'>;
 
 export function ProfileShareSheet({
   visible,
@@ -56,11 +46,7 @@ export function ProfileShareSheet({
   isNight,
   profile,
   username,
-  totalPages,
-  completedBooks,
-  totalBooks,
-  noteCount,
-  favoriteBooks,
+  children,
   onClose,
 }: {
   visible: boolean;
@@ -68,15 +54,15 @@ export function ProfileShareSheet({
   isNight: boolean;
   profile: Profile;
   username?: string;
-  totalPages: number;
-  completedBooks: number;
-  totalBooks: number;
-  noteCount: number;
-  favoriteBooks: ShareableBook[];
+  children: ReactNode;
   onClose: () => void;
 }) {
   const { colors, darkTheme } = useAppTheme();
-  const styles = useStyles();
+  const [posterHeight, setPosterHeight] = useState(0);
+  const [space, setSpace] = useState<{ width: number; height: number }>();
+  const scale = space && posterHeight > 0
+    ? Math.min(space.width / POSTER_WIDTH, space.height / posterHeight)
+    : 1;
   const { user } = useAuth();
   const communityProfile = useCommunity((state) => state.profile);
   const cardRef = useRef<View>(null);
@@ -110,11 +96,16 @@ export function ProfileShareSheet({
     setFeedback(null);
     setBusy('image');
     try {
+      // ViewShot uses points on iOS and physical pixels on Android.
+      const outputWidth = Platform.OS === 'ios' ? 1080 / PixelRatio.get() : 1080;
       const capturedUri = await captureShareImage(() =>
         captureRef(cardRef, {
           format: 'png',
           quality: 1,
-          width: 1080,
+          ...(posterHeight > 0 && {
+            width: outputWidth,
+            height: Math.round(outputWidth * posterHeight / POSTER_WIDTH),
+          }),
           result: 'tmpfile',
         }),
       );
@@ -215,6 +206,8 @@ export function ProfileShareSheet({
   };
 
   const handleDismiss = () => {
+    setSpace(undefined);
+    setPosterHeight(0);
     setFeedback(null);
     const pending = pendingActionRef.current;
     pendingActionRef.current = undefined;
@@ -227,13 +220,14 @@ export function ProfileShareSheet({
       title="Compartilhar perfil"
       onClose={onClose}
       onDismiss={handleDismiss}
-      hasForm
+      fullHeight
       footer={visible && (
         <View style={styles.actionsWrap}>
           <PrimaryButton
             label={busy === 'image' ? 'Preparando imagem…' : 'Compartilhar imagem'}
             loading={busy === 'image'}
             disabled={Boolean(busy)}
+            icon="share-outline"
             isNight={dark}
             backgroundColor={palette?.accent}
             textColor={palette?.bg}
@@ -243,43 +237,12 @@ export function ProfileShareSheet({
           />
 
           <View style={styles.secondaryRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Compartilhar link do perfil"
-              disabled={Boolean(busy)}
-              onPress={handleShareLink}
-              style={({ pressed }) => [
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons name="link-outline" size={16} color={accent} accessible={false} />
-              <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
-                Enviar link
-              </Text>
-            </Pressable>
-
-            <View style={[styles.secondaryDivider, { backgroundColor: line }]} accessible={false} />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Publicar perfil no feed da comunidade"
-              disabled={Boolean(busy)}
-              onPress={handlePostToFeed}
-              style={({ pressed }) => [
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              {busy === 'feed' ? (
-                <ActivityIndicator size="small" color={accent} />
-              ) : (
-                <Ionicons name="paper-plane-outline" size={15} color={accent} accessible={false} />
-              )}
-              <Text numberOfLines={1} style={[styles.secondaryBtnText, { color: ink }]}>
-                Postar no feed
-              </Text>
-            </Pressable>
+            <PrimaryButton tone="secondary" icon="link-outline" label="Enviar link"
+              accessibilityLabel="Compartilhar link do perfil" disabled={Boolean(busy)} isNight={dark}
+              backgroundColor={palette?.bg} textColor={ink} style={styles.secondaryAction} onPress={handleShareLink} />
+            <PrimaryButton tone="secondary" icon="paper-plane-outline" label="Postar no feed"
+              accessibilityLabel="Publicar perfil no feed da comunidade" disabled={Boolean(busy)} loading={busy === 'feed'}
+              isNight={dark} backgroundColor={palette?.bg} textColor={ink} style={styles.secondaryAction} onPress={handlePostToFeed} />
           </View>
         </View>
       )}
@@ -290,18 +253,25 @@ export function ProfileShareSheet({
     >
       {visible ? (
         <View style={styles.body}>
-          <View ref={cardRef} collapsable={false} style={styles.posterShadowWrap}>
-            <ProfileSharePoster
-              profile={profile}
-              edition={edition}
-              dark={dark}
-              username={username}
-              totalPages={totalPages}
-              completedBooks={completedBooks}
-              totalBooks={totalBooks}
-              noteCount={noteCount}
-              favoriteBooks={favoriteBooks}
-            />
+          <View style={styles.stage} onLayout={({ nativeEvent: { layout } }) => {
+            if (layout.width > 0 && layout.height > 0) setSpace(layout);
+          }}>
+            <View
+              style={[styles.preview, {
+                width: POSTER_WIDTH * scale,
+                // The first layout must be unconstrained so the profile can measure itself.
+                height: posterHeight > 0 ? Math.ceil(posterHeight * scale) : undefined,
+              }]}
+            >
+              <View collapsable={false} pointerEvents="none" style={[styles.canvas, { transform: [{ scale }] }]}>
+                <View ref={cardRef} collapsable={false} onLayout={({ nativeEvent }) => {
+                  if (nativeEvent.layout.height > 0) setPosterHeight(nativeEvent.layout.height);
+                }}>
+                  {children}
+                </View>
+              </View>
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.frame, { borderColor: line }]} />
+            </View>
           </View>
 
           {feedback ? (
@@ -320,340 +290,19 @@ export function ProfileShareSheet({
   );
 }
 
-const ProfileSharePoster = memo(function ProfileSharePoster({
-  edition,
-  dark,
-  profile,
-  username,
-  totalPages,
-  completedBooks,
-  totalBooks,
-  noteCount,
-  favoriteBooks,
-}: {
-  edition: ProfileTheme;
-  dark: boolean;
-  profile: Profile;
-  username?: string;
-  totalPages: number;
-  completedBooks: number;
-  totalBooks: number;
-  noteCount: number;
-  favoriteBooks: ShareableBook[];
-}) {
-  const { colors, darkTheme } = useAppTheme();
-  const styles = useStyles();
-  const banner = useProfilePhoto(profile.banner);
-  const { width, fontScale } = useWindowDimensions();
-  const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
-  const palette = profilePalette(edition);
-  const bg = palette?.bg ?? (dark ? darkTheme.bg : colors.cream);
-  const ink = palette?.ink ?? (dark ? darkTheme.text : colors.ink);
-  const muted = palette?.muted ?? (dark ? darkTheme.textMuted : colors.muted);
-  const accent = palette?.accent ?? (dark ? darkTheme.selectionText : colors.sageDark);
-  const line = palette?.line ?? (dark ? darkTheme.border : colors.line);
-  const portrait = (
-    <ProfileAvatar avatar={profile.avatar} name={profile.name} size={60}
-      fallbackColor={palette?.surface ?? (dark ? darkTheme.selection : colors.sageSoft)}
-      fallbackTextColor={accent} />
-  );
-  const metrics = [
-    [PROFILE_METRIC_TONES.completed, completedBooks, completedBooks === 1 ? 'concluído' : 'concluídos'],
-    [PROFILE_METRIC_TONES.collection, totalBooks, 'no acervo'],
-    [PROFILE_METRIC_TONES.memories, noteCount, noteCount === 1 ? 'memória' : 'memórias'],
-  ] as const;
+export const POSTER_WIDTH = 390;
 
-  return (
-    <View style={[styles.poster, { backgroundColor: bg, borderColor: line }]}>
-      <View style={[styles.posterBanner, { backgroundColor: palette?.surface ?? (dark ? darkTheme.inputBg : colors.softFill) }]}>
-        {banner.uri ? (
-          <Image
-            source={{ uri: banner.uri }}
-            onError={banner.onError}
-            contentFit="cover"
-            style={StyleSheet.absoluteFill}
-          />
-        ) : null}
-      </View>
-
-      <View style={styles.posterContent}>
-        {palette ? (
-          <>
-            <View style={{ marginTop: -26 }}>
-              <ProfileCard edition={edition} isNight={dark} name={profile.name.trim() || 'Leitor(a)'}
-                username={username} bio={profile.bio} bioAttribution={profile.bioAttribution}
-                plus={plus} avatar={profileBadges(portrait, plus, dark).avatar} />
-            </View>
-            <EditionStats edition={edition} palette={palette} large={width < 390 || fontScale > 1.15}
-              stats={[
-                [edition === 'notebook' || isGoldTheme(edition) ? 'Páginas lidas' : 'Páginas', totalPages],
-                ['Concluídos', completedBooks], ['Acervo', totalBooks], ['Memórias', noteCount],
-              ]} />
-          </>
-        ) : (
-          <>
-            <View style={styles.posterHeader}>
-              <View style={[styles.posterAvatarRing, { borderColor: bg, backgroundColor: bg }]}>{portrait}</View>
-              <View style={styles.posterIdentityText}>
-                <Text numberOfLines={1} style={[styles.posterName, { color: ink }]}>
-                  {profile.name.trim() || 'Leitor(a)'}
-                </Text>
-                {username ? (
-                  <Text numberOfLines={1} style={[styles.posterHandle, { color: muted }]}>
-                    @{username}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Editorial margin-ruled quote */}
-            {profile.bio.trim() ? (
-              <View style={[styles.posterQuoteWrap, dark && { borderLeftColor: darkTheme.accent }]}>
-                <Text numberOfLines={3} style={[styles.posterQuote, { color: ink }]}>
-                  “{profile.bio.trim()}”
-                </Text>
-                {profile.bioAttribution.trim() ? (
-                  <Text numberOfLines={1} style={[styles.posterAttribution, { color: muted }]}>
-                    — {profile.bioAttribution.trim()}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-
-            {/* Unified reading stats block */}
-            <View style={styles.posterStats}>
-              <View style={[styles.posterPagesBar, dark && { backgroundColor: darkTheme.selection }]}>
-                <View style={[styles.posterPagesIcon, dark && { backgroundColor: darkTheme.surface }]}>
-                  <Ionicons name="book-outline" size={14} color={accent} accessible={false} />
-                </View>
-                <Text style={[styles.posterPagesValue, { color: ink }]}>
-                  {totalPages.toLocaleString('pt-BR')}
-                </Text>
-                <Text style={[styles.posterPagesLabel, { color: muted }]}>
-                  {totalPages === 1 ? 'página lida' : 'páginas lidas'}
-                </Text>
-              </View>
-
-              <View style={styles.posterMetricsRow}>
-                {metrics.map(([tones, value, label]) => {
-                  const tone = tones[dark ? 'dark' : 'light'];
-                  return (
-                    <View key={label} style={[styles.posterMetricTile, { backgroundColor: tone.bg, borderColor: tone.border }]}>
-                      <Text style={[styles.posterMetricNum, { color: tone.accent }]}>{value.toLocaleString('pt-BR')}</Text>
-                      <Text numberOfLines={1} style={[styles.posterMetricLabel, { color: muted }]}>{label}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-          </>
-        )}
-
-        {/* Featured books strip if present */}
-        {favoriteBooks.length > 0 ? (
-          <View style={[styles.posterFavorites,
-            edition === 'notebook' && { justifyContent: 'flex-start' },
-            edition === 'bound' && { borderBottomWidth: 4, borderColor: line },
-          ]}>
-            {favoriteBooks.slice(0, 3).map((book, index) => (
-              <BookCover
-                quality="shelf"
-                key={book.id}
-                color={book.coverColor}
-                coverUrl={book.coverUrl}
-                artwork={book.artwork}
-                style={[styles.posterFavCover, edition === 'night' && {
-                  transform: [{ rotate: `${(index - (favoriteBooks.length - 1) / 2) * 8}deg` }],
-                }]}
-              />
-            ))}
-          </View>
-        ) : null}
-
-        {/* Editorial colophon */}
-        <View style={[styles.posterFooter, { borderTopColor: line }]}>
-          <Text style={[styles.posterBrand, { color: ink }]}>Nookly</Text>
-          <Text numberOfLines={1} style={[styles.posterUrl, { color: muted }]}>
-            nooklyapp.site
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
-});
-
-const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
-  body: {
-    gap: 16,
-    paddingTop: 4,
-    paddingBottom: 8,
-  },
-  posterShadowWrap: {
-    borderRadius: radii.large,
-    elevation: 4,
-    boxShadow: '0px 8px 22px rgba(32, 22, 16, 0.11)',
-  },
-  poster: {
-    backgroundColor: colors.cream,
-    borderColor: colors.line,
+const styles = StyleSheet.create({
+  body: { flex: 1, gap: 8, paddingVertical: 6 },
+  stage: { flex: 1, justifyContent: 'center', overflow: 'hidden' },
+  canvas: { width: POSTER_WIDTH, flexShrink: 0, transformOrigin: 'top left' },
+  frame: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.large, borderCurve: 'continuous' },
+  preview: {
+    flexShrink: 0,
+    alignSelf: 'center',
     borderRadius: radii.large,
     borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-  },
-  posterBanner: {
-    height: 70,
-    width: '100%',
-    backgroundColor: colors.softFill,
-    overflow: 'hidden',
-  },
-  posterContent: {
-    paddingHorizontal: 18,
-    paddingBottom: 16,
-    gap: 15,
-  },
-  posterHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginTop: -26,
-  },
-  posterAvatarRing: {
-    borderRadius: 36,
-    borderWidth: 3.5,
-    borderColor: colors.cream,
-    backgroundColor: colors.paper,
-    padding: 1,
-  },
-  posterIdentityText: {
-    flex: 1,
-    paddingTop: 34,
-    gap: 2,
-  },
-  posterName: {
-    color: colors.ink,
-    fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 27,
-  },
-  posterHandle: {
-    color: colors.muted,
-    fontFamily: typography.ui,
-    fontSize: 13,
-    includeFontPadding: false,
-  },
-  posterQuoteWrap: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.terracotta,
-    paddingLeft: 12,
-    paddingVertical: 2,
-    gap: 4,
-  },
-  posterQuote: {
-    color: colors.ink,
-    fontFamily: typography.editorial,
-    fontSize: 15.5,
-    lineHeight: 22,
-  },
-  posterAttribution: {
-    color: colors.muted,
-    fontFamily: typography.ui,
-    fontSize: 12,
-    includeFontPadding: false,
-  },
-  posterStats: {
-    gap: 9,
-  },
-  posterPagesBar: {
-    backgroundColor: colors.sageSoft,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-  },
-  posterPagesIcon: {
-    backgroundColor: colors.paper,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  posterPagesValue: {
-    color: colors.ink,
-    fontFamily: typography.editorial,
-    fontSize: 21,
-    lineHeight: 25,
-    fontVariant: ['tabular-nums'],
-  },
-  posterPagesLabel: {
-    color: colors.muted,
-    fontFamily: typography.ui,
-    fontSize: 13,
-    fontWeight: '500',
-    includeFontPadding: false,
-  },
-  posterMetricsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  posterMetricTile: {
-    flex: 1,
-    borderRadius: radii.medium,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    gap: 2,
-  },
-  posterMetricNum: {
-    fontFamily: typography.editorial,
-    fontSize: 20,
-    lineHeight: 24,
-    fontVariant: ['tabular-nums'],
-  },
-  posterMetricLabel: {
-    color: colors.muted,
-    fontFamily: typography.ui,
-    fontSize: 11,
-    fontWeight: '500',
-    includeFontPadding: false,
-  },
-  posterFavorites: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 10,
-    paddingTop: 2,
-  },
-  posterFavCover: {
-    width: 44,
-    height: 62,
-    borderRadius: 4,
-  },
-  posterFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-    gap: 8,
-  },
-  posterBrand: {
-    color: colors.ink,
-    fontFamily: typography.editorial,
-    fontSize: 14,
-  },
-  posterUrl: {
-    color: colors.muted,
-    fontFamily: typography.ui,
-    fontSize: 11.5,
-    flexShrink: 1,
-    includeFontPadding: false,
   },
   feedback: {
     fontFamily: typography.ui,
@@ -665,29 +314,6 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
     paddingTop: 6,
     gap: 8,
   },
-  secondaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryAction: {
-    flex: 1,
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-  },
-  secondaryDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 18,
-  },
-  secondaryBtnText: {
-    fontFamily: typography.ui,
-    fontSize: 13.5,
-    fontWeight: '600',
-    includeFontPadding: false,
-  },
-  pressed: controls.buttonPressed,
-}));
+  secondaryRow: { flexDirection: 'row', gap: 10 },
+  secondaryAction: { flex: 1, paddingHorizontal: 4 },
+});

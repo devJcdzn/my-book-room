@@ -155,6 +155,10 @@ Shared radii are 10px for inputs, 16px for buttons and common cards, and 22px fo
 
 ## Components
 
+O compartilhamento usa `ProfilePage` em modo de leitura, com a capa, o retrato, a frase, as métricas e a vitrine do tema ativo. A folha ocupa 98% da área disponível e a prévia inteira se ajusta ao espaço entre o cabeçalho e as ações, sem zoom manual. As folhas de foto e capa usam a própria imagem como botão de ampliação, a galeria como ação principal e a remoção como ação separada.
+
+O visualizador de livro 3D mantém a rotação por arraste e concentra os atalhos de faces no menu do cubo. A dock compartilhada de `BookModelPreview` é uma `PaperSurface` opaca na paleta da capa. Na biblioteca pessoal, título e autor formam uma linha clicável para detalhes. A sessão usa `PrimaryButton` e o scanner fica ao lado. Nas visitas, a mesma superfície mostra o progresso e as ações Adicionar e Quero ler ou o estado Na sua biblioteca.
+
 ### Buttons
 - **Shape:** 15px continuous corners, 48px minimum height, 16px horizontal padding, tactile bottom bevel (`borderBottomWidth: 2`) and subtle top light sheen on primary fills.
 - **Primary:** follows the active `useAppTheme()` palette (cocoa ink in Default day, theme accent on custom themes, warm primary in night mode) with crisp high-contrast ink.
@@ -200,6 +204,12 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 
 
 ## Decisions log
+
+- 2026-12-15 · A captura do perfil usa uma largura de referência de 390 pontos e altura pelo conteúdo. O arquivo mantém a composição da página e exclui edição, espaços vazios da vitrine e navegação. A escala da prévia fica fora da área capturada. A folha reserva espaço ao abrir e mede a altura natural do perfil antes de ajustar a escala. A ação de imagem tem destaque sobre os botões de link e feed.
+
+- 2026-12-15 · Na sheet de Pets, o nome usa o campo padrão de formulário com rótulo persistente e contador de 20 caracteres. A pelagem selecionada combina contorno e marca de seleção.
+
+- 2026-12-15 · Visualizador de livro 3D. Removida a faixa permanente de faces para liberar espaço para a capa. A dock reúne os dados e ações do livro sem sobreposição da estante. A posição na estante é independente da rotação 3D. Só o proprietário com lombada escaneada vê o seletor Capa ou Lombada.
 
 - 2026-12-13 · A interface acompanha a noite da sala 3D com fundo carvão quente, marfim e sálvia. O ocaso mantém a interface clara. A barra mantém a forma e a fita padrão e usa a paleta do perfil na aba de perfil à noite. As paletas escolhidas pelo leitor são independentes do horário. Ouro escuro é uma opção própria do beta. Os controles do perfil usam as cores da edição selecionada pelo autor.
 

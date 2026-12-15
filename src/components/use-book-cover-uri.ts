@@ -62,7 +62,7 @@ export function useAdaptiveCover(uri: string | undefined, size: CoverSize | unde
   useEffect(() => {
     if (!uri || !size || size === 'thumbnail' || !uri.startsWith('https://')) return;
     let live = true;
-    void resolveCatalogCover(uri, size, () => !live).then(url => {
+    void resolveCatalogCover(uri, size, () => !live, 'background').then(url => {
       if (live && url && url !== uri) setReady({ original: uri, size, url });
     });
     return () => { live = false; };

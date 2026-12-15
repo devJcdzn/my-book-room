@@ -15,6 +15,7 @@ import {
   importChanges,
   parseLibrary,
   previewImports,
+  readLibraryFile,
   type ImportMode,
   type Mapping,
   type Status,
@@ -105,12 +106,7 @@ export default function LibraryImport() {
     try {
       const picked = await File.pickFileAsync({});
       if (picked.canceled) return;
-      if (!/\.(csv|txt|html?)$/i.test(picked.result.name)) {
-        throw Error('Escolha um arquivo CSV, TXT ou HTML.');
-      }
-      const source = await picked.result.text();
-      const data = parseLibrary(source);
-      if (!data.rows.length && !data.invalid) throw Error('O arquivo não contém registros.');
+      const { source, data } = await readLibraryFile(picked.result);
       setRaw(source);
       reset(data);
       setResult('');

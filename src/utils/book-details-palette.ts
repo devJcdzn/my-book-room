@@ -68,7 +68,6 @@ export type PreviewLighting = {
   text: string;
   mutedText: string;
   dockSurface: string;
-  dockGlassTint: string;
   dockBorder: string;
   primaryBg: string;
   primaryText: string;
@@ -110,7 +109,7 @@ export function getPreviewLighting(base: string, accent?: string): PreviewLighti
     accentColor = mix(accentColor, '#FAF5EE', 0.14);
   }
 
-  // Translucent cover-tinted dock surface & luminous hairline edge
+  // Opaque cover-tinted dock surface & luminous hairline edge
   let dockBase = mix(background, liftedPrimary, 0.3);
   while (contrast(dockBase, '#FAF5EE') < 7.0) {
     dockBase = mix(dockBase, '#0D0C10', 0.14);
@@ -118,7 +117,7 @@ export function getPreviewLighting(base: string, accent?: string): PreviewLighti
 
   const text = '#FAF5EE';
   let mutedText = mix(text, background, 0.26);
-  while (contrast(mutedText, background) < 5.0) {
+  while (contrast(mutedText, background) < 5.0 || contrast(mutedText, dockBase) < 4.5) {
     mutedText = mix(mutedText, text, 0.12);
   }
 
@@ -138,8 +137,7 @@ export function getPreviewLighting(base: string, accent?: string): PreviewLighti
     accent: accentColor,
     text,
     mutedText,
-    dockSurface: hexToRgba(dockBase, 0.74),
-    dockGlassTint: hexToRgba(dockBase, 0.46),
+    dockSurface: dockBase,
     dockBorder: hexToRgba(edgeHighlight, 0.24),
     primaryBg,
     primaryText,

@@ -12,7 +12,7 @@ export type PublicBook = Pick<
     reading?: Pick<Book, 'currentPage' | 'status'>;
   };
 
-export type SharedScan = Partial<Record<BookFace, string>> & { aspect?: number; thickness?: number };
+export type SharedScan = Partial<Record<BookFace, string>> & { aspect?: number; thickness?: number; shelfFace?: Book['shelfFace'] };
 
 export function publishedVersion(owner: string, photo?: ProfileAvatar) {
   return photo?.source === 'custom' && !photo.pending && photo.storagePath === `${owner}/${photo.version}.jpg`

@@ -1,6 +1,6 @@
 import { File, FileMode } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { Platform } from 'react-native';
+import { Image as NativeImage, Platform } from 'react-native';
 import { coverVariants, isGenericCover, type CoverSize } from '@/src/utils/cover-quality';
 
 const loading = new Map<string, Promise<boolean>>();
@@ -52,22 +52,35 @@ function available(uri: string) {
   return job;
 }
 
-export async function resolveCatalogCover(uri: string | undefined, size: CoverSize, cancelled?: () => boolean) {
+export async function resolveCatalogCover(uri: string | undefined, size: CoverSize, cancelled?: () => boolean, mode: 'bounded' | 'background' = 'bounded') {
   if (!uri || Platform.OS === 'web') return uri;
   const candidates = coverVariants(uri, size);
   if (!candidates.length) return uri;
   // Shares and GL scenes must remain usable if a provider stops responding.
   let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<false>(resolve => {
+  const deadline = mode === 'background' ? undefined : new Promise<false>(resolve => {
     timeout = setTimeout(() => resolve(false), 2500);
   });
   try {
     for (const candidate of candidates) {
       if (cancelled?.()) break;
-      if (await Promise.race([available(candidate), deadline])) return candidate;
+      const ready = available(candidate);
+      if (await (deadline ? Promise.race([ready, deadline]) : ready)) return candidate;
     }
     return uri;
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+export async function largerEditionCover(uri: string, width: number) {
+  if (Platform.OS === 'web' || !await available(uri)) return;
+  try {
+    const path = await Image.getCachePathAsync(uri);
+    if (!path) return;
+    const size = await NativeImage.getSize(path.startsWith('file:') ? path : 'file://' + path);
+    if (size.width > width && size.height > size.width) return uri;
+  } catch {
+    // Keep the visible cover if the cached file was evicted.
   }
 }

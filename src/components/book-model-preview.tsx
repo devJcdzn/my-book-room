@@ -1,8 +1,13 @@
+import { MenuView } from '@expo/ui/community/menu';
+import * as Haptics from 'expo-haptics';
+import { PaperSurface } from '@/src/components/paper-surface';
+import { PrimaryButton } from '@/src/components/primary-button';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { makeThemeStyles } from '@/src/app-theme';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Renderer } from '@/src/components/three-gl';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -31,7 +36,6 @@ import * as THREE from 'three';
 import {
   getPreviewLighting,
   hexToRgba,
-  type PreviewLighting,
 } from '@/src/utils/book-details-palette';
 import { BookCover } from '@/src/components/book-cover';
 import { createTexturedBook } from '@/src/components/textured-book-model';
@@ -57,14 +61,17 @@ const EASE_OUT_CUBIC = Easing.out(Easing.cubic);
 const HAS_GLASS_BACKDROP = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
 
 export function BookModelPreview({
-  book, visible, onClose, onDismiss, footer, progressLabel,
+  book, visible, onClose, onDismiss, progressLabel, actions, onShelfFace,
 }: {
   book: Book;
   visible: boolean;
   onClose: () => void;
   onDismiss?: () => void;
   progressLabel?: string;
-  footer?: ReactNode | ((lighting: PreviewLighting) => ReactNode);
+  onShelfFace?: (face: 'cover' | 'spine') => void;
+  actions?:
+    | { onOpenBook: () => void; onStartReading: () => void; onScan: () => void }
+    | { owned: boolean; onAdd: () => void; onWant: () => void };
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -248,7 +255,15 @@ export function BookModelPreview({
 
   useEffect(() => () => runtime.current?.dispose(), []);
 
-  const resolvedFooter = typeof footer === 'function' ? footer(lighting) : footer;
+  const details = [book.author, progressLabel ? undefined : (book.totalPages > 0 && (book.currentPage > 0
+    ? `Pág. ${book.currentPage} de ${book.totalPages}` : `${book.totalPages} páginas`))].filter(Boolean).join('  ·  ');
+  const iconStyle = [
+    styles.icon,
+    { backgroundColor: lighting.closeBg },
+    tactileReliefStyle(true, { borderColor: lighting.dockBorder, compact: true }),
+  ];
+  const personal = actions && 'onOpenBook' in actions ? actions : undefined;
+  const front = book.shelfFace === 'cover';
 
   return (
     <Modal transparent statusBarTranslucent navigationBarTranslucent visible={visible}
@@ -283,21 +298,40 @@ export function BookModelPreview({
         </Canvas>
         <StatusBar barStyle="light-content" />
         <View style={styles.actions}>
-          {!failed && (
-            <View style={[styles.hintRow, !ready && !showLoader && styles.hintHidden]}>
-              <Ionicons name="swap-horizontal-outline" size={17} color={lighting.mutedText} />
-              <Text style={[styles.hint, { color: lighting.mutedText }]}>
-                {ready ? 'Arraste para girar' : 'Carregando capa…'}
-              </Text>
-            </View>
+          {ready && !failed && (
+            <MenuView colorScheme="dark" style={styles.icon}
+              actions={faces.map(({ name }, index) => ({ id: String(index), title: name, state: index === face ? 'on' : 'off' }))}
+              onPressAction={({ nativeEvent }) => {
+                if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                runtime.current?.turn(Number(nativeEvent.event));
+              }}>
+              <View accessible accessibilityRole="button" accessibilityLabel="Escolher face do livro"
+                accessibilityHint="Você também pode arrastar o livro para girar" style={iconStyle}>
+                <Ionicons name="cube-outline" size={21} color={lighting.text} />
+              </View>
+            </MenuView>
+          )}
+          {onShelfFace && book.artwork?.faces.spine && (
+            <MenuView colorScheme="dark" style={{ marginLeft: 10, flexShrink: 1 }}
+              actions={[
+                { id: 'cover', title: 'Capa de frente', state: front ? 'on' : 'off' },
+                { id: 'spine', title: 'Lombada', state: front ? 'off' : 'on' },
+              ]}
+              onPressAction={({ nativeEvent: { event } }) => {
+                if (event === (front ? 'cover' : 'spine')) return;
+                if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                onShelfFace(event === 'cover' ? 'cover' : 'spine');
+              }}>
+              <View accessible accessibilityRole="button" style={[iconStyle, styles.position]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: lighting.text, fontFamily: typography.ui }}>
+                  Na estante · {front ? 'Capa' : 'Lombada'}
+                </Text>
+                <Ionicons name="chevron-down" size={15} color={lighting.text} />
+              </View>
+            </MenuView>
           )}
           <Pressable accessibilityRole="button" accessibilityLabel="Fechar visualização 3D"
-            style={({ pressed }) => [
-              controls.iconButton,
-              styles.close,
-              { backgroundColor: lighting.closeBg, borderColor: lighting.dockBorder },
-              pressed && controls.buttonPressed,
-            ]} onPress={onClose}>
+            style={({ pressed }) => [iconStyle, styles.close, pressed && controls.buttonPressed]} onPress={onClose}>
             <Ionicons name="close" size={22} color={lighting.text} />
           </Pressable>
         </View>
@@ -333,24 +367,46 @@ export function BookModelPreview({
             ) : null}
           </Animated.View>
         </View>
-        {failed ? <Text style={[styles.hint, { color: lighting.mutedText }]}>Visualização 3D indisponível</Text> : (
-          <View style={styles.faces}>
-            {faces.map(({ name }, index) => (
-              <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: face === index }}
-                disabled={!ready} onPress={() => runtime.current?.turn(index)}
-                style={({ pressed }) => [styles.face, !ready && styles.faceDisabled, pressed && controls.buttonPressed]}>
-                <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.hint, { color: face === index ? lighting.text : lighting.mutedText }, face === index && styles.selected]}>{name}</Text>
-                {face === index && <View style={[styles.mark, { backgroundColor: lighting.accent }]} />}
-              </Pressable>
-            ))}
-          </View>
-        )}
-        <Text numberOfLines={compact ? 1 : 2} style={[styles.title, { color: lighting.text }, compact && { fontSize: 18, marginTop: 4 }]}>{book.title}</Text>
-        <Text numberOfLines={compact ? 1 : 2} style={[styles.author, { color: lighting.mutedText }, compact && { marginBottom: 10 }]}>
-          {[book.author, progressLabel ?? (book.totalPages > 0 && (book.currentPage > 0
-            ? `Pág. ${book.currentPage} de ${book.totalPages}` : `${book.totalPages} páginas`))].filter(Boolean).join('  ·  ')}
-        </Text>
-        {resolvedFooter}
+        {failed && <Text style={[styles.hint, { color: lighting.text }]}>Visualização 3D indisponível</Text>}
+        {actions ? (
+          <PaperSurface isNight radius={24} backgroundColor={lighting.dockSurface} borderColor={lighting.dockBorder}
+            style={[styles.dock, compact && { paddingVertical: 6, gap: 4 }]}>
+            <Pressable disabled={!personal} accessibilityRole={personal ? "button" : "text"}
+              accessibilityLabel={personal ? `Detalhes de ${book.title}, ${details}` : undefined}
+              onPress={personal?.onOpenBook} style={({ pressed }) => [styles.details, pressed && controls.buttonPressed]}>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={compact ? 1 : 2} style={[styles.bookTitle, { color: lighting.text, fontSize: compact ? 18 : 21 }]}>{book.title}</Text>
+                {!!details && <Text numberOfLines={1} style={[styles.metadata, { color: lighting.mutedText }]}>{details}</Text>}
+                {progressLabel && <Text style={[styles.metadata, { color: lighting.text }]}>{progressLabel}</Text>}
+              </View>
+              {personal && <Ionicons name="chevron-forward" size={19} color={lighting.text} />}
+            </Pressable>
+            {'owned' in actions ? (
+              actions.owned ? (
+                <Text style={[styles.hint, { color: lighting.text }]}>Na sua biblioteca</Text>
+              ) : (
+                <View style={styles.buttons}>
+                  <PrimaryButton isNight label="Adicionar" accessibilityLabel="Adicionar à minha biblioteca como Lendo"
+                    onPress={actions.onAdd} backgroundColor={lighting.primaryBg} textColor={lighting.primaryText} style={{ flex: 1 }} />
+                  <PrimaryButton isNight tone="secondary" label="Quero ler" onPress={actions.onWant}
+                    backgroundColor={lighting.closeBg} textColor={lighting.text} style={{ flex: 1 }} />
+                </View>
+              )
+            ) : (
+              <View style={styles.buttons}>
+                <PrimaryButton isNight icon="play" label={book.status === 'completed' ? 'Reler livro' : 'Ler agora'}
+                  onPress={actions.onStartReading} backgroundColor={lighting.primaryBg} textColor={lighting.primaryText} style={{ flex: 1 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel="Escanear livro" onPress={actions.onScan}
+                  style={({ pressed }) => [iconStyle, styles.scan, pressed && controls.buttonPressed]}>
+                  <Ionicons name="scan-outline" size={23} color={lighting.text} />
+                </Pressable>
+              </View>
+            )}
+          </PaperSurface>
+        ) : <>
+          <Text numberOfLines={compact ? 1 : 2} style={[styles.title, { color: lighting.text }, compact && { fontSize: 18, marginTop: 4 }]}>{book.title}</Text>
+          <Text numberOfLines={compact ? 1 : 2} style={[styles.author, { color: lighting.mutedText }, compact && { marginBottom: 10 }]}>{details}</Text>
+        </>}
       </Animated.View>
     </Modal>
   );
@@ -358,10 +414,16 @@ export function BookModelPreview({
 
 const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   fullscreen: { flex: 1, backgroundColor: 'transparent', alignItems: 'center' },
-  actions: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 8 },
-  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-  hintHidden: { opacity: 0 },
-  close: { marginLeft: 'auto', borderWidth: StyleSheet.hairlineWidth },
+  actions: { width: '100%', flexDirection: 'row', alignItems: 'center' },
+  icon: { width: 44, height: 44, borderRadius: 16, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  position: { width: 'auto', flexDirection: 'row', gap: 6, paddingHorizontal: 12 },
+  close: { marginLeft: 'auto' },
+  dock: { width: '100%', maxWidth: 440, padding: 14, gap: 14 },
+  details: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, minHeight: 44 },
+  bookTitle: { fontFamily: typography.editorial },
+  metadata: { fontFamily: typography.ui, fontSize: 14, marginTop: 3 },
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scan: { width: 50, height: 50 },
   viewport: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   coverOverlay: {
     alignItems: 'center',
@@ -392,12 +454,7 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  faces: { width: '100%', maxWidth: 340, flexDirection: 'row', alignItems: 'center' },
-  face: { flex: 1, height: 42, alignItems: 'center', justifyContent: 'center' },
-  faceDisabled: { opacity: 0.45 },
-  mark: { position: 'absolute', bottom: 2, width: 22, height: 2.5, borderRadius: 2 },
-  selected: { fontWeight: '600' },
   title: { marginTop: 14, fontFamily: typography.editorial, fontSize: 24, textAlign: 'center' },
   author: { marginTop: 4, marginBottom: 18, textAlign: 'center', fontSize: 13.5 },
-  hint: { flexShrink: 1, fontSize: 13 },
+  hint: { paddingBottom: 10, fontSize: 13 },
 }));

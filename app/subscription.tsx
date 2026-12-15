@@ -20,7 +20,7 @@ import { showAlert } from '@/src/components/app-dialog';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenHeader } from '@/src/components/screen-header';
-import { ACCOUNT_SYNC_ENABLED, BETA_UNLOCK_ALL, COLLECTION_IAP_ENABLED, IAP_ENABLED } from '@/src/config/features';
+import { ACCOUNT_SYNC_ENABLED, COLLECTION_IAP_ENABLED, useBetaUnlockAll, useIapEnabled } from '@/src/config/features';
 import { useAuth } from '@/src/providers/auth-provider';
 import {
   PAID_COLLECTIONS,
@@ -82,12 +82,14 @@ function storeDisplayName(store: string | null): string {
 }
 
 export default function SubscriptionScreen() {
+  const betaUnlockAll = useBetaUnlockAll();
   const subscribed = useCollectionPurchases(state => state.plus);
-  if (BETA_UNLOCK_ALL && !subscribed) return <Redirect href="/settings" />;
+  if (betaUnlockAll && !subscribed) return <Redirect href="/settings" />;
   return <SubscriptionDetails />;
 }
 
 function SubscriptionDetails() {
+  const iapEnabled = useIapEnabled();
   const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { user, isLoading: authLoading } = useAuth();
@@ -168,7 +170,7 @@ function SubscriptionDetails() {
   };
 
   const badge = (() => {
-    if (!IAP_ENABLED) {
+    if (!iapEnabled) {
       return { label: 'Indisponível nesta versão', fg: muted, bg: softSurface, icon: 'information-circle-outline' as IconName };
     }
     if (details.status === 'grace_period') {
@@ -193,7 +195,7 @@ function SubscriptionDetails() {
   })();
 
   const statusCopy = (() => {
-    if (!IAP_ENABLED) {
+    if (!iapEnabled) {
       return 'As assinaturas e compras na loja estão desativadas nesta compilação do Nookly.';
     }
     if (details.status === 'grace_period') {
@@ -247,7 +249,7 @@ function SubscriptionDetails() {
           </View>
 
           <Text accessibilityRole="header" style={[styles.planTitle, { color: ink }]}>
-            {!checked && IAP_ENABLED ? 'Verificando assinatura…' : planHeadline(plus, details)}
+            {!checked && iapEnabled ? 'Verificando assinatura…' : planHeadline(plus, details)}
           </Text>
           <Text style={[styles.statusBody, { color: muted }]}>{statusCopy}</Text>
 
@@ -271,7 +273,7 @@ function SubscriptionDetails() {
             </View>
           ) : null}
 
-          {!IAP_ENABLED ? null : !user && ACCOUNT_SYNC_ENABLED && !plus ? (
+          {!iapEnabled ? null : !user && ACCOUNT_SYNC_ENABLED && !plus ? (
             <PrimaryButton
               label="Conectar conta para assinar ou restaurar"
               isNight={isNight}
@@ -305,7 +307,7 @@ function SubscriptionDetails() {
         </View>
 
         {/* Gerenciamento */}
-        {IAP_ENABLED ? (
+        {iapEnabled ? (
           <View style={styles.section}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: ink }]}>
               Gerenciar assinatura
@@ -437,7 +439,7 @@ function SubscriptionDetails() {
           </Text>
           <View style={[styles.group, { backgroundColor: surface, borderColor: border }]}>
             {(Object.keys(PAID_COLLECTIONS) as PaidCollection[]).map((id, index) => {
-              const unlocked = !COLLECTION_IAP_ENABLED || !IAP_ENABLED || owned.includes(id);
+              const unlocked = !COLLECTION_IAP_ENABLED || !iapEnabled || owned.includes(id);
               return (
                 <View key={id}>
                   {index > 0 ? <View style={[styles.rowDivider, { backgroundColor: line }]} /> : null}
@@ -469,7 +471,7 @@ function SubscriptionDetails() {
             })}
           </View>
           <Text style={[styles.footnote, { color: muted }]}>
-            {COLLECTION_IAP_ENABLED ? 'As coleções compradas continuam disponíveis mesmo se você cancelar o Nookly+.' : 'Todas as coleções estão gratuitas por tempo limitado.'}
+            {COLLECTION_IAP_ENABLED ? 'As coleções compradas continuam disponíveis mesmo se você cancelar o Nookly+.' : 'Todas as coleções estão incluídas gratuitamente no Nookly.'}
           </Text>
         </View>
 

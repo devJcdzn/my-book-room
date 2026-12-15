@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { accessibleTheme, profileThemes, visibleTheme } from '../src/profile-theme';
-import { BETA_UNLOCK_ALL } from '../src/config/features';
+import { isBetaUnlockAll } from '../src/config/features';
 import { createCloudLibrarySnapshot, normalizeCloudLibrarySnapshot } from '../src/services/library-sync';
 import { buildPublicSharedRoomPayload } from '../src/services/shared-room-hub';
 import { getCurrentLibrarySnapshot, normalizePersistedState, useLibraryStore } from '../src/store/library-store';
@@ -85,7 +85,7 @@ test('só as duas edições douradas exigem Plus fora do beta', () => {
   for (const id of profileThemes) {
     const free = id === 'gold' || id === 'goldDark' ? 'default' : id;
     assert.equal(accessibleTheme(id, false), free);
-    assert.equal(visibleTheme(id, false), BETA_UNLOCK_ALL ? id : free);
+    assert.equal(visibleTheme(id, false), isBetaUnlockAll() ? id : free);
     assert.equal(visibleTheme(id, true), id);
   }
 });

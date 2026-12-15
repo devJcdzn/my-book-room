@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coverSize, coverVariants, isGenericCover } from '@/src/utils/cover-quality';
+import { coverSize, coverVariants, editionUpgrade, isGenericCover } from '@/src/utils/cover-quality';
 
 const google = 'https://books.google.com/books/content?id=test&img=1&zoom=';
 const open = 'https://covers.openlibrary.org/b/id/123-L.jpg?default=false';
@@ -35,4 +35,13 @@ test('rejects generic Google responses for both larger sizes without discarding 
     assert.equal(isGenericCover(header), false);
   }
   assert.equal(isGenericCover(new Uint8Array(0)), true);
+});
+
+test('only small catalog covers can request a larger image by edition', () => {
+  const isbn = 'https://covers.openlibrary.org/b/isbn/9780140328721-M.jpg?default=false';
+  assert.equal(editionUpgrade(google + '1', 128, isbn), isbn.replace('-M', '-L'));
+  assert.equal(editionUpgrade(google + '3', 500, isbn), undefined);
+  assert.equal(editionUpgrade('file:///scan.jpg', 120, isbn), undefined);
+  assert.equal(editionUpgrade(isbn, 120, isbn), undefined);
+  assert.equal(editionUpgrade(open, 100), undefined);
 });

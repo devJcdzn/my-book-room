@@ -1,5 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
-import { BETA_UNLOCK_ALL } from '@/src/config/features';
+import { useBetaUnlockAll } from '@/src/config/features';
 import { Redirect, router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -27,6 +27,7 @@ import { STICKER_PACKS, type StickerPack } from '@/src/utils/sticker-rewards';
 
 // Animation preview hub (DEV only): never grants access, spends credits, or simulates purchases.
 export default function CollectionUnlockPreview() {
+  const betaUnlockAll = useBetaUnlockAll();
   const { colors, darkTheme, isNight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const books = useLibraryStore((state) => state.books);
@@ -136,7 +137,7 @@ export default function CollectionUnlockPreview() {
           </View>
         </View>
 
-        {!BETA_UNLOCK_ALL && (
+        {!betaUnlockAll && (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: ink }]}>Nookly+</Text>
             <View style={styles.grid}>

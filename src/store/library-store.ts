@@ -148,6 +148,7 @@ type LibraryState = {
   deskBookIds: string[];
   // Legacy storage key for the three profile display slots. Personal favorites live on Book.
   favoriteBookIds: string[];
+  setShelfFace: (bookId: string, face: 'cover' | 'spine') => void;
   toggleFavoriteBook: (bookId: string) => void;
   activeBookId?: string;
   completingBookId?: string;
@@ -1844,6 +1845,11 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       books: state.books.map((book) => book.id === bookId ? { ...book, coverColor: color } : book),
     };
   }),
+  setShelfFace: (bookId, face) => set(state => ({
+    books: state.books.map(book => book.id === bookId && book.artwork?.faces.spine
+      ? { ...book, shelfFace: face === 'cover' ? face : undefined }
+      : book),
+  })),
   toggleFavoriteBook: (bookId) => set((state) => {
     if (state.favoriteBookIds.includes(bookId)) return { favoriteBookIds: state.favoriteBookIds.filter((id) => id !== bookId) };
     if (state.favoriteBookIds.length >= 3 || !state.books.some((book) => book.id === bookId)) return state;

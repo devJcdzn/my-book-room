@@ -4,7 +4,6 @@ import { postStart } from '@/src/services/community';
 import { DiscoveryTip, selectTourBook, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -25,7 +24,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BackHandler,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -41,7 +39,6 @@ import { AppTextInput, useFormFieldStyles } from '@/src/components/app-text-inpu
 import { PrimaryButton } from '@/src/components/primary-button';
 import { TactileCard } from '@/src/components/tactile-card';
 import { BookModelPreview } from '@/src/components/book-model-preview';
-import type { PreviewLighting } from '@/src/utils/book-details-palette';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { BookCover } from '@/src/components/book-cover';
 import { BookshelfPlank } from '@/src/components/bookshelf-plank';
@@ -71,7 +68,7 @@ import {
   LIBRARY_NAME_MAX_LENGTH,
   useLibraryStore,
 } from '@/src/store/library-store';
-import { controls, colors, darkTheme, radii, typography } from '@/src/theme';
+import { controls, colors, radii, typography } from '@/src/theme';
 import {
   getLibrarySheetContrast,
   SHELF_PROP_DIMENSIONS,
@@ -969,34 +966,30 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       {previewBook && previewVisible ? (
         <BookModelPreview
           book={previewBook}
+          onShelfFace={face => useLibraryStore.getState().setShelfFace(previewBook.id, face)}
           visible={previewVisible}
           onClose={closePreviewImmediately}
-          footer={(lighting) => (
-            <View style={{ width: '100%', maxWidth: 420, alignItems: 'center', gap: 8 }}>
-              <PreviewActionDock
-                lighting={lighting}
-                onOpenBook={() => {
-                  const target = previewBook;
-                  if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  closePreviewImmediately();
-                  router.navigate({ pathname: '/book-progress', params: { bookId: target.id } });
-                }}
-                onStartReading={() => {
-                  const target = previewBook;
-                  if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  startReadingFromPreview(target);
-                  const started = useLibraryStore.getState().books.find(b => b.id === target.id);
-                  if (target.status !== 'reading' && started?.status === 'reading') void postStart(started);
-                }}
-                onScan={() => {
-                  const target = previewBook;
-                  if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                  closePreviewImmediately();
-                  router.navigate({ pathname: '/book-scanner', params: { bookId: target.id } });
-                }}
-              />
-            </View>
-          )}
+          actions={{
+            onOpenBook: () => {
+              const target = previewBook;
+              if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              closePreviewImmediately();
+              router.navigate({ pathname: '/book-progress', params: { bookId: target.id } });
+            },
+            onStartReading: () => {
+              const target = previewBook;
+              if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              startReadingFromPreview(target);
+              const started = useLibraryStore.getState().books.find(b => b.id === target.id);
+              if (target.status !== 'reading' && started?.status === 'reading') void postStart(started);
+            },
+            onScan: () => {
+              const target = previewBook;
+              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+              closePreviewImmediately();
+              router.navigate({ pathname: '/book-scanner', params: { bookId: target.id } });
+            },
+          }}
         />
       ) : null}
 
@@ -1174,99 +1167,6 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
           </View>
         ) : null}
       </LibrarySheet>
-    </View>
-  );
-}
-
-const HAS_LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
-
-function PreviewActionDock({
-  lighting,
-  onOpenBook,
-  onStartReading,
-  onScan,
-}: {
-  lighting: PreviewLighting;
-  onOpenBook: () => void;
-  onStartReading: () => void;
-  onScan: () => void;
-}) {
-  const { width, fontScale } = useWindowDimensions();
-  const compact = width < 360 || fontScale > 1.15;
-  const dockButtons = (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Ir para o livro"
-        onPress={onOpenBook}
-        style={({ pressed }) => [styles.previewDockButton, pressed && styles.pressed]}
-      >
-        <Ionicons name="book-outline" size={19} color={lighting.text} accessible={false} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.previewDockLabel, { color: lighting.mutedText }]}>
-          Detalhes
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Iniciar leitura"
-        onPress={onStartReading}
-        style={({ pressed }) => [
-          styles.previewDockButton,
-          styles.previewDockPrimaryButton,
-          { backgroundColor: lighting.primaryBg },
-          compact && { flexDirection: 'column', gap: 3 },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons name="play" size={16} color={lighting.primaryText} accessible={false} />
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={[
-            styles.previewDockLabel,
-            styles.previewDockPrimaryLabel,
-            { color: lighting.primaryText },
-            compact && { fontSize: 13 },
-          ]}
-        >
-          Ler agora
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Escanear"
-        onPress={onScan}
-        style={({ pressed }) => [styles.previewDockButton, pressed && styles.pressed]}
-      >
-        <Ionicons name="scan-outline" size={19} color={lighting.text} accessible={false} />
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.previewDockLabel, { color: lighting.mutedText }]}>
-          Escanear
-        </Text>
-      </Pressable>
-    </>
-  );
-
-  if (HAS_LIQUID_GLASS) {
-    return (
-      <GlassView
-        glassEffectStyle="regular"
-        tintColor={lighting.dockGlassTint}
-        colorScheme="dark"
-        style={[styles.previewDock, styles.previewDockGlass, { borderColor: lighting.dockBorder }]}
-      >
-        {dockButtons}
-      </GlassView>
-    );
-  }
-
-  return (
-    <View
-      style={[
-        styles.previewDock,
-        { backgroundColor: lighting.dockSurface, borderColor: lighting.dockBorder },
-      ]}
-    >
-      {dockButtons}
     </View>
   );
 }
@@ -1677,7 +1577,7 @@ const ShelfBookFace = memo(function ShelfBookFace({ book, lean, label }: {
             style={[styles.shelfSpine, { width: spineWidth, height: spineHeight }]}
           />
         ) : (
-          <BookCover instant isbn={book.isbn} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
+          <BookCover instant quality="detail" isbn={book.catalogIsbn || book.isbn} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
             <Text numberOfLines={4} style={styles.coverTitle}>{book.title}</Text>
           </BookCover>
         )}
@@ -1768,29 +1668,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     justifyContent: 'flex-end',
   },
-  previewDock: {
-    width: '100%',
-    maxWidth: 380,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 6,
-    borderRadius: radii.full,
-    backgroundColor: darkTheme.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: darkTheme.border,
-  },
-  previewDockGlass: {
-    backgroundColor: 'transparent',
-    overflow: 'hidden',
-  },
-  previewDockButton: {
-    flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3,
-  },
-  previewDockPrimaryButton: {
-    flex: 1.4, flexDirection: 'row', gap: 6, borderRadius: radii.full, backgroundColor: colors.sageSoft,
-  },
-  previewDockLabel: { flexShrink: 1, maxWidth: '100%', color: colors.cream, fontSize: 11.5, fontWeight: '500' },
-  previewDockPrimaryLabel: { color: colors.sageDark, fontSize: 14.5, fontWeight: '600' },
   renameForm: {
     paddingTop: 6,
     paddingBottom: 4,

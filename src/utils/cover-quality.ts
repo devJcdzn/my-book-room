@@ -24,6 +24,14 @@ export function coverVariants(uri: string, size: CoverSize): string[] {
   return [];
 }
 
+// Only look up the same edition when a catalog thumbnail is visibly undersized.
+export function editionUpgrade(uri: string, width: number, isbnUri?: string) {
+  if (!isbnUri || width <= 0 || width >= 300) return;
+  if (!/^https:\/\/(books\.(google|googleusercontent)\.com\/books\/content\?|covers\.openlibrary\.org\/b\/)/.test(uri)) return;
+  const large = coverVariants(isbnUri, 'detail')[0];
+  if (large && uri !== large && uri !== isbnUri) return large;
+}
+
 // Google Books can return its generic PNG with HTTP 200 for unavailable zoom levels.
 export function isGenericCover(header: Uint8Array) {
   if (header.length < 24) return true;

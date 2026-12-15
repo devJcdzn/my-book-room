@@ -1242,7 +1242,9 @@ export default function BookProgressPage() {
           publisher: book.publisher ?? details?.publishers[0],
           artwork: book.artwork?.thickness || !details?.thickness ? book.artwork
             : { faces: {}, ...book.artwork, thickness: details.thickness },
-        }} visible={modelVisible} onClose={() => setModelVisible(false)} />}
+        }} visible={modelVisible} onClose={() => setModelVisible(false)}
+          onShelfFace={isPreview ? undefined : face => useLibraryStore.getState().setShelfFace(book.id, face)}
+        />}
 
         {!isPreview && book.status === 'completed' ? (
           <PaperSurface

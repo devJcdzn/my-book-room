@@ -25587,685 +25587,6 @@
         },
         {
           "type": "frame",
-          "id": "N5mDl",
-          "x": 43000,
-          "y": 18459,
-          "name": "Nookly PT-BR · Modelo 3",
-          "width": 12900,
-          "height": 2796,
-          "fill": "#FAF5EE",
-          "layout": "none",
-          "clip": true,
-          "children": [
-            {
-              "type": "group",
-              "id": "S1AJE4",
-              "x": -198.11779692629568,
-              "y": -339.18358531317426,
-              "name": "BACKGROUNDS",
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "RIDoQ",
-                  "x": 6748.286452321805,
-                  "y": 639.1144935162993,
-                  "name": "Rectangle 32",
-                  "width": 1115.1793212890625,
-                  "height": 2197.144775390625,
-                  "fill": "#602C39",
-                  "cornerRadius": 233.5032501220703
-                },
-                {
-                  "type": "rectangle",
-                  "id": "lf4G1",
-                  "x": 2871.32722380618,
-                  "y": 0,
-                  "name": "Rectangle 37",
-                  "width": 1115.1793212890625,
-                  "height": 2197.144775390625,
-                  "fill": "#536149",
-                  "cornerRadius": 233.5032501220703
-                },
-                {
-                  "type": "rectangle",
-                  "id": "xG6aF",
-                  "x": 568.662917165555,
-                  "y": 1206,
-                  "name": "Rectangle 38",
-                  "rotation": -15.000000120055855,
-                  "width": 2018.8853759765625,
-                  "height": 2197.144775390625,
-                  "fill": "#536149",
-                  "cornerRadius": 376.42333984375
-                },
-                {
-                  "type": "rectangle",
-                  "id": "ojibu",
-                  "x": 8040.605788259305,
-                  "y": 639.1144935162993,
-                  "name": "Rectangle 33",
-                  "width": 1115.1793212890625,
-                  "height": 2197.144775390625,
-                  "fill": "#536149",
-                  "cornerRadius": 233.5032501220703
-                },
-                {
-                  "type": "rectangle",
-                  "id": "TJtKe",
-                  "x": 10625.245924978055,
-                  "y": 639.1144935162993,
-                  "name": "Rectangle 34",
-                  "width": 1115.1793212890625,
-                  "height": 2197.144775390625,
-                  "fill": "#602C39",
-                  "cornerRadius": 233.5032501220703
-                },
-                {
-                  "type": "rectangle",
-                  "id": "e4iqMC",
-                  "x": 9332.925612478055,
-                  "y": 1382.9028235944243,
-                  "name": "Rectangle 36",
-                  "width": 1115.1793212890625,
-                  "height": 2197.144775390625,
-                  "fill": "#8C3F2B",
-                  "cornerRadius": 233.5032501220703
-                },
-                {
-                  "type": "rectangle",
-                  "id": "M725QP",
-                  "x": 11917.565260915555,
-                  "y": 639.1144935162993,
-                  "name": "Rectangle 35",
-                  "width": 1115.1793212890625,
-                  "height": 2197.144775390625,
-                  "fill": "#536149",
-                  "cornerRadius": 233.5032501220703
-                }
-              ]
-            },
-            {
-              "type": "group",
-              "id": "PJIfm",
-              "x": -486.6579896270581,
-              "y": -241.55545043945312,
-              "name": "DEVICES",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "vZwbv",
-                  "x": 956.8903504669033,
-                  "y": 1290,
-                  "name": "iPhone · sala",
-                  "rotation": -15.000000120055855,
-                  "width": 1698.9373779296875,
-                  "height": 3697.140380859375,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "OUSbg",
-                      "x": 0,
-                      "y": 0,
-                      "name": "Enquadramento da sala",
-                      "width": 1699,
-                      "height": 3697,
-                      "cornerRadius": 218,
-                      "layout": "none",
-                      "clip": true,
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "k911im",
-                          "x": -0.00032604459556750953,
-                          "y": -858,
-                          "name": "sala",
-                          "width": 1698.9373779296875,
-                          "height": 3697.140380859375,
-                          "fill": {
-                            "type": "image",
-                            "enabled": true,
-                            "url": "nookly-store/capturas/sala.png",
-                            "mode": "cover"
-                          },
-                          "cornerRadius": 220.8618591308594
-                        }
-                      ]
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "O1v7S",
-                      "x": -101.42991638183594,
-                      "y": -97.29264831542969,
-                      "name": "iPhone 16 Pro",
-                      "width": 1901.7952880859375,
-                      "height": 3891.726806640625,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "w0B4W",
-                  "x": 4832.715850955185,
-                  "y": 1271.1832275390625,
-                  "name": "iPhone · camera",
-                  "width": 1622.4449462890625,
-                  "height": 3532.742919921875,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "FxMco",
-                      "x": -0.00022990348224993795,
-                      "y": -0.00039653078420087695,
-                      "name": "camera",
-                      "width": 1622.4449462890625,
-                      "height": 3532.742919921875,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/camera.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 210.91784301757812
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "A9aIAM",
-                      "x": -96.86306762695312,
-                      "y": -92.96705627441406,
-                      "name": "iPhone 16 Pro",
-                      "width": 1816.169677734375,
-                      "height": 3718.6767578125,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "bMulT",
-                  "x": 10991.403350955185,
-                  "y": 639.1144409179688,
-                  "name": "iPhone · story",
-                  "width": 919.9222412109375,
-                  "height": 2001.8876953125,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "D8lYV",
-                      "x": 0.0003480190353002399,
-                      "y": -0.00017506412405055016,
-                      "name": "story",
-                      "width": 919.9222412109375,
-                      "height": 2001.8876953125,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/story.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 119.58989135742188
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "K606za",
-                      "x": -54.92060470581055,
-                      "y": -52.68111801147461,
-                      "name": "iPhone 16 Pro",
-                      "width": 1029.763671875,
-                      "height": 2107.25,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "sCHZS",
-                  "x": 8411.403350955185,
-                  "y": 639.1144409179688,
-                  "name": "iPhone · comunidade",
-                  "width": 919.9222412109375,
-                  "height": 2001.8876953125,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "g2y5Eb",
-                      "x": -0.0002889612514991313,
-                      "y": -0.00017506412405055016,
-                      "name": "comunidade",
-                      "width": 919.9222412109375,
-                      "height": 2001.8876953125,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/comunidade.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 119.58989135742188
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "kc4Y7",
-                      "x": -54.921241760253906,
-                      "y": -52.68111801147461,
-                      "name": "iPhone 16 Pro",
-                      "width": 1029.763671875,
-                      "height": 2107.25,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "OESg1",
-                  "x": 7121.403350955185,
-                  "y": 639.1144409179688,
-                  "name": "iPhone · avaliacao",
-                  "width": 919.9222412109375,
-                  "height": 2001.8876953125,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "dqpSs",
-                      "x": 0,
-                      "y": 0,
-                      "name": "avaliacao",
-                      "width": 919.9222412109375,
-                      "height": 2001.8876953125,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/avaliacao.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 119.58989135742188
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "bzWOC",
-                      "x": -54.921085357666016,
-                      "y": -52.68111801147461,
-                      "name": "iPhone 16 Pro",
-                      "width": 1029.763671875,
-                      "height": 2107.25,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "UlGye",
-                  "x": 12281.403350955185,
-                  "y": 639.1144409179688,
-                  "name": "iPhone · cronometro",
-                  "width": 919.9222412109375,
-                  "height": 2001.8876953125,
-                  "cornerRadius": 122,
-                  "layout": "none",
-                  "clip": true,
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "oe8n5",
-                      "x": 0,
-                      "y": 0,
-                      "name": "Sessão de leitura",
-                      "width": 920,
-                      "height": 2002,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/sessao.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 118
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "PSFsS",
-                      "x": -54.921260833740234,
-                      "y": -52.68111801147461,
-                      "name": "iPhone 16 Pro",
-                      "width": 1029.763671875,
-                      "height": 2107.25,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "x4GgV",
-                  "x": 9701.403350955185,
-                  "y": 1382.9024658203125,
-                  "name": "iPhone · diario",
-                  "width": 919.9222412109375,
-                  "height": 2001.8876953125,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "a4sTw",
-                      "x": 0,
-                      "y": 0,
-                      "name": "diario",
-                      "width": 919.9222412109375,
-                      "height": 2001.8876953125,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/diario.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 119.58989135742188
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "bJhq7",
-                      "x": -54.920921325683594,
-                      "y": -52.680870056152344,
-                      "name": "iPhone 16 Pro",
-                      "width": 1029.7635498046875,
-                      "height": 2107.250244140625,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "mAC12",
-                  "x": 3251.4033509551846,
-                  "y": 0,
-                  "name": "iPhone · estante",
-                  "width": 919.9222412109375,
-                  "height": 2001.8876953125,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "X4gq7",
-                      "x": -0.00009807808237383142,
-                      "y": -0.0003880939621012658,
-                      "name": "estante",
-                      "width": 919.9222412109375,
-                      "height": 2001.8876953125,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "nookly-store/capturas/estante.png",
-                        "mode": "cover"
-                      },
-                      "cornerRadius": 119.58989135742188
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "WHPjf",
-                      "x": -54.921051025390625,
-                      "y": -52.681331634521484,
-                      "name": "iPhone 16 Pro",
-                      "width": 1029.7635498046875,
-                      "height": 2107.250244140625,
-                      "fill": {
-                        "type": "image",
-                        "enabled": true,
-                        "url": "App%20Stores%20Templates-assets/image-import-15.png",
-                        "mode": "cover"
-                      }
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "u7BOeM",
-              "x": 0,
-              "y": 0,
-              "name": "Textos · PT-BR",
-              "width": 12900,
-              "height": 2796,
-              "fill": "#00000000",
-              "layout": "none",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "WBsGU",
-                  "x": 100,
-                  "y": 153,
-                  "name": "nookly",
-                  "fill": "#8C3F2B",
-                  "fontFamily": "Inter",
-                  "fontSize": 118,
-                  "fontWeight": "700",
-                  "letterSpacing": -8,
-                  "content": "nookly"
-                },
-                {
-                  "type": "text",
-                  "id": "tto3q",
-                  "x": 100,
-                  "y": 374,
-                  "name": "Seu cantinho",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 171,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Seu cantinho\nde leitura"
-                },
-                {
-                  "type": "text",
-                  "id": "NzutZ",
-                  "x": 1400,
-                  "y": 270,
-                  "name": "Decore a sala",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 128,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Decore a sala\ne a estante"
-                },
-                {
-                  "type": "text",
-                  "id": "fo9KD",
-                  "x": 1400,
-                  "y": 665,
-                  "name": "Escolha móveis, temas e objetos",
-                  "fill": "#504138",
-                  "fontFamily": "Inter",
-                  "fontSize": 60,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Combine móveis, temas e objetos."
-                },
-                {
-                  "type": "text",
-                  "id": "cE9SB",
-                  "x": 2690,
-                  "y": 2010,
-                  "name": "Seus livros,",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 135,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Seus livros,\nna prateleira"
-                },
-                {
-                  "type": "text",
-                  "id": "j6XNhN",
-                  "x": 3980,
-                  "y": 150,
-                  "name": "Adicione livros",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 134,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Adicione livros\npela capa"
-                },
-                {
-                  "type": "text",
-                  "id": "Uu3z1",
-                  "x": 3980,
-                  "y": 550,
-                  "name": "Aponte a câmera para o livro.",
-                  "fill": "#504138",
-                  "fontFamily": "Inter",
-                  "fontSize": 60,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Aponte a câmera para o livro."
-                },
-                {
-                  "type": "text",
-                  "id": "OsNGM",
-                  "x": 5270,
-                  "y": 150,
-                  "name": "Você escolhe",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 126,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Captura manual\nou automática"
-                },
-                {
-                  "type": "text",
-                  "id": "ELCST",
-                  "x": 5270,
-                  "y": 550,
-                  "name": "Use o modo automático ou manual.",
-                  "fill": "#504138",
-                  "fontFamily": "Inter",
-                  "fontSize": 58,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Escolha como registrar cada capa."
-                },
-                {
-                  "type": "text",
-                  "id": "jB5OG",
-                  "x": 9150,
-                  "y": 138,
-                  "name": "Seu diário",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 149,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Seu diário\nde leitura"
-                },
-                {
-                  "type": "text",
-                  "id": "fX88q",
-                  "x": 9150,
-                  "y": 578,
-                  "name": "Guarde suas memórias",
-                  "fill": "#504138",
-                  "fontFamily": "Inter",
-                  "fontSize": 65,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Guarde suas memórias\nem coleções."
-                },
-                {
-                  "type": "text",
-                  "id": "a5Wpp",
-                  "x": 6550,
-                  "y": 2580,
-                  "name": "Avalie em 5 categorias",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 82,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Avalie em 5 categorias"
-                },
-                {
-                  "type": "text",
-                  "id": "thzqM",
-                  "x": 7840,
-                  "y": 2580,
-                  "name": "Siga outros leitores",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 86,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Siga outros leitores"
-                },
-                {
-                  "type": "text",
-                  "id": "mrDRd",
-                  "x": 10420,
-                  "y": 2580,
-                  "name": "Compartilhe nos stories",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 79,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Compartilhe nos stories"
-                },
-                {
-                  "type": "text",
-                  "id": "VvcHH",
-                  "x": 11710,
-                  "y": 2580,
-                  "name": "Cronometre a leitura",
-                  "fill": "#303D29",
-                  "fontFamily": "Playfair Display",
-                  "fontSize": 83,
-                  "fontWeight": "500",
-                  "letterSpacing": -1.5,
-                  "content": "Cronometre a leitura"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
           "id": "fJQwr",
           "x": 43000,
           "y": 22437,
@@ -26273,15 +25594,20 @@
           "width": 18060,
           "height": 2796,
           "fill": "#FFF3DA",
+          "reusable": true,
           "layout": "none",
           "clip": true,
           "children": [
             {
-              "type": "group",
-              "id": "K6WSM",
+              "type": "frame",
+              "id": "x9efxC",
               "x": -0.08605139702558517,
               "y": -278.79486083984375,
               "name": "BACKGROUNDS",
+              "width": 12900,
+              "height": 3835.190185546875,
+              "fill": "#00000000",
+              "layout": "none",
               "children": [
                 {
                   "type": "rectangle",
@@ -26454,11 +25780,15 @@
               ]
             },
             {
-              "type": "group",
-              "id": "K8H0C",
+              "type": "frame",
+              "id": "cNSaJ",
               "x": 546.5970470556765,
               "y": 108.69985961914062,
               "name": "DEVICES",
+              "width": 12168.238646303698,
+              "height": 3128.414998637554,
+              "fill": "#00000000",
+              "layout": "none",
               "children": [
                 {
                   "type": "frame",
@@ -27121,7 +26451,7 @@
                       "fill": {
                         "type": "image",
                         "enabled": true,
-                        "url": "nookly-store/capturas/registro.png",
+                        "url": "nookly-store/capturas/registro-azul.png",
                         "mode": "cover"
                       },
                       "cornerRadius": 118.66996911621094
@@ -27408,6 +26738,240 @@
                       }
                     }
                   ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "ti4Hc",
+          "x": 43000,
+          "y": 25313,
+          "name": "Nookly PT-BR · Modelo 11 · App Store 01–10",
+          "width": 12900,
+          "height": 2796,
+          "fill": "#FFF3DA",
+          "layout": "none",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "hyGZd",
+              "x": 0,
+              "y": 0,
+              "name": "01 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "puka3",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 01",
+                  "x": 0,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "FJzfT",
+              "x": 1290,
+              "y": 0,
+              "name": "02 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "m2yZf",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 02",
+                  "x": -1290,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "tewAU",
+              "x": 2580,
+              "y": 0,
+              "name": "03 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "vmTxy",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 03",
+                  "x": -2580,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "yZMSm",
+              "x": 3870,
+              "y": 0,
+              "name": "04 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "f6RPf",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 04",
+                  "x": -3870,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "s1bJnI",
+              "x": 5160,
+              "y": 0,
+              "name": "05 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "ZHfh1",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 05",
+                  "x": -5160,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "ec4iO",
+              "x": 6450,
+              "y": 0,
+              "name": "06 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "PaBZd",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 06",
+                  "x": -6450,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "YN4HZ",
+              "x": 7740,
+              "y": 0,
+              "name": "07 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "QIeEH",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 07",
+                  "x": -7740,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qtiVz",
+              "x": 9030,
+              "y": 0,
+              "name": "08 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "PzGqt",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 08",
+                  "x": -9030,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "TmNpw",
+              "x": 10320,
+              "y": 0,
+              "name": "09 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "adJw8",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 09",
+                  "x": -10320,
+                  "y": 0
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "o7YH2",
+              "x": 11610,
+              "y": 0,
+              "name": "10 · Screenshot App Store",
+              "width": 1290,
+              "height": 2796,
+              "fill": "#FFF3DA",
+              "layout": "none",
+              "clip": true,
+              "children": [
+                {
+                  "id": "UNHez",
+                  "type": "ref",
+                  "ref": "fJQwr",
+                  "name": "Modelo 11 · painel 10",
+                  "x": -11610,
+                  "y": 0
                 }
               ]
             }

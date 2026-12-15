@@ -1,8 +1,8 @@
-import { AppTextInput } from '../app-text-input';
+import { AppTextInput, useFormFieldStyles } from '../app-text-input';
 import { SegmentedTabs } from '../segmented-tabs';
 import { petAssets } from './pet-assets';
 import { useAppTheme } from '@/src/app-theme';
-import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
 import { openCollectionPaywall } from '@/src/services/collection-purchases';
 import { radii, typography } from "@/src/theme";
@@ -91,6 +91,7 @@ export function RoomAppearanceOptions({
   isNight: boolean;
 }) {
   const owned = useCollectionPurchases(state => state.owned);
+  const fields = useFormFieldStyles();
   const appearance = useRoomEditor((state) => state.appearance);
   const setAppearance = useRoomEditor((state) => state.setAppearance);
   const { colors, darkTheme } = useAppTheme();
@@ -119,6 +120,7 @@ export function RoomAppearanceOptions({
               style={({ pressed }) => [styles.coat, {
                 backgroundColor: item.id === coat.id ? (isNight ? darkTheme.selection : colors.sageSoft) : 'transparent',
                 borderColor: item.id === coat.id ? accent : border,
+                borderWidth: item.id === coat.id ? 2 : StyleSheet.hairlineWidth,
               }, pressed && styles.pressed]}
               onPress={() => item.id !== coat.id && setAppearance({ catId: item.id })}>
               <Image source={petAssets[item.id].thumb} style={styles.portrait} resizeMode="contain" />
@@ -126,11 +128,14 @@ export function RoomAppearanceOptions({
             </Pressable>)}
         </View>
       </View>
-      <TactileCard compact isNight={isNight} backgroundColor={isNight ? darkTheme.surface : colors.paper}
-        borderColor={border} style={styles.nameRow}>
+      <View style={styles.groups}>
+        <View style={styles.nameHeader}>
+          <Text style={[styles.title, { color }]}>Nome do pet</Text>
+          <Text style={[styles.hint, { color: muted }]}>{pet.name.length}/20</Text>
+        </View>
         <AppTextInput
           accessibilityLabel="Nome do pet"
-          placeholder="Nome do pet (opcional)"
+          placeholder="Opcional"
           placeholderTextColor={muted}
           keyboardAppearance={isNight ? 'dark' : 'light'}
           selectionColor={accent}
@@ -141,10 +146,9 @@ export function RoomAppearanceOptions({
           onSubmitEditing={() => Keyboard.dismiss()}
           value={pet.name}
           onChangeText={name => patch({ name })}
-          style={[styles.nameInput, { color }]}
+          style={[fields.field, isNight && fields.night, { color }]}
         />
-        <Ionicons name="pencil-outline" size={16} color={muted} accessible={false} pointerEvents="none" />
-      </TactileCard>
+      </View>
       <View>
         <Text style={[styles.title, { color }]}>Personalidade</Text>
         {personalities.map(({ id, title, hint, icon }) => {
@@ -241,9 +245,11 @@ const styles = StyleSheet.create({
   title: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 24 },
   options: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   petSection: { gap: 20 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 16 },
-  nameInput: { flex: 1, minHeight: 48, fontFamily: typography.editorial, fontSize: 19, padding: 0 },
-  coat: { width: '22%', aspectRatio: 1, minHeight: 44, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  nameHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  coat: {
+    width: '22%', aspectRatio: 1, minHeight: 44, borderRadius: radii.medium, borderCurve: 'continuous',
+    alignItems: 'center', justifyContent: 'center',
+  },
   portrait: { width: '90%', height: '90%' },
   tick: { position: 'absolute', right: 2, bottom: 2 },
   trait: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },

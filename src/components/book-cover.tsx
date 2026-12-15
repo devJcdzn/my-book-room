@@ -1,4 +1,5 @@
-import { coverSize, type CoverSize } from '@/src/utils/cover-quality';
+import { largerEditionCover } from '@/src/services/cover-quality';
+import { coverSize, editionUpgrade, type CoverSize } from '@/src/utils/cover-quality';
 import { useAdaptiveCover, useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { isbnCover } from '@/src/services/shared-room-hub';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -34,9 +35,11 @@ export function BookCover({ bookId, children, color, coverUrl, isbn, artwork, st
   const preferred = useAdaptiveCover(primaryUri, fixedSize ?? measured);
   const [failed, setFailed] = useState<string[]>([]);
   const hasScannedCover = Boolean(resolvedArtwork?.faces.cover);
-  const uri = preferred && failed.includes(preferred)
+  const [upgrade, setUpgrade] = useState<{ original: string; url: string }>();
+  const catalog = preferred && upgrade?.original === preferred && !failed.includes(upgrade.url) ? upgrade.url : preferred;
+  const uri = catalog && failed.includes(catalog)
     ? [primaryUri, resolvedCoverUrl, isbnCover(isbn ?? storeBook?.isbn)].find(candidate => candidate && !failed.includes(candidate))
-    : preferred;
+    : catalog;
   const showingScanned = Boolean(hasScannedCover && uri && uri === primaryUri && uri !== resolvedCoverUrl);
 
   return (
@@ -47,8 +50,13 @@ export function BookCover({ bookId, children, color, coverUrl, isbn, artwork, st
         <Image
           cachePolicy="memory-disk"
           contentFit={showingScanned || onImageAspect ? 'contain' : 'cover'}
-          onLoad={onImageAspect ? ({ source }) => {
-            if (source.width > 0 && source.height > 0) onImageAspect(source.width / source.height);
+          onLoad={onImageAspect || (fixedSize === 'detail' && !showingScanned && uri === preferred) ? ({ source }) => {
+            if (source.width > 0 && source.height > 0) onImageAspect?.(source.width / source.height);
+            if (fixedSize !== 'detail' || showingScanned || uri !== preferred) return;
+            const alternate = editionUpgrade(uri, source.width, isbnCover(isbn ?? storeBook?.isbn));
+            if (alternate) void largerEditionCover(alternate, source.width).then(url => {
+              if (url) setUpgrade({ original: uri, url });
+            });
           } : undefined}
           onError={() => setFailed(previous => previous.includes(uri) ? previous : [...previous.slice(-3), uri])}
           recyclingKey={uri}

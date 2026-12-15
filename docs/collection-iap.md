@@ -1,5 +1,11 @@
 # Compras de coleções
 
+## Situação atual · 15/12/2026
+
+As coleções da sala são gratuitas em todos os perfis, inclusive produção. `COLLECTION_IAP_ENABLED` permanece `false`; a implementação abaixo é histórica e está desativada. O teste de compras em desenvolvimento cobre somente a assinatura Nookly+.
+
+## Referência histórica (desativada)
+
 A flag `EXPO_PUBLIC_ENABLE_IAP` controla as compras. Somente o valor `true` ativa os bloqueios e o SDK. Ausente ou `false`, todas as coleções continuam disponíveis e o RevenueCat não é inicializado.
 
 | Coleção | Offering e entitlement | Pacote verificado no RevenueCat |

@@ -1,4 +1,4 @@
-import { BETA_UNLOCK_ALL } from '@/src/config/features';
+import { useBetaUnlockAll } from '@/src/config/features';
 import { CommunityLifecycle } from '@/src/components/community-access';
 import { ChristmasGiftLaunchDialog } from '@/src/components/christmas-gift-sheet';
 import { MilestoneRewardModal } from '@/src/components/celebrations/milestone-reward-modal';
@@ -137,6 +137,7 @@ function OnboardingRedirect() {
 }
 
 export default function RootLayout() {
+  const betaUnlockAll = useBetaUnlockAll();
   useEffect(watchImportedBooks, []);
   const reduceMotion = useReducedMotion();
   const pathname = usePathname();
@@ -316,7 +317,7 @@ export default function RootLayout() {
         </Stack>
         <AppThemeContext.Provider value={overlayTheme}>
           <SaveFeedback />
-          {!BETA_UNLOCK_ALL && <PlusUnlock />}
+          {!betaUnlockAll && <PlusUnlock />}
           <MonthlyWrappedLaunchDialog />
           <ChristmasGiftLaunchDialog />
           <MilestoneRewardModal />

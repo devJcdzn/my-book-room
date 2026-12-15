@@ -1,5 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
-import { BETA_UNLOCK_ALL } from '@/src/config/features';
+import { useBetaUnlockAll } from '@/src/config/features';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { showMenu } from '@/src/components/app-dialog';
 import { DevRewardsPreviewSection } from '@/src/components/celebrations/dev-rewards-preview';
@@ -7,12 +7,13 @@ import { paperSurfaceStyle } from '@/src/components/paper-surface';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, type Href } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AMBIENCE_ICONS, AMBIENCE_LABELS } from '@/src/types/ambience';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useCommunity } from '@/src/services/community';
 import { useLibraryStore } from '@/src/store/library-store';
+import { useDeveloperPurchaseMode } from '@/src/store/developer-purchase-mode';
 import { controls, radii, typography } from '@/src/theme';
 
 export default function SettingsScreen() {
@@ -21,9 +22,13 @@ export default function SettingsScreen() {
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   const setAmbienceMode = useLibraryStore((state) => state.setAmbienceMode);
   const restartOnboarding = useLibraryStore((state) => state.restartOnboarding);
+  const betaUnlockAll = useBetaUnlockAll();
+  const purchaseTesting = useDeveloperPurchaseMode((state) => state.purchaseTesting);
+  const setPurchaseTesting = useDeveloperPurchaseMode((state) => state.setPurchaseTesting);
   const plus = useCollectionPurchases((state) => state.plus);
   const plusDetails = useCollectionPurchases((state) => state.plusDetails);
-  const owned = useCollectionPurchases((state) => state.owned);
+  const purchasesReady = useCollectionPurchases((state) => state.ready);
+  const purchasesChecked = useCollectionPurchases((state) => state.checked);
   const communityProfile = useCommunity((state) => state.profile);
   const palette = {
     background: isNight ? darkTheme.bg : colors.cream,
@@ -49,10 +54,7 @@ export default function SettingsScreen() {
       const cycle = plusDetails.plan === 'annual' ? 'Anual' : plusDetails.plan === 'monthly' ? 'Mensal' : '';
       return `Nookly+${cycle ? ` ${cycle}` : ''} ativo · Alterar plano ou cancelar`;
     }
-    if (owned.length > 0) {
-      return `Plano gratuito · ${owned.length} ${owned.length === 1 ? 'coleção desbloqueada' : 'coleções desbloqueadas'}`;
-    }
-    return 'Planos Nookly+, cancelamento e restaurar compras';
+    return 'Planos, cancelamento e restauração do Nookly+; coleções gratuitas.';
   })();
 
   const modeLabel = AMBIENCE_LABELS[ambienceMode];
@@ -115,7 +117,7 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       </View>
-      {(!BETA_UNLOCK_ALL || plus) && (
+      {(!betaUnlockAll || plus) && (
         <View style={styles.section}>
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Assinatura e compras</Text>
           <View style={[styles.group, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border })]}>
@@ -228,6 +230,38 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={palette.muted} />
         </Pressable>
       </View>
+
+      {__DEV__ ? (
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Desenvolvimento</Text>
+          <View style={[styles.group, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border })]}>
+            <View style={styles.row}>
+              <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}>
+                <Ionicons name="card-outline" size={19} color={palette.accent} accessible={false} />
+              </View>
+              <View style={styles.copy}>
+                <Text style={[styles.label, { color: palette.text }]}>Testar assinatura Nookly+</Text>
+                <Text style={[styles.description, { color: palette.muted }]}>
+                  {!purchaseTesting
+                    ? 'Mantém todos os recursos liberados e as compras desligadas nesta sessão.'
+                    : !purchasesChecked
+                      ? 'Conectando ao RevenueCat…'
+                      : purchasesReady
+                        ? 'Compras ativas; os recursos Nookly+ exigem entitlement.'
+                        : 'RevenueCat indisponível nesta build. Confira as chaves de desenvolvimento.'}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Testar assinatura Nookly+"
+                value={purchaseTesting}
+                onValueChange={setPurchaseTesting}
+                trackColor={{ false: palette.border, true: palette.accent }}
+                thumbColor={palette.surface}
+              />
+            </View>
+          </View>
+        </View>
+      ) : null}
 
       {__DEV__ ? <DevRewardsPreviewSection isNight={isNight} palette={palette} /> : null}
     </ScrollView>
