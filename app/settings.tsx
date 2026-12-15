@@ -3,7 +3,7 @@ import { BETA_UNLOCK_ALL } from '@/src/config/features';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { showMenu } from '@/src/components/app-dialog';
 import { DevRewardsPreviewSection } from '@/src/components/celebrations/dev-rewards-preview';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { paperSurfaceStyle } from '@/src/components/paper-surface';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, type Href } from 'expo-router';
@@ -103,8 +103,7 @@ export default function SettingsScreen() {
       </View>
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Notificações</Text>
-        <View style={[styles.group, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: palette.border })]}>
-          <TactileTopSheen isNight={isNight} />
+        <View style={[styles.group, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border })]}>
           <Pressable accessibilityRole="button" onPress={() => router.navigate({ pathname: '/notifications', params: { from: 'settings' } })}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}><Ionicons name="notifications-outline" size={19} color={palette.accent} accessible={false} /></View>
@@ -119,8 +118,7 @@ export default function SettingsScreen() {
       {(!BETA_UNLOCK_ALL || plus) && (
         <View style={styles.section}>
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Assinatura e compras</Text>
-          <View style={[styles.group, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: palette.border })]}>
-            <TactileTopSheen isNight={isNight} />
+          <View style={[styles.group, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border })]}>
             <Pressable
               accessibilityRole="button"
               onPress={() => router.navigate('/subscription')}
@@ -148,8 +146,7 @@ export default function SettingsScreen() {
 
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Perfil e conta</Text>
-        <View style={[styles.group, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: palette.border })]}>
-          <TactileTopSheen isNight={isNight} />
+        <View style={[styles.group, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border })]}>
           {links.map((link, index) => (
             <View key={String(link.route)}>
               {index > 0 ? <View style={[styles.divider, { backgroundColor: palette.border }]} /> : null}
@@ -189,8 +186,7 @@ export default function SettingsScreen() {
 
       <View style={styles.section}>
         <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Atmosfera da sala</Text>
-        <View style={[styles.group, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: palette.border })]}>
-          <TactileTopSheen isNight={isNight} />
+        <View style={[styles.group, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border })]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Modo de iluminação"
@@ -223,8 +219,7 @@ export default function SettingsScreen() {
           if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           restartOnboarding();
           router.push({ pathname: '/onboarding', params: { from: 'profile' } } as Href);
-        }} style={({ pressed }) => [styles.group, styles.row, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: palette.border }), pressed && styles.pressed]}>
-          <TactileTopSheen isNight={isNight} />
+        }} style={({ pressed }) => [styles.group, styles.row, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: palette.border }), pressed && styles.pressed]}>
           <View style={[styles.rowIcon, { backgroundColor: palette.selection }]}><Ionicons name="sparkles-outline" size={19} color={palette.accent} accessible={false} /></View>
           <View style={styles.copy}>
             <Text style={[styles.label, { color: palette.text }]}>Conheça o Nookly</Text>

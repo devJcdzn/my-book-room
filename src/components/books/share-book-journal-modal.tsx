@@ -19,8 +19,10 @@ import {
   JOURNAL_SHARE_RADIUS,
   JOURNAL_SHARE_WIDTH,
 } from '@/src/components/books/book-journal-share-card';
+import { DialogInlineError } from '@/src/components/celebrations/event-dialog-chrome';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import {
   buildAllJournalTimelineItems,
   computeBookJournalSummary,
@@ -36,7 +38,7 @@ import {
   type JournalShareTimelineItem,
 } from '@/src/services/share-book-journal';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, radii } from '@/src/theme';
+import { radii } from '@/src/theme';
 import type { Book, ReadingSession } from '@/src/types/book';
 
 type AccordionSection = 'paper' | 'timeline' | 'entries';
@@ -139,11 +141,11 @@ export function ShareBookJournalModal({
     });
   };
 
-  const sheetBg = isNight ? darkTheme.surface : colors.paper;
+  const sheetBg = isNight ? darkTheme.bg : colors.cream;
   const sheetText = isNight ? darkTheme.text : colors.ink;
   const sheetMuted = isNight ? darkTheme.textMuted : colors.muted;
   const sheetAccent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const groupBg = isNight ? darkTheme.bg : colors.cream;
+  const groupBg = isNight ? darkTheme.surface : colors.paper;
   const pillActiveBg = isNight ? darkTheme.selection : colors.sageSoft;
   const borderColor = isNight ? darkTheme.border : colors.line;
 
@@ -180,6 +182,20 @@ export function ShareBookJournalModal({
       backgroundColor={sheetBg}
       textColor={sheetText}
       mutedColor={sheetMuted}
+      footer={
+        <View style={styles.shareActionBlock}>
+          {error ? <DialogInlineError message={error} isNight={isNight} /> : null}
+          <PrimaryButton
+            label={busy ? 'Preparando...' : 'Compartilhar imagem'}
+            loading={busy}
+            disabled={busy || !readyToCapture}
+            isNight={isNight}
+            onPress={() => {
+              void handleShare();
+            }}
+          />
+        </View>
+      }
     >
       <View style={styles.body}>
         {/* Hero Story 9:16 Live Preview */}
@@ -286,23 +302,29 @@ export function ShareBookJournalModal({
               setToneOverride(activeTone === 'dark' ? 'light' : 'dark');
             }}
             style={({ pressed }) => [
-              controls.iconButton,
               styles.toneButton,
-              { backgroundColor: pillActiveBg },
+              { backgroundColor: groupBg },
+              tactileReliefStyle(isNight, { borderColor, compact: true }),
               pressed && styles.pressed,
             ]}
           >
             <Ionicons
               name={activeTone === 'dark' ? 'moon-outline' : 'sunny-outline'}
-              size={19}
+              size={18}
               color={sheetText}
               accessible={false}
             />
           </Pressable>
         </View>
 
-        {/* Apple Inset Grouped Accordions */}
-        <View style={[styles.accordionGroup, { backgroundColor: groupBg, borderColor }]}>
+        {/* Tactile Grouped Accordions */}
+        <TactileCard
+          compact
+          isNight={isNight}
+          radius={radii.large}
+          backgroundColor={groupBg}
+          borderColor={borderColor}
+        >
           {/* 1. Paper Texture */}
           <Pressable
             accessibilityRole="button"
@@ -486,7 +508,7 @@ export function ShareBookJournalModal({
                     ]}
                   >
                     <Ionicons
-                      name={showStickers ? 'sparkles' : 'sparkles-outline'}
+                      name={showStickers ? 'shapes' : 'shapes-outline'}
                       size={14}
                       color={showStickers ? sheetAccent : sheetMuted}
                       accessible={false}
@@ -595,22 +617,7 @@ export function ShareBookJournalModal({
               ) : null}
             </>
           ) : null}
-        </View>
-
-        {/* Natural End-of-Sheet Primary CTA */}
-        <View style={styles.shareActionBlock}>
-          {error ? (
-            <Text style={[styles.errorText, { color: isNight ? darkTheme.danger : colors.danger }]}>
-              {error}
-            </Text>
-          ) : null}
-          <PrimaryButton
-            label={busy ? 'Preparando...' : 'Compartilhar imagem'}
-            disabled={busy || !readyToCapture}
-            isNight={isNight}
-            onPress={() => { void handleShare(); }}
-          />
-        </View>
+        </TactileCard>
       </View>
     </LibrarySheet>
   );
@@ -666,13 +673,10 @@ const styles = StyleSheet.create({
   toneButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-  },
-  accordionGroup: {
-    borderRadius: radii.large,
+    borderRadius: 13,
     borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   accordionHeader: {
     minHeight: 48,

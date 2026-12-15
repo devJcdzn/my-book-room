@@ -15,7 +15,7 @@ test('each supported paywall context resolves its own message and unknown links 
   assert.equal(new Set(Object.values(PLUS_FEATURES).map(copy => copy.action)).size, Object.keys(PLUS_FEATURES).length);
   assert.equal('testimonials' in PLUS_GENERAL_PAYWALL, false);
   assert.equal('socialProof' in PLUS_GENERAL_PAYWALL, false);
-  assert.equal(PLUS_GENERAL_PAYWALL.outcomes.length, 2);
+  assert.equal(PLUS_GENERAL_PAYWALL.outcomes.length, 4);
 });
 
 // Exercise the real purchase service while replacing only native/provider boundaries.

@@ -6,6 +6,7 @@ import { CompletionShareSheet } from '@/src/components/completion-share-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileActionButton, TactileCard } from '@/src/components/tactile-card';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useCommunity } from '@/src/services/community';
@@ -117,7 +118,7 @@ export default function BookCompletionActivity() {
           </TactileCard>
 
           {hasNotes || categoryEntries.length > 0 ? (
-            <TactileCard isNight={isNight} style={styles.review}>
+            <PaperSurface isNight={isNight} style={styles.review}>
               {hasNotes ? (
                 <View style={[styles.quoteBlock, { borderLeftColor: palette.accent }]}>
                   <Text selectable style={[styles.quoteText, { color: palette.text }]}>{`“${notes}”`}</Text>
@@ -152,7 +153,7 @@ export default function BookCompletionActivity() {
                   ))}
                 </View>
               ) : null}
-            </TactileCard>
+            </PaperSurface>
           ) : null}
 
           <View style={styles.actionsBlock}>

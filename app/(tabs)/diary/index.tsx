@@ -16,7 +16,8 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, use
 
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
-import { TactileCard, TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { PaperSurface } from '@/src/components/paper-surface';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import type { ReadingEntry } from '@/src/types/book';
@@ -277,7 +278,6 @@ export default function DiaryScreen() {
     const notePalette = getReadingNotePalette(noteColor);
     return (
       <View key={item.entry.id} style={[styles.entryCard, { backgroundColor: notePalette.surface }, tactileReliefStyle(false, { borderColor: notePalette.border, compact: true })]}>
-        <TactileTopSheen isNight={false} subtle />
         <Pressable
           accessibilityHint="Abre esta memória para editar"
           accessibilityLabel={`${item.folderLabel ? `${item.folderLabel}. ` : ''}${item.content}. Livro: ${item.title}${item.entry.page ? `, página ${item.entry.page}` : ''}. ${fullNoteDate.format(new Date(item.entry.createdAt))}`}
@@ -678,7 +678,7 @@ export default function DiaryScreen() {
             ) : null}
           </View>
 
-          <TactileCard compact isNight={isNight} radius={18} style={styles.toggleCard}>
+          <PaperSurface isNight={isNight} radius={18} style={styles.toggleCard}>
             <Pressable
               accessibilityRole="switch"
               accessibilityLabel="Somente favoritas"
@@ -715,10 +715,10 @@ export default function DiaryScreen() {
                 accessible={false}
               />
             </Pressable>
-          </TactileCard>
+          </PaperSurface>
 
           {filterGroups.length > 0 ? (
-            <TactileCard compact isNight={isNight} radius={18} style={styles.filterSectionCard}>
+            <PaperSurface isNight={isNight} radius={18} style={styles.filterSectionCard}>
               {filterGroups.map((group, groupIndex) => (
                 <View key={group.label}>
                   {groupIndex > 0 ? (
@@ -740,16 +740,16 @@ export default function DiaryScreen() {
                   </View>
                 </View>
               ))}
-            </TactileCard>
+            </PaperSurface>
           ) : filterQuery.trim() ? (
-            <TactileCard compact isNight={isNight} radius={16} style={styles.filterNoMatchCard}>
+            <PaperSurface isNight={isNight} radius={16} style={styles.filterNoMatchCard}>
               <Text style={[styles.toggleSubtitle, { color: mutedColor }]}>
                 Nenhum livro, coleção ou tag para &ldquo;{filterQuery.trim()}&rdquo;.
               </Text>
-            </TactileCard>
+            </PaperSurface>
           ) : null}
 
-          <TactileCard compact isNight={isNight} radius={18} style={styles.filterSectionCard}>
+          <PaperSurface isNight={isNight} radius={18} style={styles.filterSectionCard}>
             <View style={styles.searchFilterGroup}>
               <Text style={[styles.colorLabel, { color: mutedColor }]}>Período da memória</Text>
               <View style={styles.searchFilterChips}>
@@ -802,7 +802,7 @@ export default function DiaryScreen() {
               ))}
             </View>
             <FieldError isNight={isNight} message={dateError} />
-          </TactileCard>
+          </PaperSurface>
         </View>
       </LibrarySheet>
 

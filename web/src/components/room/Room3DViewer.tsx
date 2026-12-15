@@ -30,6 +30,7 @@ type Props = {
   posterFrameId?: string;
   pictureFrameStyleId?: string;
   catId?: string;
+  petPresence?: 'subtle' | 'natural' | 'bold';
   ambienceMode: WebAmbience;
   isLampOn: boolean;
   themeId: string;
@@ -145,7 +146,7 @@ export const Room3DViewer = forwardRef<Room3DViewerHandle, Props>(
       props.windowStyleId,
       props.posterFrameId,
       props.pictureFrameStyleId,
-      props.catId,
+      props.catId, props.petPresence,
       props.ambienceMode,
       props.isLampOn,
       props.selectedBookId,

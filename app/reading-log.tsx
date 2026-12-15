@@ -1,3 +1,4 @@
+import { planFeedback } from '@/src/utils/reading-plan';
 import { useAppTheme } from '@/src/app-theme';
 import { TOUR } from '@/src/utils/onboarding';
 import { editSharedSession, postSession } from '@/src/services/community';
@@ -28,6 +29,7 @@ import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey, parseReadingDate } from '@/src/utils/reading-days';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { BookCover } from '@/src/components/book-cover';
 import { getBookDetailsPalette } from '@/src/utils/book-details-palette';
@@ -159,7 +161,12 @@ export default function EditReadingSessionScreen() {
     const saved = useLibraryStore.getState().readingSessions.find(item => item.id === (session?.id ?? id));
     if (saved && session) void editSharedSession(saved);
     else if (saved) postSession(saved);
-    showSaveFeedback(session ? 'Leitura salva' : goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, readingDate, hasPlusAccess(useCollectionPurchases.getState().plus)));
+    const after = useLibraryStore.getState();
+    const plus = hasPlusAccess(useCollectionPurchases.getState().plus);
+    const feedback = goalSessionFeedback(before.profile, before.readingSessions, after.readingSessions, readingDate, plus);
+    const plan = plus && readingDate === localDateKey(new Date()) && !session && feedback === 'Leitura salva'
+      ? planFeedback(after.books.find(item => item.id === saved?.bookId)) : undefined;
+    showSaveFeedback(session ? 'Leitura salva' : plan ?? feedback);
     Keyboard.dismiss();
     if (!session && before.onboardingStep === TOUR.start && useLibraryStore.getState().onboardingStep === TOUR.goal) {
       router.replace('/onboarding');
@@ -346,7 +353,7 @@ export default function EditReadingSessionScreen() {
           </View>
         </TactileCard>
         {timerBlocked ? (
-          <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
+          <PaperSurface isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
             <View style={styles.cardHeader}>
               <View style={[styles.cardBadge, { backgroundColor: palette.selection }]}>
                 <Ionicons name="timer-outline" size={20} color={palette.accent} accessible={false} />
@@ -365,11 +372,11 @@ export default function EditReadingSessionScreen() {
               isNight={isNight}
               onPress={() => router.replace('/reading-timer')}
             />
-          </TactileCard>
+          </PaperSurface>
         ) : session || book ? (
           <>
             {mode !== 'completion' ? (
-              <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.pageCard}>
+              <PaperSurface isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.pageCard}>
                 <View style={styles.pageCardHead}>
                   <Text style={[styles.sectionTitle, { color: palette.text }]}>Até onde você leu?</Text>
                 </View>
@@ -391,9 +398,9 @@ export default function EditReadingSessionScreen() {
                   </Text>
                   <Text style={[styles.totalPages, { color: palette.muted }]}>de {totalPages}</Text>
                 </View>
-              </TactileCard>
+              </PaperSurface>
             ) : null}
-            <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
+            <PaperSurface isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>
                 {mode === 'completion' ? 'Quando você terminou?' : 'Quando você leu?'}
               </Text>
@@ -439,7 +446,7 @@ export default function EditReadingSessionScreen() {
                 </View>
               ) : null}
               <FieldError isNight={isNight} message={errorField === 'date' ? error : undefined} />
-            </TactileCard>
+            </PaperSurface>
             {mode !== 'completion' ? (
               <>
                 <View
@@ -447,7 +454,7 @@ export default function EditReadingSessionScreen() {
                     durationTop.current = event.nativeEvent.layout.y;
                   }}
                 >
-                  <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
+                  <PaperSurface isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.card}>
                     <View style={styles.sectionHeading}>
                       <Text style={[styles.sectionTitle, { color: palette.text }]}>Tempo de leitura</Text>
                       {manual ? (
@@ -570,10 +577,10 @@ export default function EditReadingSessionScreen() {
                       </View>
                     )}
                     <FieldError isNight={isNight} message={errorField === 'duration' ? error : undefined} />
-                  </TactileCard>
+                  </PaperSurface>
                 </View>
 
-                <TactileCard isNight={isNight} compact backgroundColor={palette.surface} borderColor={palette.border} style={styles.detailsCard}>
+                <PaperSurface isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.detailsCard}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={detailsOpen ? 'Detalhes da leitura' : 'Adicionar nome e observações'}
@@ -641,7 +648,7 @@ export default function EditReadingSessionScreen() {
                       </View>
                     </View>
                   ) : null}
-                </TactileCard>
+                </PaperSurface>
               </>
             ) : null}
           </>

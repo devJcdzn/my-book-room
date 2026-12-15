@@ -1,6 +1,6 @@
 import {
   DEFAULT_BOOKCASE_PALETTE_ID,
-  DEFAULT_CAT_ID,
+  CAT_OPTIONS, DEFAULT_CAT_ID,
   DEFAULT_FLOOR_PALETTE_ID,
   DEFAULT_POSTER_FRAME_ID,
   DEFAULT_RUG_PALETTE_ID,
@@ -16,7 +16,7 @@ export const FREE_ROOM_CUSTOMIZATION_IDS = {
   rug: ['natural-linen', 'terracotta-classic', 'soft-slate'],
   bookcase: ['provencal-white', 'rustic-mahogany', 'nocturne-ebony'],
   window: ['provencal-white', 'rustic-mahogany', 'nocturne-ebony'],
-  cat: ['catnap-orange'],
+  cat: CAT_OPTIONS.map(option => option.id),
   frame: ['studio-white', 'classic-walnut', 'gallery-black'],
 } as const;
 

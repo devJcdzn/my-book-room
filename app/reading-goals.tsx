@@ -1,3 +1,4 @@
+import { ReadingPlans } from '@/src/components/reading-plans';
 import { useAppTheme } from '@/src/app-theme';
 import { router, Stack } from 'expo-router';
 import { ScrollView, View } from 'react-native';
@@ -17,6 +18,7 @@ export default function ReadingGoalsScreen() {
         contentContainerStyle={{ width: '100%', maxWidth: 600, alignSelf: 'center', gap: 16, paddingHorizontal: 18, paddingTop: 4, paddingBottom: bottom + 28 }}
       >
         <ReadingGoalSummary night={night} />
+        <ReadingPlans />
       </ScrollView>
     </View>
   );

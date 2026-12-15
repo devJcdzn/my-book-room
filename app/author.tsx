@@ -18,7 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from '@/src/components/book-cover';
 import { ScreenHeader } from '@/src/components/screen-header';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { paperSurfaceStyle } from '@/src/components/paper-surface';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { bookSeriesService } from '@/src/services/book-series';
 import { authorKey as nameKey, matchWorks } from '@/src/services/library-import';
 import { deriveBookColor, useLibraryStore } from '@/src/store/library-store';
@@ -249,7 +250,6 @@ export default function AuthorScreen() {
         {/* Clean 3-column reading summary strip */}
         {localBooks.length > 0 ? (
           <View style={[styles.statsCard, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: subtleBorder })]}>
-            <TactileTopSheen isNight={isNight} />
             <View style={styles.statCell}>
               <Text style={[styles.statValue, { color: palette.text }]}>{localBooks.length}</Text>
               <Text numberOfLines={1} style={[styles.statLabel, { color: palette.muted }]}>
@@ -279,8 +279,7 @@ export default function AuthorScreen() {
 
         {/* Clean, formatted biography card */}
         {info?.bio ? (
-          <View style={[styles.bioCard, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: subtleBorder })]}>
-            <TactileTopSheen isNight={isNight} />
+          <View style={[styles.bioCard, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: subtleBorder })]}>
             <Text
               numberOfLines={bioExpanded ? undefined : 4}
               style={[styles.bioText, { color: palette.text }]}
@@ -318,8 +317,7 @@ export default function AuthorScreen() {
                 {localBooks.length} {localBooks.length === 1 ? 'livro' : 'livros'}
               </Text>
             </View>
-            <View style={[styles.groupedCard, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: subtleBorder })]}>
-              <TactileTopSheen isNight={isNight} />
+            <View style={[styles.groupedCard, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: subtleBorder })]}>
               {localBooks.map((book, index) => {
                 const isCompleted = book.status === 'completed';
                 const isWant = book.status === 'want-to-read';
@@ -386,8 +384,7 @@ export default function AuthorScreen() {
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>
               Coleções
             </Text>
-            <View style={[styles.groupedCard, { backgroundColor: palette.surface }, tactileReliefStyle(isNight, { borderColor: subtleBorder })]}>
-              <TactileTopSheen isNight={isNight} />
+            <View style={[styles.groupedCard, { backgroundColor: palette.surface }, paperSurfaceStyle({ borderColor: subtleBorder })]}>
               {seriesList.map((seriesItem, index) => {
                 const previews = seriesItem.localMatches.slice(0, 3);
                 const subtitle = seriesItem.localMatches.length > 0

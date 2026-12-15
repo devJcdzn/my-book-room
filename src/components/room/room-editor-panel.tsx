@@ -5,6 +5,7 @@ import { PrimaryButton } from '@/src/components/primary-button';
 import { RoomAppearanceOptions, RoomColorCategories, RoomColorSwatch } from '@/src/components/room/room-customization-overlay';
 import { COLLECTION_PREVIEWS, COLLECTION_SHOWCASES, RUG_PREVIEWS } from '@/src/components/room/room-collection-assets';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
+import { FormScrollView } from '@/src/components/form-scroll-view';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useBookCoverUri } from '@/src/components/use-book-cover-uri';
@@ -18,7 +19,8 @@ import { useLibraryStore } from '@/src/store/library-store';
 import { useRoomEditor } from '@/src/store/room-editor-store';
 import { controls, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
-import { ROOM_COLOR_CATEGORIES } from '@/src/types/room-customization';
+import { petAssets } from './pet-assets';
+import { getCatOption, ROOM_COLOR_CATEGORIES } from '@/src/types/room-customization';
 import { decorModel, type DecorModel } from '@/src/types/room-decor';
 import {
   getRugVariant,
@@ -47,6 +49,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -198,7 +201,6 @@ export function RoomEditorPanel({
   onUnlockTargetHandled,
   isNight,
   onClose,
-  loadingCatId,
   panelHeight,
   progress,
   onPanelOpen,
@@ -212,7 +214,6 @@ export function RoomEditorPanel({
   progress: SharedValue<number>;
   onPanelOpen: () => void;
   initialCategory?: RoomCategory;
-  loadingCatId?: string | null;
 }) {
   const insets = useSafeAreaInsets();
   const {
@@ -269,7 +270,8 @@ export function RoomEditorPanel({
 
   useEffect(() => {
     if (selectedId && selectedId !== previousSelection.current) {
-      setTool(draft?.pieces.find((piece) => piece.id === selectedId)?.category === 'poster' ? 'model' : 'position');
+      const category = draft?.pieces.find(piece => piece.id === selectedId)?.category;
+      setTool(category === 'cat' || category === 'poster' ? 'model' : 'position');
       setCollapsed(false);
     }
     if (!selectedId && previousSelection.current && tool !== 'environment') setTool('pieces');
@@ -487,6 +489,14 @@ export function RoomEditorPanel({
       return;
     }
     const previous = useLibraryStore.getState();
+    const bedColor = (layout: typeof previous.roomLayout) => layout.pieces.find(piece => piece.category === 'pillow')?.color;
+    const petChanged = editor.appearance && (
+      previous.catId !== editor.appearance.catId ||
+      JSON.stringify(previous.pet) !== JSON.stringify(editor.appearance.pet) ||
+      bedColor(previous.roomLayout) !== bedColor(editor.draft)
+    );
+    // Applying a collection must not commit a pending pet preview.
+    if (!shouldClose && petChanged) return;
     const changed =
       JSON.stringify(previous.roomLayout) !== JSON.stringify(editor.draft) ||
       Boolean(
@@ -494,7 +504,7 @@ export function RoomEditorPanel({
           (previous.wallPaletteId !== editor.appearance.wallPaletteId ||
             previous.floorPaletteId !== editor.appearance.floorPaletteId ||
             previous.rugPaletteId !== editor.appearance.rugPaletteId ||
-            previous.catId !== editor.appearance.catId),
+            petChanged),
       );
     setLayout(editor.draft);
     if (editor.appearance) {
@@ -502,7 +512,7 @@ export function RoomEditorPanel({
       store.setWallPaletteId(editor.appearance.wallPaletteId);
       store.setFloorPaletteId(editor.appearance.floorPaletteId);
       store.setRugPaletteId(editor.appearance.rugPaletteId);
-      store.setCatId(editor.appearance.catId);
+      store.setCatId(editor.appearance.catId, editor.appearance.pet);
     }
     if (changed) {
       trackEvent('room_customization_saved', { piece_count: editor.draft.pieces.length });
@@ -690,6 +700,9 @@ export function RoomEditorPanel({
     }
   };
 
+  const editingPet = selected?.category === 'cat' && activeTool === 'model' && !collapsed && !collection;
+  const PanelScroll = editingPet ? FormScrollView : Animated.ScrollView;
+
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {/* Clean floating top bar */}
@@ -818,7 +831,12 @@ export function RoomEditorPanel({
         </View>
       ) : null}
 
-      {/* Expanded tactile sheet */}
+      <KeyboardAvoidingView
+        pointerEvents="box-none"
+        enabled={editingPet}
+        behavior="padding"
+        style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', paddingTop: editingPet ? insets.top + 60 : 0 }]}
+      >
       <Animated.View
         pointerEvents={collapsed ? 'none' : 'auto'}
         accessibilityElementsHidden={collapsed}
@@ -925,7 +943,7 @@ export function RoomEditorPanel({
 
             {!collection && selected ? (
               <RoomPreviewStage
-                source={DECOR_PREVIEWS[selected.modelId] ?? COLLECTION_PREVIEWS[selected.modelId] ?? ROOM_PREVIEWS[selected.category]}
+                source={selected.category === 'cat' ? petAssets[getCatOption(appearance?.catId).id].thumb : DECOR_PREVIEWS[selected.modelId] ?? COLLECTION_PREVIEWS[selected.modelId] ?? ROOM_PREVIEWS[selected.category]}
                 isPoster={selected.category === 'poster' && !selected.bookId && !selected.photoUri && selected.photo?.source === 'none'}
                 size="thumb"
                 stageBg={stageBg}
@@ -1005,8 +1023,8 @@ export function RoomEditorPanel({
           </Text>
         ) : null}
 
-        <Animated.ScrollView
-          entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
+        <PanelScroll
+          {...(!editingPet && { entering: FadeIn.duration(140).reduceMotion(ReduceMotion.System) })}
           showsVerticalScrollIndicator
           contentContainerStyle={styles.body}
           style={styles.scroll}
@@ -1117,13 +1135,13 @@ export function RoomEditorPanel({
                               onPress={() => {
                                 if (!requireAccess(p.modelId)) return;
                                 select(p.id);
-                                setTool(p.category === 'poster' ? 'model' : 'position');
+                                setTool(p.category === 'cat' || p.category === 'poster' ? 'model' : 'position');
                                 feedback();
                               }}
                               style={({ pressed }) => [styles.pieceCardInner, pressed && styles.pressed]}
                             >
                               <RoomPreviewStage
-                                source={DECOR_PREVIEWS[p.modelId] ?? COLLECTION_PREVIEWS[p.modelId] ?? ROOM_PREVIEWS[p.category]}
+                                source={p.category === 'cat' ? petAssets[getCatOption(appearance?.catId).id].thumb : DECOR_PREVIEWS[p.modelId] ?? COLLECTION_PREVIEWS[p.modelId] ?? ROOM_PREVIEWS[p.category]}
                                 isPoster={p.category === 'poster' && !p.bookId && !p.photoUri && (!p.photo || p.photo.source === 'none')}
                                 stageBg={stageBg}
                                 cardBg={cardBg}
@@ -1415,27 +1433,6 @@ export function RoomEditorPanel({
                     </Pressable>
                   ) : null}
                 </>
-              ) : null}
-
-              {selected?.category === 'cat' ? (
-                <TactileCard isNight={isNight} compact backgroundColor={cardBg} borderColor={tactileBorder} radius={16} style={styles.inlineLinkCard}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Personalizar almofada do Niko"
-                    onPress={() => {
-                      const pillow = draft.pieces.find((piece) => piece.category === 'pillow');
-                      if (pillow) {
-                        select(pillow.id);
-                        setTool('model');
-                      }
-                    }}
-                    style={({ pressed }) => [styles.inlineLinkRow, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="color-palette-outline" size={18} color={accent} accessible={false} />
-                    <Text style={[styles.inlineLinkText, { color: ink }]}>Personalizar almofada</Text>
-                    <Ionicons name="chevron-forward" size={16} color={mutedInk} accessible={false} />
-                  </Pressable>
-                </TactileCard>
               ) : null}
 
               {selected && canColor && activeTool === 'model' ? (
@@ -1862,9 +1859,7 @@ export function RoomEditorPanel({
               ) : null}
 
               {selected?.category === 'cat' && activeTool === 'model' ? (
-                <TactileCard isNight={isNight} compact backgroundColor={cardBg} borderColor={tactileBorder} radius={18} style={styles.colorBlockCard}>
-                  <RoomAppearanceOptions category="cat" isNight={isNight} loadingCatId={loadingCatId} />
-                </TactileCard>
+                <RoomAppearanceOptions category="cat" isNight={isNight} />
               ) : null}
 
               {selected && ['frame', 'poster'].includes(selected.category) && activeTool === 'model' ? (
@@ -2023,7 +2018,7 @@ export function RoomEditorPanel({
               ) : null}
             </>
           )}
-        </Animated.ScrollView>
+        </PanelScroll>
 
         {collection ? (
           <View style={styles.collectionFooter}>
@@ -2045,6 +2040,7 @@ export function RoomEditorPanel({
           </View>
         ) : null}
       </Animated.View>
+      </KeyboardAvoidingView>
 
       <RoomSupportPicker
         piece={supportPiece}
@@ -2222,10 +2218,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   panel: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    flexShrink: 1,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopLeftRadius: 28,

@@ -215,3 +215,15 @@ test('Favoritos usa a própria personalização sem alterar a biblioteca padrão
   assert.equal(source.libraryName, 'Estante da Clara');
   assert.equal(source.libraryWallpaperId, 'solid');
 });
+
+test('visits show coat, scale and cushion without disclosing the private name', () => {
+  const state = createSampleSourceState();
+  state.catId = 'cocoa';
+  state.pet = { name: 'NomePrivado', personality: 'sleepy', presence: 'bold' };
+  state.roomLayout!.pieces.find(piece => piece.category === 'pillow')!.color = '#879675';
+  const { snapshot } = buildPublicSharedRoomPayload(state, { isListed: true, includeProgress: true });
+  assert.equal(snapshot.roomAppearance.catId, 'cocoa');
+  assert.equal(snapshot.roomAppearance.petPresence, 'bold');
+  assert.ok(JSON.stringify(snapshot).includes('#879675'));
+  assert.ok(!JSON.stringify(snapshot).includes('NomePrivado'));
+});

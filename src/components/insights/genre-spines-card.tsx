@@ -1,5 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { paperSurfaceStyle } from '@/src/components/paper-surface';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
@@ -60,8 +60,7 @@ export function GenreSpinesCard({
   const hasMore = data.items.length > 3;
 
   return (
-    <View style={[styles.card, { backgroundColor: surface }, tactileReliefStyle(night, { borderColor: border })]}>
-      <TactileTopSheen isNight={night} />
+    <View style={[styles.card, { backgroundColor: surface }, paperSurfaceStyle({ borderColor: border })]}>
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>
           Seus gêneros

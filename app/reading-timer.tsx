@@ -1,3 +1,4 @@
+import { planFeedback } from '@/src/utils/reading-plan';
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { postSession } from '@/src/services/community';
 import { readingSessionNative } from '@/src/services/reading-session-native';
@@ -206,7 +207,12 @@ export default function ReadingTimerScreen() {
       return;
     }
     if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showSaveFeedback(goalSessionFeedback(before.profile, before.readingSessions, useLibraryStore.getState().readingSessions, session.readingDate, hasPlusAccess(useCollectionPurchases.getState().plus)));
+    const after = useLibraryStore.getState();
+    const plus = hasPlusAccess(useCollectionPurchases.getState().plus);
+    const feedback = goalSessionFeedback(before.profile, before.readingSessions, after.readingSessions, session.readingDate, plus);
+    const plan = plus && session.readingDate === localDateKey(new Date()) && feedback === 'Leitura salva'
+      ? planFeedback(after.books.find(item => item.id === session.bookId)) : undefined;
+    showSaveFeedback(plan ?? feedback);
     postSession(session);
     setSavedSessionId(session.id);
   };

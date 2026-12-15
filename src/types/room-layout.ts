@@ -59,7 +59,7 @@ export const ROOM_CATEGORIES: { id: RoomCategory; name: string }[] = [
   { id: "rug", name: "Tapete" },
   { id: "plant", name: "Plantas" },
   { id: "pillow", name: "Almofada" },
-  { id: "cat", name: "Gatinho" },
+  { id: "cat", name: "Pets" },
 ];
 export const ROOM_FINISHES = [
   { id: "original", name: "Original", color: "#C5A581" },
@@ -524,7 +524,10 @@ function nearestValidPosition(piece: RoomPiece, placed: RoomPiece[], roomSize: R
 
 export function createRestoredRoomLayout(current: RoomLayout): RoomLayout | null {
   const layout = createDefaultRoomLayout();
-  const savedFrames = normalizeRoomLayout(current).pieces.filter((piece) => ['frame', 'poster'].includes(piece.category) && (piece.photo || piece.photoUri || piece.bookId));
+  const currentPieces = normalizeRoomLayout(current).pieces;
+  const cushion = layout.pieces.find(piece => piece.category === 'pillow');
+  if (cushion) cushion.color = currentPieces.find(piece => piece.category === 'pillow')?.color;
+  const savedFrames = currentPieces.filter((piece) => ['frame', 'poster'].includes(piece.category) && (piece.photo || piece.photoUri || piece.bookId));
   const used = new Set<string>();
   const seedFrames = layout.pieces.filter((piece) => piece.category === 'frame');
 
@@ -627,7 +630,7 @@ export function normalizeRoomLayout(
       !ROOM_CATEGORIES.some((c) => c.id === p.category) ||
       typeof p.id !== "string" ||
       !p.id ||
-      pieces.some((x) => x.id === p.id)
+      pieces.some((x) => x.id === p.id || (p.category === "cat" && x.category === "cat"))
     )
       continue;
     if (

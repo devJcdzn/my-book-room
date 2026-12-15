@@ -6,7 +6,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
-import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
+import { PaperSurface } from '@/src/components/paper-surface';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -196,7 +197,7 @@ export default function ReadingGoalScreen() {
           />
         )}
 
-        <TactileCard isNight={isNight} backgroundColor={surface} borderColor={border} style={styles.sectionCard}>
+        <PaperSurface isNight={isNight} backgroundColor={surface} borderColor={border} style={styles.sectionCard}>
           <View style={styles.cardHeader}>
             <View style={[styles.iconBadge, { backgroundColor: selection }]}>
               <Ionicons name={annual ? 'book-outline' : (goalUnit === 'pages' ? 'book-outline' : 'time-outline')} size={18} color={accent} accessible={false} />
@@ -304,9 +305,9 @@ export default function ReadingGoalScreen() {
               Informe uma quantidade entre 1 e {goalLimit}.
             </Text>
           )}
-        </TactileCard>
+        </PaperSurface>
 
-        <TactileCard isNight={isNight} backgroundColor={surface} borderColor={border} style={styles.sectionCard}>
+        <PaperSurface isNight={isNight} backgroundColor={surface} borderColor={border} style={styles.sectionCard}>
           {annual ? (
             <View style={styles.inlineRow}>
               <View style={styles.inlineCopy}>
@@ -370,7 +371,7 @@ export default function ReadingGoalScreen() {
               </View>
             </>
           )}
-        </TactileCard>
+        </PaperSurface>
 
         <Text style={[styles.footnote, { color: muted }]}>
           {annual

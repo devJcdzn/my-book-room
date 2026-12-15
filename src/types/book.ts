@@ -144,6 +144,7 @@ export type BookCompletion = {
 };
 
 export type Book = {
+  readingPlan?: import('../utils/reading-plan').ReadingPlan;
   authors?: BookAuthor[];
   pendingCatalog?: boolean;
   genres?: import('../utils/sticker-rewards').Genre[];

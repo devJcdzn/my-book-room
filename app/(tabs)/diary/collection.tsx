@@ -4,7 +4,7 @@ import { CollectionEditor, CollectionOptionsMenu, FolderCover } from '@/src/comp
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { StickerRow } from '@/src/components/sticker-picker';
-import { TactileCard, TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
 import type { Book, ReadingEntry } from '@/src/types/book';
@@ -175,7 +175,6 @@ export default function DiaryCollectionScreen() {
                             tactileReliefStyle(false, { borderColor: notePalette.border, compact: true }),
                           ]}
                         >
-                          <TactileTopSheen isNight={false} subtle />
                           <Pressable
                             accessibilityHint="Abre esta memória para editar"
                             accessibilityLabel={`${preview}. Livro: ${book.title}${entry.page ? `, página ${entry.page}` : ''}. ${fullNoteDate.format(new Date(entry.createdAt))}`}

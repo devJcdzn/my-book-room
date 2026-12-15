@@ -13,11 +13,12 @@ export function nikoTravelDuration(pointCount: number) {
   return pointCount > 1 ? (pointCount - 2) * NIKO_STEP_MS + NIKO_JUMP_MS : 0;
 }
 
-export function findNikoRoute(layout: RoomLayout, cat: RoomPiece): NikoPoint[] {
+export function findNikoRoute(layout: RoomLayout, cat: RoomPiece, canJump = true, scaleFactor = 1): NikoPoint[] {
   const desk = layout.pieces.find(piece => piece.category === 'desk');
   if (!desk) return [];
   const step = 0.25;
-  const limit = layout.roomSize / 2 - 0.22;
+  const clearance = 0.19 * Math.max(1, scaleFactor);
+  const limit = layout.roomSize / 2 - clearance - 0.03;
   const origin = { x: cat.position[0], y: 0, z: cat.position[2] };
   const obstacles = layout.pieces.filter(piece => piece.surface === 'floor' && !['cat', 'pillow', 'rug'].includes(piece.category))
     .map(piece => ({ piece, bounds: pieceBounds(piece), c: Math.cos(piece.rotation), s: Math.sin(piece.rotation) }));
@@ -27,8 +28,9 @@ export function findNikoRoute(layout: RoomLayout, cat: RoomPiece): NikoPoint[] {
     const dz = z - piece.position[2];
     const u = dx * c - dz * s;
     const v = dx * s + dz * c;
-    return u > bounds.min[0] - 0.19 && u < bounds.max[0] + 0.19 && v > bounds.min[2] - 0.19 && v < bounds.max[2] + 0.19;
+    return u > bounds.min[0] - clearance && u < bounds.max[0] + clearance && v > bounds.min[2] - clearance && v < bounds.max[2] + clearance;
   });
+  if (!free(origin.x, origin.z)) return [];
   const scale = roomFurnitureScale(desk);
   const tabletop = pieceBounds(desk);
   const plants = layout.pieces.filter(piece => piece.surface === 'desk' || (piece.supportId === desk.id && piece.supportSurfaceId === 'top'));
@@ -49,11 +51,11 @@ export function findNikoRoute(layout: RoomLayout, cat: RoomPiece): NikoPoint[] {
     const [worldX, , worldZ] = transformRoomPoint([x, 0, z], desk);
     return (worldX - worldZ) / Math.SQRT2;
   };
-  const catWidth = 0.20;
-  const catDepth = 0.15;
+  const catWidth = 0.20 * scaleFactor;
+  const catDepth = 0.15 * scaleFactor;
   const { min, max } = tabletop;
   const spots: { x: number; z: number; score: number }[] = [];
-  for (let x = min[0] + catWidth + 0.025; x <= max[0] - catWidth - 0.025; x += 0.08) {
+  for (let x = min[0] + catWidth + 0.025; canJump && x <= max[0] - catWidth - 0.025; x += 0.08) {
     for (let z = min[2] + catDepth + 0.09; z <= max[2] - catDepth - 0.09; z += 0.06) {
       const clearance = Math.min(...reserved.map(item => Math.hypot(
         Math.max(0, Math.abs(x - item.x) - item.width),
@@ -119,4 +121,39 @@ export function findNikoRoute(layout: RoomLayout, cat: RoomPiece): NikoPoint[] {
   }
   route.push(takeoff.landing ?? { x: takeoff.x, y: 0, z: takeoff.z });
   return route;
+}
+
+// The last segment is reserved for the jump or a pause on the floor.
+export function petPose(route: NikoPoint[], elapsed: number, returnAt: number, rabbit: boolean) {
+  'worklet';
+  const duration = nikoTravelDuration(route.length);
+  const returning = elapsed >= returnAt;
+  const time = returning ? duration - (elapsed - returnAt) : elapsed - NIKO_CURIOUS_MS;
+  const travelling = time >= 0 && time < duration;
+  const walk = Math.max(0, duration - NIKO_JUMP_MS);
+  const progress = Math.max(0, Math.min(time, walk)) / NIKO_STEP_MS
+    + Math.max(0, Math.min(1, (time - walk) / NIKO_JUMP_MS));
+  const index = Math.max(0, Math.min(route.length - 2, Math.floor(progress)));
+  const a = route[index];
+  const b = route[index + 1] ?? a;
+  const t = duration ? progress - index : 0;
+  const jump = b.y > 0 && index === route.length - 2;
+  const moving = travelling && (a.x !== b.x || a.z !== b.z || a.y !== b.y);
+  const lift = moving ? Math.sin(Math.PI * t) * (jump ? 0.36 : rabbit ? 0.105 : 0) : 0;
+  // Lock footfalls to travelled steps, including a reversal mid-stride.
+  const position = Math.min(walk, Math.max(0, time));
+  const stride = returning ? walk - position : position;
+  const cycle = Math.floor(stride * 2 / NIKO_STEP_MS) % 4;
+  const flight = returning ? 1 - t : t;
+  const frame = jump || rabbit
+    ? (flight < 0.2 ? 6 : flight < 0.72 ? 5 : 8)
+    : 5 + cycle;
+  const asleep = elapsed < 0 || (returning && time <= 0) || (!duration && elapsed >= NIKO_CURIOUS_MS);
+  return {
+    x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t,
+    y: a.y + (b.y - a.y) * t, lift, moving, asleep,
+    dx: (b.x - a.x) * (returning ? -1 : 1), dz: (b.z - a.z) * (returning ? -1 : 1),
+    frame: moving ? frame : elapsed < 180 ? 1
+      : elapsed < 880 || elapsed >= returnAt - NIKO_YAWN_MS ? 4 : 2,
+  };
 }

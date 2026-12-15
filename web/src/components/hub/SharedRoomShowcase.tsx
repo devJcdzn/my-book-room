@@ -363,6 +363,7 @@ export function SharedRoomShowcase({ record }: { record: HubRoomRecord }) {
           posterFrameId={dto.roomAppearance.posterFrameId}
           pictureFrameStyleId={dto.roomAppearance.pictureFrameStyleId}
           catId={dto.roomAppearance.catId}
+          petPresence={dto.roomAppearance.petPresence}
           ambienceMode={ambienceMode}
           isLampOn={isLampOn}
           themeId={dto.roomAppearance.themeId}

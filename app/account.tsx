@@ -9,7 +9,8 @@ import { AuthActions } from '@/src/components/auth-actions';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { ProfileAvatar } from '@/src/components/profile-avatar';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { paperSurfaceStyle } from '@/src/components/paper-surface';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { ACCOUNT_SYNC_ENABLED } from '@/src/config/features';
 import { useAuth, type SyncStatus } from '@/src/providers/auth-provider';
 import { useCollectionPurchases } from '@/src/services/collection-access';
@@ -69,7 +70,9 @@ export default function AccountScreen() {
   };
 
   const autoRenewActive = plus && plusDetails.willRenew && plusDetails.plan !== 'lifetime';
-  const cardRelief = tactileReliefStyle(isNight, { borderColor: isNight ? darkTheme.border : colors.line });
+  const border = isNight ? darkTheme.border : colors.line;
+  const cardRelief = tactileReliefStyle(isNight, { borderColor: border });
+  const calmSurface = paperSurfaceStyle({ borderColor: border });
   const confirmDelete = () => showAlert(
     'Excluir sua conta?',
     autoRenewActive
@@ -89,7 +92,6 @@ export default function AccountScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {!ACCOUNT_SYNC_ENABLED ? (
           <View style={[styles.hero, isNight && styles.darkCard, cardRelief]}>
-            <TactileTopSheen isNight={isNight} />
             <Ionicons color={accent} name="phone-portrait-outline" size={28} />
             <Text style={[styles.title, isNight && styles.darkTitle]}>Seu cantinho, neste aparelho</Text>
             <Text style={[styles.body, styles.centered, isNight && styles.darkMuted]}>A conta ainda não está disponível nesta versão. Você pode continuar usando o Nookly como convidado.</Text>
@@ -97,13 +99,11 @@ export default function AccountScreen() {
         ) : !user ? (
           <>
             <View style={[styles.hero, isNight && styles.darkCard, cardRelief]}>
-              <TactileTopSheen isNight={isNight} />
               <View style={[styles.iconCircle, isNight && styles.darkIconCircle]}><Ionicons color={accent} name="cloud-outline" size={26} /></View>
               <Text style={[styles.title, styles.centered, isNight && styles.darkTitle]}>Sua sala, onde você estiver</Text>
               <Text style={[styles.body, styles.centered, isNight && styles.darkMuted]}>Entre para manter sua sala salva e continuar sua leitura em outros aparelhos.</Text>
             </View>
-            <View style={[styles.card, isNight && styles.darkCard, cardRelief]}>
-              <TactileTopSheen isNight={isNight} />
+            <View style={[styles.card, isNight && styles.darkCard, calmSurface]}>
               <View style={styles.benefit}><Ionicons color={accent} name="library-outline" size={20} /><Text style={[styles.body, styles.flexible, isNight && styles.darkTitle]}>Sua sala, livros, memórias e fotos juntos</Text></View>
               <View style={styles.benefit}><Ionicons color={accent} name="phone-portrait-outline" size={20} /><Text style={[styles.body, styles.flexible, isNight && styles.darkTitle]}>Continue em outro iPhone ou Android</Text></View>
             </View>
@@ -113,7 +113,6 @@ export default function AccountScreen() {
         ) : (
           <>
             <View style={[styles.card, isNight && styles.darkCard, cardRelief]}>
-              <TactileTopSheen isNight={isNight} />
               <View style={styles.accountHeader}>
                 <ProfileAvatar avatar={profile.avatar} name={profile.name} size={64} fallbackColor={isNight ? darkTheme.selection : colors.sageSoft} fallbackTextColor={accent} />
                 <View style={styles.accountIdentity}>
@@ -127,8 +126,7 @@ export default function AccountScreen() {
               {user.email ? <Text selectable style={[styles.email, isNight && styles.darkMuted]}>{user.email}</Text> : null}
             </View>
 
-            <View style={[styles.card, isNight && styles.darkCard, cardRelief]}>
-              <TactileTopSheen isNight={isNight} />
+            <View style={[styles.card, isNight && styles.darkCard, calmSurface]}>
               <View style={styles.statusRow}>
                 <View style={[styles.iconCircle, { backgroundColor: statusFill }]}>
                   {syncStatus === 'syncing' ? <ActivityIndicator color={statusColor} /> : <Ionicons color={statusColor} name={status.icon} size={24} />}
@@ -148,16 +146,14 @@ export default function AccountScreen() {
             </View>
 
             {hasConflict ? (
-              <View style={[styles.card, isNight && styles.darkCard, cardRelief]}>
-                <TactileTopSheen isNight={isNight} />
+              <View style={[styles.card, isNight && styles.darkCard, calmSurface]}>
                 <Text style={[styles.body, isNight && styles.darkMuted]}>A versão escolhida substituirá a outra. Confira qual delas tem as alterações que você deseja manter.</Text>
                 <PrimaryButton isNight={isNight} label="Manter a sala deste aparelho" loading={action === 'device'} disabled={busy} onPress={() => { void runAction('device', () => resolveConflict('device')); }} />
                 <PrimaryButton isNight={isNight} label="Usar a sala salva na conta" tone="secondary" loading={action === 'cloud'} disabled={busy} onPress={() => { void runAction('cloud', () => resolveConflict('cloud')); }} />
               </View>
             ) : null}
 
-            <View style={[styles.actions, isNight && styles.darkCard, cardRelief]}>
-              <TactileTopSheen isNight={isNight} />
+            <View style={[styles.actions, isNight && styles.darkCard, calmSurface]}>
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy: action === 'signout' }} disabled={busy} onPress={() => { void runAction('signout', signOut); }} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed, busy && styles.disabled]}>
                 <View style={styles.actionCopy}>
                   <Text style={[styles.menuText, isNight && styles.darkTitle]}>{action === 'signout' ? 'Saindo…' : 'Sair da conta'}</Text>

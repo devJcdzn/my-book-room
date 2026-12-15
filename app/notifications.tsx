@@ -18,7 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton } from "@/src/components/primary-button";
 import { ScreenHeader } from "@/src/components/screen-header";
-import { tactileReliefStyle } from "@/src/components/tactile-card";
+import { paperSurfaceStyle } from "@/src/components/paper-surface";
 import { useAuth } from "@/src/providers/auth-provider";
 import { ACCOUNT_SYNC_ENABLED } from "@/src/config/features";
 import { controls, radii, typography } from "@/src/theme";
@@ -181,7 +181,7 @@ export default function NotificationsScreen() {
               style={[
                 styles.group,
                 { backgroundColor: surface },
-                tactileReliefStyle(night, { borderColor: border }),
+                paperSurfaceStyle({ borderColor: border }),
               ]}
             >
               <View style={styles.sectionHeading}>
@@ -378,7 +378,7 @@ export default function NotificationsScreen() {
               Grátis, mesmo sem conta.
             </Text>
             {user && ACCOUNT_SYNC_ENABLED && (
-              <View style={[styles.group, { backgroundColor: surface }, tactileReliefStyle(night, { borderColor: border })]}>
+              <View style={[styles.group, { backgroundColor: surface }, paperSurfaceStyle({ borderColor: border })]}>
                 <View style={styles.sectionHeading}>
                   <View style={[styles.sectionIcon, { backgroundColor: selection }]}>
                     <Ionicons name="people-outline" size={19} color={accent} accessible={false} />
@@ -406,7 +406,7 @@ export default function NotificationsScreen() {
               style={[
                 styles.group,
                 { backgroundColor: surface },
-                tactileReliefStyle(night, { borderColor: border }),
+                paperSurfaceStyle({ borderColor: border }),
               ]}
             >
               <View style={styles.sectionHeading}>
@@ -473,7 +473,7 @@ export default function NotificationsScreen() {
                 style={[
                   styles.group,
                   { backgroundColor: surface },
-                  tactileReliefStyle(night, { borderColor: border }),
+                  paperSurfaceStyle({ borderColor: border }),
                 ]}
               >
                 <Pressable

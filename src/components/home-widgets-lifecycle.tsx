@@ -37,7 +37,7 @@ export function HomeWidgetsLifecycle() {
     state.libraryLightsOn, state.libraryFairyLights, state.libraryShelfProps, state.libraryPropPlacements, ambience]);
   const roomKey = fingerprint([state.roomLayout, state.deskBookIds, state.activeBookId,
     state.books.map(book => [book.id, book.coverUrl, book.coverColor, book.dominantCoverColor, book.artwork?.faces.cover?.version]),
-    state.wallPaletteId, state.floorPaletteId, state.rugPaletteId, state.bookcasePaletteId, state.catId,
+    state.wallPaletteId, state.floorPaletteId, state.rugPaletteId, state.bookcasePaletteId, state.catId, state.pet?.presence,
     state.pictureFramePhotoUri, state.leftWallItem, state.leftWallPosterBookId, ambience, state.isLampOn]);
   const data = widgetReadingData(state.books, state.readingSessions, state.activeBookId, state.profile.annualGoal);
   const palette = resolveActiveLibraryPalette(state.libraryBackgroundId, ambience,

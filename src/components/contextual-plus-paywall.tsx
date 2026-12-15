@@ -237,7 +237,7 @@ export function ContextualPlusPaywall({
               <Image source={heroArt} contentFit="contain" style={styles.generalHeroImage} accessible={false} />
               {!fromOnboarding && <Text style={[styles.eyebrow, { color: accent }]}>{PLUS_GENERAL_PAYWALL.eyebrow}</Text>}
               <Text accessibilityRole="header" style={[styles.title, { color: ink }]}>{fromOnboarding ? 'Conheça o Nookly+' : PLUS_GENERAL_PAYWALL.title}</Text>
-              <Text style={[styles.description, { color: muted }]}>{fromOnboarding ? 'Sua estante, o diário e os Insights são gratuitos. A assinatura acrescenta dois recursos.' : PLUS_GENERAL_PAYWALL.description}</Text>
+              <Text style={[styles.description, { color: muted }]}>{fromOnboarding ? 'Sua estante, o diário e os Insights são gratuitos. Conheça os recursos da assinatura.' : PLUS_GENERAL_PAYWALL.description}</Text>
             </View>
 
             <View style={styles.outcomesList}>

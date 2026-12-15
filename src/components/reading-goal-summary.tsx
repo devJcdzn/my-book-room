@@ -1,6 +1,8 @@
+import { useReadingDay } from '@/src/hooks/use-reading-day';
 import { useAppTheme } from '@/src/app-theme';
 import { BookCover } from '@/src/components/book-cover';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { hasPlusAccess } from '@/src/config/features';
@@ -9,8 +11,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Circle, Path, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLibraryStore } from '@/src/store/library-store';
 import { controls, radii, typography } from '@/src/theme';
 import { displayReadingDate, localDateKey } from '@/src/utils/reading-days';
@@ -116,21 +118,8 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
   const profile = useLibraryStore(state => state.profile);
   const books = useLibraryStore(state => state.books);
   const sessions = useLibraryStore(state => state.readingSessions);
-  const [today, setToday] = useState(() => localDateKey(new Date()));
+  const today = useReadingDay();
   const [historyOpen, setHistoryOpen] = useState(false);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = () => {
-      clearTimeout(timer);
-      const now = new Date();
-      setToday(localDateKey(now));
-      timer = setTimeout(refresh, +new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - +now);
-    };
-    refresh();
-    const listener = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
-    return () => { clearTimeout(timer); listener.remove(); };
-  }, []);
 
   const ink = night ? darkTheme.text : colors.ink;
   const muted = night ? darkTheme.textMuted : colors.muted;
@@ -397,7 +386,7 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
         )}
       </TactileCard>
 
-      <TactileCard isNight={night} backgroundColor={surface} borderColor={border} style={styles.card}>
+      <PaperSurface isNight={night} backgroundColor={surface} borderColor={border} style={styles.card}>
         {heading(
           'Rotina de leitura',
           'time-outline',
@@ -528,10 +517,10 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
             )}
           </>
         )}
-      </TactileCard>
+      </PaperSurface>
 
       {((profile.annualHistory?.length ?? 0) > 0 || habitDays.length > 0) && (
-        <TactileCard isNight={night} compact backgroundColor={surface} borderColor={border} style={styles.card}>
+        <PaperSurface isNight={night} backgroundColor={surface} borderColor={border} style={styles.card}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: historyOpen }}
@@ -564,7 +553,7 @@ export function ReadingGoalSummary({ night, compact = false }: { night: boolean;
               ))}
             </View>
           )}
-        </TactileCard>
+        </PaperSurface>
       )}
     </>
   );

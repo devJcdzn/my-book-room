@@ -374,42 +374,54 @@ export function migrateLegacyRoomPaletteSelection(selection: RoomPaletteSelectio
   };
 }
 
-export type CatOption = {
-  id: string;
-  name: string;
-  subtitle: string;
-  furColor: string;
-  bedColor: string;
-};
-
 export const DEFAULT_CAT_ID = 'catnap-orange';
 
-export const CAT_OPTIONS: CatOption[] = [
-  {
-    id: 'catnap-orange',
-    name: 'Gatinho Laranja',
-    subtitle: 'Ruivo acolhedor dorminhoco',
-    furColor: '#E68037',
-    bedColor: '#DFC3A7',
-  },
-  {
-    id: 'black-catnap',
-    name: 'Gatinho Preto',
-    subtitle: 'Ébano aveludado e elegante',
-    furColor: '#2B2B30',
-    bedColor: '#A58573',
-  },
-  {
-    id: 'gray-catnap',
-    name: 'Gatinho Cinza',
-    subtitle: 'Cinza e branco carinhoso',
-    furColor: '#7B6F69',
-    bedColor: '#C48462',
-  },
-];
+// The legacy catId remains the stable key for both species and coat.
+export const PET_OPTIONS = [
+  ['catnap-orange', 'cat', 'Laranja', '#EF984C', '#AD5029'],
+  ['black-catnap', 'cat', 'Preto', '#454557', '#292A38'],
+  ['gray-catnap', 'cat', 'Cinza', '#A1A4AF', '#626778'],
+  ['white-cat', 'cat', 'Branco', '#FFF9EF', '#D1C6BC'],
+  ['tuxedo', 'cat', 'Frajola', '#393B49', '#262735'],
+  ['siamese', 'cat', 'Siamês', '#F0D7AF', '#72504A'],
+  ['calico', 'cat', 'Tricolor', '#FFF4DF', '#DC8242'],
+  ['caramel', 'dog', 'Caramelo', '#DA924B', '#94542C'],
+  ['collie', 'dog', 'Preto e branco', '#45434B', '#292933'],
+  ['snow', 'rabbit', 'Branco', '#FFFAF1', '#D7C9C5'],
+  ['cocoa', 'rabbit', 'Marrom', '#BC8866', '#86593F'],
+] as const;
 
-export const getCatOption = (id?: string): CatOption =>
-  CAT_OPTIONS.find((cat) => cat.id === id) ?? CAT_OPTIONS[0];
+export const CAT_OPTIONS = PET_OPTIONS.map(([id, species, name, furColor, shade]) =>
+  ({ id, species, name, furColor, shade }));
+export type CatOption = typeof CAT_OPTIONS[number];
+export const getCatOption = (id?: string) =>
+  CAT_OPTIONS.find(option => option.id === id) ?? CAT_OPTIONS[0];
+
+export type PetSettings = {
+  name: string;
+  personality: 'sleepy' | 'companion' | 'explorer';
+  presence: 'subtle' | 'natural' | 'bold';
+};
+export const petScale = { subtle: 0.85, natural: 1, bold: 1.15 };
+export function petSettings(value?: Partial<PetSettings> | null): PetSettings {
+  const { name, personality, presence } = value ?? {};
+  return {
+    name: typeof name === 'string' ? Array.from(name.trim()).slice(0, 20).join('') : '',
+    personality: personality === 'sleepy' || personality === 'explorer' ? personality : 'companion',
+    presence: presence === 'subtle' || presence === 'bold' ? presence : 'natural',
+  };
+}
+
+export function petLighting(presence: PetSettings['presence'], night: boolean, sunset: boolean) {
+  const contrast = presence === 'bold' ? 1.12 : presence === 'subtle' ? 0.89 : 1;
+  const bias = (1 - contrast) * 0.42 + (night ? 0.055 : 0);
+  return [
+    contrast * (night ? 0.72 : 1), 0, 0, 0, bias,
+    0, contrast * (night ? 0.76 : sunset ? 0.89 : 1), 0, 0, bias,
+    0, 0,  contrast * (night ? 0.88 : sunset ? 0.76 : 1), 0, bias,
+    0, 0, 0, 1, 0,
+  ];
+}
 
 export type LeftWallItemType = 'none' | 'window' | 'poster';
 export const DEFAULT_LEFT_WALL_ITEM: LeftWallItemType = 'none';
@@ -587,4 +599,3 @@ export const PICTURE_FRAME_STYLES: PictureFrameStyleOption[] = [
 
 export const getPictureFrameStyle = (id?: string): PictureFrameStyleOption =>
   PICTURE_FRAME_STYLES.find((style) => style.id === id) ?? PICTURE_FRAME_STYLES[0];
-

@@ -1,4 +1,4 @@
-import { BETA_UNLOCK_ALL, hasPlusAccess } from './config/features';
+import { hasPlusAccess } from './config/features';
 
 export const themeNames = {
   default: 'Padrão',
@@ -12,15 +12,18 @@ export const themeNames = {
 export type ProfileTheme = keyof typeof themeNames;
 export const isGoldTheme = (id: ProfileTheme) => id === 'gold' || id === 'goldDark';
 
-export const profileThemes = (Object.keys(themeNames) as ProfileTheme[])
-  .filter(id => !isGoldTheme(id) || BETA_UNLOCK_ALL);
+export const profileThemes = Object.keys(themeNames) as ProfileTheme[];
 
 export function isProfileTheme(value: unknown): value is ProfileTheme {
   return typeof value === 'string' && Object.hasOwn(themeNames, value);
 }
 
 export function visibleTheme(id: ProfileTheme | undefined, subscribed: boolean): ProfileTheme {
-  return id && hasPlusAccess(subscribed) && profileThemes.includes(id) ? id : 'default';
+  return accessibleTheme(id, hasPlusAccess(subscribed));
+}
+
+export function accessibleTheme(id: ProfileTheme | undefined, plus: boolean): ProfileTheme {
+  return isProfileTheme(id) && (!isGoldTheme(id) || plus) ? id : 'default';
 }
 
 export function profileIsDark(id: ProfileTheme, night: boolean) {

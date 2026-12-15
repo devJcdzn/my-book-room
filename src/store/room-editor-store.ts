@@ -1,3 +1,4 @@
+import type { PetSettings } from '@/src/types/room-customization';
 import { useLibraryStore } from './library-store';
 import { decorModel, ownsDecor } from '@/src/types/room-decor';
 import { roomSupportSurfaces, validSupportedPiece } from '@/src/types/room-supports';
@@ -33,8 +34,10 @@ export type RoomAppearance = {
   floorPaletteId: string;
   rugPaletteId: string;
   catId: string;
+  pet?: PetSettings;
 };
 
+type HistoryEntry = { draft: RoomLayout; appearance: RoomAppearance | null };
 type RoomEditorState = {
   appearance: RoomAppearance | null;
   setWallFinish: (finish: NonNullable<RoomLayout["wallFinish"]>) => void;
@@ -44,8 +47,8 @@ type RoomEditorState = {
   invalid: boolean;
   cameraMode: boolean;
   setCameraMode: (enabled: boolean) => void;
-  past: RoomLayout[];
-  future: RoomLayout[];
+  past: HistoryEntry[];
+  future: HistoryEntry[];
   moveStart: RoomLayout | null;
   begin: (layout: RoomLayout, appearance?: RoomAppearance) => void;
   close: () => void;
@@ -86,7 +89,7 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
       invalid: false,
       past: state.moveStart
         ? state.past
-        : [...state.past, state.draft].slice(-40),
+        : [...state.past, { draft: state.draft, appearance: state.appearance }].slice(-40),
       future: [],
     });
   };
@@ -94,18 +97,19 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
     get().endMove();
     const state = get();
     const source = direction === "undo" ? state.past : state.future;
-    const draft = source.at(-1);
+    const { draft, appearance } = source.at(-1) ?? {};
     if (!draft || !state.draft) return;
     set({
       draft,
+      appearance: appearance ?? null,
       past:
         direction === "undo"
           ? source.slice(0, -1)
-          : [...state.past, state.draft].slice(-40),
+          : [...state.past, { draft: state.draft, appearance: state.appearance }].slice(-40),
       future:
         direction === "redo"
           ? source.slice(0, -1)
-          : [...state.future, state.draft].slice(-40),
+          : [...state.future, { draft: state.draft, appearance: state.appearance }].slice(-40),
       selectedId: draft.pieces.some((p) => p.id === state.selectedId)
         ? state.selectedId
         : (draft.pieces[0]?.id ?? null),
@@ -125,8 +129,13 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
     setAppearance: (patch) => {
       const appearance = get().appearance;
       const owned = useCollectionPurchases.getState().owned;
-      if (Object.entries(patch).some(([field, value]) => field !== "wallPaletteId" && field !== "floorPaletteId" && lockedCollection(value, owned))) return;
-      if (appearance) set({ appearance: { ...appearance, ...patch } });
+      if (Object.entries(patch).some(([field, value]) => typeof value === "string" && field !== "wallPaletteId" && field !== "floorPaletteId" && lockedCollection(value, owned))) return;
+      const { draft, past } = get();
+      if (appearance && draft) set({
+        appearance: { ...appearance, ...patch },
+        past: [...past, { draft, appearance }].slice(-40),
+        future: [],
+      });
     },
     begin: (layout, appearance) =>
       set({
@@ -235,7 +244,7 @@ export const useRoomEditor = create<RoomEditorState>((set, get) => {
       set({
         moveStart: null,
         ...(draft && moveStart && !sameLayout(draft, moveStart)
-          ? { past: [...past, moveStart].slice(-40), future: [] }
+          ? { past: [...past, { draft: moveStart, appearance: get().appearance }].slice(-40), future: [] }
           : {}),
       });
     },

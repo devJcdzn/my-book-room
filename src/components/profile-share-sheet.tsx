@@ -1,3 +1,5 @@
+import { hasPlusAccess } from '@/src/config/features';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
@@ -343,6 +345,7 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
   const styles = useStyles();
   const banner = useProfilePhoto(profile.banner);
   const { width, fontScale } = useWindowDimensions();
+  const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const palette = profilePalette(edition);
   const bg = palette?.bg ?? (dark ? darkTheme.bg : colors.cream);
   const ink = palette?.ink ?? (dark ? darkTheme.text : colors.ink);
@@ -379,7 +382,7 @@ const ProfileSharePoster = memo(function ProfileSharePoster({
             <View style={{ marginTop: -26 }}>
               <ProfileCard edition={edition} isNight={dark} name={profile.name.trim() || 'Leitor(a)'}
                 username={username} bio={profile.bio} bioAttribution={profile.bioAttribution}
-                plus avatar={profileBadges(portrait, true, dark).avatar} />
+                plus={plus} avatar={profileBadges(portrait, plus, dark).avatar} />
             </View>
             <EditionStats edition={edition} palette={palette} large={width < 390 || fontScale > 1.15}
               stats={[

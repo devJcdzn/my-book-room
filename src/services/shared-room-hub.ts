@@ -16,7 +16,7 @@ import { mainLibraryBooks, type PersistedLibraryState } from '@/src/store/librar
 import type { Book } from '@/src/types/book';
 import {
   BOOKCASE_PALETTES,
-  CAT_OPTIONS,
+  CAT_OPTIONS, petSettings, type PetSettings,
   DEFAULT_BOOKCASE_PALETTE_ID,
   DEFAULT_CAT_ID,
   DEFAULT_FLOOR_PALETTE_ID,
@@ -96,6 +96,7 @@ export type PublicSharedRoomSnapshot = {
     windowStyleId: string;
     posterFrameId: string;
     pictureFrameStyleId: string;
+    petPresence?: PetSettings["presence"];
     catId: string;
     wallFinish: WallFinish;
     ambienceMode: AmbienceMode;
@@ -121,6 +122,7 @@ export type SharedRoomSourceState = {
   leftWallWindowStyle: string;
   leftWallFrameColor: string;
   pictureFrameStyleId: string;
+  pet?: PetSettings;
   catId: string;
   ambienceMode: AmbienceMode;
   isLampOn: boolean;
@@ -485,6 +487,7 @@ export function buildPublicSharedRoomPayload(
       windowStyleId: pickId(state.leftWallWindowStyle, WINDOW_STYLES, DEFAULT_WINDOW_STYLE_ID),
       posterFrameId: pickId(state.leftWallFrameColor, POSTER_FRAME_OPTIONS, DEFAULT_POSTER_FRAME_ID),
       pictureFrameStyleId: pickId(state.pictureFrameStyleId, PICTURE_FRAME_STYLES, DEFAULT_PICTURE_FRAME_STYLE_ID),
+      petPresence: petSettings(state.pet).presence,
       catId: pickId(state.catId, CAT_OPTIONS, DEFAULT_CAT_ID),
       wallFinish,
       ambienceMode: state.ambienceMode,

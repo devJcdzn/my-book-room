@@ -48,7 +48,7 @@ import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { resolveActiveLibraryPalette } from '@/src/library-palette';
 import { resolveAmbience, type AmbienceMode } from '@/src/types/ambience';
 import { ScreenHeader, ScreenBackButton } from '@/src/components/screen-header';
-import { TactileCard, TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { PaperSurface, paperSurfaceStyle } from '@/src/components/paper-surface';
 import { useAuth } from '@/src/providers/auth-provider';
 import { type Person, social, useCommunity, syncCommunity } from '@/src/services/community';
 import { catalogCover, type CommunityLibrary, type PublicSharedLibraryAppearance } from '@/src/services/shared-room-hub';
@@ -643,7 +643,7 @@ export default function CommunityScreen() {
             {busy && count === 0 ? (
               <ActivityIndicator color={p.accent} style={{ marginVertical: 20 }} />
             ) : error ? (
-              <TactileCard isNight={p.night} compact style={{ padding: 18, gap: 12, alignItems: 'center' }}>
+              <PaperSurface isNight={p.night} style={{ padding: 18, gap: 12, alignItems: 'center' }}>
                 <Ionicons name="alert-circle-outline" size={24} color={p.accent} accessible={false} />
                 <Text style={{ color: p.text, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>
                   {view === 'search' ? 'Não foi possível buscar leitores.' : 'Indisponível no momento.'}
@@ -654,7 +654,7 @@ export default function CommunityScreen() {
                   isNight={p.night}
                   onPress={refresh}
                 />
-              </TactileCard>
+              </PaperSurface>
             ) : !count ? (
               <ReadingEmptyState
                 isNight={p.night}
@@ -804,7 +804,7 @@ function CommunitySettings() {
   const card = {
     backgroundColor: p.surface,
     borderRadius: radii.large,
-    ...tactileReliefStyle(p.night, { borderColor: p.border }),
+    ...paperSurfaceStyle({ borderColor: p.border }),
   };
   const row = {
     flexDirection: 'row' as const,
@@ -854,7 +854,6 @@ function CommunitySettings() {
       <View style={{ gap: 10 }}>
         <Text accessibilityRole="header" style={sectionTitle}>Visibilidade na comunidade</Text>
         <View style={card}>
-          <TactileTopSheen isNight={p.night} />
           <View style={row}>
             <View style={iconBox}>
               <Ionicons
@@ -903,7 +902,6 @@ function CommunitySettings() {
 
       {profile.visible && (
         <View style={card}>
-          <TactileTopSheen isNight={p.night} />
           <View style={row} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
             <View style={iconBox}>
               <Ionicons name="library-outline" size={19} color={p.accent} accessible={false} />
@@ -958,7 +956,6 @@ function CommunitySettings() {
       <View style={{ gap: 10 }}>
         <Text accessibilityRole="header" style={sectionTitle}>Seu perfil</Text>
         <View style={card}>
-          <TactileTopSheen isNight={p.night} />
           {linkRow('person-outline', 'Ver meu perfil', () => router.navigate('/(tabs)/profile'))}
           {profile.visible && (
             <>
@@ -972,7 +969,6 @@ function CommunitySettings() {
       </View>
 
       <View style={card}>
-        <TactileTopSheen isNight={p.night} />
         {linkRow('ban-outline', 'Leitores bloqueados', () => openCommunity('blocked'))}
       </View>
     </View>
@@ -1089,10 +1085,9 @@ function CommunityWrappedsSection() {
                 backgroundColor: p.surface,
                 borderRadius: radii.large,
               },
-              tactileReliefStyle(p.night, { borderColor: p.border }),
+              paperSurfaceStyle({ borderColor: p.border }),
             ]}
           >
-            <TactileTopSheen isNight={p.night} />
             {group.months.map((monthKey, index) => {
               const wrapped = wrappedByMonth.get(monthKey);
               if (!wrapped) return null;

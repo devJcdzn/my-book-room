@@ -11,6 +11,16 @@ export const PLUS_GENERAL_PAYWALL = {
   action: 'Começar com Nookly+',
   outcomes: [
     {
+      icon: 'calendar-outline',
+      title: 'Planejamento por livro',
+      description: 'Escolha uma data ou um ritmo e ajuste as páginas de cada dia conforme avança.',
+    },
+    {
+      icon: 'sparkles-outline',
+      title: 'Temas e selo Nookly+',
+      description: 'Use Edição de Ouro ou Ouro escuro e exiba seu selo no perfil e na comunidade.',
+    },
+    {
       icon: 'flame-outline',
       title: 'Rotina diária sem pressão',
       description: 'Escolha minutos ou páginas por dia, nos dias da semana que fizerem sentido.',

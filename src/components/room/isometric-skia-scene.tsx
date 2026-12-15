@@ -1,3 +1,5 @@
+import { getCatOption, petScale, petSettings, petLighting, DEFAULT_CAT_ID, type PetSettings } from '@/src/types/room-customization';
+import { petAssets } from './pet-assets';
 import { RoomGarden } from './room-garden';
 import { gardenInk, gardenPalettes } from './garden-palette';
 import { useRoomPhase } from '@/src/hooks/use-room-phase';
@@ -7,13 +9,13 @@ import { ScreenBackButton } from '../screen-header';
 import { freeShelfSpans, localSupportPosition, roomSupportSurfaces, validSupportedPiece, worldRoomPiece } from '@/src/types/room-supports';
 import { extractDominantCoverColor } from '@/src/services/cover-color';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Canvas, Circle, Oval, ColorMatrix, Group, Image as SkiaImage, Path, RadialGradient, Rect, Skia, vec, useCanvasRef, useImage, type SkImage } from '@shopify/react-native-skia';
+import { Canvas, Circle, Oval, ColorMatrix, Group, Image as SkiaImage, Path, RadialGradient, Rect, Skia, vec, useCanvasRef, type SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, AppState, Image, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
@@ -27,7 +29,7 @@ import { RoomEditorPanel } from '@/src/components/room/room-editor-panel';
 import { CozyRoom3DScene, type CozyRoom3DHandle, type RoomModelCache } from '@/src/components/room/cozy-room-3d-scene';
 import { registerRoomSnapshotHandler, clearRoomSnapshotCache, ROOM_STORY_FRAME_COUNT } from '@/src/services/room-snapshot-service';
 import { useRoomEditor } from '@/src/store/room-editor-store';
-import { findNikoRoute, nikoTravelDuration, NIKO_CURIOUS_MS, NIKO_JUMP_MS, NIKO_REST_MS, NIKO_STEP_MS, NIKO_YAWN_MS } from "./niko-route";
+import { findNikoRoute, nikoTravelDuration, NIKO_CURIOUS_MS, petPose, type NikoPoint, NIKO_REST_MS, NIKO_YAWN_MS } from "./niko-route";
 import { getReadingTimerElapsedMs, useLibraryStore } from '@/src/store/library-store';
 import { nooklyWordmark, radii } from '@/src/theme';
 import { AMBIENCE_ICONS, AMBIENCE_LABELS, AMBIENCE_THEMES, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
@@ -165,84 +167,6 @@ function transformPoint(pointValue: [number, number, number], piece: RoomPiece, 
   return { ...point(world[0], world[1], world[2], state), worldX: world[0], worldZ: world[2] };
 }
 
-const CAT_CROPS = [[60, 80, 331, 258], [49, 70, 322, 258], [40, 77, 312, 258], [30, 77, 302, 258], [60, 55, 331, 232], [49, 50, 322, 234], [40, 50, 313, 234], [31, 54, 302, 234], [70, 18, 322, 271], [58, 16, 313, 271], [49, 18, 304, 271], [40, 19, 294, 271], [60, 0, 320, 202], [49, 0, 312, 201], [40, 0, 302, 202], [31, 0, 293, 202]];
-function useSpriteOrbit(state: SceneState, x: number, z: number) {
-  const { tile, orbit } = state;
-  return useDerivedValue(() => {
-    const shift = orbitOffset(x, z, tile, orbit?.get() ?? 0);
-    return [{ translateX: shift.x }, { translateY: shift.y }];
-  });
-}
-
-function CatSprite({ piece, state, catVariant, night, animate, exportPhase, atlas, fallback }: {
-  piece: RoomPiece; state: SceneState; catVariant: string; night: boolean; animate: boolean;
-  exportPhase?: number; atlas: SkImage | null; fallback: SkImage | null;
-}) {
-  const transform = useSpriteOrbit(state, piece.position[0], piece.position[2]);
-  const { orbit } = state;
-  const facing = piece.rotation;
-  const spriteWidth = state.tile * state.camera.zoom * 0.40;
-  const atlasHeight = atlas?.height() ?? 0;
-  const cushion = state.pieces.find(item => item.category === "pillow");
-  const height = 0.09 + (cushion ? roomFloorLift(state.pieces, cushion) : 0);
-  const anchor = point(piece.position[0], height, piece.position[2], state);
-  const quarter = useDerivedValue(() =>
-    ((Math.round((facing + (orbit?.get() ?? 0)) / (Math.PI / 2)) % 4) + 4) % 4);
-  const crop = useDerivedValue(() => {
-    const row = quarter.get();
-    const [x, y, right, bottom] = CAT_CROPS[row * 4];
-    return { x, y: y + row * atlasHeight / 4, width: right - x, height: bottom - y };
-  });
-  const placement = useDerivedValue(() => {
-    const rect = crop.get();
-    const scale = spriteWidth / rect.width;
-    return [
-      { translateX: anchor.x - spriteWidth / 2 - rect.x * scale },
-      { translateY: anchor.y - (rect.height * 0.96 + rect.y) * scale },
-      { scale },
-    ];
-  });
-  const head = useDerivedValue(() => [
-    { translateX: anchor.x + spriteWidth * (quarter.get() % 2 === 0 ? -0.27 : 0.27) },
-    { translateY: anchor.y - crop.get().height * spriteWidth / crop.get().width * 0.84 },
-  ]);
-  const phase = useSharedValue(0);
-  useEffect(() => {
-    cancelAnimation(phase);
-    phase.set(0);
-    if (animate) phase.set(withRepeat(withTiming(1, { duration: 4800 }), -1, false));
-    return () => cancelAnimation(phase);
-  }, [animate, phase]);
-  const breathing = useDerivedValue(() => [{ scaleY: 1 + 0.055 * (1 - Math.cos((exportPhase ?? phase.value) * Math.PI * 2)) / 2 }]);
-  const matrix = nikoCoatMatrix(catVariant, night);
-  if (!atlas) {
-    const [x, y, right, bottom] = CAT_CROPS[((Math.round(facing / (Math.PI / 2)) % 4 + 4) % 4) * 4];
-    const fallbackHeight = spriteWidth * (bottom - y) / (right - x);
-    return fallback ? (
-      <Group transform={transform}>
-        <SkiaImage image={fallback} x={anchor.x - spriteWidth / 2} y={anchor.y - fallbackHeight * 0.96}
-          width={spriteWidth} height={fallbackHeight} fit="contain">
-          <ColorMatrix matrix={matrix} />
-        </SkiaImage>
-      </Group>
-    ) : null;
-  }
-  return <Group transform={transform}>
-    <Oval x={anchor.x - state.tile * 0.19} y={anchor.y - state.tile * 0.045}
-      width={state.tile * 0.38} height={state.tile * 0.09} color="#24180f32" />
-    <Group origin={anchor} transform={breathing}>
-      <Group transform={placement} clip={crop}>
-        <SkiaImage image={atlas} x={0} y={0} width={atlas.width()} height={atlasHeight} fit="fill">
-          <ColorMatrix matrix={matrix} />
-        </SkiaImage>
-      </Group>
-    </Group>
-    {animate && <Group transform={head}>
-      {[0, 1, 2].map(index => <SleepZ key={index} phase={phase} index={index} x={0} y={0} tile={state.tile} night={night} />)}
-    </Group>}
-  </Group>;
-}
-
 function nikoBounds(pieces: RoomPiece[]) {
   // Model-space bounds measured from the desk meshes, before the display scale.
   const deskSupports: Record<string, [number, number, number, number, number]> = {
@@ -293,10 +217,11 @@ function nikoBounds(pieces: RoomPiece[]) {
     });
 }
 
-function useNikoClip(state: SceneState, sleeping: boolean, world: { x: number; y: number; z: number }) {
+function useNikoClip(state: SceneState, pose: { get(): ReturnType<typeof petPose> }) {
   const { pieces, orbit, width, height, originY, tile } = state;
-  const boxes = useMemo(() => sleeping ? [] : nikoBounds(pieces), [pieces, sleeping]);
+  const boxes = useMemo(() => nikoBounds(pieces), [pieces]);
   return useDerivedValue(() => {
+    const world = pose.get();
     if (!boxes.length) return undefined;
     const rotation = orbit?.get() ?? 0;
     const cos = Math.cos(rotation);
@@ -305,7 +230,7 @@ function useNikoClip(state: SceneState, sleeping: boolean, world: { x: number; y
     const catDepth = depth(world.x, world.z);
     const path = Skia.PathBuilder.Make();
     for (const box of boxes) {
-      if (world.y >= box.top - 0.001 || !box.corners.some(([x, , z]) => depth(x, z) > catDepth)) continue;
+      if (world.y + world.lift >= box.top - 0.001 || !box.corners.some(([x, , z]) => depth(x, z) > catDepth)) continue;
       const corners = box.corners.map(([x, y, z]) => projectRoomPoint({ x, y, z },
         { width, height, originY }, tile, { x: 0, y: 0, zoom: 1, rotation }));
       for (const face of [[0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7], [4,5,6,7]]) {
@@ -324,170 +249,68 @@ function useNikoClip(state: SceneState, sleeping: boolean, world: { x: number; y
   });
 }
 
-function nikoCoatMatrix(variant: string, night: boolean) {
-  if (variant === 'catnap-orange') {
-    const light = night ? 0.65 : 1;
-    return [light, 0, 0, 0, 0, 0, light, 0, 0, 0, 0, 0, light, 0, 0, 0, 0, 0, 1, 0];
-  }
-
-  // Retain the markings from the atlas and lift the outline slightly at night.
-  const black = variant === 'black-catnap';
-  const contrast = black ? (night ? 0.32 : 0.38) : (night ? 0.61 : 0.86);
-  const ambient = night ? 0.10 : 0.025;
-  const red = 0.2126 * contrast;
-  const green = 0.7152 * contrast;
-  const blue = 0.0722 * contrast;
-  return [
-    red, green, blue, 0, ambient,
-    red, green, blue, 0, ambient,
-    red, green, blue, 0, ambient + 0.015,
-    0, 0, 0, 1, 0,
-  ];
-}
-
-function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, state, night, variant, exportPhase, sleeping, animateSleep = false }: {
-  atlas: SkImage | null; walkAtlas: SkImage | null; jumpAtlas: SkImage | null; descentAtlas: SkImage | null; route: ReturnType<typeof findNikoRoute>; clock: SharedValue<number>;
-  state: SceneState; night: boolean; variant: string; exportPhase?: number; sleeping?: React.ReactNode; animateSleep?: boolean;
+function RoomPet({ state, route, clock, atlas, presence, night, sunset, animate, returnAt, facing, phase }: {
+  state: SceneState; route: NikoPoint[]; clock: SharedValue<number>; atlas: SkImage | null;
+  presence: PetSettings['presence']; night: boolean; sunset: boolean; animate: boolean;
+  returnAt: number; facing: number; phase?: number;
 }) {
-  const tile = state.tile;
-  const points = route.map((p, index) => point(p.x, index === 0 ? 0.09 : p.y, p.z, state));
-  const travel = nikoTravelDuration(points.length);
-  const end = travel > 0 ? NIKO_REST_MS + NIKO_YAWN_MS + travel : NIKO_CURIOUS_MS;
-  const [elapsed, setElapsed] = useState(-1);
-  const showSleeping = !atlas || Boolean(sleeping && (elapsed < 0 || elapsed >= end));
-  useAnimatedReaction(
-    () => {
-      const time = clock.value;
-      const travel = nikoTravelDuration(route.length);
-      if (travel === 0 && time >= NIKO_CURIOUS_MS) return NIKO_CURIOUS_MS;
-      if (time >= NIKO_CURIOUS_MS + travel && time < NIKO_REST_MS) return NIKO_CURIOUS_MS + travel;
-      if (time >= NIKO_REST_MS + NIKO_YAWN_MS + travel) return NIKO_REST_MS + NIKO_YAWN_MS + travel;
-      return Math.floor(time / 16) * 16;
-    },
-    (value, previous) => {
-      if (value !== previous) runOnJS(setElapsed)(value);
-    },
-    [clock, route.length],
-  );
-  const frame = (() => {
-    const steps = points.length - 1;
-    const duration = nikoTravelDuration(points.length);
-    const walkingDuration = Math.max(0, duration - NIKO_JUMP_MS);
-    const going = elapsed >= NIKO_CURIOUS_MS && elapsed < NIKO_CURIOUS_MS + duration;
-    const returning = elapsed >= NIKO_REST_MS + NIKO_YAWN_MS;
-    const travelTime = returning
-      ? duration - (elapsed - NIKO_REST_MS - NIKO_YAWN_MS)
-      : elapsed - NIKO_CURIOUS_MS;
-    const positionTime = Math.max(0, Math.min(duration, travelTime));
-    const progress = positionTime <= walkingDuration
-      ? positionTime / NIKO_STEP_MS
-      : steps - 1 + (positionTime - walkingDuration) / NIKO_JUMP_MS;
-    const index = Math.max(0, Math.min(steps - 1, Math.floor(progress)));
-    const from = points[index] ?? points[0] ?? { x: 0, y: 0 };
-    const to = points[index + 1] ?? from;
-    const ratio = progress - index;
-    const dx = (to.x - from.x) * (returning ? -1 : 1);
-    const dy = (to.y - from.y) * (returning ? -1 : 1);
-
-    const moving = going || (returning && progress > 0);
-    const jumping = moving && index === steps - 1 && route[steps].y > 0;
-    const jumpPhase = returning ? 1 - ratio : ratio;
-    const jumpColumn = jumpPhase < 0.16 ? 0 : jumpPhase < 0.78 ? 1 : 2;
-    const positionRatio = jumping ? Math.max(0, Math.min(1, (ratio - 0.16) / 0.62)) : ratio;
-    const column = jumping ? (ratio < 0.22 ? 0 : 2) : moving ? 1 + Math.floor(positionTime / 105) % 2 : elapsed < NIKO_CURIOUS_MS || elapsed >= NIKO_REST_MS ? 0 : 3;
-    // Clear the tabletop before advancing across its edge. Descent retraces the same arc.
-    const heightRatio = jumping ? Math.min(1, positionRatio / 0.46) : positionRatio;
-    const rise = jumping
-      ? (heightRatio - positionRatio) * (from.y - to.y)
-        + Math.sin(Math.PI * positionRatio) * tile * 0.12
-      : 0;
-    const breath = exportPhase !== undefined && column === 3 ? (1 - Math.cos(exportPhase * Math.PI * 2)) * tile * 0.004 : 0;
-    const floorFrom = route[index];
-    const floorTo = route[index + 1] ?? floorFrom;
-    const world = {
-      x: floorFrom.x + (floorTo.x - floorFrom.x) * positionRatio,
-      y: floorFrom.y + (floorTo.y - floorFrom.y) * positionRatio + rise / (tile * Math.sqrt(3 / 8) * state.camera.zoom),
-      z: floorFrom.z + (floorTo.z - floorFrom.z) * positionRatio,
-    };
-    const direction = returning ? -1 : 1;
-    const stepX = (floorTo.x - floorFrom.x) * direction;
-    const stepZ = (floorTo.z - floorFrom.z) * direction;
-    return { world, dx, dy, stepX, stepZ, x: from.x + (to.x - from.x) * positionRatio, y: from.y + (to.y - from.y) * positionRatio, column, walking: moving && !jumping, walkColumn: Math.floor(positionTime / (NIKO_STEP_MS / 4)) % 4, jumping, jumpColumn, hop: rise, breath, returning };
-  })();
-
-  const restingOnDesk = frame.column === 3 && points.length > 1 && route[route.length - 1].y > 0;
-  const sleepPhase = useSharedValue(0);
+  const { orbit, width, height, originY, tile, catVariant } = state;
+  const { species } = getCatOption(catVariant);
+  const rabbit = species === 'rabbit';
+  const scale = tile * 0.48 * petScale[presence] / 120;
+  const breath = useSharedValue(0);
   useEffect(() => {
-    if (animateSleep && restingOnDesk) sleepPhase.set(withRepeat(withTiming(1, { duration: 4800 }), -1, false));
-    return () => {
-      cancelAnimation(sleepPhase);
-      sleepPhase.set(0);
-    };
-  }, [animateSleep, restingOnDesk, sleepPhase]);
-  const { orbit } = state;
-  const { stepX, stepZ, dx, dy } = frame;
-  const row = useDerivedValue(() => {
-    if (showSleeping) return 0;
-    const shift = orbitOffset(stepX, stepZ, tile, orbit?.get() ?? 0);
-    return (dy + shift.y < 0 ? 2 : 0) + (dx + shift.x > 0 ? 1 : 0);
+    if (animate) breath.set(withRepeat(withTiming(1, { duration: 3600, easing: Easing.linear }), -1));
+    else breath.set(phase ?? 0);
+    return () => cancelAnimation(breath);
+  }, [animate, breath, phase]);
+  const travel = nikoTravelDuration(route.length);
+  const time = useDerivedValue(() => {
+    const ms = clock.get();
+    const arrived = NIKO_CURIOUS_MS + travel;
+    return ms >= arrived && ms < returnAt - NIKO_YAWN_MS ? arrived : ms;
   });
-  const walking = Boolean(frame.walking && walkAtlas);
-  const walkScale = useDerivedValue(() => [{ scale: walking && row.get() >= 2 ? 1.18 / 1.09 : 1 }]);
-  const poseScale = walking ? 1.09
-    : frame.jumping && (frame.returning ? descentAtlas : jumpAtlas)
-      ? 1.11
-      : 1;
-  const scale = tile * state.camera.zoom * 0.40 * poseScale / 116;
-  const left = frame.x - 64 * scale;
-  const top = frame.y - frame.hop - 107.5 * scale;
-  const shadowWidth = 75 * scale / poseScale;
-  const shadowHeight = 15 * scale / poseScale;
-  const matrix = nikoCoatMatrix(variant, night);
-  const occlusion = useNikoClip(state, showSleeping, frame.world);
-  const transform = useSpriteOrbit(state, frame.world.x, frame.world.z);
-  const transitionAtlas = frame.returning ? descentAtlas : jumpAtlas;
-  const useTransition = frame.jumping && transitionAtlas;
-  const useWalk = frame.walking && walkAtlas;
-  const image = useTransition || useWalk || atlas;
-  const column = useTransition ? frame.jumpColumn : useWalk ? frame.walkColumn : frame.column;
-  const transition = Boolean(useTransition);
-  const imageY = useDerivedValue(() => top - (transition ? 1 - row.get() % 2 : row.get()) * 112 * scale);
-  if (!image || showSleeping) return <>{sleeping}</>;
-  return <Group clip={occlusion} invertClip>
+  const pose = useDerivedValue(() => petPose(route, time.get(), returnAt, rabbit));
+  const clip = useNikoClip(state, pose);
+  const transform = useDerivedValue(() => {
+    const p = pose.get();
+    const rotation = orbit?.get() ?? 0;
+    const anchor = projectRoomPoint(p, { width, height, originY }, tile, { x: 0, y: 0, zoom: 1, rotation });
+    const right = p.moving ? (p.dx - p.dz) * Math.cos(rotation) + (p.dx + p.dz) * Math.sin(rotation) > 0
+      : Math.cos(facing + rotation) < 0;
+    return [{ translateX: anchor.x }, { translateY: anchor.y }, { scaleX: right ? -scale : scale }, { scaleY: scale }];
+  });
+  const breathing = useDerivedValue(() => [
+    { translateY: -pose.get().lift * tile * Math.sqrt(3 / 8) / scale },
+    { scaleY: 1 + 0.026 * Math.sin(breath.get() * Math.PI * 2) },
+  ]);
+  const cell = useDerivedValue(() => {
+    const p = pose.get();
+    const phase = breath.get();
+    if (p.asleep) return phase > 0.76 && phase < 0.84 ? 1 : 0;
+    if (p.frame !== 2) return p.frame;
+    const wag = species === 'dog' && phase < 0.32 && Math.floor(phase * 18) % 2;
+    return wag || phase > 0.64 && phase < 0.82 ? 3 : 2;
+  });
+  const x = useDerivedValue(() => -60 - cell.get() % 3 * 120);
+  const y = useDerivedValue(() => -92 - Math.floor(cell.get() / 3) * 100);
+  const sleepOpacity = useDerivedValue(() => pose.get().asleep ? Math.sin(breath.get() * Math.PI) * 0.86 : 0);
+  const drift = useDerivedValue(() => [{ translateY: -breath.get() * 34 }]);
+  const matrix = petLighting(presence, night, sunset);
+  if (!atlas) return null;
+  return <Group clip={clip} invertClip>
     <Group transform={transform}>
-      <Oval x={frame.x - shadowWidth / 2} y={frame.y - shadowHeight / 2}
-        width={shadowWidth} height={shadowHeight} color="#24180f38" />
-      <Group origin={{ x: frame.x, y: frame.y }} transform={walkScale}>
-        <Group origin={{ x: frame.x, y: frame.y }} transform={[{ scaleY: 1 + frame.breath / (108 * scale) }]}
-          clip={{ x: left, y: top, width: 128 * scale, height: 112 * scale }}>
-          <SkiaImage image={image} x={left - column * 128 * scale} y={imageY}
-            width={image.width() * scale} height={image.height() * scale} fit="fill">
-            <ColorMatrix matrix={matrix} />
-          </SkiaImage>
-        </Group>
+      <Oval x={-46} y={-10} width={92} height={16} color="#23192748" />
+      {animate && <Group opacity={sleepOpacity} transform={drift}>
+        <Path path="M-30 -67 h10 l-10 11 h10 M-21 -84 h13 l-13 12 h13"
+          color={night ? '#FFE8C4' : '#614432'} strokeWidth={3} strokeJoin="round" strokeCap="round" style="stroke" />
+      </Group>}
+      <Group transform={breathing} clip={{ x: -60, y: -92, width: 120, height: 100 }}>
+        <SkiaImage image={atlas} x={x} y={y} width={360} height={300} fit="fill">
+          <ColorMatrix matrix={matrix} />
+        </SkiaImage>
       </Group>
-      {animateSleep && restingOnDesk ? [0, 1, 2].map(index =>
-        <SleepZ key={index} phase={sleepPhase} index={index} x={frame.x} y={top} tile={tile} night={night} />
-      ) : null}
     </Group>
-  </Group>;
-}
-
-function SleepZ({ phase, index, x, y, tile, night }: { phase: SharedValue<number>; index: number; x: number; y: number; tile: number; night: boolean }) {
-  const glyph = useMemo(() => {
-    const size = Math.max(6, tile * (0.075 + index * 0.012));
-    const path = Skia.PathBuilder.Make();
-    path.moveTo(x - size * 0.36, y - size * 0.9);
-    path.quadTo(x, y - size * 1.03, x + size * 0.36, y - size * 0.9);
-    path.lineTo(x - size * 0.36, y - size * 0.12);
-    path.quadTo(x, y, x + size * 0.36, y - size * 0.12);
-    return path.build();
-  }, [x, y, tile, index]);
-  const progress = useDerivedValue(() => (phase.value + index / 3) % 1);
-  const opacity = useDerivedValue(() => Math.sin(progress.value * Math.PI) * 0.85);
-  const transform = useDerivedValue(() => [{ translateX: Math.sin(progress.value * Math.PI) * tile * 0.035 }, { translateY: -progress.value * tile * 0.27 }]);
-  return <Group opacity={opacity} transform={transform}>
-    <Path path={glyph} style="stroke" strokeWidth={Math.max(1.5, tile * 0.02)} strokeCap="round" strokeJoin="round" color={night ? '#E7CCAA' : '#806B58'} />
   </Group>;
 }
 
@@ -559,14 +382,6 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const activeBookId = useLibraryStore(state => visit ? undefined : state.activeBookId);
   const timer = useLibraryStore(state => visit ? undefined : state.activeReadingTimer);
   const timerBookId = timer?.bookId;
-  const [catAtlasFailed, setCatAtlasFailed] = useState(false);
-  const catAtlas = useImage(require('@/output/sprites-v2/source/gato.png'), () => setCatAtlasFailed(true));
-  const catFallback = useImage(require('@/assets/room-previews/cat.webp'), props.onSceneError);
-  const catReady = Boolean(catAtlas || catAtlasFailed && catFallback);
-  const walkAtlas = useImage(require("@/assets/room-previews/niko-walk.webp"));
-  const descentAtlas = useImage(require("@/assets/room-previews/niko-descent.webp"));
-  const jumpAtlas = useImage(require("@/assets/room-previews/niko-jump.webp"));
-  const motionAtlas = useImage(require("@/assets/room-previews/niko-motion-v2.webp"));
   const referenceBookId = timerBookId ?? books.find(book => book.id === activeBookId && book.status === 'reading')?.id
     ?? deskBookIds.find(id => books.some(book => book.id === id && book.status === 'reading'));
   const roomBooks = useMemo(() => books.map(book => ({
@@ -584,7 +399,31 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const bookcasePaletteId = useLibraryStore(state => guest?.bookcasePaletteId ?? state.bookcasePaletteId);
   const windowStyleId = useLibraryStore(state => guest?.windowStyleId ?? state.leftWallWindowStyle);
   const savedCatId = useLibraryStore(state => state.catId);
-  const catId = guest?.catId ?? editor.appearance?.catId ?? savedCatId;
+  const savedPet = useLibraryStore(state => state.pet);
+  const { presence, personality } = petSettings(guest ? { presence: guest.petPresence } : editor.appearance?.pet ?? savedPet);
+  const selected = getCatOption(guest?.catId ?? editor.appearance?.catId ?? savedCatId);
+  const [sprite, setSprite] = useState<{ id: string; image: SkImage | null }>();
+  useEffect(() => {
+    let cancelled = false;
+    async function load(id: typeof selected.id) {
+      try {
+        const { uri } = Image.resolveAssetSource(petAssets[id].atlas);
+        const data = await Skia.Data.fromURI(uri);
+        if (cancelled) return;
+        const image = Skia.Image.MakeImageFromEncoded(data);
+        if (image) { setSprite({ id, image }); return; }
+      } catch {
+        // A missing local file should never prevent the furniture from loading.
+      }
+      if (cancelled) return;
+      if (id !== DEFAULT_CAT_ID) void load(DEFAULT_CAT_ID);
+      else setSprite({ id, image: null });
+    }
+    void load(selected.id);
+    return () => { cancelled = true; };
+  }, [selected]);
+  const { id: catId, species } = getCatOption(sprite?.id ?? selected.id);
+  const atlas = sprite?.image ?? null;
   const savedLampOn = useLibraryStore(state => light ?? guest?.isLampOn ?? state.isLampOn);
   const isLampOn = savedLampOn || Boolean(timer);
   const [glSnapshotImage, setGlSnapshotImage] = useState<SkImage | null>(null);
@@ -697,7 +536,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     return () => { active = false; };
   }, [books, deskBookIds, isActive, shelfCapacity, visit]);
 
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(true);
   const storedLayout = useMemo(() => {
     if (visit) return savedLayout;
     const accessible = accessibleRoomLayout(editor.draft ?? savedLayout, owned);
@@ -714,41 +553,78 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const editorPanelProgress = useSharedValue(0);
   const panelOpen = !visit && Boolean(editor.draft);
   const cat = layout.pieces.find(piece => piece.category === 'cat');
-  const nikoRoute = useMemo(() => cat ? findNikoRoute(layout, cat) : [], [cat, layout]);
+  const stationary = panelOpen || reduceMotion || Boolean(visit);
+  const homeRoute = useMemo(() => {
+    const bed = layout.pieces.find(piece => piece.category === 'pillow');
+    return [{ x: cat?.position[0] ?? 0, y: 0.09 + (bed ? roomFloorLift(layout.pieces, bed) : 0), z: cat?.position[2] ?? 0 }];
+  }, [cat, layout]);
+  const route = useMemo(() => {
+    if (!cat || stationary) return homeRoute;
+    const path = findNikoRoute(layout, cat, species === 'cat', petScale[presence]);
+    if (!path.length) return homeRoute;
+    path[0] = homeRoute[0];
+    return path;
+  }, [cat, layout, stationary, homeRoute, species, presence]);
+  const [walk, setWalk] = useState<{ path: NikoPoint[]; stop: number; session?: string }>();
+  const session = timer?.phase === 'review' ? undefined : timer?.id;
+  const outing = walk?.path === route && walk.session === session ? walk.stop : 0;
+  const walkElapsed = useRef(0);
+  const inSession = timer && timer.phase !== 'review';
+  const nikoRoute = useMemo(() => {
+    if (outing && route.length > 2) {
+      const stop = Math.min(outing, route.length - 2);
+      return [...route.slice(0, stop + 1), route[stop]];
+    }
+    return personality === 'sleepy' ? homeRoute : route;
+  }, [outing, route, homeRoute, personality]);
   const nikoClock = useSharedValue(-1);
   const captureNikoClock = useSharedValue(-1);
   const travelMs = nikoTravelDuration(nikoRoute.length);
-  const returnAt = NIKO_REST_MS + NIKO_YAWN_MS;
-  const hasMotionAtlas = Boolean(motionAtlas);
-  const captureMoving = useDerivedValue(() => Number(hasMotionAtlas && !panelOpen && !reduceMotion
-    && captureNikoClock.value >= 0 && captureNikoClock.value < (travelMs ? returnAt + travelMs : NIKO_CURIOUS_MS)));
-  const captureSleeping = useDerivedValue(() => 1 - captureMoving.value);
+  const returnAt = (outing ? 6500 : personality === 'explorer' ? 18000 : NIKO_REST_MS) + NIKO_YAWN_MS;
+  useEffect(() => {
+    if (stationary || !isActive || route.length < 3 || (inSession && timer.phase !== 'running')) return;
+    if (inSession && personality !== 'explorer') return;
+    const interval = personality === 'explorer' ? 45000 : personality === 'sleepy' ? 420000 : 180000;
+    const timeout = setTimeout(() => {
+      walkElapsed.current = 0;
+      nikoClock.set(-1);
+      setWalk(outing ? undefined : { path: route, session, stop: 1 + Math.floor(Math.random() * (route.length - 2)) });
+    }, outing ? returnAt + travelMs + 100 - walkElapsed.current : interval * (1 + Math.random()));
+    return () => clearTimeout(timeout);
+  }, [stationary, isActive, route, inSession, timer?.phase, personality, outing, returnAt, travelMs, session, nikoClock]);
   useEffect(() => {
     cancelAnimation(nikoClock);
-    if (panelOpen) { nikoClock.set(-1); return; }
+    if (stationary) { nikoClock.set(-1); return; }
     if (!isActive) return;
     const end = returnAt + travelMs;
-    if (timer && timer.phase !== 'review') {
+    let wake: ReturnType<typeof setTimeout> | undefined;
+    const play = (start: number) => {
+      nikoClock.set(start);
+      const arrived = NIKO_CURIOUS_MS + travelMs;
+      const restEnd = returnAt - NIKO_YAWN_MS;
+      const target = !outing && start < restEnd ? arrived : end;
+      if (start < target) nikoClock.set(withTiming(target, { duration: target - start, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
+      if (travelMs && !outing && start < restEnd) wake = setTimeout(() => play(restEnd), restEnd - start);
+    };
+    if (outing) {
+      if (!inSession || timer.phase === 'running') play(walkElapsed.current);
+      return () => {
+        if (nikoClock.get() >= 0) walkElapsed.current = nikoClock.get();
+        cancelAnimation(nikoClock);
+      };
+    } else if (inSession) {
       const elapsed = Math.min(end, getReadingTimerElapsedMs(timer));
-      nikoClock.set(elapsed);
-      if (timer.phase === 'running' && elapsed < end) {
-        nikoClock.set(withTiming(end, { duration: end - elapsed, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
-      }
+      if (timer.phase === 'running') play(elapsed);
+      else nikoClock.set(elapsed);
     } else {
       const elapsed = nikoClock.get();
-      if (elapsed >= 0 && elapsed < NIKO_REST_MS && travelMs > 0) {
-        const progress = Math.max(0, Math.min(1, (elapsed - NIKO_CURIOUS_MS) / travelMs));
-        const start = end - travelMs * progress;
-        nikoClock.set(start);
-        if (start < end) nikoClock.set(withTiming(end, { duration: end - start, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
-      } else if (elapsed < NIKO_REST_MS) {
-        nikoClock.set(-1);
-      } else if (elapsed < end) {
-        nikoClock.set(withTiming(end, { duration: end - elapsed, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
-      }
+      if (elapsed >= NIKO_CURIOUS_MS && elapsed < end && travelMs) {
+        play(Math.max(returnAt, elapsed, end - (elapsed - NIKO_CURIOUS_MS)));
+      } else nikoClock.set(-1);
     }
-    return () => cancelAnimation(nikoClock);
-  }, [isActive, nikoClock, panelOpen, returnAt, timer, travelMs]);
+    return () => { clearTimeout(wake); cancelAnimation(nikoClock); };
+  }, [isActive, nikoClock, stationary, returnAt, timer, travelMs, inSession, outing, personality]);
+
   useEffect(() => { if (!panelOpen) editorPanelProgress.set(0); }, [panelOpen, editorPanelProgress]);
   const fitTop = panelOpen
     ? insets.top + 64
@@ -1082,7 +958,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     const store = useLibraryStore.getState();
     useRoomEditor.getState().begin(store.roomLayout, {
       wallPaletteId: store.wallPaletteId, floorPaletteId: store.floorPaletteId,
-      rugPaletteId: store.rugPaletteId, catId: store.catId,
+      rugPaletteId: store.rugPaletteId, catId: store.catId, pet: store.pet,
     });
     props.onCustomizingChange?.(true);
     resetCamera();
@@ -1215,7 +1091,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     });
     return unregister;
   }, [snapshotCanvas, captureNikoClock, nikoClock, width, renderHeight, visit]);
-  useEffect(() => { if (!visit) clearRoomSnapshotCache(); }, [visit, layout, books, wallPaletteId, floorPaletteId, catId, ambienceMode, isLampOn, rugPaletteId, bookcasePaletteId, windowStyleId, deskBookIds, referenceBookId, timerBookId, width, height]);
+  useEffect(() => { if (!visit) clearRoomSnapshotCache(); }, [visit, layout, books, wallPaletteId, floorPaletteId, catId, presence, ambienceMode, isLampOn, rugPaletteId, bookcasePaletteId, windowStyleId, deskBookIds, referenceBookId, timerBookId, width, height]);
 
   const cycleAmbience = () => {
     const next = { auto: 'day', day: 'sunset', sunset: 'night', night: 'auto' } as const;
@@ -1270,7 +1146,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       <GestureDetector gesture={sceneGesture}>
       <View ref={canvasRef} collapsable={false} style={StyleSheet.absoluteFill}>
         <Animated.View style={[StyleSheet.absoluteFill, cameraStyle]}>
-          {(!cat || catReady) && <CozyRoom3DScene
+          {(!cat || sprite) && <CozyRoom3DScene
             key={`room-gl-${surfaceVersion}-${props.retryVersion ?? 0}`}
             ref={roomSceneRef}
             visiting={Boolean(visit)}
@@ -1311,11 +1187,9 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
           <Canvas key={`room-skia-${surfaceVersion}-${props.retryVersion ?? 0}`} style={[StyleSheet.absoluteFill, surfaceHidden && styles.hiddenSurface]}>
             {lampPiece && state.isLampOn ? <LampAtmosphere piece={lampPiece} state={state} night={isNight} animate={isActive && !panelOpen && !reduceMotion} /> : null}
             <Group>
-              {cat ? <NikoMotion walkAtlas={walkAtlas} descentAtlas={descentAtlas} jumpAtlas={jumpAtlas} atlas={panelOpen || reduceMotion ? null : motionAtlas}
-                route={nikoRoute.length ? nikoRoute : [{ x: cat.position[0], y: 0.09, z: cat.position[2] }]}
-                clock={nikoClock} animateSleep={isActive && !reduceMotion} state={state} night={isNight} variant={catId}
-                sleeping={<CatSprite piece={cat} state={state} catVariant={catId} night={isNight}
-                  animate={isActive && !panelOpen && !reduceMotion} atlas={catAtlas} fallback={catFallback} />} /> : null}
+              {cat ? <RoomPet state={state} atlas={atlas} route={nikoRoute} clock={nikoClock}
+                presence={presence} facing={cat.rotation} returnAt={returnAt}
+                night={isNight} sunset={isSunset} animate={isActive && !stationary} /> : null}
             </Group>
             {supportHighlights.map(area => <OrbitOutline key={area.id} points={area.corners} state={state} color="#71805B" opacity={.5} strokeWidth={1.5} />)}
               {selectedFootprint ? <OrbitOutline points={selectedFootprint} state={state} color={editor.invalid ? '#bf4e43' : '#738b5e'} strokeWidth={2} opacity={0.92} /> : null}
@@ -1335,14 +1209,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
               </Rect>
             )}
             {lampPiece && captureState.isLampOn ? <LampAtmosphere piece={lampPiece} state={captureState} night={captureNight} animate={false} /> : null}
-            {cat ? <>
-              <Group opacity={captureSleeping}>
-                <CatSprite piece={cat} state={captureState} catVariant={catId} night={captureNight} exportPhase={snapshotMode && exportFrame !== undefined ? exportFrame / ROOM_STORY_FRAME_COUNT : undefined} animate={false} atlas={catAtlas} fallback={catFallback} />
-              </Group>
-              <Group opacity={captureMoving}>
-                <NikoMotion walkAtlas={walkAtlas} descentAtlas={descentAtlas} jumpAtlas={jumpAtlas} atlas={motionAtlas} route={nikoRoute.length ? nikoRoute : [{ x: cat.position[0], y: 0.09, z: cat.position[2] }]} clock={captureNikoClock} state={captureState} night={captureNight} variant={catId} exportPhase={snapshotMode && exportFrame !== undefined ? exportFrame / ROOM_STORY_FRAME_COUNT : undefined} />
-              </Group>
-            </> : null}
+            {cat ? <RoomPet state={captureState} atlas={atlas} route={nikoRoute} clock={captureNikoClock}
+              presence={presence} facing={cat.rotation} returnAt={returnAt} animate={false}
+              night={captureNight} sunset={(ambienceOverride ?? scene) === 'sunset'}
+              phase={exportFrame === undefined ? 0 : exportFrame / ROOM_STORY_FRAME_COUNT} /> : null}
           </Group>
         </Canvas>
       )}

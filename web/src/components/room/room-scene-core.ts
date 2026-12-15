@@ -12,7 +12,7 @@ import {
   DEFAULT_RUG_PALETTE_ID,
   DEFAULT_WINDOW_STYLE_ID,
   getBookcasePalette,
-  getCatOption,
+  getCatOption, petScale, type PetSettings,
   getFloorPalette,
   getPictureFrameStyle,
   getPosterFrame,
@@ -70,6 +70,7 @@ export type RoomSceneProps = {
   posterFrameId?: string;
   pictureFrameStyleId?: string;
   catId?: string;
+  petPresence?: PetSettings["presence"];
   ambienceMode: WebAmbience;
   isLampOn: boolean;
   selectedBookId?: string | null;
@@ -187,6 +188,11 @@ function disposeGroup(root: THREE.Group) {
   detachExternalSubtrees(root);
   root.parent?.remove(root);
   root.traverse((obj) => {
+    if (obj instanceof THREE.Sprite) {
+      obj.material.map?.dispose();
+      obj.material.dispose();
+      return;
+    }
     if (!(obj instanceof THREE.Mesh)) return;
     if (obj.userData.ownedGeometry) obj.geometry.dispose();
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -274,135 +280,21 @@ function createProceduralWindow(): THREE.Group {
   return root;
 }
 
-function createProceduralCat(): THREE.Group {
+const petSheets = import.meta.glob<string>('../../../../assets/pets/*.webp', {
+  eager: true, query: '?url', import: 'default',
+});
+
+function createPet(id: string, onReady: () => void) {
   const root = new THREE.Group();
-  const bedMat = new THREE.MeshStandardMaterial({
-    color: "#D7D2C6",
-    roughness: 0.92,
-    metalness: 0.02,
-  });
-  bedMat.name = "cat_bed";
-  const furMat = new THREE.MeshStandardMaterial({
-    color: "#E39B62",
-    roughness: 0.84,
-    metalness: 0.02,
-  });
-  furMat.name = "cat_fur";
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: "#E4A8A0",
-    roughness: 0.72,
-    metalness: 0.02,
-  });
-  accentMat.name = "cat_accent";
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: "#2B211E",
-    roughness: 0.85,
-  });
-  eyeMat.name = "cat_eye";
-
-  const addPart = (
-    geometry: THREE.BufferGeometry,
-    mat: THREE.Material,
-    pos: [number, number, number],
-    rot: [number, number, number] = [0, 0, 0],
-    scale: [number, number, number] = [1, 1, 1],
-  ) => {
-    const mesh = new THREE.Mesh(geometry, mat.clone());
-    mesh.position.set(...pos);
-    mesh.rotation.set(...rot);
-    mesh.scale.set(...scale);
-    mesh.userData.ownedGeometry = true;
-    root.add(mesh);
-  };
-
-  // Plush round bed
-  addPart(new THREE.CylinderGeometry(0.3, 0.32, 0.055, 24), bedMat, [0, 0.0275, 0]);
-  addPart(
-    new THREE.TorusGeometry(0.28, 0.052, 10, 28),
-    bedMat,
-    [0, 0.048, 0],
-    [Math.PI / 2, 0, 0],
-    [1, 1, 0.68],
-  );
-
-  // Curled sleeping body
-  addPart(
-    new THREE.SphereGeometry(0.155, 18, 12),
-    furMat,
-    [-0.03, 0.11, 0.01],
-    [0, 0.2, 0],
-    [1.16, 0.68, 0.92],
-  );
-
-  // Tucked head
-  addPart(
-    new THREE.SphereGeometry(0.102, 16, 12),
-    furMat,
-    [0.115, 0.145, 0.055],
-    [0, 0, 0],
-    [1.04, 0.92, 0.96],
-  );
-
-  // Ears + soft inner ears
-  addPart(
-    new THREE.ConeGeometry(0.034, 0.072, 4),
-    furMat,
-    [0.09, 0.228, 0.01],
-    [-0.22, 0.2, 0.24],
-  );
-  addPart(
-    new THREE.ConeGeometry(0.034, 0.072, 4),
-    furMat,
-    [0.148, 0.228, 0.088],
-    [0.2, -0.15, -0.22],
-  );
-  addPart(
-    new THREE.ConeGeometry(0.017, 0.04, 4),
-    accentMat,
-    [0.102, 0.222, 0.018],
-    [-0.22, 0.2, 0.24],
-  );
-  addPart(
-    new THREE.ConeGeometry(0.017, 0.04, 4),
-    accentMat,
-    [0.156, 0.222, 0.084],
-    [0.2, -0.15, -0.22],
-  );
-
-  // Tiny nose + closed sleeping eyes
-  addPart(new THREE.SphereGeometry(0.013, 8, 6), accentMat, [0.214, 0.14, 0.085]);
-  addPart(
-    new THREE.BoxGeometry(0.026, 0.007, 0.012),
-    eyeMat,
-    [0.188, 0.162, 0.028],
-    [0.12, -0.35, 0],
-  );
-  addPart(
-    new THREE.BoxGeometry(0.026, 0.007, 0.012),
-    eyeMat,
-    [0.204, 0.162, 0.092],
-    [-0.12, 0.35, 0],
-  );
-
-  // Curled tail + paw
-  addPart(
-    new THREE.TorusGeometry(0.14, 0.03, 10, 20, Math.PI * 1.15),
-    furMat,
-    [0.01, 0.085, 0.01],
-    [-Math.PI / 2, 0, -0.35],
-  );
-  addPart(
-    new THREE.SphereGeometry(0.036, 10, 8),
-    furMat,
-    [0.095, 0.078, 0.125],
-    [0, 0, 0],
-    [1.1, 0.65, 0.9],
-  );
-
-  bedMat.dispose();
-  furMat.dispose();
-  accentMat.dispose();
-  eyeMat.dispose();
+  const url = petSheets[`../../../../assets/pets/${id}.webp`];
+  const map = new THREE.TextureLoader().load(url, onReady);
+  map.repeat.set(1 / 3, 1 / 3);
+  map.offset.set(0, 2 / 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
+  sprite.center.set(0.5, 0.08);
+  sprite.position.y = 0.09;
+  root.add(sprite);
   return root;
 }
 
@@ -843,7 +735,7 @@ export class RoomSceneController {
       if (!modelKey && piece.category !== "window" && !isCat) continue;
 
       const expectedModel = isCat
-        ? "procedural-cat"
+        ? "pet-" + catOption.id
         : (modelKey ?? "procedural-window");
       let root = this.pieceRoots.get(piece.id);
       if (root && root.userData.modelKey !== expectedModel) {
@@ -856,7 +748,7 @@ export class RoomSceneController {
         root = modelKey
           ? cloneModel(this.modelSources.get(modelKey)!)
           : isCat
-            ? createProceduralCat()
+            ? createPet(catOption.id, this.scheduleRender)
             : createProceduralWindow();
         if (piece.category === "poster") {
           attachPosterFrameBars(root);
@@ -1138,19 +1030,25 @@ export class RoomSceneController {
         });
       }
 
-      if (piece.category === "cat") {
-        root.traverse((obj) => {
-          if (!(obj instanceof THREE.Mesh)) return;
-          const mats = Array.isArray(obj.material)
-            ? obj.material
-            : [obj.material];
-          for (const mat of mats) {
-            if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-            if (mat.name === "cat_bed") {
-              setMaterialColor(mat, catOption.bedColor);
-            } else if (mat.name === "cat_fur") {
-              setMaterialColor(mat, catOption.furColor);
-            }
+      if (isCat) {
+        const size = 0.61 * petScale[this.props.petPresence ?? 'natural'];
+        const sprite = root.children.find(child => child instanceof THREE.Sprite);
+        if (sprite instanceof THREE.Sprite) {
+          sprite.scale.set(size, size * 5 / 6, 1);
+          sprite.material.color.set(isNight ? '#C4CBE4' : isSunset ? '#FFE5C3' : '#FFFFFF');
+        }
+      }
+      if (piece === layout.pieces.find(item => item.category === 'pillow')) {
+        const pet = layout.pieces.find(item => item.category === 'cat');
+        if (pet) {
+          root.position.x = pet.position[0];
+          root.position.z = pet.position[2];
+        }
+        const color = piece.color;
+        if (color) root.traverse(child => {
+          if (!(child instanceof THREE.Mesh)) return;
+          for (const mat of [child.material].flat()) {
+            if (mat instanceof THREE.MeshStandardMaterial && /cushion|fabric|cream|clay/.test(mat.name)) setMaterialColor(mat, color);
           }
         });
       }

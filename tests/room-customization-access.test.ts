@@ -8,6 +8,7 @@ import {
   resolveRoomOptionId,
 } from '../src/services/room-customization-access';
 import {
+  PICTURE_FRAME_STYLES, POSTER_FRAME_OPTIONS,
   DEFAULT_BOOKCASE_PALETTE_ID,
   DEFAULT_CAT_ID,
   DEFAULT_FLOOR_PALETTE_ID,
@@ -19,7 +20,6 @@ import {
   FLOOR_PALETTES,
   DEFAULT_WINDOW_STYLE_ID,
 } from '../src/types/room-customization';
-import { PICTURE_FRAME_STYLES, POSTER_FRAME_OPTIONS } from '../src/types/room-customization';
 
 const snapshot = {
   wallPaletteId: 'sage-green',
@@ -39,7 +39,7 @@ test('allowlist Free mantém exatamente o pacote inicial aprovado', () => {
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.rug, ['natural-linen', 'terracotta-classic', 'soft-slate']);
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.bookcase, ['provencal-white', 'rustic-mahogany', 'nocturne-ebony']);
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.window, ['provencal-white', 'rustic-mahogany', 'nocturne-ebony']);
-  assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.cat, ['catnap-orange']);
+  assert.equal(new Set(FREE_ROOM_CUSTOMIZATION_IDS.cat).size, 11);
   assert.deepEqual(FREE_ROOM_CUSTOMIZATION_IDS.frame, ['studio-white', 'classic-walnut', 'gallery-black']);
   for (const frameId of FREE_ROOM_CUSTOMIZATION_IDS.frame) {
     assert.ok(POSTER_FRAME_OPTIONS.some((frame) => frame.id === frameId));

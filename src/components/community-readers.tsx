@@ -18,6 +18,7 @@ import {
 
 import { useCommunityPalette, useCommunityImage } from '@/src/components/community';
 import { profileBadges } from '@/src/components/profile-avatar';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { hasPlusAccess } from '@/src/config/features';
 import { useAuth } from '@/src/providers/auth-provider';
@@ -330,7 +331,7 @@ export function OwnHandleShareCard() {
   };
 
   return (
-    <TactileCard isNight={p.night} compact backgroundColor={p.surface} borderColor={p.border} style={styles.shareCard}>
+    <PaperSurface isNight={p.night} backgroundColor={p.surface} borderColor={p.border} style={styles.shareCard}>
       <View style={styles.shareRow}>
         <View style={[styles.shareBadge, { backgroundColor: p.selection }]}>
           <Ionicons
@@ -365,7 +366,7 @@ export function OwnHandleShareCard() {
           <Text style={[styles.shareButtonText, { color: p.accent }]}>{handle ? 'Enviar' : 'Definir'}</Text>
         </Pressable>
       </View>
-    </TactileCard>
+    </PaperSurface>
   );
 }
 

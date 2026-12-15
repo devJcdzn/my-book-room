@@ -47,6 +47,7 @@ export type SharedRoomDTO = {
     posterFrameId: string;
     pictureFrameStyleId: string;
     catId: string;
+    petPresence?: RoomOptions.PetSettings['presence'];
     wallFinish: WallFinish;
     ambienceMode: WebAmbience;
     isLampOn: boolean;
@@ -394,6 +395,7 @@ export function buildSharedRoomDTO(
         RoomOptions.PICTURE_FRAME_STYLES.map((p) => p.id),
         RoomOptions.DEFAULT_PICTURE_FRAME_STYLE_ID,
       ),
+      petPresence: appearance.petPresence === 'bold' || appearance.petPresence === 'subtle' ? appearance.petPresence : 'natural',
       catId: safeChoice(
         appearance.catId ?? RoomOptions.DEFAULT_CAT_ID,
         RoomOptions.CAT_OPTIONS.map((p) => p.id),

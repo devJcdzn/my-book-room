@@ -1,4 +1,5 @@
 import { useAppTheme } from '@/src/app-theme';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type BoxShadowValue } from 'react-native';
 
@@ -6,6 +7,8 @@ import { controls, typography } from '@/src/theme';
 
 type Props = ComponentProps<typeof Pressable> & {
   label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  iconSize?: number;
   loading?: boolean;
   isNight?: boolean;
   tone?: 'primary' | 'secondary';
@@ -15,6 +18,8 @@ type Props = ComponentProps<typeof Pressable> & {
 
 export function PrimaryButton({
   label,
+  icon,
+  iconSize = 17,
   loading = false,
   tone = 'primary',
   isNight: nightOverride,
@@ -87,7 +92,9 @@ export function PrimaryButton({
       {!backgroundColorOverride && secondary && !isNight ? (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.terracottaSoft }]} />
       ) : null}
-      {loading && <ActivityIndicator size="small" accessible={false} color={color} />}
+      {loading ? <ActivityIndicator size="small" accessible={false} color={color} /> : icon ? (
+        <Ionicons name={icon} size={iconSize} color={color} accessible={false} />
+      ) : null}
       <Text style={[styles.label, { color }]}>{label}</Text>
     </Pressable>
   );

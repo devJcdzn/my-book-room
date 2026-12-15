@@ -19,6 +19,7 @@ import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileActionButton, TactileCard } from '@/src/components/tactile-card';
 import { themeNames } from '@/src/profile-theme';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -136,7 +137,7 @@ export default function ReadingSessionSummaryScreen() {
             <Metric label={session.pagesRead === 1 ? 'Página lida' : 'Páginas lidas'} value={String(session.pagesRead)} palette={palette} />
           </TactileCard>
 
-          <TactileCard isNight={isNight} style={styles.progressCard}>
+          <PaperSurface isNight={isNight} style={styles.progressCard}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Progresso no livro</Text>
             <View style={styles.progressRow}>
               <View style={styles.progressPoint}>
@@ -153,13 +154,13 @@ export default function ReadingSessionSummaryScreen() {
               <View style={[styles.progressFill, { backgroundColor: palette.accent, width: `${progressPercent}%` }]} />
             </View>
             <Text style={[styles.totalLabel, { color: palette.muted }]}>{progressPercent}% do livro</Text>
-          </TactileCard>
+          </PaperSurface>
 
           {session.description ? (
-            <TactileCard isNight={isNight} style={styles.descriptionCard}>
+            <PaperSurface isNight={isNight} style={styles.descriptionCard}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>Sobre esta leitura</Text>
               <Text style={[styles.description, { color: palette.muted }]}>{session.description}</Text>
-            </TactileCard>
+            </PaperSurface>
           ) : null}
 
           {tourStep === TOUR.goal && <TourHint

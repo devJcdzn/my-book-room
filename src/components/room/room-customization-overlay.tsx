@@ -1,11 +1,14 @@
+import { AppTextInput } from '../app-text-input';
+import { SegmentedTabs } from '../segmented-tabs';
+import { petAssets } from './pet-assets';
 import { useAppTheme } from '@/src/app-theme';
-import { tactileReliefStyle } from '@/src/components/tactile-card';
+import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { lockedCollection, useCollectionPurchases } from '@/src/services/collection-access';
 import { openCollectionPaywall } from '@/src/services/collection-purchases';
 import { radii, typography } from "@/src/theme";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
-  ActivityIndicator,
+  Image, Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,7 +17,7 @@ import {
 } from "react-native";
 import { useRoomEditor } from "@/src/store/room-editor-store";
 import {
-  CAT_OPTIONS,
+  CAT_OPTIONS, getCatOption, petSettings, type PetSettings,
   ROOM_COLOR_CATEGORIES,
   FLOOR_PALETTES,
   RUG_PALETTES,
@@ -74,20 +77,98 @@ export function RoomColorSwatch({ label, color, selected, locked, isNight, onPre
   );
 }
 
+const personalities = [
+  { id: 'sleepy', title: 'Dorminhoco', hint: 'Prefere a almofada.', icon: 'moon-outline' },
+  { id: 'companion', title: 'Companheiro', hint: 'Fica por perto enquanto você lê.', icon: 'book-outline' },
+  { id: 'explorer', title: 'Explorador', hint: 'Passeia mais pelo Refúgio.', icon: 'compass-outline' },
+] as const;
+
 export function RoomAppearanceOptions({
   category,
   isNight,
-  loadingCatId,
 }: {
   category: "environment" | "rug" | "cat";
   isNight: boolean;
-  loadingCatId?: string | null;
 }) {
   const owned = useCollectionPurchases(state => state.owned);
   const appearance = useRoomEditor((state) => state.appearance);
   const setAppearance = useRoomEditor((state) => state.setAppearance);
   const { colors, darkTheme } = useAppTheme();
   if (!appearance) return null;
+  const color = isNight ? darkTheme.text : colors.ink;
+  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
+  const border = isNight ? darkTheme.border : colors.lineSubtle;
+  if (category === 'cat') {
+    const coat = getCatOption(appearance.catId);
+    const pet = appearance.pet ?? petSettings();
+    const patch = (change: Partial<PetSettings>) => setAppearance({ pet: { ...pet, ...change } });
+    const muted = isNight ? darkTheme.textMuted : colors.muted;
+    return <View style={styles.petSection}>
+      <SegmentedTabs isNight={isNight} selected={coat.species}
+        items={[{ id: 'cat', label: 'Gato' }, { id: 'dog', label: 'Cachorro' }, { id: 'rabbit', label: 'Coelho' }]}
+        onSelect={species => {
+          const first = CAT_OPTIONS.find(item => item.species === species);
+          if (first && species !== coat.species) setAppearance({ catId: first.id });
+        }} />
+      <View style={styles.groups}>
+        <Text style={[styles.title, { color }]}>Pelagem · {coat.name}</Text>
+        <View style={styles.options}>
+          {CAT_OPTIONS.filter(item => item.species === coat.species).map(item =>
+            <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={item.name}
+              accessibilityState={{ checked: item.id === coat.id }}
+              style={({ pressed }) => [styles.coat, {
+                backgroundColor: item.id === coat.id ? (isNight ? darkTheme.selection : colors.sageSoft) : 'transparent',
+                borderColor: item.id === coat.id ? accent : border,
+              }, pressed && styles.pressed]}
+              onPress={() => item.id !== coat.id && setAppearance({ catId: item.id })}>
+              <Image source={petAssets[item.id].thumb} style={styles.portrait} resizeMode="contain" />
+              {item.id === coat.id && <Ionicons name="checkmark-circle" size={16} color={accent} style={styles.tick} />}
+            </Pressable>)}
+        </View>
+      </View>
+      <TactileCard compact isNight={isNight} backgroundColor={isNight ? darkTheme.surface : colors.paper}
+        borderColor={border} style={styles.nameRow}>
+        <AppTextInput
+          accessibilityLabel="Nome do pet"
+          placeholder="Nome do pet (opcional)"
+          placeholderTextColor={muted}
+          keyboardAppearance={isNight ? 'dark' : 'light'}
+          selectionColor={accent}
+          autoCapitalize="words"
+          autoCorrect={false}
+          maxLength={20}
+          returnKeyType="done"
+          onSubmitEditing={() => Keyboard.dismiss()}
+          value={pet.name}
+          onChangeText={name => patch({ name })}
+          style={[styles.nameInput, { color }]}
+        />
+        <Ionicons name="pencil-outline" size={16} color={muted} accessible={false} pointerEvents="none" />
+      </TactileCard>
+      <View>
+        <Text style={[styles.title, { color }]}>Personalidade</Text>
+        {personalities.map(({ id, title, hint, icon }) => {
+          const checked = pet.personality === id;
+          return <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked }}
+            onPress={() => !checked && patch({ personality: id })}
+            style={({ pressed }) => [styles.trait, { borderBottomColor: border }, pressed && styles.pressed]}>
+            <Ionicons name={icon} size={21} color={checked ? accent : muted} />
+            <View style={styles.copy}>
+              <Text style={[styles.traitName, { color }]}>{title}</Text>
+              <Text style={[styles.hint, { color: muted }]}>{hint}</Text>
+            </View>
+            <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={checked ? accent : muted} />
+          </Pressable>;
+        })}
+      </View>
+      <View style={styles.groups}>
+        <Text style={[styles.title, { color }]}>Presença</Text>
+        <SegmentedTabs isNight={isNight} selected={pet.presence}
+          items={[{ id: 'subtle', label: 'Discreto' }, { id: 'natural', label: 'Natural' }, { id: 'bold', label: 'Destaque' }]}
+          onSelect={presence => presence !== pet.presence && patch({ presence })} />
+      </View>
+    </View>;
+  }
   const groups =
     category === "environment"
       ? [
@@ -110,8 +191,7 @@ export function RoomAppearanceOptions({
             })),
           },
         ]
-      : category === "rug"
-        ? [
+      : [
             {
               title: "Tapete",
               field: "rugPaletteId" as const,
@@ -121,21 +201,7 @@ export function RoomAppearanceOptions({
                 color: p.mainColor,
               })),
             },
-          ]
-        : [
-            {
-              title: "Gatinho",
-              field: "catId" as const,
-              options: CAT_OPTIONS.map((p) => ({
-                id: p.id,
-                name: p.name,
-                color: p.furColor,
-              })),
-            },
           ];
-  const color = isNight ? darkTheme.text : colors.ink;
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const border = isNight ? darkTheme.border : colors.lineSubtle;
   return (
     <View style={styles.groups}>
       {groups.map((group) => (
@@ -156,36 +222,8 @@ export function RoomAppearanceOptions({
                   if (rug) editor.update({ ...rug, finish: "original" });
                 }
               };
-              if (category !== "cat") return <RoomColorSwatch key={option.id} label={option.name}
+              return <RoomColorSwatch key={option.id} label={option.name}
                 color={option.color} selected={selected} locked={Boolean(locked)} isNight={isNight} onPress={choose} />;
-              return (
-                <Pressable
-                  key={option.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={option.name}
-                  accessibilityState={{ selected }}
-                  onPress={choose}
-                  style={({ pressed }) => [
-                    styles.option,
-                    { backgroundColor: selected ? (isNight ? darkTheme.selection : colors.sageSoft) : (isNight ? darkTheme.surface : colors.paper) },
-                    tactileReliefStyle(isNight, { borderColor: selected ? accent : border, compact: true }),
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View
-                    style={[styles.swatch, { backgroundColor: option.color }]}
-                  >
-                    <Ionicons name="paw" size={20} color={colors.paper} accessible={false} />
-                  </View>
-                  <Text style={[styles.label, { color }]}>{option.name}</Text>
-                  {locked ? <Ionicons name="lock-closed" size={16} color={color} accessible={false} /> : null}
-                  {loadingCatId === option.id ? (
-                    <ActivityIndicator color={color} />
-                  ) : selected ? (
-                    <Ionicons name="checkmark" size={18} color={accent} accessible={false} />
-                  ) : null}
-                </Pressable>
-              );
             })}
           </View>
         </View>
@@ -202,16 +240,16 @@ const styles = StyleSheet.create({
   groups: { gap: 12 },
   title: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 24 },
   options: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  option: {
-    width: "48%",
-    minHeight: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    padding: 10,
-    borderRadius: 16,
-    borderCurve: "continuous",
-  },
+  petSection: { gap: 20 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 16 },
+  nameInput: { flex: 1, minHeight: 48, fontFamily: typography.editorial, fontSize: 19, padding: 0 },
+  coat: { width: '22%', aspectRatio: 1, minHeight: 44, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  portrait: { width: '90%', height: '90%' },
+  tick: { position: 'absolute', right: 2, bottom: 2 },
+  trait: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  copy: { flex: 1, gap: 2 },
+  traitName: { fontFamily: typography.ui, fontSize: 16, fontWeight: '600' },
+  hint: { fontFamily: typography.ui, fontSize: 14 },
   colorOption: {
     width: 48, height: 48, borderRadius: radii.full,
     alignItems: "center", justifyContent: "center",

@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppTextInput, FieldError, useFormFieldStyles } from '@/src/components/app-text-input';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { BookJacketSheet } from '@/src/components/book-jacket-sheet';
 import { SpineInspection } from '@/src/components/spine-inspection';
@@ -597,7 +598,7 @@ export default function BookScanner() {
               </View>
             </TactileCard>
 
-            <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.actionGroupCard}>
+            <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.actionGroupCard}>
               <Pressable accessibilityRole="button" disabled={busy}
                 style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}
                 onPress={importJacket}>
@@ -636,9 +637,9 @@ export default function BookScanner() {
                 </View>
                 {busy ? <ActivityIndicator color={accent} /> : <Ionicons name="chevron-forward" size={17} color={muted} />}
               </Pressable>
-            </TactileCard>
+            </PaperSurface>
 
-            <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.infoCard}>
+            <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.infoCard}>
               <Pressable accessibilityRole="button" accessibilityLabel="Editar dados do livro" disabled={busy}
                 onPress={() => { setMessage(''); setSheet('details'); }}
                 style={({ pressed }) => [styles.infoRow, pressed && controls.buttonPressed]}>
@@ -657,7 +658,7 @@ export default function BookScanner() {
                   <Ionicons name="create-outline" size={18} color={accent} />
                 </View>
               </Pressable>
-            </TactileCard>
+            </PaperSurface>
           {!sheet && message ? <Text accessibilityRole="alert" style={[styles.alertMessage, { color: muted }]}>{message}</Text> : null}
           </ScrollView>
           {jacket && <BookJacketSheet image={jacket} night={night} onClose={() => setJacket(undefined)}
@@ -692,7 +693,7 @@ export default function BookScanner() {
               <View style={styles.detailsForm}>
                 {busy ? <ActivityIndicator color={accent} /> : null}
                 {results.map((result, index) => (
-                  <TactileCard key={`${result.editionKey ?? result.workKey}:${index}`} isNight={night} compact backgroundColor={paper} borderColor={border}>
+                  <PaperSurface key={`${result.editionKey ?? result.workKey}:${index}`} isNight={night} backgroundColor={paper} borderColor={border}>
                     <Pressable accessibilityRole="button"
                       style={({ pressed }) => [styles.resultRow, pressed && controls.buttonPressed]}
                       onPress={() => selectEdition(result)}>
@@ -703,7 +704,7 @@ export default function BookScanner() {
                       </View>
                       <Ionicons name="chevron-forward" size={18} color={muted} />
                     </Pressable>
-                  </TactileCard>
+                  </PaperSurface>
                 ))}
                 <FieldError isNight={night} message={message} />
               </View>
@@ -716,7 +717,7 @@ export default function BookScanner() {
                       : <Ionicons name="book-outline" size={28} color="white" />}
                   </View>
                 </View>
-                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.actionGroupCard}>
+                <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.actionGroupCard}>
                   {([
                     { choice: 'photo', icon: 'scan-outline', label: 'Escanear ou importar capa' },
                     ...(catalogCover ? [{ choice: 'catalog', icon: 'book-outline', label: 'Usar capa do catálogo' } as const] : []),
@@ -741,9 +742,9 @@ export default function BookScanner() {
                       </View>
                     );
                   })}
-                </TactileCard>
+                </PaperSurface>
                 {pendingCover.choice === 'color' && (
-                  <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.paletteCard}>
+                  <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.paletteCard}>
                     <Text style={[styles.fieldLabel, { color: muted }]}>Cor da capa</Text>
                     <View style={[styles.row, styles.paletteRow]}>
                       {bookCoverPalette.map(({ color, label }) => {
@@ -763,12 +764,12 @@ export default function BookScanner() {
                         );
                       })}
                     </View>
-                  </TactileCard>
+                  </PaperSurface>
                 )}
               </View>
             ) : sheet === 'details' ? (
               <View style={styles.detailsForm}>
-                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.detailsPreviewCard}>
+                <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.detailsPreviewCard}>
                   <Pressable accessibilityRole="button" accessibilityLabel="Personalizar capa"
                     onPress={() => { setPendingCover({ choice: coverChoice, color: coverColor }); setSheet('appearance'); }}
                     style={({ pressed }) => [styles.detailsPreview, pressed && controls.buttonPressed]}>
@@ -785,8 +786,8 @@ export default function BookScanner() {
                       <Ionicons name="color-palette-outline" size={18} color={accent} />
                     </View>
                   </Pressable>
-                </TactileCard>
-                <TactileCard isNight={night} backgroundColor={paper} borderColor={border} style={styles.formCard}>
+                </PaperSurface>
+                <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.formCard}>
                   {([
                     { key: 'title', label: 'Título', placeholder: 'Título do livro' },
                     { key: 'author', label: 'Autor(a)', placeholder: 'Nome do autor ou autora' },
@@ -804,8 +805,8 @@ export default function BookScanner() {
                     <AppTextInput style={singleFieldStyle} accessibilityLabel="Total de páginas" keyboardType="number-pad"
                       value={pages} onChangeText={setPages} placeholder="Ex.: 240" />
                   </View>
-                </TactileCard>
-                <TactileCard isNight={night} compact backgroundColor={paper} borderColor={border} style={styles.identifiersCard}>
+                </PaperSurface>
+                <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.identifiersCard}>
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: showIdentifiers }}
                     onPress={() => setShowIdentifiers(value => !value)}
                     style={({ pressed }) => [styles.actionRow, pressed && controls.buttonPressed]}>
@@ -832,7 +833,7 @@ export default function BookScanner() {
                       </View>
                     ))}
                   </View>}
-                </TactileCard>
+                </PaperSurface>
                 <FieldError isNight={night} message={message} />
               </View>
             ) : sheet && (

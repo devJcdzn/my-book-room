@@ -1,4 +1,5 @@
-import { findNikoRoute } from '../src/components/room/niko-route';
+import { CAT_OPTIONS, petScale, petSettings, petLighting } from '../src/types/room-customization';
+import { findNikoRoute, nikoTravelDuration, petPose } from '../src/components/room/niko-route';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDefaultRoomLayout, isRoomPlacementValid, normalizeRoomLayout, transformRoomPoint, DESK_ORIGIN, BOOKCASE_ORIGIN } from '../src/types/room-layout';
@@ -225,4 +226,93 @@ test('Niko walks to the desk and lands on it in the default room and stays home 
   assert.ok(route.slice(0, -1).every(point => point.y === 0 && Math.abs(point.x) < layout.roomSize / 2
     && Math.abs(point.z) < layout.roomSize / 2));
   assert.deepEqual(findNikoRoute({ ...layout, pieces: layout.pieces.filter(piece => piece.category !== 'desk') }, cat), []);
+});
+
+test('all pet coats survive sync with independent presence and personality', () => {
+  assert.equal(CAT_OPTIONS.length, 11);
+  for (const { id } of CAT_OPTIONS) {
+    const saved = normalizePersistedState({ catId: id });
+    assert.equal(saved.catId, id);
+    assert.deepEqual(saved.pet, { name: '', personality: 'companion', presence: 'natural' });
+    for (const personality of ['sleepy', 'companion', 'explorer'] as const) {
+      for (const presence of ['subtle', 'natural', 'bold'] as const) {
+        const pet = { name: 'Pipoca', personality, presence };
+        const copy = normalizePersistedState(createCloudLibrarySnapshot({ ...saved, pet }));
+        assert.deepEqual(copy.pet, pet);
+        assert.equal(copy.catId, id);
+      }
+    }
+  }
+  assert.equal(petSettings({ name: 'a'.repeat(25) }).name.length, 20);
+});
+
+test('only cats jump and every walk returns to the original spot', () => {
+  const layout = createDefaultRoomLayout();
+  const cat = layout.pieces.find(piece => piece.category === 'cat')!;
+  for (const species of ['cat', 'dog', 'rabbit']) {
+    for (const scale of Object.values(petScale)) {
+      const route = findNikoRoute(layout, cat, species === 'cat', scale);
+      assert.ok(route.length > 2);
+      if (species !== 'cat') assert.ok(route.every(p => p.y === 0));
+      const duration = nikoTravelDuration(route.length);
+      const pose = (time: number) => petPose(route, time, 20000, species === 'rabbit');
+      assert.ok(pose(-1).asleep);
+      assert.equal(pose(1405).lift > 0, species === 'rabbit');
+      assert.equal(pose(15000).x, route.at(-1)!.x);
+      const back = pose(20000 + duration);
+      assert.ok(back.asleep);
+      assert.equal(back.x, cat.position[0]);
+      assert.equal(back.z, cat.position[2]);
+    }
+  }
+});
+
+test('pet preview and bed color undo together with the editor history', () => {
+  const saved = getCurrentLibrarySnapshot();
+  const editor = useRoomEditor.getState();
+  const pet = petSettings({ name: 'Lua', presence: 'bold' });
+  editor.begin(saved.roomLayout ?? createDefaultRoomLayout(), saved);
+  editor.setAppearance({ catId: 'snow', pet });
+  const bed = useRoomEditor.getState().draft!.pieces.find(piece => piece.category === 'pillow')!;
+  assert.ok(editor.update({ ...bed, color: '#879675' }));
+  editor.undo();
+  assert.equal(useRoomEditor.getState().appearance?.catId, 'snow');
+  editor.undo();
+  assert.equal(useRoomEditor.getState().appearance?.catId, saved.catId);
+  editor.redo();
+  assert.deepEqual(useRoomEditor.getState().appearance?.pet, pet);
+  editor.close();
+  assert.deepEqual(getCurrentLibrarySnapshot().pet, saved.pet);
+});
+
+test('all coats keep visible colors and transparency through the three lighting phases', () => {
+  for (const { furColor } of CAT_OPTIONS) {
+    const channels = [1, 3, 5].map(i => parseInt(furColor.slice(i, i + 2), 16) / 255);
+    for (const presence of ['subtle', 'natural', 'bold'] as const) {
+      for (const phase of ['day', 'sunset', 'night']) {
+        const matrix = petLighting(presence, phase === 'night', phase === 'sunset');
+        assert.deepEqual(matrix.slice(15), [0, 0, 0, 1, 0]);
+        assert.ok(channels.every((value, i) => value * matrix[i * 6] + matrix[4] > 0.1));
+      }
+    }
+  }
+});
+
+test('blocked departure keeps the pet home and duplicate slots are discarded', () => {
+  const layout = createDefaultRoomLayout();
+  const cat = layout.pieces.find(piece => piece.category === 'cat')!;
+  const desk = layout.pieces.find(piece => piece.category === 'desk')!;
+  assert.deepEqual(findNikoRoute(layout, { ...cat, position: desk.position }), []);
+  layout.pieces.push({ ...cat, id: 'duplicate-pet', position: [-2, 0, 2] });
+  assert.equal(normalizeRoomLayout(layout).pieces.filter(piece => piece.category === 'cat').length, 1);
+});
+
+test('pet walk alternates four poses, wakes before stepping and holds the leap', () => {
+  const path = [{x:0,y:0,z:0}, {x:1,y:0,z:0}, {x:2,y:0,z:0}, {x:3,y:1,z:0}];
+  const pose = (time: number) => petPose(path, time, 10000, false);
+  assert.deepEqual([0, 400, 1000].map(ms => pose(ms).frame), [1, 4, 2]);
+  assert.deepEqual([1300, 1405, 1510, 1615].map(ms => pose(ms).frame), [5, 6, 7, 8]);
+  assert.equal(pose(2000).frame, 5);
+  assert.ok(pose(2000).lift > 0.35);
+  assert.ok(pose(10280).lift > 0.35);
 });

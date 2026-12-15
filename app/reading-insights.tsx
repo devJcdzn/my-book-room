@@ -19,7 +19,7 @@ import { LibrarySheet } from '@/src/components/library-sheet';
 import { ReadingCoverCalendar } from '@/src/components/reading-cover-calendar';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { paperSurfaceStyle } from '@/src/components/paper-surface';
 import { MonthlyWrappedBanner, WrappedHistoryLink } from '@/src/components/wrapped/monthly-wrapped-banner';
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { useLibraryStore } from '@/src/store/library-store';
@@ -115,7 +115,7 @@ export default function ReadingInsightsScreen() {
   const tint = night ? darkTheme.selection : colors.sageSoft;
   const border = night ? darkTheme.border : colors.line;
   const subtleBorder = night ? darkTheme.borderSubtle : colors.line;
-  const panel = [styles.panel, { backgroundColor: surface }, tactileReliefStyle(night, { borderColor: border })];
+  const panel = [styles.panel, { backgroundColor: surface }, paperSurfaceStyle({ borderColor: border })];
 
   const firstDate = new Date(`${start}T12:00:00`);
   const lastDate = new Date(`${days.at(-1)}T12:00:00`);
@@ -337,8 +337,7 @@ export default function ReadingInsightsScreen() {
           {/* 1. Páginas / Tempo / Sessões — Clean editorial underline metric tabs + Book-Pile Chart */}
           {current.sessionCount > 0 ? (
             <View style={panel}>
-              <TactileTopSheen isNight={night} />
-              <View accessibilityRole="tablist" style={[styles.metricTabsRow, { borderBottomColor: subtleBorder }]}>
+                <View accessibilityRole="tablist" style={[styles.metricTabsRow, { borderBottomColor: subtleBorder }]}>
                 {metricTabs.map((item) => {
                   const selected = metric === item.id;
                   return (
@@ -402,8 +401,7 @@ export default function ReadingInsightsScreen() {
             </View>
           ) : (
             <View style={[...panel, styles.emptyPeriodCard]}>
-              <TactileTopSheen isNight={night} />
-              <Text style={[styles.emptyTitle, { color: ink }]}>Sem sessões neste período</Text>
+                <Text style={[styles.emptyTitle, { color: ink }]}>Sem sessões neste período</Text>
               <Text style={[styles.body, { color: muted, textAlign: 'center' }]}>
                 Suas pilhas de páginas e tempo aparecem aqui assim que você registrar uma leitura.
               </Text>
@@ -458,7 +456,6 @@ export default function ReadingInsightsScreen() {
 
           {/* 4. Calendário de leitura */}
           <View style={[...panel, styles.activityPanel, { borderColor: subtleBorder }]}>
-            <TactileTopSheen isNight={night} />
             <View style={styles.cardHeaderStack}>
               <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>Calendário de leitura</Text>
               {calendarSubtitleParts.length > 0 ? (
@@ -502,8 +499,7 @@ export default function ReadingInsightsScreen() {
           {/* 5. Tempo para terminar */}
           {estimates.length > 0 ? (
             <View style={panel}>
-              <TactileTopSheen isNight={night} />
-              <View style={styles.cardHeaderStack}>
+                <View style={styles.cardHeaderStack}>
                 <Text accessibilityRole="header" style={[styles.heading, { color: ink }]}>Tempo para terminar</Text>
                 {hasForecast ? (
                   <Text style={[styles.cardSubtitle, { color: muted }]}>Quanto tempo você quer ler por dia?</Text>

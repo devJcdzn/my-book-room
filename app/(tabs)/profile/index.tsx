@@ -8,7 +8,7 @@ import { PROFILE_METRIC_TONES, ProfileShareSheet } from '@/src/components/profil
 import { useMonthlyWrappedAvailability } from '@/src/hooks/use-monthly-wrapped-banner';
 import { useOpenPlus } from '@/src/components/plus-cta';
 import { useCollectionPurchases } from '@/src/services/collection-access';
-import { hasPlusAccess } from '@/src/config/features';
+import { BETA_UNLOCK_ALL, hasPlusAccess } from '@/src/config/features';
 import * as ImagePicker from 'expo-image-picker';
 import { showAlert } from '@/src/components/app-dialog';
 import { prepareAvatar } from '@/src/services/profile-avatar';
@@ -49,6 +49,7 @@ type PhotoField = 'avatar' | 'banner';
 
 export default function ProfileScreen() {
   const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
+  const openThemesPlus = useOpenPlus();
   const openPlus = useOpenPlus('favorites');
   const books = useLibraryStore((state) => state.books);
   const favoriteBookIds = useLibraryStore((state) => state.favoriteBookIds);
@@ -60,11 +61,12 @@ export default function ProfileScreen() {
   const [preview, setPreview] = useState<ProfileTheme>();
   const [savingTheme, setSavingTheme] = useState(false);
   const currentTheme = visibleTheme(profile.profileTheme, plus);
-  const editing = plus && !!preview;
+  const editing = !!preview;
   const edition = editing ? preview : currentTheme;
   const [saveFailed, setSaveFailed] = useState(false);
   const applyTheme = async () => {
-    if (!preview || savingTheme || !plus) return;
+    if (!preview || savingTheme) return;
+    if (visibleTheme(preview, plus) !== preview) return openThemesPlus();
     const scope = useLibraryStore.persist.getOptions().name;
     setSaveFailed(false);
     setSavingTheme(true);
@@ -196,17 +198,13 @@ export default function ProfileScreen() {
           {!editing && <View pointerEvents="box-none" style={styles.heroHeading}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={plus ? 'Personalizar perfil e tema do app' : banner.uri ? 'Editar capa do perfil' : 'Adicionar capa do perfil'}
+              accessibilityLabel="Personalizar perfil e tema do app"
               accessibilityState={{ busy: photoBusy === 'banner', disabled: Boolean(photoBusy) }}
               disabled={Boolean(photoBusy)}
               onPress={() => {
                 setSaveFailed(false);
-                if (plus) {
-                  if (Platform.OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setPreview(currentTheme);
-                } else {
-                  openPhoto('banner');
-                }
+                if (Platform.OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setPreview(currentTheme);
               }}
               style={({ pressed }) => [
                 styles.bannerBadge,
@@ -221,8 +219,7 @@ export default function ProfileScreen() {
                 </>
               ) : (
                 <>
-                  <Ionicons name={plus ? 'brush-outline' : 'camera-outline'} size={18} color={controlTint} accessible={false} />
-                  {!plus && !banner.uri && <Text style={[styles.bannerBadgeLabel, { color: muted }]}>Capa</Text>}
+                  <Ionicons name="brush-outline" size={18} color={controlTint} accessible={false} />
                 </>
               )}
             </Pressable>
@@ -506,6 +503,7 @@ function ThemePreview({ edition, current, isNight, busy, failed, onChange, onClo
     transform: [{ translateY: sheetSlide.get() }],
   }));
 
+  const plus = useCollectionPurchases(state => hasPlusAccess(state.plus));
   const index = profileThemes.indexOf(edition);
 
   // Keep the active swatch centered when navigating via swipe or initial open
@@ -560,7 +558,7 @@ function ThemePreview({ edition, current, isNight, busy, failed, onChange, onClo
                 accessibilityLiveRegion="polite"
                 style={[styles.themeSheetSubtitle, { color: isCurrent ? sheetMuted : sheetAccent }]}
               >
-                {themeNames[edition]}{isCurrent ? ' · em uso' : ''} · {index + 1} de {profileThemes.length}
+                {themeNames[edition]}{!BETA_UNLOCK_ALL && isGoldTheme(edition) && ' · Nookly+'}{isCurrent ? ' · em uso' : ''} · {index + 1} de {profileThemes.length}
               </Text>
             </View>
             <Pressable
@@ -634,9 +632,9 @@ function ThemePreview({ edition, current, isNight, busy, failed, onChange, onClo
                         <View style={[styles.swatchLineLg, { backgroundColor: swatchInk }]} />
                         <View style={[styles.swatchLineSm, { backgroundColor: swatchAccent }]} />
                       </View>
-                      {saved ? (
+                      {saved || (!BETA_UNLOCK_ALL && isGoldTheme(id)) ? (
                         <View style={[styles.swatchSavedBadge, { backgroundColor: swatchAccent }]}>
-                          <Ionicons name="checkmark" size={9} color={swatchBg} accessible={false} />
+                          <Ionicons name={saved ? 'checkmark' : 'sparkles'} size={9} color={swatchBg} accessible={false} />
                         </View>
                       ) : null}
                     </View>
@@ -714,7 +712,7 @@ function ThemePreview({ edition, current, isNight, busy, failed, onChange, onClo
                     { color: disabled ? sheetMuted : primaryText },
                   ]}
                 >
-                  {isCurrent ? 'Tema atual' : 'Aplicar ao app'}
+                  {isCurrent ? 'Tema atual' : !plus && isGoldTheme(edition) ? 'Conhecer Nookly+' : 'Aplicar ao app'}
                 </Text>
               )}
             </Pressable>

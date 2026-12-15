@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { BookCover } from '@/src/components/book-cover';
-import { TactileTopSheen, tactileReliefStyle } from '@/src/components/tactile-card';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore, type Profile } from '@/src/store/library-store';
 import { typography } from '@/src/theme';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
@@ -438,7 +438,6 @@ function CompletionPost({
             </Text>
           )}
           <View style={[styles.bookEmbed, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
-            <TactileTopSheen isNight={isNight} subtle />
             <View style={styles.coverShadow}>
               <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
                 {!book.coverUrl && <Ionicons name="book-outline" size={16} color={colors.paper} accessible={false} />}
@@ -565,7 +564,6 @@ function SessionPost({
             </Text>
           )}
           <View style={[styles.bookEmbed, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
-            <TactileTopSheen isNight={isNight} subtle />
             <View style={styles.coverShadow}>
               <BookCover
                 bookId={session.bookId}
