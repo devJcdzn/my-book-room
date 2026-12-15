@@ -7,7 +7,7 @@ import { ScreenBackButton } from '../screen-header';
 import { freeShelfSpans, localSupportPosition, roomSupportSurfaces, validSupportedPiece, worldRoomPiece } from '@/src/types/room-supports';
 import { extractDominantCoverColor } from '@/src/services/cover-color';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Canvas, Circle, Oval, ColorMatrix, Group, Image as SkiaImage, Paint, Path, RadialGradient, Rect, Skia, vec, useCanvasRef, useImage, type SkImage } from '@shopify/react-native-skia';
+import { Canvas, Circle, Oval, ColorMatrix, Group, Image as SkiaImage, Path, RadialGradient, Rect, Skia, vec, useCanvasRef, useImage, type SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router/react-navigation';
@@ -31,7 +31,7 @@ import { findNikoRoute, nikoTravelDuration, NIKO_CURIOUS_MS, NIKO_JUMP_MS, NIKO_
 import { getReadingTimerElapsedMs, useLibraryStore } from '@/src/store/library-store';
 import { nooklyWordmark, radii } from '@/src/theme';
 import { AMBIENCE_ICONS, AMBIENCE_LABELS, AMBIENCE_THEMES, resolveAmbience, type SceneAmbience } from '@/src/types/ambience';
-import { gardenTransformAt, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
+import { gardenTransformAt, nextOrbitAngle, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '@/src/types/isometric-projection';
 import { roomPieceMoveStep, pieceBounds, roomFurnitureScale, roomFloorLift, roomWallHeight, transformRoomPoint, type RoomPiece } from '@/src/types/room-layout';
 
 type SceneProps = {
@@ -194,8 +194,10 @@ function CatSprite({ piece, state, catVariant, night, animate, exportPhase, atla
   <Oval x={anchor.x - state.tile * 0.19} y={anchor.y - state.tile * 0.045}
     width={state.tile * 0.38} height={state.tile * 0.09} color="#24180f32" />
   <Group origin={{ x: anchor.x, y: anchor.y }} transform={breathing}>
-  <Group clip={{ x: left, y: top, width: (x1-x0)*scale, height: (y1-y0)*scale }} layer={<Paint><ColorMatrix matrix={matrix} /></Paint>}>
-    <SkiaImage image={atlas} x={left-x0*scale} y={top-atlasY*scale} width={atlas.width()*scale} height={atlas.height()*scale} fit="fill" />
+  <Group clip={{ x: left, y: top, width: (x1-x0)*scale, height: (y1-y0)*scale }}>
+    <SkiaImage image={atlas} x={left-x0*scale} y={top-atlasY*scale} width={atlas.width()*scale} height={atlas.height()*scale} fit="fill">
+      <ColorMatrix matrix={matrix} />
+    </SkiaImage>
   </Group>
   </Group>
   {animate ? [0, 1, 2].map(index => <SleepZ key={index} phase={phase} index={index} x={headX} y={headY} tile={state.tile} night={night} />) : null}
@@ -302,8 +304,11 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
 }) {
   const tile = state.tile;
   const points = route.map((p, index) => point(p.x, index === 0 ? 0.09 : p.y, p.z, state));
-  const occlusionAt = useMemo(() => nikoOcclusion(state), [state]);
+  const travel = nikoTravelDuration(points.length);
+  const end = travel > 0 ? NIKO_REST_MS + NIKO_YAWN_MS + travel : NIKO_CURIOUS_MS;
   const [elapsed, setElapsed] = useState(-1);
+  const showSleeping = !atlas || Boolean(sleeping && (elapsed < 0 || elapsed >= end));
+  const occlusionAt = useMemo(() => showSleeping ? null : nikoOcclusion(state), [showSleeping, state]);
   useAnimatedReaction(
     () => {
       const time = clock.value;
@@ -360,7 +365,7 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
     };
     return { world, x: from.x + (to.x - from.x) * positionRatio, y: from.y + (to.y - from.y) * positionRatio, row, column, walking: moving && !jumping, walkColumn: Math.floor(positionTime / (NIKO_STEP_MS / 4)) % 4, jumping, jumpColumn, hop: rise, breath, returning };
   })();
-  const occlusion = occlusionAt(frame.world);
+
   const restingOnDesk = frame.column === 3 && points.length > 1 && route[route.length - 1].y > 0;
   const sleepPhase = useSharedValue(0);
   useEffect(() => {
@@ -381,9 +386,8 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
   const shadowWidth = 75 * scale / poseScale;
   const shadowHeight = 15 * scale / poseScale;
   const matrix = nikoCoatMatrix(variant, night);
-  const travel = nikoTravelDuration(points.length);
-  const end = travel > 0 ? NIKO_REST_MS + NIKO_YAWN_MS + travel : NIKO_CURIOUS_MS;
-  if (!atlas || (sleeping && (elapsed < 0 || elapsed >= end))) return <>{sleeping}</>;
+  if (!atlas || !occlusionAt) return <>{sleeping}</>;
+  const occlusion = occlusionAt(frame.world);
   const transitionAtlas = frame.returning ? descentAtlas : jumpAtlas;
   const useTransition = frame.jumping && transitionAtlas;
   const useWalk = frame.walking && walkAtlas;
@@ -394,10 +398,11 @@ function NikoMotion({ atlas, walkAtlas, jumpAtlas, descentAtlas, route, clock, s
     <Oval x={frame.x - shadowWidth / 2} y={frame.y - shadowHeight / 2}
       width={shadowWidth} height={shadowHeight} color="#24180f38" />
     <Group origin={{ x: frame.x, y: frame.y }} transform={[{ scaleY: 1 + frame.breath / (108 * scale) }]}
-      clip={{ x: left, y: top, width: 128 * scale, height: 112 * scale }}
-      layer={<Paint><ColorMatrix matrix={matrix} /></Paint>}>
+      clip={{ x: left, y: top, width: 128 * scale, height: 112 * scale }}>
       <SkiaImage image={image} x={left - column * 128 * scale} y={top - row * 112 * scale}
-        width={image.width() * scale} height={image.height() * scale} fit="fill" />
+        width={image.width() * scale} height={image.height() * scale} fit="fill">
+        <ColorMatrix matrix={matrix} />
+      </SkiaImage>
     </Group>
     {animateSleep && restingOnDesk ? [0, 1, 2].map(index =>
       <SleepZ key={index} phase={sleepPhase} index={index} x={frame.x} y={top} tile={tile} night={night} />
@@ -523,6 +528,22 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   const [rotation, setRotation] = useState(0);
   const rotationStart = useSharedValue(0);
   const rotationValue = useSharedValue(0);
+  // Touch samples can arrive faster than React commits the GL and Skia layers.
+  // Keep only the newest target while an orbit update is in flight.
+  const requestedAngle = useSharedValue(0);
+  const committedAngle = useSharedValue(0);
+  useLayoutEffect(() => {
+    committedAngle.set(rotation);
+  }, [committedAngle, rotation]);
+  useAnimatedReaction(
+    () => [rotationValue.get(), committedAngle.get()],
+    ([target, committed]) => {
+      const next = nextOrbitAngle(target, requestedAngle.get(), committed);
+      if (next === null) return;
+      requestedAngle.set(next);
+      runOnJS(setRotation)(next);
+    },
+  );
   const camera = { x: 0, y: 0, zoom: 1, rotation };
   const cameraX = useSharedValue(0);
   const cameraY = useSharedValue(0);
@@ -540,10 +561,10 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   }, [props.retryVersion]);
   const [isActive, setIsActive] = useState(AppState.currentState === 'active');
   const shelfLayout = visit ? savedLayout : editor.draft ?? savedLayout;
-  const shelfCapacity = shelfLayout.pieces.reduce((total, support) => total + roomSupportSurfaces(support)
+  const shelfCapacity = useMemo(() => shelfLayout.pieces.reduce((total, support) => total + roomSupportSurfaces(support)
     .filter(area => area.books)
     .reduce((count, area) => count + freeShelfSpans(area, support.id, shelfLayout.pieces)
-      .reduce((sum, [a,b]) => sum + Math.floor((b-a) / .04), 0), 0), 0);
+      .reduce((sum, [a,b]) => sum + Math.floor((b-a) / .04), 0), 0), 0), [shelfLayout.pieces]);
   useEffect(() => {
     if (!isActive || visit) return;
     let active = true;
@@ -796,7 +817,6 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     editorPreviewOffset, fitTop, originY, width, cameraZoom, cameraX, cameraY]);
 
   const resetCamera = (animated = false) => {
-    setRotation(0);
     rotationValue.set(0);
     const timing = { duration: 240, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: ReduceMotion.System };
     cameraX.set(animated ? withTiming(0, timing) : 0);
@@ -859,7 +879,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     }
   }, []);
   const endTouch = useCallback(() => {
-    if (!visit) useRoomEditor.getState().endMove();
+    if (gesture.current.selected && !visit) useRoomEditor.getState().endMove();
     gesture.current.selected = null;
   }, [visit]);
   const tapTouch = useCallback((x: number, y: number, translateX: number, translateY: number, zoom: number) => {
@@ -890,6 +910,16 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
   // Gesture callbacks run after commit on the UI/JS event loop and read the latest refs.
   /* eslint-disable react-hooks/refs -- Gesture worklets share mutable UI values and need stable gesture instances. */
   const sceneGesture = useMemo(() => {
+    const movingFurniture = panelOpen && !editor.cameraMode;
+    const constrainPan = (x: number, y: number, zoom: number) => {
+      'worklet';
+      const span = framingRoomSize * Math.cos(rotationValue.get());
+      const scale = tile * zoom * focusScale.get();
+      const limitX = Math.max(0, (scale * span - width) / 2);
+      const limitY = Math.max(0, (scale * (span / 2 + wallScreenHeight) - animatedFrameHeight.get()) / 2);
+      cameraX.set(Math.max(-limitX, Math.min(limitX, x)));
+      cameraY.set(Math.max(-limitY, Math.min(limitY, y)));
+    };
     const pan = Gesture.Pan().maxPointers(1)
       .onStart(event => {
         cancelAnimation(cameraX);
@@ -897,19 +927,18 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
         cancelAnimation(cameraZoom);
         panStartX.set(cameraX.value);
         panStartY.set(cameraY.value);
-        runOnJS(beginTouch)(event.x - event.translationX, event.y - event.translationY, cameraX.get(), cameraY.get() + focusOffset.get() + layoutOffset.get(), cameraZoom.get() * focusScale.get() * layoutScale.get());
+        if (movingFurniture) runOnJS(beginTouch)(event.x - event.translationX, event.y - event.translationY, cameraX.get(), cameraY.get() + focusOffset.get() + layoutOffset.get(), cameraZoom.get() * focusScale.get() * layoutScale.get());
       })
       .onUpdate(event => {
-        if (panelOpen && !editor.cameraMode) {
+        if (movingFurniture) {
           runOnJS(moveTouch)(event.translationX, event.translationY);
         } else {
-          const horizontalLimit = Math.max(0, (tile * layout.roomSize * Math.cos(rotationValue.value) * cameraZoom.value * focusScale.get() - width) / 2);
-          const verticalLimit = Math.max(0, (tile * (layout.roomSize * Math.cos(rotationValue.value) / 2 + wallScreenHeight) * cameraZoom.value * focusScale.get() - animatedFrameHeight.get()) / 2);
-          cameraX.set(Math.max(-horizontalLimit, Math.min(horizontalLimit, panStartX.value + event.translationX)));
-          cameraY.set(Math.max(-verticalLimit, Math.min(verticalLimit, panStartY.value + event.translationY)));
+          constrainPan(panStartX.value + event.translationX, panStartY.value + event.translationY, cameraZoom.get());
         }
       })
-      .onFinalize(() => runOnJS(endTouch)());
+      .onFinalize(() => {
+        if (movingFurniture) runOnJS(endTouch)();
+      });
     const pinch = Gesture.Pinch()
       .onStart(() => {
         cancelAnimation(cameraZoom);
@@ -918,22 +947,18 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       .onUpdate(event => {
         const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartZoom.value * event.scale));
         cameraZoom.set(zoom);
-        const horizontalLimit = Math.max(0, (tile * layout.roomSize * Math.cos(rotationValue.value) * zoom * focusScale.get() - width) / 2);
-        const verticalLimit = Math.max(0, (tile * (layout.roomSize * Math.cos(rotationValue.value) / 2 + wallScreenHeight) * zoom * focusScale.get() - animatedFrameHeight.get()) / 2);
-        cameraX.set(Math.max(-horizontalLimit, Math.min(horizontalLimit, cameraX.value)));
-        cameraY.set(Math.max(-verticalLimit, Math.min(verticalLimit, cameraY.value)));
+        constrainPan(cameraX.get(), cameraY.get(), zoom);
       });
     const rotate = Gesture.Rotation()
       .onBegin(() => { rotationStart.set(rotationValue.value); })
       .onUpdate(event => {
         const angle = Math.max(-Math.PI / 4 + 0.05, Math.min(Math.PI / 4 - 0.05, rotationStart.value + event.rotation));
         rotationValue.set(angle);
-        runOnJS(setRotation)(angle);
       });
     const tap = Gesture.Tap().maxDistance(8)
       .onEnd((event, success) => { if (success) runOnJS(tapTouch)(event.x, event.y, cameraX.get(), cameraY.get() + focusOffset.get() + layoutOffset.get(), cameraZoom.get() * focusScale.get() * layoutScale.get()); });
     return Gesture.Race(Gesture.Simultaneous(pan, pinch, rotate), tap);
-  }, [panelOpen, editor.cameraMode, beginTouch, moveTouch, endTouch, tapTouch, cameraX, cameraY, cameraZoom, panStartX, panStartY, pinchStartZoom, rotationStart, rotationValue, tile, layout.roomSize, width, wallScreenHeight, focusOffset, focusScale, layoutOffset, layoutScale, animatedFrameHeight]);
+  }, [panelOpen, editor.cameraMode, beginTouch, moveTouch, endTouch, tapTouch, cameraX, cameraY, cameraZoom, panStartX, panStartY, pinchStartZoom, rotationStart, rotationValue, tile, framingRoomSize, width, wallScreenHeight, focusOffset, focusScale, layoutOffset, layoutScale, animatedFrameHeight]);
   /* eslint-enable react-hooks/refs */
 
   const beginEdit = () => {

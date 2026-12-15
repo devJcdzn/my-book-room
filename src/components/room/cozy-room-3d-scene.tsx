@@ -14,7 +14,7 @@ import { AlphaType, ColorType, Skia, type SkImage } from '@shopify/react-native-
 import { File, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer } from '@/src/components/three-gl';
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
 import { parseRoomModel } from '@/src/components/room/parse-room-model';
@@ -89,6 +89,7 @@ type Runtime = {
   scene: THREE.Scene;
   camera: THREE.OrthographicCamera;
   cameraRotation?: number;
+  cameraTarget: THREE.Vector3;
   modelSources: Map<ModelKey, THREE.Group>;
   shell: THREE.Group;
   pieces: THREE.Group;
@@ -104,7 +105,7 @@ type Runtime = {
   fillLight: THREE.HemisphereLight;
   keyLight: THREE.DirectionalLight;
   lampLight?: THREE.PointLight;
-  render: () => void;
+  render: (mode?: 'orbit') => void;
   requestRender: () => void;
 };
 
@@ -430,19 +431,24 @@ function updateCamera(runtime: Runtime, props: Props) {
   const ppu = props.tile / Math.SQRT2;
   const width = props.width / ppu;
   const height = props.height / ppu;
-  runtime.camera.left = -width / 2;
-  runtime.camera.right = width / 2;
-  runtime.camera.top = height / 2;
-  runtime.camera.bottom = -height / 2;
-  runtime.camera.updateProjectionMatrix();
+  const { camera, cameraTarget } = runtime;
+  if (camera.right !== width / 2 || camera.top !== height / 2) {
+    camera.left = -width / 2;
+    camera.right = width / 2;
+    camera.top = height / 2;
+    camera.bottom = -height / 2;
+    camera.updateProjectionMatrix();
+  }
 
   const azimuth = Math.PI / 4 + props.rotation;
-  const up = new THREE.Vector3(-Math.sin(Math.PI / 6) * Math.cos(azimuth), Math.cos(Math.PI / 6), -Math.sin(Math.PI / 6) * Math.sin(azimuth));
+  const cos = Math.cos(azimuth);
+  const sin = Math.sin(azimuth);
+  const elevation = Math.PI / 6;
   const offset = (props.originY - props.height / 2) / ppu;
-  const target = up.multiplyScalar(offset);
-  const distance = 24;
-  runtime.camera.position.copy(target).add(new THREE.Vector3(distance * Math.cos(Math.PI / 6) * Math.cos(azimuth), distance * 0.5, distance * Math.cos(Math.PI / 6) * Math.sin(azimuth)));
-  runtime.camera.lookAt(target);
+  cameraTarget.set(-Math.sin(elevation) * cos, Math.cos(elevation), -Math.sin(elevation) * sin).multiplyScalar(offset);
+  const radius = 24 * Math.cos(elevation);
+  camera.position.set(radius * cos, 12, radius * sin).add(cameraTarget);
+  camera.lookAt(cameraTarget);
   runtime.cameraRotation = props.rotation;
 }
 
@@ -1115,6 +1121,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
         renderer,
         scene,
         camera,
+        cameraTarget: new THREE.Vector3(),
         fillLight,
         keyLight,
         modelSources: new Map(),
@@ -1135,13 +1142,21 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
             if (runtime.current === nextRuntime) nextRuntime.render();
           });
         },
-        render: () => {
+        render: mode => {
+          const cameraOnly = mode === 'orbit' && firstFramePresented && nextRuntime.pendingFrame === undefined;
           if (nextRuntime.pendingFrame !== undefined) {
             cancelAnimationFrame(nextRuntime.pendingFrame);
             nextRuntime.pendingFrame = undefined;
           }
           if (AppState.currentState === "inactive" || AppState.currentState === "background") return;
-          renderer.render(scene, camera);
+          // The camera is outside the scene graph. Reuse static world matrices only
+          // for orbit frames, never for pending textures, edits, animations or captures.
+          scene.matrixWorldAutoUpdate = !cameraOnly;
+          try {
+            renderer.render(scene, camera);
+          } finally {
+            scene.matrixWorldAutoUpdate = true;
+          }
           gl.endFrameEXP();
           if (!firstFramePresented) {
             firstFramePresented = true;
@@ -1179,12 +1194,12 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
     }
   }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.referenceBookId, props.timerBookId, props.width, props.height, props.originY, props.tile, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
 
-  // Orbit gestures only change the camera. Keep furniture and book materials intact.
-  useEffect(() => {
+  // Submit the camera before paint, alongside the Skia garden and sprites.
+  useLayoutEffect(() => {
     const current = runtime.current;
     if (!loaded || !current || current.cameraRotation === props.rotation) return;
     updateCamera(current, latest.current);
-    current.render();
+    current.render('orbit');
   }, [loaded, props.rotation]);
 
   useEffect(() => {

@@ -9,11 +9,10 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { gardenTransformAt, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '../src/types/isometric-projection';
+import { gardenTransformAt, nextOrbitAngle, projectRoomPoint, unprojectScreenDelta, unprojectWallDelta } from '../src/types/isometric-projection';
 import {
   PLANT_VARIANTS,
   roomPlantScale,
-  roomDeskHeight,
   roomFurnitureScale,
   createDefaultRoomLayout,
   createRestoredRoomLayout,
@@ -813,5 +812,33 @@ test('Jardim acompanha os quatro cantos do piso no editor, na sala e na captura 
         assert.ok(Math.abs(point.y - top.translateY! - v * scale.scale!) < 1e-6);
       }
     }
+  }
+});
+
+test('Room orbit skips queued samples and preserves direction changes and reset', () => {
+  assert.equal(nextOrbitAngle(0.2, 0, 0), 0.2);
+  for (const target of [0.3, 0.5, -0.4]) {
+    assert.equal(nextOrbitAngle(target, 0.2, 0), null);
+  }
+  assert.equal(nextOrbitAngle(-0.4, 0.2, 0.2), -0.4);
+  assert.equal(nextOrbitAngle(0, -0.4, 0.2), null);
+  assert.equal(nextOrbitAngle(0, -0.4, -0.4), 0);
+  assert.equal(nextOrbitAngle(0, 0, 0), null);
+});
+
+test('orbit converges to the final angle when touch events outpace rendering', () => {
+  for (const samplesPerCommit of [1, 2, 4, 8]) {
+    let committed = 0;
+    let requested = 0;
+    let target = 0;
+    for (let i = 1; i <= 121; i++) {
+      target = Math.sin(i / 10) * 0.7;
+      if (i % samplesPerCommit === 0) committed = requested;
+      requested = nextOrbitAngle(target, requested, committed) ?? requested;
+    }
+    committed = requested;
+    requested = nextOrbitAngle(target, requested, committed) ?? requested;
+    assert.equal(requested, target);
+    assert.equal(nextOrbitAngle(target, requested, requested), null);
   }
 });

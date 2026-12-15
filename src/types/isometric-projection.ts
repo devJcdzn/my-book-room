@@ -1,5 +1,11 @@
 export type IsometricCamera = { x: number; y: number; zoom: number; rotation?: number };
 
+// A pending angle must commit before we send the latest gesture sample to JS.
+export function nextOrbitAngle(target: number, requested: number, committed: number) {
+  'worklet';
+  return requested === committed && target !== committed ? target : null;
+}
+
 export function projectRoomPoint(
   point: { x: number; y: number; z: number },
   viewport: { width: number; height: number; originY?: number },
