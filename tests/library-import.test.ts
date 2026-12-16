@@ -99,15 +99,26 @@ test('800 records in one store change, stale preview rejected, no duplicates', (
   }
 });
 
-test('unknown pagination blocks the timer until manually supplied', () => {
+test('Kindle aceita sessões sem páginas e converte o progresso ao informar o total', () => {
   const before = useLibraryStore.getState();
   try {
     const [book] = importChanges(parse(kindle), 'Mesclar', 'reading', deriveBookColor);
     commitImportedBooks(before.books, [book]);
     const store = useLibraryStore.getState();
     store.selectActiveBook(book.id);
-    assert.equal(store.startReadingTimer(book.id), false);
+    assert.equal(store.startReadingTimer(book.id), true);
+    const active = normalizePersistedState(useLibraryStore.getState()).activeReadingTimer;
+    assert.equal(active?.startingPercent, 0);
+    store.finishReadingTimer();
+    const input = { name: 'Kindle', startingPercent: 0, endingPage: 0 };
+    assert.equal(store.saveReadingSession({ ...input, endingPercent: 101 }), undefined);
+    const session = store.saveReadingSession({ ...input, endingPercent: 25 });
+    assert.equal(session?.pagesRead, 0);
+    const restored = normalizeCloudLibrarySnapshot(createCloudLibrarySnapshot(normalizePersistedState(useLibraryStore.getState())), null);
+    assert.equal(restored.books.find(b => b.id === book.id)?.currentPercent, 25);
+    assert.equal(restored.readingSessions.find(s => s.id === session?.id)?.endingPercent, 25);
     store.updateTotalPages(book.id, 280);
+    assert.equal(useLibraryStore.getState().books.find(b => b.id === book.id)?.currentPage, 70);
     store.updateProgress(book.id, 35);
     assert.equal(useLibraryStore.getState().books.find(b => b.id === book.id)?.currentPage, 35);
     assert.equal(store.startReadingTimer(book.id), true);
@@ -148,7 +159,8 @@ test('importação rejeita binários e extensões locais incompatíveis', async 
   );
 });
 
-test('Android e iOS geram a mesma prévia de CSV e Kindle', async () => {
+test('Android e iOS geram a mesma prévia de CSV e Kindle', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 16) });
   const cases = [
     ['CSV', '\uFEFFsep=;\r\nTítulo;Autor;Nota\r\nDuna;Herbert;4,5', 'Duna'],
     ['csv', 'Title,Author\nDune,Herbert', 'Dune'],

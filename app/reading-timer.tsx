@@ -1,3 +1,6 @@
+import { SessionPreview, useSessionSharing } from '@/src/components/community';
+import { pagePercent, percentPage } from '@/src/utils/reading-progress';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { planFeedback } from '@/src/utils/reading-plan';
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { postSession } from '@/src/services/community';
@@ -15,7 +18,7 @@ import { ReadingMemorySheet } from '@/src/components/reading-memory-sheet';
 import { ScreenBackButton, ScreenHeader } from '@/src/components/screen-header';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
-import { AppTextInput } from '@/src/components/app-text-input';
+import { AppTextInput, useFormFieldStyles } from '@/src/components/app-text-input';
 import { showAlert } from '@/src/components/app-dialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, RadialGradient, Rect, vec } from '@shopify/react-native-skia';
@@ -32,6 +35,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  type TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -79,16 +83,19 @@ export default function ReadingTimerScreen() {
   const closeNote = useCallback(() => setNoteVisible(false), []);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [nameDraft, setNameDraft] = useState<string>();
-  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const fields = useFormFieldStyles();
+  const nameInput = useRef<TextInput>(null);
+  const [editingName, setEditingName] = useState(false);
+  const impression = useRef<TextInput>(null);
+  const book = books.find(item => item.id === timer?.bookId);
+  const [sharing, setSharing] = useSessionSharing(book, timer?.id);
   const [description, setDescription] = useState('');
+  const [percentMode, setPercentMode] = useState<boolean>();
   const [endingPageDraft, setEndingPageDraft] = useState<{ timerId: string; value: string }>();
   const [savedSessionId, setSavedSessionId] = useState<string>();
   const [allowExit, setAllowExit] = useState(false);
   const pendingExit = useRef<(() => void) | undefined>(undefined);
   const navigation = useNavigation();
-  const endingPage = timer?.phase === 'review'
-    ? endingPageDraft?.timerId === timer.id ? endingPageDraft.value : String(timer.startingPage)
-    : '';
   const timerId = timer?.id;
   const timerPhase = timer?.phase;
   const pulseOpacity = useSharedValue(1);
@@ -184,26 +191,33 @@ export default function ReadingTimerScreen() {
 
   if (!timer) return <View style={styles.loading} />;
 
-  const book = books.find((item) => item.id === timer.bookId);
   const totalPages = Math.min(timer.totalPages, book?.totalPages ?? timer.totalPages);
+  const percent = !totalPages || (percentMode ?? timer.startingPercent !== undefined);
+  const initialPercent = timer.startingPercent ?? pagePercent(timer.startingPage, totalPages);
+  const initial = percent ? initialPercent : timer.startingPage;
+  const endingPage = endingPageDraft?.timerId === timer.id ? endingPageDraft.value : String(initial);
   const suggestedName = suggestedSessionName(timer.startedAt);
   const sessionName = nameDraft?.trim() || suggestedName;
   const parsedEndingPage = endingPage.trim() ? Number(endingPage) : Number.NaN;
   const isPageValid = Number.isInteger(parsedEndingPage)
-    && parsedEndingPage >= timer.startingPage && parsedEndingPage <= totalPages;
+    && parsedEndingPage >= initial && parsedEndingPage <= (percent ? 100 : totalPages);
+  const finalPage = !percent ? parsedEndingPage : parsedEndingPage === initialPercent
+    ? timer.startingPage : Math.max(timer.startingPage, percentPage(parsedEndingPage, totalPages));
   const elapsedMilliseconds = timer.phase === 'running' && now > 0
     ? getReadingTimerElapsedMs(timer, now)
     : timer.elapsedMs;
   const elapsedSeconds = Math.floor(elapsedMilliseconds / 1000);
-  const progress = totalPages > 0 ? timer.startingPage / totalPages : 0;
+  const progress = percent ? initialPercent / 100 : timer.startingPage / totalPages;
 
   const saveReading = () => {
     if (!isPageValid) return;
     Keyboard.dismiss();
     const before = useLibraryStore.getState();
-    const session = saveSession({ name: sessionName, description, endingPage: parsedEndingPage });
+    const session = saveSession({ name: sessionName, description, endingPage: finalPage,
+      ...(percent && { startingPercent: initialPercent, endingPercent: parsedEndingPage }) });
+
     if (!session) {
-      showSaveFailure('Não foi possível salvar a leitura. Confira a página final e tente salvar novamente.');
+      showSaveFailure('Não foi possível salvar a leitura. Confira o progresso final e tente salvar novamente.');
       return;
     }
     if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -213,7 +227,7 @@ export default function ReadingTimerScreen() {
     const plan = plus && session.readingDate === localDateKey(new Date()) && feedback === 'Leitura salva'
       ? planFeedback(after.books.find(item => item.id === session.bookId)) : undefined;
     showSaveFeedback(plan ?? feedback);
-    postSession(session);
+    postSession(session, sharing);
     setSavedSessionId(session.id);
   };
 
@@ -284,7 +298,7 @@ export default function ReadingTimerScreen() {
       {timer.phase === 'review' ? (
         <>
           <ScreenHeader title="Resumo da sessão" isNight={isNight} onBack={closeTimer} />
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.reviewKeyboard}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.reviewKeyboard}>
             <FormScrollView
               contentContainerStyle={styles.reviewContent}
               keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -309,97 +323,104 @@ export default function ReadingTimerScreen() {
                 </View>
               </TactileCard>
 
-              <TactileCard isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.reviewStageCard}>
+              <PaperSurface isNight={isNight} backgroundColor={palette.surface} borderColor={palette.border} style={styles.reviewStageCard}>
                 <SessionPageReview
-                  startingPage={timer.startingPage}
-                  totalPages={totalPages}
+                  startingPage={initial}
+                  totalPages={percent ? 100 : totalPages}
+                  percent={percent}
+                  onUnitChange={totalPages ? next => {
+                    const value = !isPageValid ? undefined : next ? pagePercent(finalPage, totalPages) : finalPage;
+                    setPercentMode(next);
+                    setEndingPageDraft(value === undefined ? undefined : { timerId: timer.id, value: String(value) });
+                  } : undefined}
                   endingPage={endingPage}
                   onChange={(value) => setEndingPageDraft({ timerId: timer.id, value })}
                 />
-              </TactileCard>
+              </PaperSurface>
 
               <TactileCard isNight={isNight} compact backgroundColor={palette.surface} borderColor={palette.border} style={styles.reviewDetailsCard}>
-                <View style={styles.reviewNameRow}>
+                <View style={[styles.nameRow, { borderColor: palette.border }]}>
                   <AppTextInput
+                    ref={nameInput}
                     accessibilityLabel="Nome da sessão"
                     keyboardAppearance={isNight ? 'dark' : 'light'}
                     maxLength={80}
                     onChangeText={setNameDraft}
                     selectTextOnFocus
-                    onBlur={() => { if (!nameDraft?.trim()) setNameDraft(undefined); }}
-                    onSubmitEditing={() => Keyboard.dismiss()}
-                    placeholder={suggestedName}
+                    onFocus={() => setEditingName(true)}
+                    onBlur={() => {
+                      setEditingName(false);
+                      if (!nameDraft?.trim()) setNameDraft(undefined);
+                    }}
+                    onSubmitEditing={() => impression.current?.focus()}
+                    submitBehavior="submit"
+                    placeholder="Nome da sessão"
                     placeholderTextColor={fieldPlaceholder}
-                    returnKeyType="done"
+                    returnKeyType="next"
                     selectionColor={palette.accent}
-                    style={[styles.reviewNameInput, { color: palette.text }]}
+                    style={[
+                      styles.nameInput,
+                      editingName ? [fields.field, isNight && fields.night, styles.nameEditing] : styles.nameTitle,
+                      { color: palette.text },
+                    ]}
                     value={nameDraft ?? suggestedName}
                   />
-                  <Ionicons name="pencil-outline" size={16} color={palette.muted} accessible={false} />
-                </View>
-
-                <View style={[styles.reviewHairlineSubtle, { backgroundColor: palette.border }]} />
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: descriptionOpen }}
-                  onPress={() => { if (descriptionOpen) Keyboard.dismiss(); setDescriptionOpen((open) => !open); }}
-                  style={({ pressed }) => [styles.reviewImpressionToggle, pressed && styles.pressed]}
-                >
-                  <Ionicons
-                    name="create-outline"
-                    size={18}
-                    color={description.trim() || descriptionOpen ? palette.accent : palette.muted}
-                    accessible={false}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.reviewImpressionLabel, { color: description.trim() || descriptionOpen ? palette.text : palette.muted }]}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={editingName ? 'Concluir edição do nome' : 'Editar nome da sessão'}
+                    onPress={() => editingName ? nameInput.current?.blur() : nameInput.current?.focus()}
+                    style={({ pressed }) => [styles.editName, { backgroundColor: palette.selection }, pressed && styles.pressed]}
                   >
-                    {descriptionOpen ? 'Sobre esta leitura' : description.trim() || 'Adicionar uma impressão…'}
+                    <Ionicons name={editingName ? 'checkmark' : 'pencil-outline'} size={editingName ? 21 : 15} color={palette.accent} />
+                    {!editingName && <Text style={[styles.editLabel, { color: palette.accent }]}>Editar</Text>}
+                  </Pressable>
+                </View>
+                <View style={styles.impressionLabel}>
+                  <Text style={[styles.fieldLabel, { color: palette.text }]}>Impressão da sessão</Text>
+                  <Text style={[styles.characterCount, { color: palette.muted }]}>
+                    {description.length ? `${description.length}/500` : 'Opcional'}
                   </Text>
-                  <Ionicons name={descriptionOpen ? 'chevron-up' : 'chevron-down'} color={palette.muted} size={16} accessible={false} />
-                </Pressable>
-
-                {descriptionOpen && (
-                  <View style={[styles.reviewQuoteBlock, { borderLeftColor: palette.accent }]}>
-                    <AppTextInput
-                      autoFocus
-                      accessibilityLabel="Descrição opcional da sessão"
-                      keyboardAppearance={isNight ? 'dark' : 'light'}
-                      maxLength={500}
-                      multiline
-                      onChangeText={setDescription}
-                      placeholder="O que ficou desta leitura?"
-                      placeholderTextColor={fieldPlaceholder}
-                      selectionColor={palette.accent}
-                      style={[styles.reviewDescriptionInput, { color: palette.text }]}
-                      textAlignVertical="top"
-                      value={description}
-                    />
-                    <Text style={[styles.characterCount, { color: palette.muted }]}>{description.length}/500</Text>
-                  </View>
-                )}
+                </View>
+                <AppTextInput
+                  ref={impression}
+                  accessibilityLabel="Impressão opcional da sessão"
+                  keyboardAppearance={isNight ? 'dark' : 'light'}
+                  maxLength={500}
+                  multiline
+                  onChangeText={setDescription}
+                  placeholder="O que chamou sua atenção?"
+                  placeholderTextColor={fieldPlaceholder}
+                  selectionColor={palette.accent}
+                  style={[styles.reviewDescriptionInput, { color: palette.text, borderLeftColor: palette.accent }]}
+                  value={description}
+                />
               </TactileCard>
+              {book && isPageValid && (
+                <SessionPreview book={book} name={sessionName} description={description}
+                  pages={finalPage - timer.startingPage} seconds={elapsedSeconds}
+                  choice={sharing} onChange={setSharing} />
+              )}
             </FormScrollView>
 
-            <View
-              style={[
-                styles.reviewFooter,
-                {
-                  backgroundColor: palette.background,
-                  paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 16) + 4,
-                },
-              ]}
-            >
-              <PrimaryButton
-                label="Salvar sessão"
-                isNight={isNight}
-                disabled={!isPageValid}
-                onPress={saveReading}
-                style={guided ? tourTargetStyle(isNight) : undefined}
-              />
-            </View>
+            {keyboardVisible ? (
+              <View style={[styles.keyboardBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <Pressable accessibilityRole="button" onPress={Keyboard.dismiss}
+                  style={({ pressed }) => [styles.dismissKeyboard, pressed && styles.pressed]}>
+                  <Ionicons name="chevron-down" size={18} color={palette.accent} accessible={false} />
+                  <Text style={[styles.fieldLabel, { color: palette.accent }]}>Recolher teclado</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={[styles.reviewFooter, { backgroundColor: palette.background, paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
+                <PrimaryButton
+                  label={sharing.publish ? 'Salvar e publicar' : 'Salvar sessão'}
+                  isNight={isNight}
+                  disabled={!isPageValid}
+                  onPress={saveReading}
+                  style={guided ? tourTargetStyle(isNight) : undefined}
+                />
+              </View>
+            )}
           </KeyboardAvoidingView>
         </>
       ) : (
@@ -444,7 +465,7 @@ export default function ReadingTimerScreen() {
                 </View>
                 <Text style={[styles.openProgressText, { color: palette.muted }]}>
                   <Text style={[styles.openProgressPercent, { color: palette.accent }]}>{Math.round(progress * 100)}%</Text>
-                  {` · pág. ${timer.startingPage} de ${totalPages}`}
+                  {!percent && ` · pág. ${timer.startingPage} de ${totalPages}`}
                 </Text>
               </View>
             </View>
@@ -704,15 +725,19 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   reviewDurationValue: { fontFamily: typography.editorial, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
   reviewDurationLabel: { fontSize: 11, fontWeight: '600' },
   reviewStageCard: { padding: 20 },
-  reviewDetailsCard: { paddingHorizontal: 16, paddingVertical: 4 },
-  reviewHairlineSubtle: { height: StyleSheet.hairlineWidth, opacity: 0.65 },
-  reviewNameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50 },
-  reviewNameInput: { flex: 1, height: 44, minHeight: 44, fontFamily: typography.editorial, fontSize: 19, paddingHorizontal: 0, paddingVertical: 0 },
-  reviewImpressionToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
-  reviewImpressionLabel: { flex: 1, fontSize: 15 },
-  reviewQuoteBlock: { borderLeftWidth: 2.5, paddingLeft: 12, marginTop: 2, marginBottom: 12, gap: 6 },
-  reviewDescriptionInput: { minHeight: 80, fontSize: 15.5, lineHeight: 23, paddingHorizontal: 0, paddingVertical: 2 },
-  characterCount: { fontSize: 11, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  reviewDetailsCard: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 6, gap: 10 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  nameInput: { flex: 1, minWidth: 0, height: 50 },
+  nameEditing: { fontSize: 17, paddingHorizontal: 10 },
+  nameTitle: { fontFamily: typography.editorial, fontSize: 21, padding: 0 },
+  editName: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 44, minWidth: 44, paddingHorizontal: 11, borderRadius: 22 },
+  editLabel: { fontSize: 14, fontWeight: '600' },
+  fieldLabel: { fontSize: 15, fontWeight: '600' },
+  impressionLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 4 },
+  reviewDescriptionInput: { height: 84, borderLeftWidth: 2, paddingLeft: 12, paddingVertical: 2, fontSize: 16, lineHeight: 23 },
+  characterCount: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  keyboardBar: { alignItems: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth },
+  dismissKeyboard: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 18, gap: 6 },
   reviewFooter: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8 },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,

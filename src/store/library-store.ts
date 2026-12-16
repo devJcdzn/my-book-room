@@ -1,3 +1,4 @@
+import { bookPercent, pagePercent, percentPage, validPercent, type PercentRange } from '@/src/utils/reading-progress';
 import { validPlan, withProgress } from '@/src/utils/reading-plan';
 import { isProfileTheme, type ProfileTheme } from '@/src/profile-theme';
 import { CHRISTMAS_LIBRARY_PROPS, hasChristmasGift } from '@/src/utils/christmas-rewards';
@@ -102,7 +103,7 @@ const readingEventProperties = (session: ReadingSession, count: number) => {
   return { reading_date: session.readingDate, reading_week: localDateKey(day), first_reading: count === 1 };
 };
 
-export type ManualReadingInput = { id: string; name: string; description?: string; startingPage: number; endingPage: number; readingDate: string; durationSeconds?: number };
+export type ManualReadingInput = PercentRange & { id: string; name: string; description?: string; startingPage: number; endingPage: number; readingDate: string; durationSeconds?: number };
 
 type LibraryState = {
   _hasHydrated: boolean;
@@ -228,12 +229,12 @@ type LibraryState = {
   resumeReadingTimer: () => void;
   finishReadingTimer: () => void;
   discardReadingTimer: () => void;
-  saveReadingSession: (input: { name: string; description?: string; endingPage: number }) => (ReadingSession & { source: 'timer'; endedAt: string; startedAt: string; durationSeconds: number }) | undefined;
+  saveReadingSession: (input: PercentRange & { name: string; description?: string; endingPage: number }) => (ReadingSession & { source: 'timer'; endedAt: string; startedAt: string; durationSeconds: number }) | undefined;
   addManualReading: (bookId: string, input: ManualReadingInput) => ReadingSession | undefined;
   updateBookCompletion: (bookId: string, completionId: string, input: Pick<BookCompletion, 'date' | 'rating' | 'notes' | 'categoryRatings'> & Pick<Book, 'isFavorite'>) => void;
   updateCompletedOn: (bookId: string, date: string) => void;
   reopenBook: (bookId: string) => void;
-  updateReadingSession: (sessionId: string, input: { name: string; description?: string; endingPage: number; startingPage?: number; readingDate?: string; durationSeconds?: number }) => void;
+  updateReadingSession: (sessionId: string, input: PercentRange & { name: string; description?: string; endingPage: number; startingPage?: number; readingDate?: string; durationSeconds?: number }) => void;
   removeReadingSession: (sessionId: string) => void;
   setReadingPlan: (bookId: string, plan?: Book['readingPlan'], total?: number) => void;
   updateProgress: (bookId: string, currentPage: number) => void;
@@ -820,6 +821,7 @@ const normalizeBook = (value: unknown): Book | undefined => {
       ? { dominantCoverColor: candidate.dominantCoverColor } : { dominantCoverColor: undefined }),
     totalPages,
     currentPage,
+    currentPercent: validPercent(candidate.currentPercent) ? candidate.currentPercent : undefined,
     readingPlan: status === 'reading' && validPlan(candidate.readingPlan) ? candidate.readingPlan : undefined,
     status,
     completedOn: status === 'completed' && isReadingDate(candidate.completedOn) && candidate.completedOn <= today ? candidate.completedOn : undefined,
@@ -847,7 +849,8 @@ const normalizeReadingTimer = (value: unknown): ReadingTimer | undefined => {
     || typeof timer.bookTitle !== 'string' || !timer.bookTitle.trim()
     || typeof timer.bookAuthor !== 'string'
     || typeof timer.coverColor !== 'string' || !/^#[0-9A-F]{6}$/i.test(timer.coverColor)
-    || !Number.isInteger(timer.totalPages) || (timer.totalPages ?? 0) < 1
+    || !Number.isInteger(timer.totalPages) || (timer.totalPages ?? -1) < 0
+    || (timer.startingPercent !== undefined && !validPercent(timer.startingPercent))
     || !Number.isInteger(timer.startingPage) || (timer.startingPage ?? -1) < 0
     || (timer.startingPage ?? 0) > (timer.totalPages ?? 0)
     || !isValidDate(timer.startedAt)
@@ -863,6 +866,7 @@ const normalizeReadingTimer = (value: unknown): ReadingTimer | undefined => {
     coverUrl: typeof timer.coverUrl === 'string' ? timer.coverUrl : undefined,
     coverColor: timer.coverColor,
     totalPages: timer.totalPages!,
+    startingPercent: timer.startingPercent,
     startingPage: timer.startingPage!,
     startedAt: timer.startedAt,
     phase: timer.phase as ReadingTimer['phase'],
@@ -871,6 +875,17 @@ const normalizeReadingTimer = (value: unknown): ReadingTimer | undefined => {
     endedAt: isValidDate(timer.endedAt) ? timer.endedAt : undefined,
   };
 };
+
+function validRange(range: PercentRange, total: number) {
+  const { startingPercent: start, endingPercent: end } = range;
+  if (start === undefined && end === undefined) return total > 0;
+  return validPercent(start) && validPercent(end) && end >= start;
+}
+
+function advanceBook(book: Book, page: number, date: string, percent?: number) {
+  if (page < book.currentPage || (percent !== undefined && percent < bookPercent(book))) return book;
+  return { ...withProgress(book, page, date), currentPercent: percent };
+}
 
 const normalizeReadingSession = (value: unknown): ReadingSession | undefined => {
   if (!value || typeof value !== 'object') return undefined;
@@ -881,7 +896,8 @@ const normalizeReadingSession = (value: unknown): ReadingSession | undefined => 
     || typeof session.bookTitle !== 'string' || !session.bookTitle.trim()
     || typeof session.bookAuthor !== 'string'
     || typeof session.coverColor !== 'string' || !/^#[0-9A-F]{6}$/i.test(session.coverColor)
-    || !Number.isInteger(session.totalPages) || (session.totalPages ?? 0) < 1
+    || !Number.isInteger(session.totalPages) || (session.totalPages ?? -1) < 0
+    || !validRange(session, session.totalPages!)
     || !name || !Number.isInteger(session.startingPage) || (session.startingPage ?? -1) < 0
     || !Number.isInteger(session.endingPage) || (session.endingPage ?? -1) < (session.startingPage ?? 0)
     || (session.endingPage ?? 0) > (session.totalPages ?? 0)
@@ -904,6 +920,8 @@ const normalizeReadingSession = (value: unknown): ReadingSession | undefined => 
     totalPages: session.totalPages!,
     name,
     description: typeof session.description === 'string' ? session.description.trim().slice(0, 500) || undefined : undefined,
+    startingPercent: session.startingPercent,
+    endingPercent: session.endingPercent,
     startingPage: session.startingPage!,
     endingPage: session.endingPage!,
     pagesRead: session.pagesRead!,
@@ -1738,7 +1756,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
   },
   addOpenLibraryBook: (result, options = {}) => set((state) => {
     if (state.books.some((book) => book.id === result.workKey)) return state;
-    if (!result.title.trim() || !Number.isInteger(result.totalPages) || result.totalPages < 1 || result.totalPages > 99_999) return state;
+    if (!result.title.trim() || !Number.isInteger(result.totalPages) || result.totalPages < 0 || result.totalPages > 99_999) return state;
     const status = options.status ?? 'reading';
     const allocation = allocateBookShelf(state, status, options.shelfId, undefined, {
       totalPages: result.totalPages,
@@ -1906,7 +1924,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     let startedId = '';
     set((state) => {
       const book = state.books.find((item) => item.id === bookId);
-      if (state.activeReadingTimer || !book || !book.totalPages || book.status !== 'reading' || !state.deskBookIds.includes(bookId)) return state;
+      if (state.activeReadingTimer || !book || book.status !== 'reading' || !state.deskBookIds.includes(bookId)) return state;
       const now = new Date().toISOString();
       started = true;
       startedId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1918,6 +1936,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
         coverUrl: book.coverUrl,
         coverColor: book.coverColor,
         totalPages: book.totalPages,
+        startingPercent: book.totalPages ? book.currentPercent : bookPercent(book),
         startingPage: book.currentPage,
         startedAt: now,
         phase: 'running',
@@ -1995,6 +2014,8 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       const name = input.name.trim().slice(0, 80);
       const book = timer ? state.books.find((item) => item.id === timer.bookId) : undefined;
       if (!timer || timer.phase !== 'review' || !name
+        || !validRange(input, timer.totalPages)
+        || (input.endingPercent !== undefined && input.startingPercent !== (timer.startingPercent ?? pagePercent(timer.startingPage, timer.totalPages)))
         || !Number.isInteger(input.endingPage)
         || input.endingPage < timer.startingPage || input.endingPage > Math.min(timer.totalPages, book?.totalPages ?? timer.totalPages)
         || !timer.endedAt) return state;
@@ -2015,6 +2036,8 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
         totalPages: timer.totalPages,
         name,
         description,
+        startingPercent: input.startingPercent,
+        endingPercent: input.endingPercent,
         startingPage: timer.startingPage,
         endingPage: input.endingPage,
         pagesRead,
@@ -2025,7 +2048,7 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
 
       const readingDate = saved.readingDate;
       const books = book && book.status === 'reading'
-        ? state.books.map((item) => item.id === book.id ? withProgress(item, Math.max(item.currentPage, input.endingPage), readingDate) : item)
+        ? state.books.map((item) => item.id === book.id ? advanceBook(item, input.endingPage, readingDate, input.endingPercent) : item)
         : state.books;
       const readingDays = readingHistoryDays(state.legacyReadingDays ?? [], [saved, ...state.readingSessions]);
       return {
@@ -2051,12 +2074,12 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
         bookId, bookTitle: book.title, bookAuthor: book.author, coverUrl: book.coverUrl,
         coverColor: book.coverColor, totalPages: book.totalPages, name: input.name.trim() || 'Leitura',
         pagesRead: input.endingPage - input.startingPage });
-      if (!saved || (saved.durationSeconds !== undefined && saved.durationSeconds <= 0) || saved.readingDate > localDateKey(new Date()) || (saved.pagesRead === 0 && !(saved.durationSeconds && saved.durationSeconds > 0))) { saved = undefined; return state; }
+      if (!saved || (saved.durationSeconds !== undefined && saved.durationSeconds <= 0) || saved.readingDate > localDateKey(new Date()) || (saved.pagesRead === 0 && saved.endingPercent === saved.startingPercent && !(saved.durationSeconds && saved.durationSeconds > 0))) { saved = undefined; return state; }
       const readingSessions = [saved, ...state.readingSessions];
       const guided = state.onboardingStatus === 'in_progress' && state.onboardingStep === TOUR.start && state.activeBookId === bookId;
       return { ...(guided ? { onboardingStep: TOUR.goal } : {}), readingSessions, readingDays: readingHistoryDays(state.legacyReadingDays ?? [], readingSessions),
         books: state.books.map((item) => item.id === bookId && item.status === 'reading'
-          ? withProgress(item, Math.max(item.currentPage, input.endingPage), input.readingDate) : item) };
+          ? advanceBook(item, input.endingPage, input.readingDate, input.endingPercent) : item) };
     });
     if (saved) trackEvent('reading_session_saved', { ...readingEventProperties(saved, get().readingSessions.length), source: 'manual', pages_read: saved.pagesRead,
       ...(saved.durationSeconds === undefined ? {} : { duration_seconds: saved.durationSeconds }) });
@@ -2071,11 +2094,11 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
       ...(existing.source === 'timer' ? { durationSeconds: existing.durationSeconds } : {}),
       pagesRead: input.endingPage - (input.startingPage ?? existing.startingPage) });
     if (!updated || updated.readingDate > localDateKey(new Date())
-      || (updated.pagesRead === 0 && !(updated.durationSeconds && updated.durationSeconds > 0))) return state;
+      || (updated.pagesRead === 0 && updated.endingPercent === updated.startingPercent && !(updated.durationSeconds && updated.durationSeconds > 0))) return state;
     const readingSessions = state.readingSessions.map((session) => session.id === sessionId ? updated : session);
     return { readingSessions, readingDays: readingHistoryDays(state.legacyReadingDays ?? [], readingSessions),
       books: state.books.map((item) => item.id === existing.bookId && item.status === 'reading'
-        ? withProgress(item, Math.max(item.currentPage, updated.endingPage), updated.readingDate) : item) };
+        ? advanceBook(item, updated.endingPage, updated.readingDate, updated.endingPercent) : item) };
   }),
   removeReadingSession: (sessionId) => set((state) => {
     const readingSessions = state.readingSessions.filter((session) => session.id !== sessionId);
@@ -2086,14 +2109,14 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     if (!book || book.status !== 'reading' || (plan && !validPlan(plan))) return state;
     const totalPages = book.totalPages || total || 0;
     if (plan && (!Number.isInteger(totalPages) || totalPages <= book.currentPage || totalPages > 99999)) return state;
-    return { books: state.books.map(item => item === book ? { ...book, totalPages, readingPlan: plan } : item) };
+    return { books: state.books.map(item => item === book ? { ...book, totalPages, currentPage: book.totalPages ? book.currentPage : percentPage(bookPercent(book), totalPages), readingPlan: plan } : item) };
   }),
   updateProgress: (bookId, page) => set((state) => {
     if (!Number.isInteger(page)) return state;
     const book = state.books.find((item) => item.id === bookId && item.status === 'reading');
     if (!book || page < 0 || page > book.totalPages || page === book.currentPage) return state;
     trackEvent('reading_marker_corrected');
-    return { books: state.books.map((item) => item.id === bookId ? withProgress(item, page, localDateKey(new Date())) : item) };
+    return { books: state.books.map((item) => item.id === bookId ? withProgress({ ...item, currentPercent: undefined }, page, localDateKey(new Date())) : item) };
   }),
   reopenBook: (bookId) => set((state) => {
     const book = state.books.find((item) => item.id === bookId);
@@ -2138,7 +2161,8 @@ export const useLibraryStore = create<LibraryState>()(persist((set, get) => ({
     return { books: state.books.map((book) => book.id === bookId ? {
       ...book,
       totalPages,
-      currentPage: book.status === 'completed' ? totalPages : clampPage(book.currentPage, totalPages),
+      currentPage: book.status === 'completed' ? totalPages : book.currentPercent !== undefined
+        ? percentPage(book.currentPercent, totalPages) : clampPage(book.currentPage, totalPages),
       readingEntries: (book.readingEntries ?? []).map((entry) => entry.page && entry.page > totalPages
         ? { ...entry, page: undefined }
         : entry),

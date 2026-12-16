@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  sharedSessionFields,
   commonBooks,
   feedTimestamp,
   reconcileFeed,
@@ -76,4 +77,27 @@ test('feed shows local time and handles yesterday across year boundaries', () =>
   assert.equal(feedTimestamp('2025-12-30T12:14:00', now), '30/12/2025 às 12:14');
   assert.equal(feedTimestamp('2026-01-01T09:30:00', new Date(2026, 1, 5)), '01/01 às 09:30');
   assert.equal(feedTimestamp('invalid', now), undefined);
+});
+
+test('sessão privada por padrão e publicação vinculada ao período público', () => {
+  const session = { name: ' Tarde ', description: ' Diário ' };
+  const period = 'atual';
+  const publish = { period, publish: true };
+  assert.equal(sharedSessionFields(session, undefined, period), undefined);
+  assert.equal(sharedSessionFields(session, { period, publish: false, name: true }, period), undefined);
+  assert.equal(sharedSessionFields(session, publish, 'outro'), undefined);
+  assert.deepEqual(sharedSessionFields(session, publish, period), { sessionNote: 'Diário' });
+  assert.deepEqual(sharedSessionFields(session, { ...publish, name: true }, period),
+    { sessionName: 'Tarde', sessionNote: 'Diário' });
+  assert.deepEqual(sharedSessionFields({ name: '', description: ' ' }, publish, period), {});
+});
+
+test('o tema de capa compartilha apenas uma cor válida', () => {
+  const draft = { period: 'a', publish: true, color: '#0123ab' };
+  const session = { name: 'Leitura' };
+  assert.deepEqual(sharedSessionFields(session, draft, 'a'), {});
+  assert.deepEqual(sharedSessionFields(session, { ...draft, cover: true }, 'a'), { sessionColor: draft.color });
+  assert.deepEqual(sharedSessionFields(session, { ...draft, cover: true, accent: '#aabbcc' }, 'a'),
+    { sessionColor: draft.color, sessionAccent: '#aabbcc' });
+  assert.deepEqual(sharedSessionFields(session, { ...draft, cover: true, color: 'file:///private' }, 'a'), {});
 });

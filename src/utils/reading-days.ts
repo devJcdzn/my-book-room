@@ -39,5 +39,5 @@ export const parseReadingDate = (value: string) => {
 
 export const displayReadingDate = (key: string) => key.split('-').reverse().join('/');
 
-export const readingHistoryDays = (legacy: string[], sessions: { readingDate: string; pagesRead: number; durationSeconds?: number }[]) =>
-  normalizeReadingDays([...legacy, ...sessions.filter((session) => session.pagesRead > 0 || (session.durationSeconds ?? 0) > 0).map((session) => session.readingDate)]);
+export const readingHistoryDays = (legacy: string[], sessions: { readingDate: string; pagesRead: number; startingPercent?: number; endingPercent?: number; durationSeconds?: number }[]) =>
+  normalizeReadingDays([...legacy, ...sessions.filter((session) => session.pagesRead > 0 || (session.endingPercent ?? 0) > (session.startingPercent ?? 0) || (session.durationSeconds ?? 0) > 0).map((session) => session.readingDate)]);

@@ -1,10 +1,12 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
-import { CommunityFeed, CommunityTools, type FeedCache } from '@/src/components/community';
+import { ActivityBookCard, CommunityFeed, CommunityTools, sessionSummary, type FeedCache } from '@/src/components/community';
 import { useCommunity, withdrawSession } from '@/src/services/community';
-import { RatingStars } from '@/src/components/book-rating';
+import { feedTimestamp, type PublicBook } from '@/src/utils/community';
+import { useBetaUnlockAll } from '@/src/config/features';
+import { useCollectionPurchases } from '@/src/services/collection-access';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { showAlert } from '@/src/components/app-dialog';
-import { ProfileAvatar } from '@/src/components/profile-avatar';
+import { ProfileAvatar, profileBadges } from '@/src/components/profile-avatar';
 import { useAuth } from '@/src/providers/auth-provider';
 import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -12,15 +14,12 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
-import { BookCover } from '@/src/components/book-cover';
-import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { useLibraryStore, type Profile } from '@/src/store/library-store';
 import { typography } from '@/src/theme';
 import type { Book, BookCompletion, ReadingSession } from '@/src/types/book';
-import { readingTimeLabel, readingSessionDate, formatReadingDuration } from '@/src/utils/reading-session';
 
 type HistoryFilter = 'all' | 'session' | 'completion';
 
@@ -61,7 +60,12 @@ function useAndroidMenuIcons() {
     Platform.OS === 'android' ? icons[symbol] : symbol;
 }
 
-function formatCompactDate(dateKey: string, currentYear: number) {
+function formatCompactDate(dateKey: string, currentYear: number, timestamp: string) {
+  const recorded = new Date(timestamp);
+  if (timestamp.includes('T') && recorded.toDateString() === new Date(dateKey + 'T12:00:00').toDateString()) {
+    const label = feedTimestamp(timestamp);
+    if (label) return label;
+  }
   const date = new Date(`${dateKey}T12:00:00`);
   const raw = date.getFullYear() === currentYear
     ? shortDateSameYear.format(date)
@@ -92,6 +96,8 @@ function ActivityContent() {
   const [section, setSection] = useState<'general' | 'following' | 'mine'>('mine');
   const chosen = useCommunity(state => state.profile?.chosen);
   const { username } = useAuth();
+  const beta = useBetaUnlockAll();
+  const subscribed = useCollectionPurchases(state => state.plus);
   const scope = useCommunity(state => state.account + ':' + state.profile?.period);
   const [general, setGeneral] = useState<FeedCache>();
   const [following, setFollowing] = useState<FeedCache>();
@@ -222,11 +228,12 @@ function ActivityContent() {
                 <View style={styles.timeline}>
                   {visible.map((item, index) => {
                     const isLast = index === visible.length - 1;
-                    const compactDate = formatCompactDate(item.date, currentYear);
+                    const compactDate = formatCompactDate(item.date, currentYear, item.timestamp);
                     if (item.kind === 'completion') {
                       return (
                         <CompletionPost
                           key={`${item.book.id}:${item.completion.id}`}
+                          plus={beta || subscribed}
                           profile={profile}
                           username={username}
                           book={item.book}
@@ -240,6 +247,7 @@ function ActivityContent() {
                     return (
                       <SessionPost
                         key={item.session.id}
+                        plus={beta || subscribed}
                         profile={profile}
                         username={username}
                         book={booksById.get(item.session.bookId)}
@@ -337,278 +345,82 @@ function HistoryFilterMenu({
   );
 }
 
-function PostIdentityHeader({
-  name,
-  username,
-  dateLabel,
-  isNight,
-}: {
-  name: string;
+type HistoryProps = {
+  plus: boolean;
+  profile: Profile;
   username?: string | null;
   dateLabel: string;
   isNight: boolean;
-}) {
-  const { colors, darkTheme } = useAppTheme();
-  const styles = useStyles();
-  const text = isNight ? darkTheme.text : colors.ink;
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const displayName = name.trim() || 'Leitor(a)';
+  isLast: boolean;
+};
 
+function HistoryPost({ plus, profile, username, dateLabel, isNight, isLast, book, activity, completion,
+  sessionName, description, onOpen, onShare, onEdit, onDelete }: HistoryProps & {
+  book: PublicBook & Pick<Book, 'isFavorite'>;
+  activity: ReactNode;
+  sessionName?: string;
+  completion?: BookCompletion;
+  description?: string;
+  onOpen: () => void;
+  onShare: () => void;
+  onEdit: () => void;
+  onDelete?: () => void;
+}) {
+  const styles = useStyles();
+  const { reading: p } = useAppTheme();
+  const name = profile.name.trim() || 'Leitor(a)';
+  const { avatar, badge } = profileBadges(
+    <ProfileAvatar avatar={profile.avatar} name={name} size={36} fallbackColor={p.selection} fallbackTextColor={p.accent} />,
+    plus, isNight, false,
+  );
   return (
-    <View style={styles.postHeaderRow}>
-      <Text numberOfLines={1} style={[styles.authorName, { color: text }]}>
-        {displayName}
-      </Text>
-      {username ? (
-        <Text numberOfLines={1} style={[styles.authorHandle, { color: muted }]}>
-          @{username}
-        </Text>
-      ) : null}
-      <Text style={[styles.headerDot, { color: muted }]} accessible={false}>·</Text>
-      <Text numberOfLines={1} style={[styles.postDate, { color: muted }]}>
-        {dateLabel}
-      </Text>
+    <View style={[styles.postRow, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.border }]}>
+      <View style={styles.postHeaderRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel={badge ? `${name}, Nookly+, ${dateLabel}` : `${name}, ${dateLabel}`}
+          onPress={() => router.navigate('/(tabs)/profile')}
+          style={({ pressed }) => [styles.identity, pressed && styles.pressed]}>
+          {avatar}
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text numberOfLines={2} style={[styles.authorName, { color: p.text }]}>{name}{badge}</Text>
+            <Text style={[styles.postDate, { color: p.muted }]}>{username ? `@${username} · ` : ''}{dateLabel}</Text>
+          </View>
+        </Pressable>
+        <ActivityMenu title={completion ? book.title : sessionName || "Sessão de leitura"} isNight={isNight} color={p.accent}
+          onShare={onShare} onEdit={onEdit} onDelete={onDelete} />
+      </View>
+      <Pressable accessibilityRole="button" onPress={onOpen}
+        accessibilityHint={completion ? 'Abre os detalhes da conclusão' : 'Abre o resumo da sessão'}
+        style={({ pressed }) => pressed && styles.pressed}>
+        <ActivityBookCard local sessionName={sessionName === 'Leitura' ? undefined : sessionName} activity={activity} book={book} rating={completion?.rating}
+          review={completion?.notes ?? description} favorite={!!completion && book.isFavorite} />
+      </Pressable>
     </View>
   );
 }
 
-function CompletionPost({
-  profile,
-  username,
-  book,
-  completion,
-  dateLabel,
-  isNight,
-  isLast,
-}: {
-  profile: Profile;
-  username?: string | null;
-  book: Book;
-  completion: BookCompletion;
-  dateLabel: string;
-  isNight: boolean;
-  isLast: boolean;
-}) {
-  const { colors, darkTheme } = useAppTheme();
-  const styles = useStyles();
-  const surface = isNight ? darkTheme.surface : colors.paper;
-  const border = isNight ? darkTheme.borderSubtle : colors.line;
-  const text = isNight ? darkTheme.text : colors.ink;
-  const softInk = isNight ? darkTheme.textMuted : colors.inkSoft;
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const tint = isNight ? darkTheme.selection : colors.sageSoft;
-  const note = completion.notes?.trim();
-
+function CompletionPost({ book, completion, ...props }: HistoryProps & { book: Book; completion: BookCompletion }) {
   const open = (action?: 'edit' | 'share') => router.push({
     pathname: '/book-completion-activity',
     params: { bookId: book.id, completionId: completion.id, ...(action ? { [action]: '1' } : {}) },
   });
-
-  return (
-    <View style={[styles.postRow, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${book.title}, concluído em ${dateLabel}${note ? `, ${note}` : ''}`}
-        accessibilityHint="Abre os detalhes da conclusão"
-        onPress={() => open()}
-        style={({ pressed }) => [styles.postPressable, pressed && styles.pressed]}
-      >
-        <ProfileAvatar
-          avatar={profile.avatar}
-          name={profile.name}
-          size={38}
-          fallbackColor={tint}
-          fallbackTextColor={accent}
-        />
-        <View style={styles.postBody}>
-          <PostIdentityHeader
-            name={profile.name}
-            username={username}
-            dateLabel={dateLabel}
-            isNight={isNight}
-          />
-          {note ? (
-            <Text numberOfLines={4} style={[styles.postCopy, { color: text }]}>
-              {note}
-            </Text>
-          ) : (
-            <Text numberOfLines={1} style={[styles.postFallbackCopy, { color: softInk }]}>
-              Concluiu a leitura
-            </Text>
-          )}
-          <View style={[styles.bookEmbed, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
-            <View style={styles.coverShadow}>
-              <BookCover color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.cover}>
-                {!book.coverUrl && <Ionicons name="book-outline" size={16} color={colors.paper} accessible={false} />}
-              </BookCover>
-            </View>
-            <View style={styles.embedBody}>
-              <Text numberOfLines={2} style={[styles.embedTitle, { color: text }]}>{book.title}</Text>
-              {book.author ? (
-                <Text numberOfLines={1} style={[styles.embedSubline, { color: muted }]}>{book.author}</Text>
-              ) : null}
-              <View style={styles.embedMetaRow}>
-                {completion.rating ? (
-                  <View style={styles.statInline}>
-                    <RatingStars rating={completion.rating} size={13} color={isNight ? '#E9C478' : '#BE8328'} />
-                    {book.isFavorite ? (
-                      <Ionicons name="heart" size={12} color={isNight ? '#E87363' : '#B65A3D'} accessible={false} />
-                    ) : null}
-                  </View>
-                ) : (
-                  <View style={styles.statInline}>
-                    <Ionicons name="checkmark-circle" size={13} color={accent} accessible={false} />
-                    <Text style={[styles.metaAccent, { color: accent }]}>Concluído</Text>
-                    {book.isFavorite ? (
-                      <Ionicons name="heart" size={12} color={isNight ? '#E87363' : '#B65A3D'} accessible={false} />
-                    ) : null}
-                  </View>
-                )}
-              </View>
-            </View>
-          </View>
-        </View>
-      </Pressable>
-
-      {/* Sibling outside Pressable so taps always trigger native MenuView cleanly */}
-      <View style={styles.menuAnchor}>
-        <ActivityMenu
-          title={book.title}
-          isNight={isNight}
-          color={muted}
-          onShare={() => open('share')}
-          onEdit={() => open('edit')}
-        />
-      </View>
-    </View>
-  );
+  return <HistoryPost {...props} book={book} completion={completion} activity="Terminou de ler"
+    onOpen={() => open()} onShare={() => open('share')} onEdit={() => open('edit')} />;
 }
 
-function SessionPost({
-  profile,
-  username,
-  book,
-  session,
-  dateLabel,
-  isNight,
-  isLast,
-  onOpen,
-  onShare,
-  onEdit,
-  onDelete,
-}: {
-  profile: Profile;
-  username?: string | null;
+function SessionPost({ session, book, ...props }: HistoryProps & {
   book?: Book;
   session: ReadingSession;
-  dateLabel: string;
-  isNight: boolean;
-  isLast: boolean;
   onOpen: () => void;
   onShare: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const { colors, darkTheme } = useAppTheme();
-  const styles = useStyles();
-  const surface = isNight ? darkTheme.surface : colors.paper;
-  const border = isNight ? darkTheme.borderSubtle : colors.line;
-  const text = isNight ? darkTheme.text : colors.ink;
-  const softInk = isNight ? darkTheme.textMuted : colors.inkSoft;
-  const muted = isNight ? darkTheme.textMuted : colors.muted;
-  const accent = isNight ? darkTheme.selectionText : colors.sageDark;
-  const tint = isNight ? darkTheme.selection : colors.sageSoft;
-
-  const rawTitle = session.name.trim();
-  const isCustomSessionName = Boolean(rawTitle && rawTitle.toLocaleLowerCase('pt-BR') !== 'sessão de leitura');
-  const title = rawTitle || 'Sessão de leitura';
-  const note = session.description?.trim();
-  const date = new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
-  const pages = `${session.pagesRead} ${session.pagesRead === 1 ? 'página' : 'páginas'}`;
-  const duration = session.durationSeconds === undefined ? undefined : formatReadingDuration(session.durationSeconds);
-  const timeLabel = readingTimeLabel(session);
-  const coverUrl = book?.coverUrl ?? session.coverUrl;
-  const embedSubtitle = book?.author || (note && isCustomSessionName ? rawTitle : undefined);
-
-  return (
-    <View style={[styles.postRow, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${title}, ${session.bookTitle}, ${date}, ${pages}, ${timeLabel}${duration ? `, ${duration}` : ''}`}
-        accessibilityHint="Abre o resumo da sessão"
-        onPress={onOpen}
-        style={({ pressed }) => [styles.postPressable, pressed && styles.pressed]}
-      >
-        <ProfileAvatar
-          avatar={profile.avatar}
-          name={profile.name}
-          size={38}
-          fallbackColor={tint}
-          fallbackTextColor={accent}
-        />
-        <View style={styles.postBody}>
-          <PostIdentityHeader
-            name={profile.name}
-            username={username}
-            dateLabel={dateLabel}
-            isNight={isNight}
-          />
-          {note ? (
-            <Text numberOfLines={4} ellipsizeMode="tail" style={[styles.postCopy, { color: text }]}>
-              {note}
-            </Text>
-          ) : (
-            <Text numberOfLines={1} style={[styles.postFallbackCopy, { color: softInk }]}>
-              {isCustomSessionName ? `Sessão de leitura · ${rawTitle}` : 'Registrou uma sessão de leitura'}
-            </Text>
-          )}
-          <View style={[styles.bookEmbed, { backgroundColor: surface }, tactileReliefStyle(isNight, { borderColor: border, compact: true })]}>
-            <View style={styles.coverShadow}>
-              <BookCover
-                bookId={session.bookId}
-                color={book?.coverColor ?? session.coverColor}
-                coverUrl={coverUrl}
-                artwork={book?.artwork}
-                style={styles.cover}
-              >
-                {!coverUrl && <Ionicons name="book-outline" size={16} color={colors.paper} accessible={false} />}
-              </BookCover>
-            </View>
-            <View style={styles.embedBody}>
-              <Text numberOfLines={2} style={[styles.embedTitle, { color: text }]}>{session.bookTitle}</Text>
-              {embedSubtitle ? (
-                <Text numberOfLines={1} style={[styles.embedSubline, { color: muted }]}>
-                  {embedSubtitle}
-                </Text>
-              ) : null}
-              <View style={styles.embedMetaRow}>
-                <Text style={[styles.metaAccent, { color: accent }]}>{pages}</Text>
-                {duration ? (
-                  <>
-                    <Text style={[styles.metaDot, { color: muted }]} accessible={false}>·</Text>
-                    <Text style={[styles.metaText, { color: muted }]}>{duration}</Text>
-                  </>
-                ) : null}
-              </View>
-            </View>
-          </View>
-        </View>
-      </Pressable>
-
-      {/* Sibling outside Pressable so taps always trigger native MenuView cleanly */}
-      <View style={styles.menuAnchor}>
-        <ActivityMenu
-          title={title}
-          isNight={isNight}
-          color={muted}
-          onShare={onShare}
-          onEdit={onEdit}
-          onDelete={onDelete}
-        />
-      </View>
-    </View>
-  );
+  const snapshot = book ?? {
+    id: session.bookId, title: session.bookTitle, author: session.bookAuthor, totalPages: session.totalPages,
+    coverColor: session.coverColor, coverUrl: session.coverUrl,
+  };
+  return <HistoryPost {...props} book={snapshot} sessionName={session.name.trim()} description={session.description?.trim()}
+    activity={sessionSummary(session.pagesRead, session.durationSeconds)} />;
 }
 
 function ActivityMenu({
@@ -671,7 +483,7 @@ function ActivityMenu({
         accessibilityLabel={`Opções de ${title}`}
         style={styles.menuButton}
       >
-        <Ionicons color={color} name="ellipsis-horizontal" size={18} accessible={false} />
+        <Ionicons color={color} name="ellipsis-horizontal" size={21} accessible={false} />
       </View>
     </MenuView>
   );
@@ -732,126 +544,11 @@ const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  timeline: {},
-  postRow: {
-    position: 'relative',
-  },
-  postPressable: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 11,
-    paddingVertical: 14,
-  },
-  postBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 5,
-  },
-  postHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 5,
-    paddingRight: 32,
-  },
-  authorName: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  authorHandle: {
-    fontSize: 13,
-    flexShrink: 2,
-  },
-  headerDot: {
-    fontSize: 12.5,
-    flexShrink: 0,
-  },
-  postDate: {
-    fontSize: 12.5,
-    fontVariant: ['tabular-nums'],
-    flexShrink: 0,
-  },
-  postCopy: {
-    fontSize: 14.5,
-    lineHeight: 20.5,
-  },
-  postFallbackCopy: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-  bookEmbed: {
-    marginTop: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 10,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  coverShadow: {
-    borderRadius: 5,
-    boxShadow: '0px 3px 8px rgba(28, 20, 14, 0.14)',
-  },
-  cover: {
-    width: 42,
-    height: 62,
-    borderRadius: 5,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  embedBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  embedTitle: {
-    fontFamily: typography.editorial,
-    fontSize: 15.5,
-    lineHeight: 19.5,
-  },
-  embedSubline: {
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  embedMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 2,
-  },
-  menuAnchor: {
-    position: 'absolute',
-    top: 6,
-    right: -9,
-    zIndex: 2,
-  },
-  menuButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaAccent: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  metaText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontVariant: ['tabular-nums'],
-  },
-  metaDot: {
-    fontSize: 12,
-  },
+  timeline: { paddingTop: 14, gap: 16 },
+  postRow: { gap: 16, paddingBottom: 16 },
+  postHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  identity: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  authorName: { fontFamily: typography.ui, fontWeight: '700', fontSize: 15 },
+  postDate: { fontFamily: typography.ui, fontSize: 13 },
+  menuButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 }));

@@ -1,3 +1,4 @@
+import { SegmentedTabs } from './segmented-tabs';
 import { useAppTheme } from '@/src/app-theme';
 import { AppTextInput, FieldError } from '@/src/components/app-text-input';
 import { tactileReliefStyle } from '@/src/components/tactile-card';
@@ -8,7 +9,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 const QUICK_STEPS = [5, 10, 25] as const;
 
-export function SessionPageReview({ startingPage, totalPages, endingPage, onChange }: {
+export function ProgressUnitTabs({ percent, onChange }: { percent: boolean; onChange: (percent: boolean) => void }) {
+  const { isNight } = useAppTheme();
+  return <SegmentedTabs isNight={isNight} selected={percent ? 'percent' : 'pages'}
+    items={[{ id: 'pages', label: 'Páginas' }, { id: 'percent', label: 'Porcentagem' }]}
+    onSelect={unit => { if ((unit === 'percent') !== percent) onChange(unit === 'percent'); }} />;
+}
+
+export function SessionPageReview({ startingPage, totalPages, endingPage, onChange, percent, onUnitChange }: {
+  percent?: boolean; onUnitChange?: (percent: boolean) => void;
   startingPage: number; totalPages: number; endingPage: string; onChange: (page: string) => void;
 }) {
   const { reading: palette, isNight } = useAppTheme();
@@ -18,14 +27,14 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
   const progress = totalPages > 0 ? Math.min(1, (valid ? page : startingPage) / totalPages) : 0;
   const pagesRead = valid ? Math.max(0, page - startingPage) : 0;
   const isFinished = valid && totalPages > 0 && page >= totalPages;
-  const fontSize = endingPage.length > 4 ? 40 : endingPage.length === 4 ? 48 : 58;
+  const fontSize = percent ? 44 : endingPage.length > 4 ? 40 : endingPage.length === 4 ? 48 : 58;
 
   const renderStepButton = (amount: -1 | 1) => {
     const next = Number.isInteger(page) ? Math.min(totalPages, Math.max(startingPage, page + amount)) : startingPage;
     const disabled = amount < 0 ? !(page > startingPage) : Number.isInteger(page) && page >= totalPages;
     return (
       <Pressable
-        accessibilityLabel={amount < 0 ? 'Diminuir página final' : 'Aumentar página final'}
+        accessibilityLabel={percent ? (amount < 0 ? 'Diminuir porcentagem' : 'Aumentar porcentagem') : amount < 0 ? 'Diminuir página final' : 'Aumentar página final'}
         accessibilityRole="button"
         accessibilityState={{ disabled }}
         disabled={disabled}
@@ -50,12 +59,13 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
     <View style={styles.stage}>
       <Text accessibilityRole="header" style={[styles.prompt, { color: palette.muted }]}>Onde você parou?</Text>
 
+      {onUnitChange && <View style={{ width: '100%' }}><ProgressUnitTabs percent={!!percent} onChange={onUnitChange} /></View>}
       <View style={styles.row}>
         {renderStepButton(-1)}
         <View style={styles.numberWrap}>
           <AppTextInput
-            accessibilityHint="Digite a página onde parou"
-            accessibilityLabel="Página final"
+            accessibilityHint="Digite onde parou"
+            accessibilityLabel={percent ? 'Porcentagem final' : 'Página final'}
             invalid={!valid}
             keyboardAppearance={isNight ? 'dark' : 'light'}
             keyboardType="number-pad"
@@ -70,12 +80,15 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
             value={endingPage}
           />
         </View>
+        {percent && <Text style={{ fontSize: 24, color: palette.accent }}>%</Text>}
         {renderStepButton(1)}
       </View>
 
       {valid ? (
         <>
-          {isFinished ? (
+          {percent ? (
+            <Text style={[styles.deltaLine, { color: palette.muted }]}>Você começou em {startingPage}%</Text>
+          ) : isFinished ? (
             <Text style={[styles.deltaLine, styles.deltaHighlight, { color: palette.accent }]}>
               {pagesRead > 0
                 ? `+${pagesRead} ${pagesRead === 1 ? 'página' : 'páginas'} · Última página do livro`
@@ -94,7 +107,7 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
             </Text>
           )}
 
-          {totalPages > startingPage && (
+          {!percent && totalPages > startingPage && (
             <View style={styles.chipsRow}>
               {QUICK_STEPS.map((delta) => {
                 const base = Number.isInteger(page) ? Math.min(totalPages, Math.max(startingPage, page)) : startingPage;
@@ -132,16 +145,16 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
               <View style={[styles.fill, { backgroundColor: palette.accent, width: `${progress * 100}%` }]} />
               <View style={[styles.baseFill, { backgroundColor: palette.muted, width: `${baseProgress * 100}%` }]} />
             </View>
-            <View style={styles.range}>
+            {!percent && <View style={styles.range}>
               <Text style={[styles.rangeText, { color: palette.muted }]}>
                 {pagesRead > 0 ? `Pág. ${startingPage} → ${page}` : `Pág. ${startingPage}`}
               </Text>
               <Text style={[styles.rangeText, { color: palette.muted }]}>{page} de {totalPages}</Text>
-            </View>
+            </View>}
           </View>
         </>
       ) : (
-        <FieldError isNight={isNight} message={`Use uma página entre ${startingPage} e ${totalPages}.`} />
+        <FieldError isNight={isNight} message={percent ? `Informe um valor entre ${startingPage}% e 100%.` : `Use uma página entre ${startingPage} e ${totalPages}.`} />
       )}
     </View>
   );
@@ -164,10 +177,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 24,
+    gap: 8,
   },
   numberWrap: {
-    minWidth: 112,
+    flex: 1,
     maxWidth: 176,
     height: 68,
     minHeight: 68,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getBookDetailsPalette, getPreviewLighting } from '../src/utils/book-details-palette';
+import { getBookDetailsPalette, getPreviewLighting, sessionCardPalette } from '../src/utils/book-details-palette';
 
 const luminance = (hex: string) => hex.slice(1).match(/../g)!.reduce((sum, channel, index) => {
   const value = parseInt(channel, 16) / 255;
@@ -44,4 +44,16 @@ test('preview stays dark and uses a secondary color for neutral covers', () => {
     assert.ok(contrast(center, '#FAF5EE') >= 4.5);
   }
   assert.notDeepEqual(getPreviewLighting('#000000', '#FF5533'), getPreviewLighting('#000000'));
+});
+
+test('gradiente da sessão mantém contraste da capa até a segunda cor', () => {
+  assert.equal(sessionCardPalette('invalid'), undefined);
+  for (const base of ['#fffefe', '#080807', '#ff1188', '#666666', '#123abc']) {
+    for (const accent of ['#002244', '#ffff00', '#ff0000', undefined]) {
+      const card = sessionCardPalette(base, accent)!;
+      for (const bg of [card.background, card.surface, card.end]) {
+        for (const ink of [card.text, card.muted, card.accent]) assert.ok(contrast(bg, ink) >= 4.5);
+      }
+    }
+  }
 });

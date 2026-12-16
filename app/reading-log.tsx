@@ -1,3 +1,6 @@
+import { SessionPreview, useSessionSharing } from '@/src/components/community';
+import { ProgressUnitTabs } from '@/src/components/session-page-review';
+import { bookPercent, pagePercent, percentPage } from '@/src/utils/reading-progress';
 import { planFeedback } from '@/src/utils/reading-plan';
 import { useAppTheme } from '@/src/app-theme';
 import { TOUR } from '@/src/utils/onboarding';
@@ -63,9 +66,28 @@ export default function EditReadingSessionScreen() {
   const author = session?.bookAuthor ?? book?.author;
   const coverInk = getBookDetailsPalette(coverColor, false).text;
   const [name, setName] = useState(session?.name ?? '');
+  const [sharing, setSharing] = useSessionSharing(book, book?.id);
   const [description, setDescription] = useState(session?.description ?? '');
-  const [start, setStart] = useState(String(session?.startingPage ?? book?.currentPage ?? 0));
-  const [end, setEnd] = useState(String(session?.endingPage ?? book?.currentPage ?? 0));
+  const pageCount = session?.totalPages ?? book?.totalPages ?? 0;
+  const [percent, setPercent] = useState(!pageCount || (session ? session.endingPercent : book?.currentPercent) !== undefined);
+  const firstPage = session?.startingPage ?? book?.currentPage ?? 0;
+  const lastPage = session?.endingPage ?? firstPage;
+  const firstPercent = session ? session.startingPercent ?? pagePercent(firstPage, pageCount) : book ? bookPercent(book) : 0;
+  const lastPercent = session ? session.endingPercent ?? pagePercent(lastPage, pageCount) : firstPercent;
+  const [start, setStart] = useState(String(percent ? firstPercent : firstPage));
+  const [end, setEnd] = useState(String(percent ? lastPercent : lastPage));
+  const toPage = (value: number, initial: number, page: number) =>
+    value === initial ? page : percentPage(value, pageCount);
+  const changeUnit = (next: boolean) => {
+    const convert = (value: string, initial: number, page: number) => {
+      if (!value || Number(value) > (next ? pageCount : 100)) return '';
+      return String(next ? pagePercent(Number(value), pageCount) : toPage(Number(value), initial, page));
+    };
+    setStart(convert(start, firstPercent, firstPage));
+    setEnd(convert(end, lastPercent, lastPage));
+    setPercent(next);
+    setError('');
+  };
   const [date, setDate] = useState(
     displayReadingDate(
       (mode === 'completion' ? book?.completedOn : session?.readingDate) ?? localDateKey(new Date()),
@@ -103,7 +125,7 @@ export default function EditReadingSessionScreen() {
   const saving = useRef(false);
   const [id] = useState(() => `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const timerBlocked = mode !== 'completion' && !session && state.activeReadingTimer?.bookId === bookId;
-  const totalPages = book?.totalPages ?? session?.totalPages ?? 0;
+  const totalPages = percent ? 100 : pageCount;
   const setRelativeDate = (offset: number) => {
     const day = new Date();
     day.setDate(day.getDate() + offset);
@@ -128,20 +150,22 @@ export default function EditReadingSessionScreen() {
     if (!readingDate || readingDate > localDateKey(new Date()))
       return fail('date', 'Informe uma data válida, até hoje.');
     if (!start.trim() || !Number.isInteger(startingPage) || startingPage < 0 || startingPage > totalPages)
-      return fail('start', `Informe uma página entre 0 e ${totalPages}.`);
+      return fail('start', percent ? 'Informe uma porcentagem de 0 a 100.' : `Informe uma página entre 0 e ${totalPages}.`);
     if (!end.trim() || !Number.isInteger(endingPage) || endingPage < startingPage || endingPage > totalPages)
-      return fail('end', `Informe uma página entre ${startingPage} e ${totalPages}.`);
+      return fail('end', percent ? `Informe de ${startingPage}% a 100%.` : `Informe uma página entre ${startingPage} e ${totalPages}.`);
     if (manual && minutes.trim() && (!Number.isFinite(durationSeconds) || (durationSeconds ?? 0) <= 0))
       return fail('duration', 'Informe minutos positivos ou deixe o tempo em branco.');
     const duration = manual ? durationSeconds : session?.durationSeconds;
     if (endingPage === startingPage && !(duration && duration > 0))
-      return fail('end', 'Registre páginas lidas ou um tempo positivo.');
+      return fail('end', 'Registre o avanço ou um tempo positivo.');
     saving.current = true;
     const input = {
       name: name.trim() || 'Leitura',
       description,
-      startingPage,
-      endingPage,
+      startingPage: percent ? toPage(startingPage, firstPercent, firstPage) : startingPage,
+      endingPage: percent ? toPage(endingPage, lastPercent, lastPage) : endingPage,
+      startingPercent: percent ? startingPage : undefined,
+      endingPercent: percent ? endingPage : undefined,
       readingDate,
       ...(manual ? { durationSeconds } : {}),
     };
@@ -160,7 +184,7 @@ export default function EditReadingSessionScreen() {
     }
     const saved = useLibraryStore.getState().readingSessions.find(item => item.id === (session?.id ?? id));
     if (saved && session) void editSharedSession(saved);
-    else if (saved) postSession(saved);
+    else if (saved) postSession(saved, sharing);
     const after = useLibraryStore.getState();
     const plus = hasPlusAccess(useCollectionPurchases.getState().plus);
     const feedback = goalSessionFeedback(before.profile, before.readingSessions, after.readingSessions, readingDate, plus);
@@ -199,11 +223,11 @@ export default function EditReadingSessionScreen() {
   };
   const pageSelector = (initial: boolean) => {
     const value = initial ? start : end;
-    const label = initial ? 'Página inicial' : 'Página final';
+    const label = percent ? (initial ? 'Porcentagem inicial' : 'Porcentagem final') : initial ? 'Página inicial' : 'Página final';
     return (
       <View style={styles.pageColumn}>
         <Text style={[styles.controlLabel, { color: palette.muted }]}>
-          {initial ? 'Comecei na' : 'Parei na'}
+          {percent ? (initial ? 'Início (%)' : 'Fim (%)') : initial ? 'Comecei na' : 'Parei na'}
         </Text>
         <AppTextInput
           accessibilityLabel={label}
@@ -345,7 +369,7 @@ export default function EditReadingSessionScreen() {
                 <View style={[styles.bookmarkPill, { backgroundColor: palette.selection }]}>
                   <Ionicons name="bookmark-outline" size={13} color={palette.accent} accessible={false} />
                   <Text style={[styles.bookPage, { color: palette.accent }]}>
-                    Pág. {book.currentPage} de {totalPages}
+                    {percent ? `${bookPercent(book)}%` : `Pág. ${book.currentPage} de ${book.totalPages}`}
                   </Text>
                 </View>
               ) : null}
@@ -380,6 +404,7 @@ export default function EditReadingSessionScreen() {
                 <View style={styles.pageCardHead}>
                   <Text style={[styles.sectionTitle, { color: palette.text }]}>Até onde você leu?</Text>
                 </View>
+                {pageCount > 0 && <ProgressUnitTabs percent={percent} onChange={changeUnit} />}
                 <View style={[styles.pageSelectors, stackPages && styles.stackedSelectors]}>
                   {pageSelector(true)}
                   <View
@@ -394,9 +419,9 @@ export default function EditReadingSessionScreen() {
                 <View style={[styles.pageSummary, { borderTopColor: palette.border }]}>
                   <Ionicons name="book-outline" size={16} color={palette.accent} accessible={false} />
                   <Text style={[styles.pageSummaryText, { color: palette.text }]}>
-                    {pages} {pages === 1 ? 'página nesta leitura' : 'páginas nesta leitura'}
+                    {percent ? `${start || 0}% → ${end || 0}%` : `${pages} ${pages === 1 ? 'página nesta leitura' : 'páginas nesta leitura'}`}
                   </Text>
-                  <Text style={[styles.totalPages, { color: palette.muted }]}>de {totalPages}</Text>
+                  <Text style={[styles.totalPages, { color: palette.muted }]}>{percent ? 'de 100%' : `de ${totalPages}`}</Text>
                 </View>
               </PaperSurface>
             ) : null}
@@ -603,7 +628,10 @@ export default function EditReadingSessionScreen() {
                         <AppTextInput
                           accessibilityLabel="Nome da leitura"
                           value={name}
-                          onChangeText={setName}
+                          onChangeText={value => {
+                            setName(value);
+                            if (!value.trim() && sharing.name) setSharing({ ...sharing, name: false });
+                          }}
                           maxLength={80}
                           placeholder="Ex.: Antes de dormir"
                           keyboardAppearance={isNight ? 'dark' : 'light'}
@@ -657,6 +685,12 @@ export default function EditReadingSessionScreen() {
             Este livro não está mais disponível na biblioteca.
           </Text>
         )}
+        {!timerBlocked && book && !session && mode !== 'completion' && (
+          <SessionPreview book={book} name={name} description={description}
+            pages={percent ? Math.max(0, toPage(Number(end), lastPercent, lastPage) - toPage(Number(start), firstPercent, firstPage)) : pages}
+            seconds={duration > 0 ? Math.round(duration * 60) : undefined}
+            choice={sharing} onChange={setSharing} />
+        )}
       </FormScrollView>
       {!timerBlocked && (session || book) ? (
         <View
@@ -670,7 +704,7 @@ export default function EditReadingSessionScreen() {
         >
           <FieldError isNight={isNight} message={errorField === 'form' ? error : undefined} />
           <PrimaryButton
-            label={mode === 'completion' ? 'Salvar data' : session ? 'Salvar alterações' : 'Registrar leitura'}
+            label={mode === 'completion' ? 'Salvar data' : session ? 'Salvar alterações' : sharing.publish ? 'Salvar e publicar' : 'Registrar leitura'}
             isNight={isNight}
             onPress={save}
           />

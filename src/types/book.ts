@@ -36,6 +36,7 @@ export type ReadingTimer = {
   coverUrl?: string;
   coverColor: string;
   totalPages: number;
+  startingPercent?: number;
   startingPage: number;
   startedAt: string;
   phase: ReadingTimerPhase;
@@ -54,7 +55,9 @@ type ReadingSessionDetails = {
   totalPages: number;
   name: string;
   description?: string;
+  startingPercent?: number;
   startingPage: number;
+  endingPercent?: number;
   endingPage: number;
   pagesRead: number;
   readingDate: string;
@@ -167,6 +170,7 @@ export type Book = {
   coverColor: string;
   dominantCoverColor?: string;
   totalPages: number;
+  currentPercent?: number;
   currentPage: number;
   status: BookStatus;
   shelfId?: string;

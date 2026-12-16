@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { MenuView } from '@expo/ui/community/menu';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '@/src/app-theme';
 import { hasPlusAccess } from '@/src/config/features';
 import { useReadingDay } from '@/src/hooks/use-reading-day';
@@ -37,6 +37,7 @@ export function ReadingPlans({ book }: { book?: Book }) {
   const action = (label: string, onPress: () => void) => (
     <PrimaryButton label={label} onPress={onPress} tone="secondary" isNight={isNight} />
   );
+  const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderColor: isNight ? darkTheme.border : colors.lineSubtle, paddingTop: 10 };
   const invitation = (label: string, onPress: () => void) => (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => pressed && controls.buttonPressed}>
       <PaperSurface isNight={isNight} backgroundColor={surface} style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
@@ -62,8 +63,8 @@ export function ReadingPlans({ book }: { book?: Book }) {
     };
     const status = progress?.status;
     const readingToday = status === 'today' || status === 'reached';
-    return (
-      <PaperSurface key={item.id} isNight={isNight} backgroundColor={surface} radius={22} style={{ padding: 16, gap: 8 }}>
+    const content = (
+      <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {book ? <Text style={[heading, { flex: 1, fontSize: 19 }]}>Planejamento de leitura</Text> : (
             <Pressable accessibilityRole="button" onPress={open} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -116,13 +117,28 @@ export function ReadingPlans({ book }: { book?: Book }) {
           {status === 'expired' && action('Replanejar', manage)}
           {status === 'paused' && action('Retomar planejamento', manage)}
         </>}
+      </>
+    );
+    return book ? <View style={[divider, { gap: 8 }]}>{content}</View> : (
+      <PaperSurface key={item.id} isNight={isNight} backgroundColor={surface} radius={22} style={{ padding: 16, gap: 8 }}>
+        {content}
       </PaperSurface>
     );
   };
   if (book) {
     if (book.totalPages && book.currentPage >= book.totalPages) return null;
-    if (!plus) return invitation('Planejar leitura · Nookly+', openPlus);
-    return book.readingPlan ? row(book) : invitation('Planejar leitura', () => edit(book.id));
+    if (plus && book.readingPlan) return row(book);
+    return (
+      <Pressable accessibilityRole="button" onPress={plus ? () => edit(book.id) : openPlus}
+        style={({ pressed }) => [divider, { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11 }, pressed && controls.buttonPressed]}>
+        <Ionicons name="calendar-outline" color={accent} size={20} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: ink, fontWeight: '600', fontSize: 16 }}>Planejar leitura{plus ? '' : ' · Nookly+'}</Text>
+          <Text style={{ color: muted, fontSize: 13 }}>Prazo, páginas ou tempo</Text>
+        </View>
+        <Ionicons name="chevron-forward" color={muted} size={17} />
+      </Pressable>
+    );
   }
   const reading = books.filter(b => b.status === 'reading' && (!b.totalPages || b.currentPage < b.totalPages));
   const planned = reading.filter(b => b.readingPlan && !b.readingPlan.paused);

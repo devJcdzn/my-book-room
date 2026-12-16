@@ -224,10 +224,6 @@ export default function RoomScreen() {
   const runReadingAction = (action: 'read' | 'register', bookId: string) => {
     const store = useLibraryStore.getState();
     if (!store.deskBookIds.includes(bookId) && !store.selectActiveBook(bookId)) return;
-    if (store.books.find(book => book.id === bookId)?.totalPages === 0) {
-      router.push({ pathname: '/book-progress', params: { bookId, pagesFor: action } });
-      return;
-    }
     if (action === 'register') {
       trackEvent('reading_action_used', { action: 'register', surface: 'desk' });
       router.push({ pathname: '/reading-log', params: { bookId } });
@@ -341,7 +337,7 @@ export default function RoomScreen() {
                       <Text numberOfLines={2} style={[styles.resumeTitle, { color: dockTextColor }]}>{referenceBook.title}</Text>
                       <Text numberOfLines={1} style={[styles.resumeAuthor, { color: dockMuted }]}>{referenceBook.author}</Text>
                       <Text numberOfLines={1} style={[styles.page, { color: dockAccent }]}>
-                        {referenceBook.currentPage > 0
+                        {referenceBook.currentPercent !== undefined ? `${referenceBook.currentPercent}%` : referenceBook.currentPage > 0
                           ? `Pág. ${referenceBook.currentPage}${referenceBook.totalPages ? ` de ${referenceBook.totalPages}` : ''}`
                           : referenceBook.totalPages ? `${referenceBook.totalPages} páginas` : 'Primeira leitura'}
                       </Text>

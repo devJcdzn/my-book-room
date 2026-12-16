@@ -352,6 +352,8 @@ export type JournalShareTimelineItem =
       timestamp: string;
       title: string;
       pagesRead: number;
+      startingPercent?: number;
+      endingPercent?: number;
       startingPage: number;
       endingPage: number;
       durationSeconds?: number;
@@ -450,9 +452,7 @@ export function computeBookJournalSummary(
   const progressPercent =
     book.status === 'completed'
       ? 100
-      : totalPages > 0
-        ? Math.min(100, Math.max(0, Math.round((pagesRead / totalPages) * 100)))
-        : 0;
+      : book.currentPercent ?? (totalPages > 0 ? Math.min(100, Math.round(pagesRead / totalPages * 100)) : 0);
 
   const latestCompletionRating = [...completions]
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -509,6 +509,8 @@ export function buildAllJournalTimelineItems(
             timestamp: session.createdAt,
             title: session.name || 'Sessão de leitura',
             pagesRead: session.pagesRead,
+            startingPercent: session.startingPercent,
+            endingPercent: session.endingPercent,
             startingPage: session.startingPage,
             endingPage: session.endingPage,
             durationSeconds: session.durationSeconds,

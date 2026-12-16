@@ -1,8 +1,13 @@
+import { extractCoverPalette } from '@/src/services/cover-color';
+import { sessionCardPalette } from '@/src/utils/book-details-palette';
+import { useBookCoverUri } from './use-book-cover-uri';
+import { SegmentedTabs } from './segmented-tabs';
+import type { Book } from '@/src/types/book';
 import { useAppTheme } from '@/src/app-theme';
 import { profileIsDark, profilePalette, visibleTheme, type ProfileTheme } from '@/src/profile-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
 import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import { Image } from 'expo-image';
 import Animated, {
@@ -14,14 +19,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { hasPlusAccess } from '@/src/config/features';
 import { ProfileCard, profileBadges } from './profile-avatar';
-import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, Switch, StyleSheet, Text, View } from 'react-native';
 import { useLibraryStore } from '@/src/store/library-store';
-import { type Person, type Post, social, useCommunity, postRoom } from '@/src/services/community';
+import { type Person, type Post, social, useCommunity, postRoom, sharedBook } from '@/src/services/community';
 import { catalogCover } from '@/src/services/shared-room-hub';
 import { supabase } from '@/src/services/supabase';
 import { radii, typography } from '@/src/theme';
 import { formatReadingDuration } from '@/src/utils/reading-session';
-import { feedTimestamp, hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
+import { feedTimestamp, visitorArtwork, sharedSessionFields, type SessionSharing, hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
 import { ReadingEmptyState } from './reading-empty-state';
 import { CommunityAccess } from './community-access';
 import { showAlert, showMenu } from './app-dialog';
@@ -202,9 +207,12 @@ function SaveBookAction({ book }: { book: PublicBook }) {
   );
 }
 
-export function BookRow({ book, activity }: { book: PublicBook; activity?: string }) {
+type CardPalette = ReturnType<typeof useCommunityPalette>;
+
+export function BookRow({ book, activity, local = false, palette }: { palette?: CardPalette; book: PublicBook; activity?: ReactNode; local?: boolean }) {
   const { colors } = useAppTheme();
-  const p = useCommunityPalette();
+  const base = useCommunityPalette();
+  const p = palette ?? base;
   const compact = Boolean(activity);
   return (
     <View style={[styles.identity, compact && styles.feedIdentity]}>
@@ -212,8 +220,8 @@ export function BookRow({ book, activity }: { book: PublicBook; activity?: strin
         instant
         artwork={book.artwork}
         isbn={book.isbn}
-        quality="thumbnail"
-        coverUrl={catalogCover(book)}
+        quality={compact ? "shelf" : "thumbnail"}
+        coverUrl={local ? book.coverUrl : catalogCover(book)}
         color={book.coverColor || colors.sage}
         style={{ width: compact ? 52 : 64, height: compact ? 78 : 94, borderRadius: 5, justifyContent: 'center' }}
       >
@@ -234,9 +242,10 @@ export function BookRow({ book, activity }: { book: PublicBook; activity?: strin
       </BookCover>
       <View style={{ flex: 1, gap: 4 }}>
         {activity && <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>}
-        <Text style={{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 15 : 16 }}>{book.title}</Text>
-        {!!book.author && <Text style={{ color: p.muted, fontSize: compact ? 13 : 14 }}>{book.author}</Text>}
-        {book.status && (
+        <Text numberOfLines={compact ? 2 : undefined} accessibilityLabel={book.title}
+          style={{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 14 : 16 }}>{book.title}</Text>
+        {!!book.author && <Text numberOfLines={compact ? 1 : undefined} style={{ color: p.muted, fontSize: compact ? 13 : 14 }}>{book.author}</Text>}
+        {!local && book.status && (
           <Text style={{ color: p.muted }}>
             {book.status === 'reading'
               ? 'Lendo · ' + book.currentPage + ' de ' + book.totalPages + ' páginas'
@@ -250,6 +259,72 @@ export function BookRow({ book, activity }: { book: PublicBook; activity?: strin
     </View>
   );
 }
+function ReadingOpinion({ rating, review, favorite, local, palette }: {
+  palette?: CardPalette;
+  rating?: number; review?: string; favorite?: boolean; local?: boolean;
+}) {
+  const base = useCommunityPalette();
+  const p = palette ?? base;
+  const [long, setLong] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const text = review?.trim();
+  if (!rating && !text && !favorite) return null;
+  return (
+    <View style={[styles.opinion, { borderTopColor: p.border }]}>
+      {(!!rating || favorite) && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
+          {!!rating && <RatingStars rating={rating} size={15} color={p.accent} />}
+          {favorite && (
+            <View style={[styles.favorite, { backgroundColor: p.selection }]}>
+              <Ionicons name="heart" size={12} color={p.accent} />
+              <Text style={{ color: p.accent, fontWeight: '600', fontSize: 12 }}>Favoritado pelo autor</Text>
+            </View>
+          )}
+        </View>
+      )}
+      {!!text && (
+        <Text style={[styles.quote, { color: p.text }]}
+          numberOfLines={local || (long && !expanded) ? 3 : undefined}
+          onTextLayout={local || long ? undefined : event => {
+            if (event.nativeEvent.lines.length > 3) setLong(true);
+          }}>
+          “{text}”
+        </Text>
+      )}
+      {!local && long && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          style={({ pressed }) => [styles.action, pressed && { opacity: 0.65 }]}
+          onPress={() => setExpanded(value => !value)}>
+          <Text style={[styles.activity, { color: p.accent }]}>{expanded ? 'Mostrar menos' : 'Ler mais'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export function ActivityBookCard({ book, activity, local, rating, review, favorite, sessionName, sessionColor, sessionAccent }: {
+  book: PublicBook; sessionName?: string; sessionColor?: string; sessionAccent?: string; activity: ReactNode; local?: boolean; rating?: number; review?: string; favorite?: boolean;
+}) {
+  const p = useCommunityPalette();
+  const tint = sessionCardPalette(sessionColor, sessionAccent);
+  const palette = tint ? { ...p, text: tint.text, muted: tint.muted, accent: tint.accent,
+    selection: tint.surfaceStrong, border: tint.border } : p;
+  return (
+    <View style={{ gap: 10 }}>
+      {!!sessionName && <Text style={[styles.sessionName, { color: p.text }]}>{sessionName}</Text>}
+      <TactileCard compact radius={16} isNight={tint?.isDark}
+        style={[styles.bookCard, tint && {
+          experimental_backgroundImage: `linear-gradient(115deg, ${tint.background}, ${tint.surface} 48%, ${tint.end})`,
+        }]}
+        backgroundColor={tint?.surface} borderColor={tint?.border}>
+        {tint && <View pointerEvents="none" style={[styles.spine, { backgroundColor: tint.pigment }]} />}
+        <BookRow palette={palette} activity={activity} book={book} local={local} />
+        <ReadingOpinion palette={palette} key={review} rating={rating} review={review} favorite={favorite} local={local} />
+      </TactileCard>
+    </View>
+  );
+}
+
 export function failure() {
   showAlert('Não foi possível concluir', 'Verifique a conexão e tente de novo.');
 }
@@ -510,11 +585,77 @@ export function CommunityTools({ onRefresh }: { onRefresh: () => void }) {
   );
 }
 
-function sessionSummary(pages?: number, seconds?: number) {
+export function sessionSummary(pages?: number, seconds?: number) {
   const progress = pages != null && (pages > 0 || !seconds)
     ? `${pages} ${pages === 1 ? 'página' : 'páginas'}`
     : undefined;
-  return ['Sessão de leitura', progress, seconds ? formatReadingDuration(seconds) : undefined].filter(Boolean).join(' · ');
+  return (
+    <>
+      {!!seconds && (
+        <Text style={styles.sessionTime}>
+          <Ionicons name="time-outline" size={14} /> {formatReadingDuration(seconds)}{'  '}
+        </Text>
+      )}
+      {progress ?? (seconds ? 'de leitura' : 'Sessão de leitura')}
+    </>
+  );
+}
+
+export function useSessionSharing(book: Book | undefined, id?: string) {
+  const profile = useCommunity(state => state.profile);
+  const period = profile?.chosen && profile.visible ? profile.period : undefined;
+  const [draft, setDraft] = useState<SessionSharing & { id?: string }>({});
+  const choice = draft.id === id && draft.period === period ? draft : {};
+  const uri = useBookCoverUri(choice.publish ? book : undefined);
+  const [sample, setSample] = useState<{ uri: string; base?: string; accent?: string }>();
+  useEffect(() => {
+    if (!uri) return;
+    let active = true;
+    void extractCoverPalette(uri).then(colors => {
+      if (active) setSample({ uri, ...colors });
+    });
+    return () => { active = false; };
+  }, [uri]);
+  const current = sample?.uri === uri ? sample : undefined;
+  const color = current?.base ?? book?.dominantCoverColor ?? book?.coverColor;
+  return [{ ...choice, color, accent: current?.accent }, (next: SessionSharing) => setDraft({ ...next, period, id })] as const;
+}
+
+export function SessionPreview({ book, name, description, pages, seconds, choice, onChange }: {
+  book: Book; name: string; description: string; pages: number; seconds?: number;
+  choice: SessionSharing; onChange: (value: SessionSharing) => void;
+}) {
+  const profile = useCommunity(state => state.profile);
+  const p = useCommunityPalette();
+  if (!profile?.visible || !profile.chosen) return null;
+  const fields = sharedSessionFields({ name, description }, choice, profile.period);
+  return (
+    <View style={{ gap: 14, marginTop: 16 }}>
+      <View style={styles.row}>
+        <Text style={{ flex: 1, color: p.text, fontFamily: typography.editorial, fontSize: 20 }}>Publicar na comunidade</Text>
+        <Switch accessibilityLabel="Publicar na comunidade" value={!!fields} trackColor={{ true: p.accent }}
+          onValueChange={publish => onChange({ publish })} />
+      </View>
+      {fields && (
+        <>
+          <SegmentedTabs isNight={p.night} items={[{ id: 'default', label: 'Padrão' }, { id: 'cover', label: 'Cor da capa' }]}
+            selected={choice.cover ? 'cover' : 'default'} onSelect={id => onChange({ ...choice, cover: id === 'cover' })} />
+          {!!name.trim() && (
+            <Pressable accessibilityRole="switch" accessibilityState={{ checked: !!choice.name }}
+              accessibilityLabel="Incluir nome da sessão" onPress={() => onChange({ ...choice, name: !choice.name })}
+              style={({ pressed }) => [styles.includeName, { opacity: pressed ? 0.65 : 1 }]}>
+              <Ionicons name={choice.name ? 'bookmark' : 'bookmark-outline'} size={20} color={p.accent} />
+              <Text style={{ flex: 1, color: p.text, fontSize: 15 }}>Incluir nome da sessão</Text>
+              <Switch pointerEvents="none" accessible={false} value={!!choice.name} trackColor={{ true: p.accent }} />
+            </Pressable>
+          )}
+          <ActivityBookCard book={{ ...sharedBook(book), artwork: book.artwork }} activity={sessionSummary(pages, seconds)}
+            sessionName={fields.sessionName} review={fields.sessionNote} sessionColor={fields.sessionColor} sessionAccent={fields.sessionAccent} />
+          {!!fields.sessionNote && <Text style={{ color: p.muted, fontSize: 13 }}>Sua impressão será publicada com a sessão.</Text>}
+        </>
+      )}
+    </View>
+  );
 }
 
 export type FeedCache = { scope: string; posts: Post[]; more: boolean; news: boolean };
@@ -528,6 +669,7 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
 }) {
   const p = useCommunityPalette();
   const { profile, account, pending } = useCommunity();
+  const books = useLibraryStore(state => state.books);
   const posts = cache?.posts ?? [];
   const latestCache = useRef(cache);
   const update = useCallback((next: FeedCache) => {
@@ -668,28 +810,27 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
               index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.border, paddingTop: 16 },
             ]}
           >
-            <View style={[styles.row, { flexWrap: 'nowrap' }]}>
+            <View style={[styles.row, { flexWrap: 'nowrap', marginBottom: 8 }]}>
               <Identity compact person={person} detail={post.kind === 'welcome' && body.legacy ? undefined : feedTimestamp(post.created)} />
               <PostOptions own={own} post={post} refresh={refresh} />
             </View>
             {activity && body.book ? (
-              <TactileCard
-                compact
-                isNight={p.night}
-                backgroundColor={p.surface}
-                borderColor={p.border}
-                radius={16}
-                style={styles.bookCard}
-              >
-                <BookRow activity={activity} book={body.book} />
-              </TactileCard>
+              <ActivityBookCard activity={activity} rating={body.rating} favorite={body.favorite}
+                book={{ ...body.book, artwork: own
+                  ? books.find(book => book.id === body.book?.id)?.artwork
+                  : visitorArtwork(person.id, { cover: post.coverVersion }) }}
+                sessionColor={body.sessionColor} sessionAccent={body.sessionAccent}
+                sessionName={post.kind === 'completion' && body.sessionNote
+                  ? [body.sessionName, body.sessionNote].filter(Boolean).join('\n') : body.sessionName}
+                review={post.kind === 'session' ? body.sessionNote : body.review} />
             ) : activity ? (
-              <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>
+              <>
+                <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>
+                <ReadingOpinion rating={body.rating} review={body.review} />
+              </>
             ) : (
               <ProfileAttachment post={post} />
             )}
-            {!!body.rating && <RatingStars rating={body.rating} size={18} color={p.accent} />}
-            {!!body.review && <Text style={{ color: p.text, lineHeight: 22 }}>{body.review}</Text>}
             <View style={styles.row}>
               <Like
                 liked={post.liked}
@@ -737,6 +878,13 @@ const styles = StyleSheet.create({
     maxWidth: 96,
     height: 82,
   },
+  opinion: { marginTop: 9, paddingTop: 10, paddingBottom: 3, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  quote: { fontFamily: typography.editorial, fontSize: 14, lineHeight: 21, paddingHorizontal: 6, textAlign: 'center' },
+  includeName: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44, marginVertical: -6 },
+  sessionName: { fontFamily: typography.ui, fontSize: 15, lineHeight: 21, marginBottom: 2 },
+  favorite: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
+  sessionTime: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  spine: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   bookCard: { paddingHorizontal: 12, paddingVertical: 9 },
   feedIdentity: { minHeight: 44, paddingVertical: 2, gap: 10 },
   activity: { fontFamily: typography.ui, fontSize: 13, lineHeight: 18, fontWeight: '600' },

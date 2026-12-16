@@ -134,11 +134,7 @@ export default function BookJournal() {
   const handleOpenReadingLog = () => {
     if (!book) return;
     if (Platform.OS === 'ios') void Haptics.selectionAsync();
-    if (!book.totalPages) {
-      router.push({ pathname: '/book-progress', params: { bookId: book.id, pagesFor: 'register' } });
-    } else {
-      router.push({ pathname: '/reading-log', params: { bookId: book.id } });
-    }
+    router.push({ pathname: '/reading-log', params: { bookId: book.id } });
   };
 
   return (
@@ -273,7 +269,7 @@ export default function BookJournal() {
                 <View style={styles.heroProgressWrap}>
                   <View style={styles.heroProgressTextRow}>
                     <Text style={[styles.heroProgressLabel, { color: muted }]}>
-                      {summary.pagesRead} / {book.totalPages} págs
+                      {book.totalPages ? `${summary.pagesRead} / ${book.totalPages} págs` : 'Progresso'}
                     </Text>
                     <Text style={[styles.heroProgressPct, { color: accent }]}>
                       {summary.progressPercent}%
@@ -506,7 +502,7 @@ export default function BookJournal() {
                           </View>
 
                           <Text style={[styles.sessionMeta, { color: muted }]}>
-                            {entry.session.pagesRead === 1
+                            {entry.session.endingPercent !== undefined ? `${entry.session.startingPercent}% → ${entry.session.endingPercent}%` : entry.session.pagesRead === 1
                               ? '1 página lida'
                               : `${entry.session.pagesRead} páginas lidas`}
                             {entry.session.endingPage > entry.session.startingPage

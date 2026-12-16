@@ -578,11 +578,6 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       });
       return;
     }
-    if (!book.totalPages) {
-      closePreviewImmediately();
-      router.push({ pathname: '/book-progress', params: { bookId: book.id, pagesFor: 'read' } });
-      return;
-    }
     store.startReadingTimer(book.id);
     closePreviewImmediately();
     router.navigate('/(tabs)');

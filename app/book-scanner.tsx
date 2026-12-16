@@ -539,9 +539,18 @@ export default function BookScanner() {
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 28) }]} keyboardShouldPersistTaps="handled">
-            <Text style={[styles.leadText, { color: muted }]}>
-              Escanear é opcional. Use suas fotos, a capa do catálogo ou uma capa colorida.
-            </Text>
+            <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.infoCard}>
+              <Pressable accessibilityRole="button" disabled={busy}
+                onPress={() => { setMessage(''); setSheet('details'); }}
+                style={({ pressed }) => [styles.infoRow, busy && controls.buttonDisabled, pressed && controls.buttonPressed]}>
+                <Ionicons name="create-outline" size={21} color={accent} />
+                <View style={styles.infoText}>
+                  <Text style={[styles.actionLabel, { color: ink }]}>Editar dados do livro</Text>
+                  <Text style={[styles.actionSubtitle, { color: muted }]}>Título, autor, páginas e ISBN</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={muted} />
+              </Pressable>
+            </PaperSurface>
             {from === 'onboarding' && tourStep === TOUR.library && <TourHint night={night}
               title="Escaneie ou cadastre" text="Fotografe a capa para deixar o livro 3D igual ao seu, ou preencha os dados manualmente."
               action="Fotografar capa" onAction={busy ? undefined : () => startCamera('cover')}
@@ -549,7 +558,7 @@ export default function BookScanner() {
             <TactileCard isNight={night} backgroundColor={paper} borderColor={border} style={styles.stageCard}>
               <View style={styles.stageHeader}>
                 <Text style={[styles.stageTitle, { color: ink }]}>Faces do exemplar</Text>
-                <Text style={[styles.stageSubtitle, { color: muted }]}>Toque em uma face para fotografar</Text>
+                <Text style={[styles.stageSubtitle, { color: muted }]}>Fotos opcionais · Toque para editar</Text>
               </View>
               <View style={styles.bookSlots}>
                 {(['spine', 'cover', 'back', 'edge'] as const).map(face => {
@@ -639,26 +648,6 @@ export default function BookScanner() {
               </Pressable>
             </PaperSurface>
 
-            <PaperSurface isNight={night} backgroundColor={paper} borderColor={border} style={styles.infoCard}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Editar dados do livro" disabled={busy}
-                onPress={() => { setMessage(''); setSheet('details'); }}
-                style={({ pressed }) => [styles.infoRow, pressed && controls.buttonPressed]}>
-                <View style={[styles.infoCoverThumb, { backgroundColor: coverColor, borderColor: border }]}>
-                  {selectedCover
-                    ? <Image source={selectedCover} contentFit="cover" style={StyleSheet.absoluteFill} />
-                    : <Ionicons name="book-outline" size={18} color="white" />}
-                </View>
-                <View style={styles.infoText}>
-                  <Text numberOfLines={1} style={[styles.infoTitle, { color: ink }]}>{draft.title || 'Dados do livro'}</Text>
-                  <Text numberOfLines={1} style={[styles.infoSubtitle, { color: muted }]}>
-                    {draft.author || (draft.title ? 'Adicionar autor e páginas' : 'Título, autor, páginas e ISBN')}
-                  </Text>
-                </View>
-                <View style={[styles.rowIconBadge, { backgroundColor: tint }]}>
-                  <Ionicons name="create-outline" size={18} color={accent} />
-                </View>
-              </Pressable>
-            </PaperSurface>
           {!sheet && message ? <Text accessibilityRole="alert" style={[styles.alertMessage, { color: muted }]}>{message}</Text> : null}
           </ScrollView>
           {jacket && <BookJacketSheet image={jacket} night={night} onClose={() => setJacket(undefined)}

@@ -144,3 +144,21 @@ export function getPreviewLighting(base: string, accent?: string): PreviewLighti
     closeBg: hexToRgba(dockBase, 0.66),
   };
 }
+
+
+// Keep the cover's second pigment visible without sacrificing legibility.
+export function sessionCardPalette(base?: string, accent?: string) {
+  if (typeof base !== 'string' || !/^#[0-9a-f]{6}$/i.test(base)) return;
+  const palette = getBookDetailsPalette(base, false);
+  const pigment = typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent) ? accent : palette.accent;
+  const inks = [palette.text, palette.muted, palette.accent];
+  let end = palette.surfaceStrong;
+  for (let weight = 0.55; weight > 0; weight -= 0.05) {
+    const candidate = mix(palette.surfaceStrong, pigment, weight);
+    if (inks.every(ink => contrast(candidate, ink) >= 4.5)) {
+      end = candidate;
+      break;
+    }
+  }
+  return { ...palette, end, pigment };
+}

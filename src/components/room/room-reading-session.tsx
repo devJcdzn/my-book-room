@@ -120,7 +120,7 @@ export function RoomReadingSession({ timer, bottom, top, onLayout }: {
         <View style={styles.copy}>
           <Text numberOfLines={2} style={[styles.title, { color: ink }]}>{timer.bookTitle}</Text>
           <Text numberOfLines={1} style={[styles.page, { color: muted }]}>
-            {reviewing ? 'Em revisão' : !running ? 'Pausada' : 'Pág. ' + (book?.currentPage ?? timer.startingPage) + (max ? ' de ' + max : '')}
+            {reviewing ? 'Em revisão' : !running ? 'Pausada' : timer.startingPercent !== undefined ? `${timer.startingPercent}%` : 'Pág. ' + (book?.currentPage ?? timer.startingPage) + (max ? ' de ' + max : '')}
           </Text>
         </View>
         <SessionClock timer={timer} />
@@ -137,7 +137,7 @@ export function RoomReadingSession({ timer, bottom, top, onLayout }: {
     <LibrarySheet title="Detalhes da leitura" visible={sheet === 'details'} height={360}
       onClose={() => setSheet(undefined)} backgroundColor={paper} textColor={ink} mutedColor={muted}>
       <Text style={{ color: ink }}>{timer.bookTitle}</Text>
-      <Text style={{ color: muted, marginVertical: 8 }}>Página {book?.currentPage ?? timer.startingPage} de {max}</Text>
+      <Text style={{ color: muted, marginVertical: 8 }}>{timer.startingPercent !== undefined ? `${timer.startingPercent}%` : `Página ${book?.currentPage ?? timer.startingPage} de ${max}`}</Text>
       {book?.readingEntries?.slice(-5).reverse().map(entry => <Text key={entry.id} style={{ color: ink, marginBottom: 8 }}>{entry.text}</Text>)}
     </LibrarySheet>
     {book && <ReadingMemorySheet bookId={book.id} visible={sheet === 'memory'} isNight={isNight} onClose={() => setSheet(undefined)} />}

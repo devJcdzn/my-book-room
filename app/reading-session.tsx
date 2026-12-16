@@ -65,7 +65,7 @@ export default function ReadingSessionSummaryScreen() {
   const [cardTone, setCardTone] = useState<ShareCardTone>(() => (appThemeId !== 'default' ? 'app' : isNight ? 'dark' : 'light'));
   const effectiveTone: ShareCardTone = cardTone === 'app' && !hasCustomTheme ? (isNight ? 'dark' : 'light') : cardTone;
   const session = sessions.find((item) => item.id === sessionId);
-  const progressPercent = session?.totalPages ? Math.min(100, Math.round(session.endingPage / session.totalPages * 100)) : 0;
+  const progressPercent = session?.endingPercent ?? (session?.totalPages ? Math.min(100, Math.round(session.endingPage / session.totalPages * 100)) : 0);
   const sheetPalette = palette;
   const shareTheme = effectiveTone === 'app'
     ? appTheme(appThemeId, isNight)
@@ -134,20 +134,20 @@ export default function ReadingSessionSummaryScreen() {
           <TactileCard isNight={isNight} style={styles.statsCard}>
             <Metric label={readingTimeLabel(session)} value={formatReadingDuration(session.durationSeconds)} palette={palette} />
             <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />
-            <Metric label={session.pagesRead === 1 ? 'Página lida' : 'Páginas lidas'} value={String(session.pagesRead)} palette={palette} />
+            <Metric label={session.endingPercent !== undefined ? 'Progresso' : session.pagesRead === 1 ? 'Página lida' : 'Páginas lidas'} value={session.endingPercent !== undefined ? `${session.endingPercent}%` : String(session.pagesRead)} palette={palette} />
           </TactileCard>
 
           <PaperSurface isNight={isNight} style={styles.progressCard}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Progresso no livro</Text>
             <View style={styles.progressRow}>
               <View style={styles.progressPoint}>
-                <Text style={[styles.pageNumber, { color: palette.text }]}>{session.startingPage}</Text>
-                <Text style={[styles.pageLabel, { color: palette.muted }]}>página inicial</Text>
+                <Text style={[styles.pageNumber, { color: palette.text }]}>{session.startingPercent !== undefined ? `${session.startingPercent}%` : session.startingPage}</Text>
+                <Text style={[styles.pageLabel, { color: palette.muted }]}>{session.endingPercent !== undefined ? 'inicial' : 'página inicial'}</Text>
               </View>
               <Ionicons color={palette.accent} name="arrow-forward" size={19} />
               <View style={[styles.progressPoint, styles.progressEnd]}>
-                <Text style={[styles.pageNumber, { color: palette.text }]}>{session.endingPage}</Text>
-                <Text style={[styles.pageLabel, { color: palette.muted }]}>página final</Text>
+                <Text style={[styles.pageNumber, { color: palette.text }]}>{session.endingPercent !== undefined ? `${session.endingPercent}%` : session.endingPage}</Text>
+                <Text style={[styles.pageLabel, { color: palette.muted }]}>{session.endingPercent !== undefined ? 'final' : 'página final'}</Text>
               </View>
             </View>
             <View style={[styles.progressTrack, { backgroundColor: palette.border }]}>
@@ -363,13 +363,13 @@ function SessionShareCard({
   const isStory = mode === 'story';
   const description = session.description?.trim();
   const hasDescription = Boolean(description);
-  const baseProgress = session.totalPages > 0 ? Math.min(100, Math.round((session.startingPage / session.totalPages) * 100)) : 0;
+  const baseProgress = session.startingPercent ?? (session.totalPages > 0 ? Math.min(100, Math.round((session.startingPage / session.totalPages) * 100)) : 0);
   const formattedDate = new Date(readingSessionDate(session)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
   const durationText = session.durationSeconds === undefined ? '—' : formatReadingDuration(session.durationSeconds);
   const durationLabel = session.durationSeconds === undefined ? 'tempo livre' : 'de leitura';
-  const pagesText = session.pagesRead > 0 ? `+${session.pagesRead}` : '0';
-  const pagesLabel = session.pagesRead === 1 ? 'página lida' : 'páginas lidas';
-  const rangeLabel = session.pagesRead > 0
+  const pagesText = session.endingPercent !== undefined ? `${session.endingPercent}%` : session.pagesRead > 0 ? `+${session.pagesRead}` : '0';
+  const pagesLabel = session.endingPercent !== undefined ? 'do livro' : session.pagesRead === 1 ? 'página lida' : 'páginas lidas';
+  const rangeLabel = session.endingPercent !== undefined ? `${session.startingPercent}% → ${session.endingPercent}%` : session.pagesRead > 0
     ? `Pág. ${session.startingPage} → ${session.endingPage}`
     : session.totalPages > 0
       ? `Pág. ${session.endingPage} de ${session.totalPages}`

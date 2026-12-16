@@ -779,7 +779,7 @@ function CommunitySettings() {
         {
           icon: 'book-outline' as const,
           title: 'Atividades de leitura',
-          detail: 'Inícios, sessões, conclusões e resenhas aparecem automaticamente no feed da comunidade.',
+          detail: 'Inícios, conclusões e resenhas aparecem no feed. Você escolhe quais sessões publicar.',
         },
         {
           icon: 'home-outline' as const,

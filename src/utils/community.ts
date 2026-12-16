@@ -3,6 +3,23 @@ import type { ProfileAvatar } from '@/src/types/profile-avatar';
 import type { Book } from '@/src/types/book';
 import { resolveCommunityReviewKey } from './book-key';
 
+export type SessionSharing = { period?: string; publish?: boolean; name?: boolean; cover?: boolean; color?: string; accent?: string };
+
+export function sharedSessionFields(
+  session: { name: string; description?: string }, choice?: SessionSharing, period?: string,
+) {
+  if (!period || !choice?.publish || choice.period !== period) return undefined;
+  const name = session.name.trim().slice(0, 80);
+  const themed = choice.cover && choice.color && /^#[0-9a-f]{6}$/i.test(choice.color);
+  const note = session.description?.trim().slice(0, 500);
+  return {
+    ...(choice.name && name ? { sessionName: name } : {}),
+    ...(note ? { sessionNote: note } : {}),
+    ...(themed ? { sessionColor: choice.color } : {}),
+    ...(themed && choice.accent && /^#[0-9a-f]{6}$/i.test(choice.accent) ? { sessionAccent: choice.accent } : {}),
+  };
+}
+
 export type PublicBook = Pick<
   Book,
   'id' | 'author' | 'title' | 'totalPages' | 'coverColor' | 'coverUrl' | 'isbn' | 'openLibraryWorkKey'

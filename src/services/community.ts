@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { isLibraryStorageScope, useLibraryStore } from '@/src/store/library-store';
 import type { Book, ReadingSession } from '@/src/types/book';
 import { bookFaces } from '@/src/types/book-artwork';
-import { publishedVersion, type PublicBook } from '@/src/utils/community';
+import { publishedVersion, sharedSessionFields, type SessionSharing, type PublicBook } from '@/src/utils/community';
 import { resolveCommunityReviewKey } from '@/src/utils/book-key';
 import {
   buildPublicSharedRoomPayload,
@@ -40,7 +40,8 @@ export type Post = {
   created: string;
   kind: 'session' | 'completion' | 'start' | 'room' | 'welcome';
   profileTheme?: ProfileTheme;
-  body: { legacy?: boolean; book?: PublicBook; pages?: number; seconds?: number; rating?: number; review?: string };
+  coverVersion?: string;
+  body: { legacy?: boolean; book?: PublicBook; pages?: number; seconds?: number; sessionName?: string; sessionNote?: string; sessionColor?: string; sessionAccent?: string; favorite?: boolean; rating?: number; review?: string };
   likes: number;
   liked: boolean;
 };
@@ -68,7 +69,7 @@ export async function social<T = unknown>(
   return data as T;
 }
 
-function sharedBook(b: Book, progress = false): PublicBook {
+export function sharedBook(b: Book, progress = false): PublicBook {
   return {
     id: b.id,
     title: b.title,
@@ -241,7 +242,10 @@ async function enqueue(action: string, args: Args) {
     useCommunity.setState({ pending: true });
   }
 }
-export function postSession(session: ReadingSession) {
+export function postSession(session: ReadingSession, choice?: SessionSharing) {
+  const profile = useCommunity.getState().profile;
+  const fields = sharedSessionFields(session, choice, profile?.period);
+  if (!profile?.visible || !profile.chosen || !fields) return;
   const book = useLibraryStore.getState().books.find((b) => b.id === session.bookId);
   if (book)
     void enqueue('publish', {
@@ -249,6 +253,7 @@ export function postSession(session: ReadingSession) {
       kind: 'session',
       body: {
         sessionId: session.id,
+        ...fields,
         book: sharedBook(book),
         pages: session.pagesRead,
         seconds: session.durationSeconds,
@@ -272,7 +277,7 @@ export function postCompletion(book: Book, rating: number, notes: string | undef
       workKey: book.openLibraryWorkKey,
       isbn: book.catalogIsbn || book.isbn,
     }),
-    body: { book: sharedBook(book), rating, review: notes?.trim().slice(0, 2000) || null },
+    body: { book: sharedBook(book), favorite: !!book.isFavorite, rating, review: notes?.trim().slice(0, 2000) || null },
   });
 }
 export function postStart(book: Book) {

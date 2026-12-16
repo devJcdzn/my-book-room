@@ -1,3 +1,4 @@
+import { pagePercent, percentPage } from '../src/utils/reading-progress';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -249,3 +250,41 @@ test('Sugere o nome pelo horário local de início da leitura', async () => {
   }
   assert.equal(suggestedSessionName(''), 'Sessão de leitura');
 });
+
+test('porcentagem preserva limites e não conclui uma edição curta antes de 100%', () => {
+  assert.equal(percentPage(43, 397), 171);
+  assert.equal(percentPage(99, 14), 13);
+  assert.equal(percentPage(100, 14), 14);
+  assert.equal(percentPage(75, 0), 0);
+  assert.equal(pagePercent(1003, 1004), 99);
+});
+
+test('registro manual em porcentagem conta o dia sem inventar páginas e pode ser editado', () => {
+  const store = useLibraryStore.getState();
+  try {
+    useLibraryStore.setState({ books: [{ ...book, totalPages: 0, currentPage: 0 }], readingSessions: [], activeReadingTimer: undefined });
+    const input = { id: 'manual-percent', name: 'Kindle', startingPage: 0, endingPage: 0,
+      startingPercent: 20, endingPercent: 35, readingDate: '2025-01-05' };
+    assert.equal(store.addManualReading(book.id, { ...input, endingPercent: 19 }), undefined);
+    assert.equal(store.addManualReading(book.id, input)?.pagesRead, 0);
+    assert.ok(useLibraryStore.getState().readingDays.includes(input.readingDate));
+    store.updateReadingSession(input.id, { ...input, endingPercent: 43 });
+    assert.equal(useLibraryStore.getState().books[0].currentPercent, 43);
+    assert.equal(useLibraryStore.getState().readingSessions[0].endingPercent, 43);
+  } finally {
+    useLibraryStore.setState(store);
+  }
+});
+
+test('cronômetro converte porcentagens em páginas e retoma na mesma unidade', () => withHistory(() => {
+  const state = useLibraryStore.getState();
+  assert.ok(state.startReadingTimer(book.id));
+  state.finishReadingTimer();
+  const session = state.saveReadingSession({
+    name: 'Kindle', startingPercent: 35, endingPercent: 50, endingPage: percentPage(50, book.totalPages),
+  });
+  assert.equal(session?.pagesRead, 36);
+  assert.equal(useLibraryStore.getState().books[0].currentPage, 120);
+  assert.ok(state.startReadingTimer(book.id));
+  assert.equal(useLibraryStore.getState().activeReadingTimer?.startingPercent, 50);
+}));

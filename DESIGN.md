@@ -155,6 +155,12 @@ Shared radii are 10px for inputs, 16px for buttons and common cards, and 22px fo
 
 ## Components
 
+No resumo da sessão, o nome é um título editorial com ação Editar. Em foco, usa o campo padrão com fonte de interface. A impressão permanece aberta com filete de citação.
+
+- A ficha do livro reúne progresso, edição do total de páginas, coleção, planejamento e Diário em uma superfície com divisórias. Em Editar livro, o acesso aos dados vem antes das fotos.
+
+`ActivityBookCard` reúne capa, atividade, título e autor em Geral, Seguindo e Meu histórico. Quando há avaliação, um filete separa a leitura das estrelas centralizadas na cor do tema e da opinião entre aspas em Playfair. A prévia usa o mesmo card, com o tema Padrão ou Cor da capa com gradiente e lombada. O título ocupa até duas linhas e o autor uma. Favoritos recebem um selo plano com coração e texto junto às estrelas. O histórico usa a mesma moldura e o mesmo selo da Comunidade.
+
 Em Atividade, o sino e o menu ficam no cabeçalho. A primeira opção do menu é Buscar leitores. Em Geral e Seguindo, a atividade aparece em destaque dentro do anexo, acima do título. Curtir e Quero ler dividem a linha de ações. A capa mede 52 × 78 e os controles mantêm pelo menos 44 pontos de altura.
 
 O compartilhamento usa `ProfilePage` em modo de leitura, com a capa, o retrato, a frase, as métricas e a vitrine do tema ativo. A folha ocupa 98% da área disponível e a prévia inteira se ajusta ao espaço entre o cabeçalho e as ações, sem zoom manual. As folhas de foto e capa usam a própria imagem como botão de ampliação, a galeria como ação principal e a remoção como ação separada.
@@ -206,6 +212,18 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 
 
 ## Decisions log
+
+- 2026-12-16 · Cor da capa combina um gradiente de três tons e um filete de lombada. A prévia usa a arte local. Visitantes veem apenas a frente publicada na biblioteca atual. O marcador com interruptor inclui o nome da sessão.
+
+- 2026-12-16 · O título e a ação Editar abrem a mesma edição em linha. Próximo leva a Impressão da sessão. Durante a edição, o ícone de confirmação libera espaço para o nome e recolhe o teclado sem salvar a sessão.
+
+- 2026-12-16 · Registro manual e resumo da sessão compartilham o seletor Páginas / Porcentagem. Sem total conhecido, o campo já abre em porcentagem.
+
+- 2026-12-16 · A prévia de sessões públicas usa o card do feed. A publicação começa desligada. Ao ativar, a impressão acompanha a sessão e o nome é opcional. Padrão usa a paleta do app. Cor da capa prioriza escaneamento ou upload e envia a cor dominante e o tom secundário para o fundo do card.
+
+- 2026-12-16 · Os cards ficam 16 pontos abaixo da identidade do leitor. O relógio destaca a duração. O nome da sessão antecede o anexo. A impressão fica dentro dele.
+
+- 2026-12-16 · Opiniões públicas têm até três linhas na prévia e podem ser expandidas no feed. Em Meu histórico, o toque abre o registro completo. Datas retroativas preservam o dia escolhido e só mostram hora quando o registro ocorreu nesse dia.
 
 - 2026-12-16 · As publicações começam 24 pontos abaixo das abas. O horário local acompanha Hoje, Ontem ou a data. Foto e nome abrem o perfil. O convite para visitar o cantinho fica reservado aos compartilhamentos de cantinho.
 
