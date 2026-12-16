@@ -57,3 +57,11 @@ test('gradiente da sessão mantém contraste da capa até a segunda cor', () => 
     }
   }
 });
+
+test('tema da capa realça a cor amostrada sem colorir capas cinza', () => {
+  const purple = sessionCardPalette('#554577')!;
+  const channels = (hex: string) => hex.slice(1).match(/../g)!.map(value => parseInt(value, 16));
+  const [red, green, blue] = channels(purple.background);
+  assert.ok(blue > red && red > green && blue - green > 50);
+  assert.equal(new Set(channels(sessionCardPalette('#606060')!.background)).size, 1);
+});

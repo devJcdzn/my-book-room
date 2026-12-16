@@ -1,3 +1,4 @@
+import { CoverAtmosphereBackdrop, type useBookCardTheme } from '../session-themes';
 import { resolveCatalogCover } from '@/src/services/cover-quality';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
@@ -5,19 +6,14 @@ import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { RatingStars } from '@/src/components/book-rating';
-import { LibraryWallpaper } from '@/src/components/library-wallpaper';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
 import { StickerRow } from '@/src/components/sticker-picker';
 import { resolveBookTexture } from '@/src/services/book-textures';
 import {
   computeBookJournalSummary,
   formatJournalDurationCompact,
-  resolveJournalSharePalette,
   selectJournalShareTimeline,
-  type BookJournalAccentId,
-  type BookJournalPaperTexture,
   type BookJournalShareFormat,
-  type BookJournalShareTone,
   type BookJournalSortOrder,
 } from '@/src/services/share-book-journal';
 import { supabase } from '@/src/services/supabase';
@@ -47,13 +43,11 @@ function parseEntryDate(dayKey: string) {
 }
 
 type Props = {
+  theme: ReturnType<typeof useBookCardTheme>;
   book: Book;
   sessions: readonly ReadingSession[];
   readerName: string;
   format?: BookJournalShareFormat;
-  tone: BookJournalShareTone;
-  accentId: BookJournalAccentId;
-  paperTexture: BookJournalPaperTexture;
   sortOrder: BookJournalSortOrder;
   includeSessions: boolean;
   showStickers: boolean;
@@ -67,10 +61,7 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
     book,
     sessions,
     readerName,
-    format = 'story',
-    tone,
-    accentId,
-    paperTexture,
+    format = 'story', theme,
     sortOrder,
     includeSessions,
     showStickers,
@@ -81,10 +72,7 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
   ref,
 ) {
   const cardHeight = JOURNAL_SHARE_HEIGHT[format];
-  const palette = useMemo(
-    () => resolveJournalSharePalette(tone, accentId, book.dominantCoverColor ?? book.coverColor),
-    [tone, accentId, book.dominantCoverColor, book.coverColor],
-  );
+  const palette = { ...theme.palette, isDark: theme.night, surfaceMuted: theme.palette.surfaceAlt, rail: theme.palette.border };
   const scope = useLibraryStore.persist.getOptions().name?.split('user:')[1] ?? 'guest';
 
   const summary = useMemo(
@@ -168,17 +156,8 @@ export const BookJournalShareCard = forwardRef<View, Props>(function BookJournal
       ]}
     >
       <View style={[styles.card, { backgroundColor: palette.background }]}>
-        {/* Authentic bookish paper texture rendered via Skia when selected */}
-        {paperTexture !== 'solid' ? (
-          <LibraryWallpaper
-            effectId={paperTexture}
-            isDarkSurface={palette.isDark}
-            ambience={palette.isDark ? 'night' : 'day'}
-            lightsOn={false}
-            fairyLights={false}
-            compact
-            animated={false}
-          />
+        {theme.tint ? (
+          <CoverAtmosphereBackdrop coverUri={coverUri} tint={theme.tint} variant={isFeed ? 'card' : 'story'} />
         ) : null}
 
         {/* Book Hero — generous top breathing room, zero cramped eyebrows */}

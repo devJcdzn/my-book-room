@@ -10,6 +10,7 @@ import {
   notificationsModule,
   notificationPermission,
   notificationScope,
+  requestCommunityNotificationsOnce,
   reconcileNotifications,
   useNotifications,
 } from "./notifications";
@@ -25,6 +26,43 @@ export function NotificationLifecycle() {
   const pathname = usePathname();
   const root = useRootNavigationState();
   const remindAfter = useNotifications(state => state.remindAfter);
+  const communityPrompted = useNotifications(state => state.communityPrompted);
+  useEffect(() => {
+    if (
+      communityPrompted ||
+      invitation === "pending" ||
+      isLoading ||
+      !hydrated ||
+      !notificationHydrated ||
+      !root?.key ||
+      reward ||
+      paywall ||
+      !["completed", "skipped"].includes(status) ||
+      ["/onboarding", "/onboarding-reward", "/notifications", "/plus", "/auth/callback"].includes(pathname)
+    ) return;
+
+    let active = true;
+    const timer = setTimeout(() => {
+      if (active)
+        void requestCommunityNotificationsOnce(user?.id, ACCOUNT_SYNC_ENABLED).catch(() => {});
+    }, 1000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [
+    communityPrompted,
+    invitation,
+    user?.id,
+    isLoading,
+    hydrated,
+    notificationHydrated,
+    root?.key,
+    reward,
+    paywall,
+    status,
+    pathname,
+  ]);
   useEffect(() => {
     if (!remindAfter || !root?.key || isLoading || !hydrated || !notificationHydrated ||
         reward || paywall || status !== "completed" || pathname !== "/") return;

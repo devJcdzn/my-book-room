@@ -1,4 +1,4 @@
-import { appTheme, useAppTheme } from '@/src/app-theme';
+import { useAppTheme } from '@/src/app-theme';
 import { RatingStars } from '@/src/components/book-rating';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { NooklyWatermark } from '@/src/components/nookly-watermark';
@@ -6,8 +6,7 @@ import { PrimaryButton } from '@/src/components/primary-button';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { useAdaptiveCover, useBookCoverUri } from '@/src/components/use-book-cover-uri';
 import { useShareExport } from '@/src/hooks/use-share-export';
-import { themeNames } from '@/src/profile-theme';
-import { radii, typography } from '@/src/theme';
+import { typography } from '@/src/theme';
 import type { Book, BookCompletion } from '@/src/types/book';
 import { displayReadingDate } from '@/src/utils/reading-days';
 import type { getReadingControlsPalette } from '@/src/utils/reading-session';
@@ -17,7 +16,6 @@ import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -26,69 +24,56 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
-type ShareImageMode = 'story' | 'card';
-type ShareCardTone = 'app' | 'light' | 'dark';
+import { postBook, postCompletion, useCommunity } from '@/src/services/community';
+import { ActivityBookCard } from './community';
+import { CoverAtmosphereBackdrop, FORMAT_TABS, PublicationSwitch, SessionThemes, useBookCardTheme, type SessionCoverTint, type ShareImageMode } from './session-themes';
+import { useLibraryStore } from '@/src/store/library-store';
 
 const SHARE_CARD_WIDTH = 320;
 const SHARE_CARD_RADIUS = 28;
 const SHARE_CARD_HEIGHT: Record<ShareImageMode, number> = {
   story: 569,
-  card: 400,
+  card: 400, horizontal: 204,
 };
-
-const FORMAT_TABS: readonly {
-  id: ShareImageMode;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}[] = [
-  { id: 'story', label: 'Story', icon: 'phone-portrait-outline' },
-  { id: 'card', label: 'Card', icon: 'grid-outline' },
-];
 
 const cardText = { allowFontScaling: false } as const;
 
 export function CompletionShareSheet({
   book,
-  completion,
+  completion: saved,
+  communityOnly = false,
   isNight,
   onClose,
 }: {
   book: Book;
-  completion: Pick<BookCompletion, 'rating' | 'notes'> & { date?: string };
+  completion?: Partial<BookCompletion>;
+  communityOnly?: boolean;
   isNight: boolean;
   onClose: () => void;
 }) {
   const { id: appThemeId, isNight: appNight, reading: palette } = useAppTheme();
   const night = isNight ?? appNight;
-  const { width, height } = useWindowDimensions();
+  const completion = saved ?? {};
+  const profile = useCommunity(state => state.profile);
+  const [period, setPeriod] = useState(communityOnly ? profile?.period : undefined);
+  const [posting, setPosting] = useState(false);
+  const lock = useRef(false);
+  const canPublish = !!period && !!profile?.chosen && profile.visible && profile.period === period;
+  const publish = communityOnly || canPublish;
+  const action = saved ? 'Terminou de ler' : book.status === 'want-to-read' ? 'Quer ler' : 'Lendo';
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const card = useRef<View>(null);
 
   const sharing = useShareExport('Não foi possível compartilhar a imagem. Tente novamente.', onClose);
-  const { busy, error } = sharing;
+  const { error } = sharing;
+  const busy = sharing.busy || posting;
 
   const [mode, setMode] = useState<ShareImageMode>('story');
-  const hasCustomTheme = appThemeId !== 'default';
-  const [cardTone, setCardTone] = useState<ShareCardTone>(() => (hasCustomTheme ? 'app' : night ? 'dark' : 'light'));
-  const effectiveTone: ShareCardTone = cardTone === 'app' && !hasCustomTheme ? (night ? 'dark' : 'light') : cardTone;
-
-  const shareTheme = effectiveTone === 'app'
-    ? appTheme(appThemeId, night)
-    : appTheme('default', effectiveTone === 'dark');
-  const sharePalette = shareTheme.reading;
-  const shareCardIsSpecial = effectiveTone === 'app' && hasCustomTheme;
-
-  const toneOptions: readonly { id: ShareCardTone; label: string; swatch: string; ring: string }[] = hasCustomTheme
-    ? [
-        { id: 'app', label: themeNames[appThemeId], swatch: palette.background, ring: palette.accent },
-        { id: 'light', label: 'Papel', swatch: '#F6EFE5', ring: '#536149' },
-        { id: 'dark', label: 'Noite', swatch: '#191717', ring: '#E9AE7C' },
-      ]
-    : [
-        { id: 'light', label: 'Papel', swatch: '#F6EFE5', ring: '#536149' },
-        { id: 'dark', label: 'Noite', swatch: '#191717', ring: '#E9AE7C' },
-      ];
-
+  const theme = useBookCardTheme(book, completion.cardStyle);
+  const horizontal = publish || mode === 'horizontal';
+  const cardWidth = horizontal ? 400 : SHARE_CARD_WIDTH;
+  const [previewHeight, setPreviewHeight] = useState(0);
   const coverUri = useAdaptiveCover(useBookCoverUri(book, 'cover'), 'detail');
   const [coverState, setCoverState] = useState<{ uri: string; failed: boolean }>();
   const [timedOutUri, setTimedOutUri] = useState<string>();
@@ -104,65 +89,92 @@ export function CompletionShareSheet({
   }, []);
 
   const coverFailed = Boolean(coverUri && coverState?.uri === coverUri && coverState.failed);
-  const coverReady = !coverUri || coverState?.uri === coverUri || timedOutUri === coverUri;
+  const coverReady = horizontal || !coverUri || coverState?.uri === coverUri || timedOutUri === coverUri;
 
-  const sheetHeight = Math.min(Math.round(height * 0.88), 720);
-  const cardHeight = SHARE_CARD_HEIGHT[mode];
-  const chromeHeight = 314 + Math.max(0, insets.bottom - 20);
-  const availablePreviewHeight = Math.max(200, sheetHeight - chromeHeight);
-  const previewScale = Math.min(1, (width - 64) / SHARE_CARD_WIDTH, availablePreviewHeight / cardHeight);
-  const scaledWidth = Math.round(SHARE_CARD_WIDTH * previewScale);
+  const cardHeight = SHARE_CARD_HEIGHT[mode] + (horizontal && completion.notes?.trim() ? 84 : 0);
+  const previewScale = Math.min(1, (width - 48) / cardWidth, Math.max(0, previewHeight - 16) / cardHeight);
+  const scaledWidth = Math.round(cardWidth * previewScale);
   const scaledHeight = Math.round(cardHeight * previewScale);
 
+  const submit = async () => {
+    if (lock.current || !canPublish || !period) return;
+    lock.current = true;
+    setPosting(true);
+    sharing.setError('');
+    try {
+      if (saved) {
+        if (completion.rating == null) return;
+        await postCompletion(book, completion.rating, completion.notes, theme.style, completion.id);
+      } else {
+        await postBook(book, theme.style, period);
+      }
+      onClose();
+    } catch {
+      sharing.setError('Não foi possível publicar. Tente novamente.');
+    } finally {
+      lock.current = false;
+      setPosting(false);
+    }
+  };
+
   const share = async () => {
-    if (!card.current || !coverReady || busy) return;
+    if (communityOnly || !card.current || !coverReady || busy) return;
     await sharing.share(
-      () => captureRef(card, {
+      async () => {
+        const uri = await captureRef(card, {
         format: 'png',
         quality: 1,
         width: 1080,
-        height: mode === 'story' ? 1920 : 1350,
+        height: Math.round(1080 * cardHeight / cardWidth),
         result: 'tmpfile',
-      }),
-      { dialogTitle: 'Compartilhar conclusão' },
+        });
+        if (completion.id) useLibraryStore.getState().setCardStyle('completion', book.id, completion.id, theme.style);
+        return uri;
+      },
+      { dialogTitle: 'Compartilhar livro' },
     );
   };
 
+  const artwork = horizontal ? (
+    <ActivityBookCard exporting local book={book} activity={action} rating={completion.rating}
+      favorite={!!saved && book.isFavorite} review={completion.notes} {...theme.style} />
+  ) : (
+    <CompletionShareCard heading={saved ? 'Leitura concluída' : book.status === 'reading' ? 'Lendo' : 'Quero ler'} book={book} completion={completion} coverFailed={coverFailed} coverUri={coverUri}
+      isDark={theme.night} isSpecialTheme={theme.controls.selected === appThemeId} mode={mode}
+      onCoverSettled={onCoverSettled} palette={theme.palette} tint={theme.tint} />
+  );
+
   return (
     <>
-      <View
+      {!publish && <View
         ref={card}
         collapsable={false}
         pointerEvents="none"
-        style={[styles.exportCanvas, { width: SHARE_CARD_WIDTH, height: cardHeight }]}
+        style={[styles.exportCanvas, { width: cardWidth, height: cardHeight }]}
       >
-        <CompletionShareCard
-          book={book}
-          completion={completion}
-          coverFailed={coverFailed}
-          coverUri={coverUri}
-          isDark={shareTheme.isNight}
-          isSpecialTheme={shareCardIsSpecial}
-          mode={mode}
-          onCoverSettled={onCoverSettled}
-          palette={sharePalette}
-        />
-      </View>
+        {artwork}
+      </View>}
 
       <LibrarySheet
         onDismiss={() => void sharing.onDismiss()}
         visible={!sharing.hidden}
-        height={sheetHeight}
-        title="Compartilhar"
-        onClose={onClose}
+        fullHeight={!publish} hasForm={publish} height={!publish && horizontal ? cardHeight + 326 + insets.bottom : undefined}
+        title={communityOnly ? 'Compartilhar leitura' : 'Compartilhar'}
+        onClose={() => { if (!busy) onClose(); }}
         backgroundColor={palette.surface}
         borderColor={palette.border}
         textColor={palette.text}
         mutedColor={palette.muted}
         header={(
           <View style={styles.controlsHeader}>
-            <SegmentedTabs
-              items={FORMAT_TABS}
+            {!communityOnly && profile?.visible && profile.chosen && !!completion.rating && (
+              <PublicationSwitch value={publish} disabled={busy} onValueChange={on => {
+                sharing.setError('');
+                setPeriod(on ? profile.period : undefined);
+              }} />
+            )}
+            {!publish && <SegmentedTabs
+              stacked={width < 390} items={FORMAT_TABS}
               selected={mode}
               isNight={night}
               accentColor={palette.accent}
@@ -174,121 +186,85 @@ export function CompletionShareSheet({
                   setMode(next);
                 }
               }}
-            />
-            <View accessibilityRole="tablist" accessibilityLabel="Tema do card" style={styles.tonePillsRow}>
-              {toneOptions.map((option) => {
-                const selected = option.id === effectiveTone;
-                return (
-                  <Pressable
-                    key={option.id}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                    disabled={busy}
-                    onPress={() => {
-                      if (selected) return;
-                      if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                      setCardTone(option.id);
-                    }}
-                    style={({ pressed }) => [
-                      styles.tonePill,
-                      {
-                        backgroundColor: selected ? palette.selection : palette.surfaceAlt,
-                        borderColor: selected ? palette.accent : palette.border,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View style={[styles.toneSwatch, { backgroundColor: option.swatch, borderColor: option.ring }]} />
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.tonePillLabel,
-                        { color: selected ? palette.accent : palette.text },
-                        selected && styles.tonePillLabelActive,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            />}
+            <SessionThemes {...theme.controls} disabled={busy} />
           </View>
         )}
         footer={(
           <View style={styles.shareFooterWrap}>
+            {communityOnly && saved && completion.rating == null && (
+              <Text style={{ color: palette.muted }}>Avalie o livro para publicar a conclusão.</Text>
+            )}
             {error ? (
               <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.errorText, { color: palette.danger }]}>
                 {error}
               </Text>
             ) : null}
             <PrimaryButton
-              label={busy ? 'Preparando...' : !coverReady ? 'Carregando capa…' : 'Compartilhar imagem'}
+              label={posting ? 'Publicando…' : publish ? 'Publicar no feed' : busy ? 'Preparando...' : !coverReady ? 'Carregando capa…' : 'Compartilhar imagem'}
               loading={busy}
-              disabled={busy || !coverReady}
+              disabled={busy || !coverReady || (publish && (!canPublish || (!!saved && completion.rating == null)))}
               isNight={night}
               backgroundColor={palette.action}
               textColor={palette.actionText}
-              onPress={() => { void share(); }}
+              onPress={() => { if (publish) void submit(); else void share(); }}
             />
           </View>
         )}
       >
-        <View style={styles.previewArea}>
+        {publish ? (
+          <View style={{ paddingVertical: 6 }}>
+              <ActivityBookCard local book={book} activity={action} rating={completion.rating}
+                favorite={!!saved && book.isFavorite} review={completion.notes?.trim().slice(0, 2000)} {...theme.style} />
+          </View>
+        ) : <View style={styles.previewArea} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
           <View
             style={[
               styles.previewFrame,
               {
                 width: scaledWidth,
                 height: scaledHeight,
-                borderRadius: Math.round(SHARE_CARD_RADIUS * previewScale),
+                borderRadius: Math.round((horizontal ? 16 : SHARE_CARD_RADIUS) * previewScale),
               },
             ]}
           >
             <View
               style={{
-                width: SHARE_CARD_WIDTH,
+                width: cardWidth,
                 height: cardHeight,
                 transform: [{ scale: previewScale }],
                 transformOrigin: 'top left',
               }}
             >
-              <CompletionShareCard
-                book={book}
-                completion={completion}
-                coverFailed={coverFailed}
-                coverUri={coverUri}
-                isDark={shareTheme.isNight}
-                isSpecialTheme={shareCardIsSpecial}
-                mode={mode}
-                palette={sharePalette}
-              />
+              {artwork}
             </View>
           </View>
-        </View>
+        </View>}
       </LibrarySheet>
     </>
   );
 }
 
 function CompletionShareCard({
-  book,
+  heading, book,
   completion,
   coverUri,
   coverFailed,
   onCoverSettled,
   palette,
-  mode,
+  mode, tint,
   isDark = false,
   isSpecialTheme = false,
 }: {
   book: Book;
-  completion: Pick<BookCompletion, 'rating' | 'notes'> & { date?: string };
+  completion: Partial<BookCompletion>;
+  heading: string;
   coverUri?: string;
   coverFailed: boolean;
   onCoverSettled?: (uri: string, failed: boolean) => void;
   palette: ReturnType<typeof getReadingControlsPalette>;
-  mode: ShareImageMode;
+  mode: 'story' | 'card';
+  tint?: SessionCoverTint;
   isDark?: boolean;
   isSpecialTheme?: boolean;
 }) {
@@ -336,7 +312,7 @@ function CompletionShareCard({
     </View>
   );
 
-  const ratingBlock = completion.rating || book.isFavorite ? (
+  const ratingBlock = heading === 'Leitura concluída' && (completion.rating || book.isFavorite) ? (
     <View style={[styles.ratingBlock, isStory ? styles.ratingBlockStory : styles.ratingBlockCompact]}>
       {completion.rating ? (
         <RatingStars rating={completion.rating} color={starColor} size={isStory ? 22 : 17} />
@@ -367,6 +343,7 @@ function CompletionShareCard({
         { backgroundColor: palette.background, borderColor: palette.border, height: SHARE_CARD_HEIGHT[mode] },
       ]}
     >
+      {tint && <CoverAtmosphereBackdrop coverUri={coverUri} tint={tint} variant={mode} />}
       <View
         pointerEvents="none"
         style={[styles.cardInnerFrame, { borderColor: palette.border, opacity: isSpecialTheme ? 0.65 : 0.45 }]}
@@ -376,7 +353,7 @@ function CompletionShareCard({
         <>
           <View style={styles.storyHeader}>
             <Text {...cardText} style={[styles.storyHeaderTitle, { color: palette.accent }]}>
-              Leitura concluída
+              {heading}
             </Text>
             {metaCaption ? (
               <Text {...cardText} style={[styles.storyHeaderMeta, { color: palette.muted }]}>
@@ -419,7 +396,7 @@ function CompletionShareCard({
             {coverArtwork}
             <View style={styles.compactBookCopy}>
               <Text {...cardText} numberOfLines={1} style={[styles.compactKicker, { color: palette.accent }]}>
-                Leitura concluída
+                {heading}
               </Text>
               <Text {...cardText} numberOfLines={3} style={[styles.compactTitle, { color: palette.text }]}>
                 {book.title}
@@ -469,35 +446,8 @@ const styles = StyleSheet.create({
     paddingTop: 2,
     paddingBottom: 12,
   },
-  tonePillsRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  tonePill: {
-    flexGrow: 1,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  toneSwatch: {
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    borderWidth: 1.5,
-  },
-  tonePillLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  tonePillLabelActive: {
-    fontWeight: '700',
-  },
   previewArea: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,

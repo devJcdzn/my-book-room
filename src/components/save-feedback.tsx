@@ -7,10 +7,10 @@ import { create } from 'zustand';
 
 import { controls, radii } from '@/src/theme';
 
-const useSaveFeedback = create<{ current: { message: string; retry?: () => void; error?: boolean } | null }>(() => ({ current: null }));
+const useSaveFeedback = create<{ current: { message: string; undo?: () => void; retry?: () => void; error?: boolean } | null }>(() => ({ current: null }));
 
-export function showSaveFeedback(message: string) {
-  useSaveFeedback.setState({ current: { message } });
+export function showSaveFeedback(message: string, undo?: () => void) {
+  useSaveFeedback.setState({ current: { message, undo } });
 }
 
 export function showSaveFailure(message: string, retry?: () => void) {
@@ -28,7 +28,7 @@ export function SaveFeedback() {
     if (current.retry) return;
     const timeout = setTimeout(() => {
       if (useSaveFeedback.getState().current === current) useSaveFeedback.setState({ current: null });
-    }, 2800);
+    }, current.undo ? 6000 : 2800);
     return () => clearTimeout(timeout);
   }, [current]);
 
@@ -40,7 +40,7 @@ export function SaveFeedback() {
   };
 
   return (
-    <View pointerEvents={current.retry ? 'box-none' : 'none'} style={[styles.overlay, { top: insets.top + 8 }]}>
+    <View pointerEvents={current.retry || current.undo ? 'box-none' : 'none'} style={[styles.overlay, { top: insets.top + 8 }]}>
       <View style={[styles.badge, {
         backgroundColor: isNight ? darkTheme.surface : colors.paper,
         borderColor: isNight ? darkTheme.border : colors.line,
@@ -51,6 +51,13 @@ export function SaveFeedback() {
         <Text accessibilityLiveRegion="polite" style={[styles.label, { color: isNight ? darkTheme.text : colors.ink }]}>
           {current.message}
         </Text>
+        {current.undo && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Desfazer"
+            onPress={() => { dismiss(); current.undo?.(); }}
+            style={({ pressed }) => [styles.retry, pressed && controls.buttonPressed]}>
+            <Text style={{ fontWeight: '600', color: isNight ? darkTheme.selectionText : colors.sageDark }}>Desfazer</Text>
+          </Pressable>
+        )}
         {current.retry ? (
           <>
             <Pressable accessibilityRole="button" onPress={() => { dismiss(); current.retry?.(); }}

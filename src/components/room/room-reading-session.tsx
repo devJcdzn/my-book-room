@@ -69,7 +69,7 @@ export function RoomReadingSession({ timer, bottom, top, onLayout }: {
             style={({ pressed }) => [styles.control, { backgroundColor: primary ? gardenInk.play : palette.surfaceAlt },
               highlighted && tourTargetStyle(isNight), pressed && controls.buttonPressed]}>
             <Ionicons name={icon} size={20} color={color} />
-            {(primary || (reviewing && !compact)) && <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>}
+            {(primary || (reviewing && target === 'finish' && !compact)) && <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.label, { color }]}>{label}</Text>}
           </Pressable>
         </TourSpotlight>
       </View>
@@ -127,7 +127,7 @@ export function RoomReadingSession({ timer, bottom, top, onLayout }: {
       </Pressable>
       <View style={styles.actions}>
         {book && button('memory', 'Anotar', 'create-outline', () => setSheet('memory'))}
-        {!reviewing && button('toggle', running ? 'Pausar' : 'Retomar', running ? 'pause' : 'play', toggle)}
+        {button('toggle', running ? 'Pausar' : 'Retomar', running ? 'pause' : 'play', toggle)}
         {button('finish', reviewing ? 'Revisar' : 'Finalizar', reviewing ? 'checkmark' : 'stop', () => {
           if (!reviewing) store.finishReadingTimer();
           openTimer();

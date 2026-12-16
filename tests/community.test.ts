@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  visibilityRequest,
+  cardStyle,
   sharedSessionFields,
+  sessionProgress,
   commonBooks,
   feedTimestamp,
   reconcileFeed,
@@ -95,9 +98,36 @@ test('sessão privada por padrão e publicação vinculada ao período público'
 test('o tema de capa compartilha apenas uma cor válida', () => {
   const draft = { period: 'a', publish: true, color: '#0123ab' };
   const session = { name: 'Leitura' };
+  for (const tone of ['bound', 'paper', 'dark'] as const) {
+    assert.deepEqual(sharedSessionFields(session, { ...draft, tone }, 'a'), { sessionTone: tone });
+  }
   assert.deepEqual(sharedSessionFields(session, draft, 'a'), {});
-  assert.deepEqual(sharedSessionFields(session, { ...draft, cover: true }, 'a'), { sessionColor: draft.color });
-  assert.deepEqual(sharedSessionFields(session, { ...draft, cover: true, accent: '#aabbcc' }, 'a'),
+  assert.deepEqual(sharedSessionFields(session, { ...draft, tone: 'cover' }, 'a'), { sessionColor: draft.color });
+  assert.deepEqual(sharedSessionFields(session, { ...draft, tone: 'cover', accent: '#aabbcc' }, 'a'),
     { sessionColor: draft.color, sessionAccent: '#aabbcc' });
-  assert.deepEqual(sharedSessionFields(session, { ...draft, cover: true, color: 'file:///private' }, 'a'), {});
+  assert.deepEqual(sharedSessionFields(session, { ...draft, tone: 'cover', color: 'file:///private' }, 'a'), {});
+});
+
+test('sessão preserva a unidade escolhida, inclusive em 0%', () => {
+  assert.equal(sessionProgress(2), 2);
+  assert.equal(sessionProgress(2, 35), '35%');
+  assert.equal(sessionProgress(0, 0), '0%');
+});
+
+test('card styles retain only palette fields', () => {
+  const post = { sessionColor: '#803fca', sessionAccent: 'bad', sessionNote: 'private' };
+  assert.deepEqual(cardStyle(post), { sessionColor: '#803fca' });
+  assert.equal(cardStyle({ sessionColor: 'bad' }), undefined);
+  assert.deepEqual(cardStyle({ sessionTone: 'paper' }), { sessionTone: 'paper' });
+});
+
+test('privacy requires only the current profile and sends no local library data', () => {
+  const profile = { id: 'reader', period: 'current', chosen: false, visible: false, books: ['private'] };
+  for (const enabled of [false, true]) {
+    assert.deepEqual(visibilityRequest('reader', profile, enabled), {
+      account: 'reader', expected_period: 'current', enabled,
+    });
+  }
+  assert.throws(() => visibilityRequest('other', profile, true));
+  assert.throws(() => visibilityRequest('reader', undefined, false));
 });

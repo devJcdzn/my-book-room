@@ -1,3 +1,4 @@
+import { readingDestination } from '../src/utils/deep-links';
 import { pagePercent, percentPage } from '../src/utils/reading-progress';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -288,3 +289,86 @@ test('cronômetro converte porcentagens em páginas e retoma na mesma unidade', 
   assert.ok(state.startReadingTimer(book.id));
   assert.equal(useLibraryStore.getState().activeReadingTimer?.startingPercent, 50);
 }));
+
+test('atalhos recuperam o modo da sessão sem confundir pausa, revisão ou outro cronômetro', () => withHistory(() => {
+  const store = useLibraryStore.getState();
+  assert.ok(store.startReadingTimer(book.id));
+  const id = useLibraryStore.getState().activeReadingTimer!.id;
+  const restore = () => normalizePersistedState(createPersistedState(useLibraryStore.getState()));
+  assert.equal(readingDestination(restore(), id), '/');
+  useLibraryStore.setState({ focusSessionId: id });
+  assert.equal(readingDestination(restore(), id), '/reading-timer');
+  store.pauseReadingTimer();
+  assert.equal(readingDestination(restore()), '/reading-timer');
+  useLibraryStore.setState({ focusSessionId: undefined });
+  assert.equal(readingDestination(restore()), '/');
+  store.finishReadingTimer();
+  assert.equal(readingDestination(restore(), id), '/reading-timer');
+  assert.equal(readingDestination(restore(), 'old'), '/');
+  const elapsed = restore().activeReadingTimer?.elapsedMs;
+  store.resumeReadingTimer();
+  assert.equal(restore().activeReadingTimer?.phase, 'running');
+  assert.equal(restore().activeReadingTimer?.elapsedMs, elapsed);
+}));
+
+test('guardar o último livro mantém a mesa vazia após restaurar, sem mudar a biblioteca', () => {
+  const original = useLibraryStore.getState();
+  try {
+    const books = [{ ...book, shelfId: 'reading-default' }];
+    useLibraryStore.setState({ books, deskBookIds: [book.id], activeBookId: book.id, activeReadingTimer: undefined });
+    const undo = original.removeFromDesk(book.id);
+    assert.ok(undo);
+    const saved = useLibraryStore.getState();
+    assert.equal(saved.books, books);
+    assert.equal(saved.activeBookId, undefined);
+    assert.deepEqual(saved.deskBookIds, []);
+    const snapshot = createPersistedState(saved);
+    const restored = normalizePersistedState({ ...snapshot, activeBookId: book.id });
+    assert.deepEqual(restored.deskBookIds, []);
+    assert.equal(restored.activeBookId, undefined);
+    assert.equal(restored.books[0].currentPage, book.currentPage);
+    undo();
+    assert.deepEqual(useLibraryStore.getState().deskBookIds, [book.id]);
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});
+
+test('desfazer restaura a ordem e o destaque da mesa sem substituir escolhas posteriores', () => {
+  const original = useLibraryStore.getState();
+  try {
+    const books = [book, { ...book, id: 'b' }, { ...book, id: 'c' }];
+    const deskBookIds = books.map(item => item.id);
+    useLibraryStore.setState({ books, deskBookIds, activeBookId: 'b', activeReadingTimer: undefined });
+    const undo = original.removeFromDesk('b');
+    assert.ok(undo);
+    assert.equal(useLibraryStore.getState().activeBookId, book.id);
+    undo();
+    assert.deepEqual(useLibraryStore.getState().deskBookIds, deskBookIds);
+    assert.equal(useLibraryStore.getState().activeBookId, 'b');
+    const stale = original.removeFromDesk('b');
+    original.selectActiveBook('c');
+    stale?.();
+    assert.deepEqual(useLibraryStore.getState().deskBookIds, [book.id, 'c']);
+    assert.equal(useLibraryStore.getState().activeBookId, 'c');
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});
+
+test('sessões em andamento e pausadas protegem apenas o livro da sessão', () => {
+  const original = useLibraryStore.getState();
+  try {
+    useLibraryStore.setState({ books: [book, { ...book, id: 'b' }], deskBookIds: [book.id, 'b'],
+      activeBookId: book.id, activeReadingTimer: undefined });
+    assert.ok(original.startReadingTimer(book.id));
+    assert.equal(original.removeFromDesk(book.id), undefined);
+    assert.ok(original.removeFromDesk('b'));
+    original.pauseReadingTimer();
+    assert.equal(useLibraryStore.getState().activeReadingTimer?.phase, 'paused');
+    assert.equal(original.removeFromDesk(book.id), undefined);
+    assert.deepEqual(useLibraryStore.getState().deskBookIds, [book.id]);
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});

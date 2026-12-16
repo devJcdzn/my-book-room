@@ -1,20 +1,43 @@
+import type { ProfileTheme } from '@/src/profile-theme';
 import { bookFaces, normalizeBookArtwork, type BookFace } from '@/src/types/book-artwork';
 import type { ProfileAvatar } from '@/src/types/profile-avatar';
 import type { Book } from '@/src/types/book';
 import { resolveCommunityReviewKey } from './book-key';
 
-export type SessionSharing = { period?: string; publish?: boolean; name?: boolean; cover?: boolean; color?: string; accent?: string };
+// The community RPC preserves the same JSON field on publish, edit and withdrawal.
+export type SessionProgress = number | `${number}%`;
+
+export function sessionProgress(pages: number, endingPercent?: number): SessionProgress {
+  return endingPercent === undefined ? pages : `${endingPercent}%`;
+}
+
+export type SessionTone = ProfileTheme | 'paper' | 'dark' | 'cover';
+export type CardStyle = { sessionTone?: SessionTone; sessionColor?: string; sessionAccent?: string };
+
+export function cardStyle(value?: CardStyle): CardStyle | undefined {
+  if (!value) return;
+  const hex = (color?: string) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color);
+  if (hex(value.sessionColor)) return {
+    sessionColor: value.sessionColor,
+    ...(hex(value.sessionAccent) && { sessionAccent: value.sessionAccent }),
+  };
+  if (value.sessionTone && ['paper', 'dark', 'bound', 'night', 'notebook', 'gold', 'goldDark', 'default'].includes(value.sessionTone))
+    return { sessionTone: value.sessionTone };
+}
+
+export type SessionSharing = { period?: string; publish?: boolean; name?: boolean; tone?: SessionTone; color?: string; accent?: string };
 
 export function sharedSessionFields(
   session: { name: string; description?: string }, choice?: SessionSharing, period?: string,
 ) {
   if (!period || !choice?.publish || choice.period !== period) return undefined;
   const name = session.name.trim().slice(0, 80);
-  const themed = choice.cover && choice.color && /^#[0-9a-f]{6}$/i.test(choice.color);
+  const themed = choice.tone === 'cover' && choice.color && /^#[0-9a-f]{6}$/i.test(choice.color);
   const note = session.description?.trim().slice(0, 500);
   return {
     ...(choice.name && name ? { sessionName: name } : {}),
     ...(note ? { sessionNote: note } : {}),
+    ...(choice.tone && choice.tone !== 'default' && choice.tone !== 'cover' ? { sessionTone: choice.tone } : {}),
     ...(themed ? { sessionColor: choice.color } : {}),
     ...(themed && choice.accent && /^#[0-9a-f]{6}$/i.test(choice.accent) ? { sessionAccent: choice.accent } : {}),
   };
@@ -122,4 +145,9 @@ export function feedTimestamp(created: string, now = new Date()) {
     day: '2-digit', month: '2-digit', year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
   });
   return `${day} às ${time}`;
+}
+
+export function visibilityRequest(account: string | undefined, profile: { id: string; period: string } | undefined, enabled: boolean) {
+  if (!account || profile?.id !== account || !profile.period) throw Error('account');
+  return { account, expected_period: profile.period, enabled };
 }

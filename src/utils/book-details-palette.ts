@@ -149,7 +149,13 @@ export function getPreviewLighting(base: string, accent?: string): PreviewLighti
 // Keep the cover's second pigment visible without sacrificing legibility.
 export function sessionCardPalette(base?: string, accent?: string) {
   if (typeof base !== 'string' || !/^#[0-9a-f]{6}$/i.test(base)) return;
-  const palette = getBookDetailsPalette(base, false);
+  // Restore chroma lost when small details are averaged into the cover sample.
+  const channels = rgb(base);
+  const mean = (channels[0] + channels[1] + channels[2]) / 3;
+  const spread = Math.max(...channels) - Math.min(...channels);
+  const saturation = spread < 10 ? 1 : Math.min(2.4, 1 + 42 / spread);
+  const vivid = toHex(channels.map(value => mean + (value - mean) * saturation));
+  const palette = getBookDetailsPalette(vivid, false);
   const pigment = typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent) ? accent : palette.accent;
   const inks = [palette.text, palette.muted, palette.accent];
   let end = palette.surfaceStrong;

@@ -1,6 +1,6 @@
 import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Canvas, Circle, RadialGradient, vec } from '@shopify/react-native-skia';
+import { PaperSurface } from '@/src/components/paper-surface';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,7 +10,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookCover } from '@/src/components/book-cover';
 import { RatingStars } from '@/src/components/book-rating';
 import { ShareBookJournalModal } from '@/src/components/books/share-book-journal-modal';
-import { safeRgba } from '@/src/components/celebrations/event-dialog-chrome';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ReadingEmptyState } from '@/src/components/reading-empty-state';
@@ -20,11 +19,10 @@ import { StickerRow } from '@/src/components/sticker-picker';
 import { TactileActionButton, TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import {
   computeBookJournalSummary,
-  deriveCoverAccentHex,
   type BookJournalSortOrder,
 } from '@/src/services/share-book-journal';
 import { useLibraryStore } from '@/src/store/library-store';
-import { controls, getReadingNotePalette, radii, typography } from '@/src/theme';
+import { getReadingNotePalette, radii, typography } from '@/src/theme';
 import { TOUR } from '@/src/utils/onboarding';
 import { localDateKey } from '@/src/utils/reading-days';
 import { READING_NOTE_COLORS } from '@/src/utils/reading-note';
@@ -58,7 +56,6 @@ export default function BookJournal() {
   const [filter, setFilter] = useState<JournalFilter>('all');
   const [sortOrder, setSortOrder] = useState<BookJournalSortOrder>('recent');
   const [shareVisible, setShareVisible] = useState(false);
-  const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
 
   const bg = night ? darkTheme.bg : colors.cream;
   const surface = night ? darkTheme.surface : colors.paper;
@@ -110,12 +107,6 @@ export default function BookJournal() {
     () => (book ? computeBookJournalSummary(book, sessions) : undefined),
     [book, sessions],
   );
-
-  const coverWashColor = useMemo(() => {
-    if (!book) return undefined;
-    const hex = deriveCoverAccentHex(book.dominantCoverColor ?? book.coverColor, night);
-    return safeRgba(hex, night ? 0.18 : 0.14, 'rgba(130, 100, 80, 0.14)');
-  }, [book, night]);
 
   const tourStep = useTourStep();
   const [guidedVisit] = useState(tourStep === TOUR.diary);
@@ -189,150 +180,99 @@ export default function BookJournal() {
         showsVerticalScrollIndicator={false}
       >
         {book && summary ? (
-          <TactileCard
-            isNight={night}
-            radius={24}
-            backgroundColor={surface}
-            borderColor={border}
-            style={styles.heroCard}
-          >
-            <View
-              style={styles.heroInner}
-              onLayout={(e) => {
-                const w = Math.round(e.nativeEvent.layout.width);
-                const h = Math.round(e.nativeEvent.layout.height);
-                if (w > 0 && h > 0 && (w !== heroSize.width || h !== heroSize.height)) {
-                  setHeroSize({ width: w, height: h });
-                }
-              }}
-            >
-              {coverWashColor && heroSize.width > 0 && heroSize.height > 0 ? (
-                <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-                  <Circle cx={heroSize.width * 0.18} cy={46} r={Math.max(heroSize.width * 0.56, 180)}>
-                    <RadialGradient
-                      c={vec(heroSize.width * 0.18, 46)}
-                      r={Math.max(heroSize.width * 0.56, 180)}
-                      colors={[coverWashColor, 'rgba(0,0,0,0)']}
-                      positions={[0, 1]}
-                    />
-                  </Circle>
-                </Canvas>
-              ) : null}
+          <PaperSurface isNight={night} backgroundColor={surface} borderColor={border} style={styles.heroCard}>
+            <View style={styles.heroTopRow}>
+              <View style={styles.heroCoverFrame}>
+                <BookCover
+                  bookId={book.id}
+                  color={book.coverColor}
+                  coverUrl={book.coverUrl}
+                  artwork={book.artwork}
+                  style={styles.heroCover}
+                />
+              </View>
 
-              <View style={styles.heroTopRow}>
-                <View style={styles.heroCoverFrame}>
-                  <BookCover
-                    bookId={book.id}
-                    color={book.coverColor}
-                    coverUrl={book.coverUrl}
-                    artwork={book.artwork}
-                    style={styles.heroCover}
-                  />
-                </View>
+              <View style={styles.heroCopy}>
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={2}
+                  style={[styles.bookTitle, { color: text }]}
+                >
+                  {book.title}
+                </Text>
+                <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>
+                  {book.author}
+                </Text>
 
-                <View style={styles.heroCopy}>
-                  <Text
-                    accessibilityRole="header"
-                    numberOfLines={2}
-                    style={[styles.bookTitle, { color: text }]}
-                  >
-                    {book.title}
-                  </Text>
-                  <Text numberOfLines={1} style={[styles.bookAuthor, { color: muted }]}>
-                    {book.author}
-                  </Text>
-
-                  <View style={styles.heroMetaRow}>
-                    <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
-                      <Text style={[styles.statusBadgeText, { color: accent }]}>
-                        {summary.statusLabel}
+                <View style={styles.heroMetaRow}>
+                  <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
+                    <Text style={[styles.statusBadgeText, { color: accent }]}>
+                      {summary.statusLabel}
+                    </Text>
+                  </View>
+                  {summary.dateRangeLabel ? (
+                    <Text numberOfLines={1} style={[styles.dateRange, { color: muted }]}>
+                      {summary.dateRangeLabel}
+                    </Text>
+                  ) : null}
+                  {summary.rating ? (
+                    <View style={styles.inlineRating}>
+                      <Ionicons name="star" size={12} color={accent} accessible={false} />
+                      <Text style={[styles.inlineRatingText, { color: text }]}>
+                        {summary.rating.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
                       </Text>
                     </View>
-                    {summary.dateRangeLabel ? (
-                      <Text numberOfLines={1} style={[styles.dateRange, { color: muted }]}>
-                        {summary.dateRangeLabel}
-                      </Text>
-                    ) : null}
-                    {summary.rating ? (
-                      <View style={styles.inlineRating}>
-                        <Ionicons name="star" size={12} color={accent} accessible={false} />
-                        <Text style={[styles.inlineRatingText, { color: text }]}>
-                          {summary.rating.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
+                  ) : null}
                 </View>
               </View>
-
-              {book.totalPages > 0 ? (
-                <View style={styles.heroProgressWrap}>
-                  <View style={styles.heroProgressTextRow}>
-                    <Text style={[styles.heroProgressLabel, { color: muted }]}>
-                      {book.totalPages ? `${summary.pagesRead} / ${book.totalPages} págs` : 'Progresso'}
-                    </Text>
-                    <Text style={[styles.heroProgressPct, { color: accent }]}>
-                      {summary.progressPercent}%
-                    </Text>
-                  </View>
-                  <View style={[styles.progressTrack, { backgroundColor: surfaceStrong }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { backgroundColor: accent, width: `${summary.progressPercent}%` },
-                      ]}
-                    />
-                  </View>
-                </View>
-              ) : null}
-
-              <View style={[styles.metricsStrip, { borderTopColor: border }]}>
-                <View style={styles.metricCell}>
-                  <Text style={[styles.metricValue, { color: text }]}>{summary.totalSessions}</Text>
-                  <Text style={[styles.metricLabel, { color: muted }]}>
-                    {summary.totalSessions === 1 ? 'Sessão' : 'Sessões'}
-                  </Text>
-                </View>
-                <View style={[styles.metricDivider, { backgroundColor: border }]} />
-                <View style={styles.metricCell}>
-                  <Text numberOfLines={1} style={[styles.metricValue, { color: text }]}>
-                    {summary.totalDurationSeconds > 0
-                      ? formatReadingDuration(summary.totalDurationSeconds)
-                      : '—'}
-                  </Text>
-                  <Text style={[styles.metricLabel, { color: muted }]}>Tempo lido</Text>
-                </View>
-                <View style={[styles.metricDivider, { backgroundColor: border }]} />
-                <View style={styles.metricCell}>
-                  <Text style={[styles.metricValue, { color: text }]}>{summary.totalMemories}</Text>
-                  <Text style={[styles.metricLabel, { color: muted }]}>
-                    {summary.totalMemories === 1 ? 'Memória' : 'Memórias'}
-                  </Text>
-                </View>
-              </View>
-
-              {summary.totalEntries > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                    setShareVisible(true);
-                  }}
-                  style={({ pressed }) => [
-                    styles.heroShareRow,
-                    { borderTopColor: border },
-                    pressed && controls.buttonPressed,
-                  ]}
-                >
-                  <Ionicons name="share-outline" size={16} color={accent} accessible={false} />
-                  <Text style={[styles.heroShareText, { color: accent }]}>
-                    Compartilhar Story do diário
-                  </Text>
-                  <Ionicons name="chevron-forward" size={15} color={accent} accessible={false} />
-                </Pressable>
-              ) : null}
             </View>
-          </TactileCard>
+
+            {book.totalPages > 0 || book.currentPercent !== undefined ? (
+              <View style={styles.heroProgressWrap}>
+                <View style={styles.heroProgressTextRow}>
+                  <Text style={[styles.heroProgressLabel, { color: muted }]}>
+                    {book.totalPages ? `${summary.pagesRead} / ${book.totalPages} págs` : 'Progresso'}
+                  </Text>
+                  <Text style={[styles.heroProgressPct, { color: accent }]}>
+                    {summary.progressPercent}%
+                  </Text>
+                </View>
+                <View style={[styles.progressTrack, { backgroundColor: surfaceStrong }]}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { backgroundColor: accent, width: `${summary.progressPercent}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            <View style={[styles.metricsStrip, { borderTopColor: border }]}>
+              <View style={styles.metricCell}>
+                <Text style={[styles.metricValue, { color: text }]}>{summary.totalSessions}</Text>
+                <Text style={[styles.metricLabel, { color: muted }]}>
+                  {summary.totalSessions === 1 ? 'Sessão' : 'Sessões'}
+                </Text>
+              </View>
+              <View style={[styles.metricDivider, { backgroundColor: border }]} />
+              <View style={styles.metricCell}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.metricValue, { color: text }]}>
+                  {summary.totalDurationSeconds > 0
+                    ? formatReadingDuration(summary.totalDurationSeconds)
+                    : '—'}
+                </Text>
+                <Text style={[styles.metricLabel, { color: muted }]}>Tempo lido</Text>
+              </View>
+              <View style={[styles.metricDivider, { backgroundColor: border }]} />
+              <View style={styles.metricCell}>
+                <Text style={[styles.metricValue, { color: text }]}>{summary.totalMemories}</Text>
+                <Text style={[styles.metricLabel, { color: muted }]}>
+                  {summary.totalMemories === 1 ? 'Memória' : 'Memórias'}
+                </Text>
+              </View>
+            </View>
+          </PaperSurface>
         ) : null}
 
         {book && entries.length > 0 ? (
@@ -505,7 +445,7 @@ export default function BookJournal() {
                             {entry.session.endingPercent !== undefined ? `${entry.session.startingPercent}% → ${entry.session.endingPercent}%` : entry.session.pagesRead === 1
                               ? '1 página lida'
                               : `${entry.session.pagesRead} páginas lidas`}
-                            {entry.session.endingPage > entry.session.startingPage
+                            {entry.session.endingPercent === undefined && entry.session.startingPage > 0 && entry.session.endingPage > entry.session.startingPage
                               ? ` · p. ${entry.session.startingPage}–${entry.session.endingPage}`
                               : ''}
                             {' · '}
@@ -761,13 +701,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  heroCard: {
-    overflow: 'hidden',
-  },
-  heroInner: {
-    padding: 16,
-    gap: 14,
-  },
+  heroCard: { padding: 14, gap: 12 },
   heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -780,8 +714,8 @@ const styles = StyleSheet.create({
     boxShadow: '0px 6px 14px rgba(18, 12, 8, 0.22)',
   },
   heroCover: {
-    width: 64,
-    height: 96,
+    width: 56,
+    height: 84,
     borderRadius: 8,
   },
   heroCopy: {
@@ -791,8 +725,8 @@ const styles = StyleSheet.create({
   },
   bookTitle: {
     fontFamily: typography.editorial,
-    fontSize: 22,
-    lineHeight: 27,
+    fontSize: 20,
+    lineHeight: 25,
   },
   bookAuthor: {
     fontSize: 13.5,
@@ -802,8 +736,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
+    gap: 6,
   },
   statusBadge: {
     paddingHorizontal: 9,
@@ -879,18 +812,6 @@ const styles = StyleSheet.create({
   metricLabel: {
     fontSize: 11.5,
     fontWeight: '500',
-  },
-  heroShareRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 12,
-  },
-  heroShareText: {
-    fontSize: 13.5,
-    fontWeight: '600',
   },
   filterSection: {
     gap: 10,

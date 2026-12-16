@@ -664,7 +664,7 @@ export default function EditReadingSessionScreen() {
         )}
         {!timerBlocked && book && !session && mode !== 'completion' && (
           <SessionPreview book={book} name={name} description={description}
-            pages={percent ? Math.max(0, toPage(Number(end), lastPercent, lastPage) - toPage(Number(start), firstPercent, firstPage)) : pages}
+            endingPercent={percent ? Number(end) : undefined} pages={pages}
             seconds={duration > 0 ? Math.round(duration * 60) : undefined}
             choice={sharing} onChange={setSharing} />
         )}

@@ -1,10 +1,10 @@
 import { useNotifications } from '@/src/store/notification-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, type Href, usePathname, useRootNavigationState, useNavigationContainerRef } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
-import { canResumeDeepLink, deepLinkDestination, widgetContainerState } from '@/src/utils/deep-links';
+import { canResumeDeepLink, deepLinkDestination, readingDestination, widgetContainerState } from '@/src/utils/deep-links';
 
 const key = 'nookly:pending-deep-link';
 const pendingListeners = new Set<() => void>();
@@ -23,11 +23,12 @@ export async function receiveDeepLink(path: string, initial = true) {
   if (widget) url.searchParams.delete('source');
   await AsyncStorage.setItem(key, JSON.stringify({ path: widget ? url.pathname + url.search : destination, at: Date.now(), ...(widget ? { origin: 'widget' } : {}) }));
   for (const listener of pendingListeners) listener();
-  // Suppress React Navigation's automatic push for warm widget launches.
-  return widget && !initial ? '' : '/open-link';
+  // Suppress React Navigation's automatic push for warm widget and session launches.
+  return !initial && (widget || url.pathname === '/reading-timer') ? '' : '/open-link';
 }
 
 export function DeepLinkLifecycle() {
+  const initialLaunch = useRef(true);
   const notificationHydrated = useNotifications(state => state.hydrated);
   const invitation = useNotifications(state => state.invitation);
   const hydrated = useLibraryStore(state => state._hasHydrated);
@@ -51,7 +52,16 @@ export function DeepLinkLifecycle() {
       try {
         const raw = await AsyncStorage.getItem(key);
         if (!active || !canResumeDeepLink(useLibraryStore.getState(), pathname)) return;
-        if (!raw) { if (pathname === '/open-link') router.replace('/(tabs)'); return; }
+        const initial = initialLaunch.current;
+        initialLaunch.current = false;
+        if (!raw) {
+          const state = useLibraryStore.getState();
+          if (pathname === '/open-link') router.replace('/(tabs)');
+          else if (initial && pathname === '/' && state.activeReadingTimer && state.focusSessionId === state.activeReadingTimer.id) {
+            router.push('/reading-timer');
+          }
+          return;
+        }
         const pending = JSON.parse(raw) as { path?: string; at?: number; origin?: string };
         const destination = typeof pending.path === 'string' ? deepLinkDestination(pending.path) : undefined;
         if (await AsyncStorage.getItem(key) !== raw || !active) return;
@@ -59,7 +69,11 @@ export function DeepLinkLifecycle() {
         const valid = destination && typeof pending.at === 'number'
           && Date.now() - pending.at >= 0 && Date.now() - pending.at < 86400000;
         if (active) {
-          if (valid && pending.origin === 'widget') navigation.resetRoot(widgetContainerState(destination, navigation.getRootState()));
+          if (valid && destination.split('?')[0] === '/reading-timer') {
+            const id = new URL(destination, 'mybookroom://').searchParams.get('sessionId');
+            const target = readingDestination(useLibraryStore.getState(), id);
+            if (target !== pathname) router.dismissTo(target);
+          } else if (valid && pending.origin === 'widget') navigation.resetRoot(widgetContainerState(destination, navigation.getRootState()));
           else router.replace(valid ? destination as Href : '/(tabs)');
         }
       } catch {

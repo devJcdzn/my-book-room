@@ -1,4 +1,4 @@
-import { syncCommunity, useCommunity } from '@/src/services/community';
+import { setProfileVisibility, syncCommunity, useCommunity } from '@/src/services/community';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -209,7 +209,7 @@ export function useSharedRoomLinkController(active: boolean, onClose: () => void
               setErrorMessage(null);
               setStatusNotice(null);
               try {
-                await syncCommunity({ visible: false });
+                await setProfileVisibility(false, user.id);
                 setPublished(null);
                 setStatusNotice('Seu link foi retirado do ar.');
               } catch {

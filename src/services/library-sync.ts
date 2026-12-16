@@ -42,6 +42,17 @@ export const createCloudLibrarySnapshot = (
   };
 };
 
+// A save can reach the server before the device records its revision.
+// Compare the actual cloud fields, never just the local 32-bit hash.
+export function matchesLibraryBackup(local: PersistedLibraryState, remote: CloudLibrarySnapshot) {
+  // Postgres jsonb can reorder object keys. Array order still matters.
+  const serialize = (snapshot: CloudLibrarySnapshot) => JSON.stringify(snapshot, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value);
+  return serialize(createCloudLibrarySnapshot(local, false)) === serialize(remote);
+}
+
 export const normalizeCloudLibrarySnapshot = (
   value: unknown,
   localPhotoUri: string | null,

@@ -1,4 +1,9 @@
+import { PaperSurface } from '@/src/components/paper-surface';
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
+import { ActivityBookCard } from './community';
+import { PublicationSwitch, SessionThemes, useBookCardTheme } from './session-themes';
+import { useCommunity } from '@/src/services/community';
+import type { CardStyle } from '@/src/utils/community';
 import { DiscoveryTip } from '@/src/components/onboarding-tour';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -28,6 +33,7 @@ const titles = { date: 'Data da conclusão', genres: 'Gêneros', categories: 'No
 const heartSize = 36;
 
 export type ReviewValues = {
+  publication?: CardStyle;
   rating: number;
   notes: string;
   date: string;
@@ -84,9 +90,13 @@ export function BookReviewPage({
     transform: [{ translateX: `${(1 - reveal.value) * 100 / 12}%` as const }],
   }));
   const heartStyle = useAnimatedStyle(() => ({ opacity: reveal.value }));
-  const notes = useRef(review);
+  const [notes, setNotes] = useState(review);
+  const profile = useCommunity(state => state.profile);
+  const [publishPeriod, setPublishPeriod] = useState<string>();
+  const publish = !!profile?.visible && !!profile.chosen && !!publishPeriod && publishPeriod === profile.period;
+  const theme = useBookCardTheme(publish ? book : undefined);
   const save = () => {
-    if (rating && !saving && !disabled) onSave({ rating, notes: notes.current, date, categoryRatings, isFavorite });
+    if (rating && !saving && !disabled) onSave({ rating, notes, ...(publish && { publication: theme.style }), date, categoryRatings, isFavorite });
   };
   const [section, setSection] = useState<keyof typeof titles>();
   const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
@@ -125,7 +135,7 @@ export function BookReviewPage({
 
   const option = (key: keyof typeof titles, icon: React.ComponentProps<typeof Ionicons>['name'], summary: string) => (
     <Pressable accessibilityRole="button" onPress={() => { Keyboard.dismiss(); setSection(key); }}
-      style={({ pressed }) => [styles.option, { borderColor: palette.border }, pressed && controls.buttonPressed]}>
+      style={({ pressed }) => [styles.option, key !== 'date' && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border }, pressed && controls.buttonPressed]}>
       <Ionicons name={icon} size={19} color={palette.muted} accessible={false} />
       <Text style={[styles.fieldLabel, { color: palette.text }]}>{titles[key]}</Text>
       <Text numberOfLines={2} style={[styles.summary, { color: palette.muted }]}>{summary}</Text>
@@ -189,7 +199,7 @@ export function BookReviewPage({
             onFocus={() => setWriting(true)}
             onBlur={() => setWriting(false)}
             onContentSizeChange={({ nativeEvent }) => setReviewHeight(Math.max(84, Math.min(156, Math.ceil(nativeEvent.contentSize.height))))}
-            onChangeText={text => { notes.current = text; }}
+            onChangeText={setNotes}
             placeholder="Escreva sua resenha…"
             placeholderTextColor={palette.muted}
             style={[styles.reviewInput, { color: palette.text, height: writing ? 156 : reviewHeight }]}
@@ -198,16 +208,31 @@ export function BookReviewPage({
           />
         </View>
 
-        {option('date', 'calendar-outline', date === localDateKey(new Date()) ? 'Hoje'
-          : date ? new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR') : 'Selecionar')}
-        {onGenresChange && option('genres', 'pricetags-outline', genres.length > 2
-          ? `${genres.length} gêneros` : genres.map(id => GENRES[id]).join(', ') || 'Escolher')}
-        {option('categories', 'star-outline', ratedCount ? `${ratedCount} de ${bookRatingCategories.length}` : 'Avaliar')}
+        <PaperSurface style={{ paddingHorizontal: 14 }}>
+          {option('date', 'calendar-outline', date === localDateKey(new Date()) ? 'Hoje'
+            : date ? new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR') : 'Selecionar')}
+          {onGenresChange && option('genres', 'pricetags-outline', genres.length > 2
+            ? `${genres.length} gêneros` : genres.map(id => GENRES[id]).join(', ') || 'Escolher')}
+          {option('categories', 'star-outline', ratedCount ? `${ratedCount} de ${bookRatingCategories.length}` : 'Avaliar')}
+          {profile?.visible && profile.chosen && (
+            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border }}>
+              <PublicationSwitch value={publish} disabled={!!saving}
+                onValueChange={on => setPublishPeriod(on ? profile.period : undefined)} />
+            </View>
+          )}
+        </PaperSurface>
+        {publish && (
+          <View style={{ gap: 10, marginTop: 12 }}>
+            <SessionThemes {...theme.controls} disabled={saving} />
+            <ActivityBookCard book={book} local activity="Terminou de ler" rating={rating}
+              favorite={isFavorite} review={notes.trim().slice(0, 2000)} {...theme.style} />
+          </View>
+        )}
         <FieldError isNight={isNight} message={error} />
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
           {!keyboardOpen && (
             <PrimaryButton label={saveLabel} onPress={save} isNight={isNight}
-              backgroundColor={palette.accent} style={styles.save}
+              backgroundColor={palette.accent}
               disabled={!rating || disabled} loading={saving} />
           )}
         </View>
@@ -217,7 +242,7 @@ export function BookReviewPage({
         textColor={palette.text} mutedColor={palette.muted}
         footer={section && section !== 'date' ? (
           <PrimaryButton label="Pronto" onPress={closeSheet} isNight={isNight}
-            backgroundColor={palette.accent} style={styles.save} />
+            backgroundColor={palette.accent} />
         ) : null}>
         {section === 'date' && (
           <CompletionDatePicker date={date} isNight={isNight}
@@ -355,7 +380,6 @@ function RatingHeart({ selected, color }: { selected: boolean; color: string }) 
 const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, flexGrow: 1 },
   footer: { marginTop: 'auto', paddingTop: 20 },
-  save: { borderRadius: radii.full, minHeight: 52 },
   rating: { marginTop: 19, marginBottom: 20, maxWidth: 350, width: '100%', alignSelf: 'center', gap: 7 },
   stars: { flexDirection: 'row', maxWidth: 312, width: '96%', alignSelf: 'center' },
   favoriteButton: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
@@ -385,7 +409,7 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   note: { flexDirection: 'row', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 13 },
   quote: { fontFamily: typography.editorial, fontSize: 40, lineHeight: 44 },
   reviewInput: { flex: 1, padding: 0, fontFamily: typography.editorial, fontSize: 18, lineHeight: 27 },
-  option: { borderTopWidth: StyleSheet.hairlineWidth, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  option: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minHeight: 74, paddingVertical: 6 },
   categoryName: { flexGrow: 1, flexBasis: 112, paddingRight: 6 },
   categoryStars: { flexGrow: 1, flexBasis: 198 },

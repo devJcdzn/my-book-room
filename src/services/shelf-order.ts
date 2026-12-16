@@ -14,6 +14,16 @@ export const SHELF_MIN_SPINE_WIDTH = 26;
 export const SHELF_MAX_SPINE_WIDTH = 56;
 export const SHELF_ITEM_GAP = 6;
 
+// Signed points per frame. Keep the same speed at 60 and 120 Hz.
+export function shelfEdgeDelta(pointer: number, size: number, elapsedMs: number) {
+  'worklet';
+  if (size <= 0) return 0;
+  const edge = Math.min(80, size / 4);
+  const distance = Math.min(pointer, size - pointer);
+  const pressure = Math.min(1, Math.max(0, 1 - distance / edge));
+  return (pointer < edge ? -1 : 1) * pressure * pressure * 0.95 * Math.min(elapsedMs, 32);
+}
+
 export function estimateShelfBookWidth(book: Book, measuredSpineAspect?: number): number {
   const hasSpine = Boolean(book.artwork?.faces.spine);
   const showingSpine = hasSpine && book.shelfFace !== 'cover';

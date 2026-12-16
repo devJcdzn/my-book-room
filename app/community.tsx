@@ -96,7 +96,7 @@ export default function CommunityScreen() {
   } = useLocalSearchParams<{ view: string; target?: string; handle?: string; bookTitle?: string; tab?: string }>();
   const p = useCommunityPalette(),
     insets = useSafeAreaInsets();
-  const { profile, account } = useCommunity();
+  const account = useCommunity(state => state.account);
   const { username } = useAuth();
   const [noticeTab, setNoticeTab] = useState<'notifications' | 'wrappeds'>(
     initialTab === 'wrappeds' ? 'wrappeds' : 'notifications',
@@ -520,10 +520,9 @@ export default function CommunityScreen() {
         }}
       >
         {view === 'settings' ? (
-          <>
-            <CommunityAccess night={p.night} />
-            {profile?.chosen && <CommunitySettings />}
-          </>
+          <CommunityAccess night={p.night}>
+            <CommunitySettings />
+          </CommunityAccess>
         ) : view === 'notifications' && noticeTab === 'wrappeds' ? (
           <CommunityWrappedsSection />
         ) : view === 'notifications' && !account ? (
@@ -726,7 +725,7 @@ function emptyState(view: string, query: string) {
 
 function CommunitySettings() {
   const p = useCommunityPalette();
-  const { profile, account } = useCommunity();
+  const { profile, account, ready } = useCommunity();
   const [saving, setSaving] = useState(false);
   const mainName = useLibraryStore(state => state.libraryName);
   const [rowWidth, setRowWidth] = useState<number>();
@@ -779,7 +778,7 @@ function CommunitySettings() {
         {
           icon: 'book-outline' as const,
           title: 'Atividades de leitura',
-          detail: 'Inícios, conclusões e resenhas aparecem no feed. Você escolhe quais sessões publicar.',
+          detail: 'Você escolhe quais leituras, sessões e resenhas aparecem no feed.',
         },
         {
           icon: 'home-outline' as const,
@@ -867,7 +866,7 @@ function CommunitySettings() {
               <Text style={rowLabel}>Perfil público</Text>
               <Text style={rowSub}>
                 {profile.visible
-                  ? 'Suas leituras são publicadas automaticamente'
+                  ? 'Você escolhe quais leituras publicar'
                   : 'Suas leituras ficam visíveis apenas para você'}
               </Text>
             </View>
@@ -900,7 +899,12 @@ function CommunitySettings() {
         </View>
       </View>
 
-      {profile.visible && (
+      {profile.visible && !ready && (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={{ paddingVertical: 12 }}>
+          <Text style={{ color: p.accent }}>Ver sincronização da biblioteca em Conta</Text>
+        </Pressable>
+      )}
+      {profile.visible && ready && (
         <View style={card}>
           <View style={row} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
             <View style={iconBox}>

@@ -1,4 +1,4 @@
-import { appTheme, useAppTheme } from '@/src/app-theme';
+import { useAppTheme } from '@/src/app-theme';
 import { useShareExport } from '@/src/hooks/use-share-export';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { TourHint, useTourStep } from '@/src/components/onboarding-tour';
@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
@@ -21,30 +21,27 @@ import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
 import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileActionButton, TactileCard } from '@/src/components/tactile-card';
-import { themeNames } from '@/src/profile-theme';
+import { ActivityBookCard, sessionSummary } from '@/src/components/community';
+import {
+  CoverAtmosphereBackdrop,
+  SessionThemes,
+  useBookCardTheme, FORMAT_TABS, type ShareImageMode,
+  type SessionCoverTint,
+} from '@/src/components/session-themes';
 import { useLibraryStore } from '@/src/store/library-store';
-import type { ReadingSession } from '@/src/types/book';
+import type { Book, ReadingSession } from '@/src/types/book';
 import { controls, radii, typography } from '@/src/theme';
 import { readingTimeLabel, readingSessionDate, formatReadingDuration, getReadingControlsPalette } from '@/src/utils/reading-session';
 
-type ShareImageMode = 'story' | 'card';
-type ShareCardTone = 'app' | 'light' | 'dark';
+
 
 const SHARE_CARD_WIDTH = 320;
 const SHARE_CARD_RADIUS = 28;
 const SHARE_CARD_HEIGHT: Record<ShareImageMode, number> = {
   story: 569,
   card: 400,
+  horizontal: 212,
 };
-
-const FORMAT_TABS: readonly {
-  id: ShareImageMode;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}[] = [
-  { id: 'story', label: 'Story', icon: 'phone-portrait-outline' },
-  { id: 'card', label: 'Card', icon: 'grid-outline' },
-];
 
 export default function ReadingSessionSummaryScreen() {
   const { id: appThemeId, isNight, reading: palette } = useAppTheme();
@@ -52,7 +49,7 @@ export default function ReadingSessionSummaryScreen() {
   const { sessionId, returnTo, openShare } = useLocalSearchParams<{ sessionId?: string; returnTo?: string; openShare?: string }>();
   const fromJournal = returnTo === 'book-journal';
   const fromActivity = returnTo === 'activity' || returnTo === 'diary';
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sessions = useLibraryStore((state) => state.readingSessions);
   const shareImageRef = useRef<View>(null);
@@ -61,50 +58,44 @@ export default function ReadingSessionSummaryScreen() {
   const sharing = useShareExport('Não foi possível compartilhar a sessão. Tente novamente.', () => setShareOptionsOverride(false));
   const isExporting = sharing.busy;
   const [shareImageMode, setShareImageMode] = useState<ShareImageMode>('story');
-  const hasCustomTheme = appThemeId !== 'default';
-  const [cardTone, setCardTone] = useState<ShareCardTone>(() => (appThemeId !== 'default' ? 'app' : isNight ? 'dark' : 'light'));
-  const effectiveTone: ShareCardTone = cardTone === 'app' && !hasCustomTheme ? (isNight ? 'dark' : 'light') : cardTone;
-  const session = sessions.find((item) => item.id === sessionId);
+  const [includeName, setIncludeName] = useState(true);
+  const session = sessions.find(item => item.id === sessionId);
   const progressPercent = session?.endingPercent ?? (session?.totalPages ? Math.min(100, Math.round(session.endingPage / session.totalPages * 100)) : 0);
+  const book = useLibraryStore(state => state.books.find(item => item.id === session?.bookId));
+  const theme = useBookCardTheme(isShareOptionsVisible ? book ?? session : undefined, session?.cardStyle);
   const sheetPalette = palette;
-  const shareTheme = effectiveTone === 'app'
-    ? appTheme(appThemeId, isNight)
-    : appTheme('default', effectiveTone === 'dark');
-  const sharePalette = shareTheme.reading;
-  const shareCardIsSpecial = effectiveTone === 'app' && hasCustomTheme;
-
-  const toneOptions: readonly { id: ShareCardTone; label: string; swatch: string; ring: string }[] = hasCustomTheme
-    ? [
-        { id: 'app', label: themeNames[appThemeId], swatch: palette.background, ring: palette.accent },
-        { id: 'light', label: 'Papel', swatch: '#F6EFE5', ring: '#536149' },
-        { id: 'dark', label: 'Noite', swatch: '#191717', ring: '#E9AE7C' },
-      ]
-    : [
-        { id: 'light', label: 'Papel', swatch: '#F6EFE5', ring: '#536149' },
-        { id: 'dark', label: 'Noite', swatch: '#191717', ring: '#E9AE7C' },
-      ];
-
-  const sheetHeight = Math.min(Math.round(height * 0.88), 720);
-  const cardHeight = SHARE_CARD_HEIGHT[shareImageMode];
-  const chromeHeight = 314 + Math.max(0, insets.bottom - 20);
-  const availablePreviewHeight = Math.max(200, sheetHeight - chromeHeight);
-  const previewScale = Math.min(1, (width - 64) / SHARE_CARD_WIDTH, availablePreviewHeight / cardHeight);
-  const scaledWidth = Math.round(SHARE_CARD_WIDTH * previewScale);
+  const horizontal = shareImageMode === 'horizontal';
+  const cardWidth = horizontal ? 400 : SHARE_CARD_WIDTH;
+  const cardHeight = SHARE_CARD_HEIGHT[shareImageMode]
+    + (horizontal && session?.description?.trim() ? 84 : 0)
+    - (horizontal && !includeName ? 28 : 0);
+  const [previewHeight, setPreviewHeight] = useState(0);
+  const previewScale = Math.min(1, (width - 48) / cardWidth, Math.max(0, previewHeight - 16) / cardHeight);
+  const scaledWidth = Math.round(cardWidth * previewScale);
   const scaledHeight = Math.round(cardHeight * previewScale);
 
   const shareSessionImage = async () => {
     if (!session || isExporting || !shareImageRef.current) return;
-    await sharing.share(
-      () => captureRef(shareImageRef, {
-        format: 'png',
-        quality: 1,
-        width: 1080,
-        height: shareImageMode === 'story' ? 1920 : 1350,
-        result: 'tmpfile',
-      }),
-      { dialogTitle: 'Compartilhar sessão' },
-    );
+    await sharing.share(async () => {
+      const uri = await captureRef(shareImageRef, {
+        format: 'png', quality: 1, width: 1080, height: Math.round(1080 * cardHeight / cardWidth), result: 'tmpfile',
+      });
+      useLibraryStore.getState().setCardStyle('session', session.bookId, session.id, theme.style);
+      return uri;
+    }, { dialogTitle: 'Compartilhar sessão' });
   };
+
+  const artwork = session && (horizontal ? (
+    <ActivityBookCard exporting local sessionName={includeName ? session.name : undefined} {...theme.style}
+      book={book ?? { id: session.bookId, title: session.bookTitle, author: session.bookAuthor,
+        totalPages: session.totalPages, coverColor: session.coverColor, coverUrl: session.coverUrl }}
+      activity={sessionSummary(session.pagesRead, session.durationSeconds, session.endingPercent)}
+      review={session.description} />
+  ) : (
+    <SessionShareCard session={session} palette={theme.palette} progressPercent={progressPercent}
+      mode={shareImageMode} includeName={includeName} isSpecialTheme={theme.controls.selected === appThemeId}
+      coverUri={theme.controls.coverUri} tint={theme.tint} bookArtwork={book?.artwork} />
+  ));
 
   const tourStep = useTourStep();
   return (
@@ -210,15 +201,9 @@ export default function ReadingSessionSummaryScreen() {
           ref={shareImageRef}
           collapsable={false}
           pointerEvents="none"
-          style={[styles.exportCanvas, { width: SHARE_CARD_WIDTH, height: cardHeight }]}
+          style={[styles.exportCanvas, { width: cardWidth, height: cardHeight }]}
         >
-          <SessionShareCard
-            session={session}
-            palette={sharePalette}
-            progressPercent={progressPercent}
-            mode={shareImageMode}
-            isSpecialTheme={shareCardIsSpecial}
-          />
+          {artwork}
         </View>
       ) : null}
 
@@ -226,7 +211,7 @@ export default function ReadingSessionSummaryScreen() {
       <LibrarySheet
         backgroundColor={sheetPalette.surface}
         borderColor={sheetPalette.border}
-        height={sheetHeight}
+        fullHeight height={horizontal ? cardHeight + 318 + insets.bottom : undefined}
         mutedColor={sheetPalette.muted}
         onClose={() => setShareOptionsOverride(false)}
         textColor={sheetPalette.text}
@@ -236,7 +221,7 @@ export default function ReadingSessionSummaryScreen() {
         header={(
           <View style={styles.controlsHeader}>
             <SegmentedTabs
-              items={FORMAT_TABS}
+              stacked={width < 390} items={FORMAT_TABS}
               selected={shareImageMode}
               isNight={isNight}
               accentColor={sheetPalette.accent}
@@ -249,43 +234,11 @@ export default function ReadingSessionSummaryScreen() {
                 }
               }}
             />
-            <View accessibilityRole="tablist" accessibilityLabel="Tema do card" style={styles.tonePillsRow}>
-              {toneOptions.map((option) => {
-                const selected = option.id === effectiveTone;
-                return (
-                  <Pressable
-                    key={option.id}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                    disabled={isExporting}
-                    onPress={() => {
-                      if (selected) return;
-                      if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                      setCardTone(option.id);
-                    }}
-                    style={({ pressed }) => [
-                      styles.tonePill,
-                      {
-                        backgroundColor: selected ? sheetPalette.selection : sheetPalette.surfaceAlt,
-                        borderColor: selected ? sheetPalette.accent : sheetPalette.border,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View style={[styles.toneSwatch, { backgroundColor: option.swatch, borderColor: option.ring }]} />
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.tonePillLabel,
-                        { color: selected ? sheetPalette.accent : sheetPalette.text },
-                        selected && styles.tonePillLabelActive,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <SessionThemes {...theme.controls} disabled={isExporting} />
+            <View style={styles.nameOption}>
+              <Text style={{ flex: 1, fontSize: 15, color: sheetPalette.text }}>Incluir nome da sessão</Text>
+              <Switch accessibilityLabel="Incluir nome da sessão" value={includeName} onValueChange={setIncludeName}
+                disabled={isExporting} trackColor={{ true: sheetPalette.accent }} />
             </View>
           </View>
         )}
@@ -309,34 +262,26 @@ export default function ReadingSessionSummaryScreen() {
         )}
       >
         <AppDialog enabled={pathname === '/reading-session' && isShareOptionsVisible && !sharing.hidden} />
-        <View style={styles.previewArea}>
+        <View style={styles.previewArea} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
           <View
             style={[
               styles.previewFrame,
               {
                 width: scaledWidth,
                 height: scaledHeight,
-                borderRadius: Math.round(SHARE_CARD_RADIUS * previewScale),
+                borderRadius: Math.round((horizontal ? 16 : SHARE_CARD_RADIUS) * previewScale),
               },
             ]}
           >
             <View
               style={{
-                width: SHARE_CARD_WIDTH,
+                width: cardWidth,
                 height: cardHeight,
                 transform: [{ scale: previewScale }],
                 transformOrigin: 'top left',
               }}
             >
-              {session ? (
-                <SessionShareCard
-                  session={session}
-                  palette={sharePalette}
-                  progressPercent={progressPercent}
-                  mode={shareImageMode}
-                  isSpecialTheme={shareCardIsSpecial}
-                />
-              ) : null}
+              {artwork}
             </View>
           </View>
         </View>
@@ -352,13 +297,21 @@ function SessionShareCard({
   palette,
   progressPercent,
   mode,
+  includeName,
   isSpecialTheme = false,
+  coverUri,
+  tint,
+  bookArtwork,
 }: {
   session: ReadingSession;
   palette: ReturnType<typeof getReadingControlsPalette>;
   progressPercent: number;
   mode: ShareImageMode;
+  includeName: boolean;
   isSpecialTheme?: boolean;
+  coverUri?: string;
+  tint?: SessionCoverTint;
+  bookArtwork?: Book['artwork'];
 }) {
   const isStory = mode === 'story';
   const description = session.description?.trim();
@@ -416,17 +369,30 @@ function SessionShareCard({
         { backgroundColor: palette.background, borderColor: palette.border, height: SHARE_CARD_HEIGHT[mode] },
       ]}
     >
+      {tint ? (
+        <CoverAtmosphereBackdrop
+          coverUri={coverUri}
+          tint={tint}
+          variant={isStory ? 'story' : 'card'}
+        />
+      ) : null}
+
       <View
         pointerEvents="none"
-        style={[styles.cardInnerFrame, { borderColor: palette.border, opacity: isSpecialTheme ? 0.65 : 0.45 }]}
+        style={[
+          styles.cardInnerFrame,
+          { borderColor: palette.border, opacity: tint ? 0.58 : isSpecialTheme ? 0.65 : 0.45 },
+        ]}
       />
 
       {isStory ? (
         <>
           <View style={styles.storyHeader}>
-            <Text {...cardText} numberOfLines={2} style={[styles.storySessionTitle, { color: palette.text }]}>
-              {session.name}
-            </Text>
+            {includeName && (
+              <Text {...cardText} numberOfLines={2} style={[styles.storySessionTitle, { color: palette.text }]}>
+                {session.name}
+              </Text>
+            )}
             <Text {...cardText} style={[styles.storyDate, { color: palette.muted }]}>{formattedDate}</Text>
           </View>
 
@@ -435,7 +401,15 @@ function SessionShareCard({
               bookId={session.bookId}
               color={session.coverColor}
               coverUrl={session.coverUrl}
-              style={[styles.storyCover, hasDescription ? styles.storyCoverWithQuote : styles.storyCoverLarge]}
+              artwork={bookArtwork}
+              style={[
+                styles.storyCover,
+                hasDescription ? styles.storyCoverWithQuote : styles.storyCoverLarge,
+                tint && {
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: tint.isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(50, 37, 31, 0.16)',
+                },
+              ]}
             >
               <Ionicons name="book-outline" color="#FAF5EE" size={hasDescription ? 26 : 30} accessible={false} />
             </BookCover>
@@ -464,13 +438,27 @@ function SessionShareCard({
       ) : (
         <>
           <View style={styles.compactBookRow}>
-            <BookCover bookId={session.bookId} color={session.coverColor} coverUrl={session.coverUrl} style={styles.compactCover}>
+            <BookCover
+              bookId={session.bookId}
+              color={session.coverColor}
+              coverUrl={session.coverUrl}
+              artwork={bookArtwork}
+              style={[
+                styles.compactCover,
+                tint && {
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: tint.isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(50, 37, 31, 0.16)',
+                },
+              ]}
+            >
               <Ionicons name="book-outline" color="#FAF5EE" size={24} accessible={false} />
             </BookCover>
             <View style={styles.compactBookCopy}>
-              <Text {...cardText} numberOfLines={1} style={[styles.compactSessionName, { color: palette.accent }]}>
-                {session.name}
-              </Text>
+              {includeName && (
+                <Text {...cardText} numberOfLines={1} style={[styles.compactSessionName, { color: palette.accent }]}>
+                  {session.name}
+                </Text>
+              )}
               <Text {...cardText} numberOfLines={3} style={[styles.compactBookTitle, { color: palette.text }]}>
                 {session.bookTitle}
               </Text>
@@ -535,23 +523,9 @@ const styles = StyleSheet.create({
   descriptionCard: { gap: 8, padding: 18, borderRadius: radii.large },
   description: { fontSize: 15, lineHeight: 23 },
   shareActions: { gap: 10, marginTop: 2 },
+  nameOption: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 },
   controlsHeader: { gap: 10, paddingTop: 2, paddingBottom: 12 },
-  tonePillsRow: { flexDirection: 'row', gap: 6 },
-  tonePill: {
-    flexGrow: 1,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: radii.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  toneSwatch: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5 },
-  tonePillLabel: { fontSize: 12, fontWeight: '600' },
-  tonePillLabelActive: { fontWeight: '700' },
-  previewArea: { alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
+  previewArea: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
   previewFrame: { borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0px 10px 26px rgba(10, 8, 6, 0.24)' },
   shareFooterWrap: { gap: 8, paddingTop: 10 },
   shareError: { fontSize: 12, textAlign: 'center' },

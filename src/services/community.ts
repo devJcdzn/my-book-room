@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { isLibraryStorageScope, useLibraryStore } from '@/src/store/library-store';
 import type { Book, ReadingSession } from '@/src/types/book';
 import { bookFaces } from '@/src/types/book-artwork';
-import { publishedVersion, sharedSessionFields, type SessionSharing, type PublicBook } from '@/src/utils/community';
+import { visibilityRequest, publishedVersion, cardStyle, type CardStyle, sharedSessionFields, sessionProgress, type SessionProgress, type SessionTone, type SessionSharing, type PublicBook } from '@/src/utils/community';
 import { resolveCommunityReviewKey } from '@/src/utils/book-key';
 import {
   buildPublicSharedRoomPayload,
@@ -26,6 +26,7 @@ type Profile = {
   library_selection: CommunityLibrary;
 };
 export type Person = {
+  followsYou?: boolean;
   isPlus?: boolean;
   id: string;
   name: string;
@@ -38,10 +39,10 @@ export type Post = {
   id: string;
   person: Person;
   created: string;
-  kind: 'session' | 'completion' | 'start' | 'room' | 'welcome';
+  kind: 'book' | 'session' | 'completion' | 'start' | 'room' | 'welcome';
   profileTheme?: ProfileTheme;
   coverVersion?: string;
-  body: { legacy?: boolean; book?: PublicBook; pages?: number; seconds?: number; sessionName?: string; sessionNote?: string; sessionColor?: string; sessionAccent?: string; favorite?: boolean; rating?: number; review?: string };
+  body: { cardStyle?: CardStyle; legacy?: boolean; book?: PublicBook; pages?: SessionProgress; seconds?: number; sessionId?: string; sessionName?: string; sessionNote?: string; sessionTone?: SessionTone; sessionColor?: string; sessionAccent?: string; favorite?: boolean; rating?: number; review?: string };
   likes: number;
   liked: boolean;
 };
@@ -93,11 +94,13 @@ export async function connectCommunity(account: string) {
     const saved = await AsyncStorage.getItem(cacheKey(account));
     if (useCommunity.getState().account !== account) return;
     if (saved && !useCommunity.getState().profile) useCommunity.setState({ profile: JSON.parse(saved) });
+    const previous = useCommunity.getState().profile;
     const profile = await social<Profile>(
       'init',
       { name: useLibraryStore.getState().profile.name.slice(0, 50) },
       account,
     );
+    if (useCommunity.getState().profile !== previous) return;
     const retrySync = useCommunity.getState().failed && useCommunity.getState().ready;
     await remember(profile);
     if (retrySync) await syncCommunity();
@@ -106,6 +109,18 @@ export async function connectCommunity(account: string) {
     if (useCommunity.getState().account === account) useCommunity.setState({ failed: true });
   }
 }
+export async function setProfileVisibility(enabled: boolean, expectedAccount: string | undefined) {
+  const { account, profile } = useCommunity.getState();
+  if (!supabase || account !== expectedAccount) throw Error('account');
+  const args = visibilityRequest(account, profile, enabled);
+  const { data, error } = await supabase.rpc('community_visibility', args);
+  if (error || !data || data.id !== account || useCommunity.getState().account !== account) {
+    if (account && account === useCommunity.getState().account) void connectCommunity(account);
+    throw error ?? Error('account');
+  }
+  await remember(data);
+}
+
 export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' | 'library_visible' | 'library_selection'>>, profileTheme?: ProfileTheme) {
   const { profile, account, ready } = useCommunity.getState();
   if (!profile || !account || !ready || !isLibraryStorageScope(`user:${account}`)) throw Error('unavailable');
@@ -120,7 +135,7 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
   };
   if (!profile.chosen && !settings) {
     const result = await social<Profile>('sync', identity, account);
-    await remember(result);
+    if (useCommunity.getState().profile?.period === profile.period) await remember(result);
     return result;
   }
   const selection = settings?.library_selection ?? profile.library_selection ?? 'main';
@@ -163,6 +178,7 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
               ? library.books.map((b) => {
                   const book = {
                     ...sharedBook(b, progress),
+                    activeReading: (b.id === state.activeBookId && b.status === 'reading') || undefined,
                     reading: { status: b.status, currentPage: b.currentPage },
                   };
                   if (!b.artwork) return book;
@@ -188,7 +204,7 @@ export async function syncCommunity(settings?: Partial<Pick<Profile, 'visible' |
     },
     account,
   );
-  await remember(result);
+  if (useCommunity.getState().profile?.period === profile.period) await remember(result);
   return result;
 }
 
@@ -246,6 +262,7 @@ export function postSession(session: ReadingSession, choice?: SessionSharing) {
   const profile = useCommunity.getState().profile;
   const fields = sharedSessionFields(session, choice, profile?.period);
   if (!profile?.visible || !profile.chosen || !fields) return;
+  useLibraryStore.getState().setCardStyle('session', session.bookId, session.id, cardStyle(fields) ?? { sessionTone: 'default' });
   const book = useLibraryStore.getState().books.find((b) => b.id === session.bookId);
   if (book)
     void enqueue('publish', {
@@ -255,38 +272,42 @@ export function postSession(session: ReadingSession, choice?: SessionSharing) {
         sessionId: session.id,
         ...fields,
         book: sharedBook(book),
-        pages: session.pagesRead,
+        pages: sessionProgress(session.pagesRead, session.endingPercent),
         seconds: session.durationSeconds,
       },
     });
 }
 export const editSharedSession = (session: ReadingSession) =>
-  enqueue('edit_session', { sessionId: session.id, pages: session.pagesRead, seconds: session.durationSeconds });
+  enqueue('edit_session', { sessionId: session.id, pages: sessionProgress(session.pagesRead, session.endingPercent), seconds: session.durationSeconds });
 export const withdrawSession = (sessionId: string) => enqueue('withdraw_session', { sessionId });
-export function postCompletion(book: Book, rating: number, notes: string | undefined, sourceId?: string) {
+export function postCompletion(book: Book, rating: number, notes: string | undefined, style: CardStyle, sourceId?: string) {
   const state = useLibraryStore.getState();
   const last = state.readingSessions.find((s) => s.bookId === book.id);
-  const completion = book.completions?.at(-1);
+  const completion = sourceId ? book.completions?.find(item => item.id === sourceId) : book.completions?.at(-1);
+  if (completion) state.setCardStyle('completion', book.id, completion.id, style);
   const sessionId =
     last && last.endingPage === book.totalPages && last.readingDate === completion?.date ? last.id : undefined;
   return enqueue('publish', {
     source: 'completion:' + (sourceId || completion?.id || book.id),
     kind: 'completion',
     sessionId,
-    reviewKey: resolveCommunityReviewKey({
+    reviewKey: sourceId && sourceId !== book.completions?.at(-1)?.id ? undefined : resolveCommunityReviewKey({
       workKey: book.openLibraryWorkKey,
       isbn: book.catalogIsbn || book.isbn,
     }),
-    body: { book: sharedBook(book), favorite: !!book.isFavorite, rating, review: notes?.trim().slice(0, 2000) || null },
+    body: { book: sharedBook(book), cardStyle: style, favorite: !!book.isFavorite, rating, review: notes?.trim().slice(0, 2000) || null },
   });
 }
-export function postStart(book: Book) {
-  return enqueue('publish', {
-    kind: 'start',
-    source: 'start:' + book.id + ':' + (book.completions?.length ?? 0),
-    body: { book: sharedBook(book) },
-  });
+export async function postBook(book: Book, style: CardStyle, period: string) {
+  const { account, profile } = useCommunity.getState();
+  if (!account || !profile?.chosen || !profile.visible || period !== profile.period) throw Error('invalid profile');
+  const kind = book.status === 'want-to-read' ? 'book' : 'start';
+  await social('publish', {
+    kind, period, source: kind + ':' + book.id + ':' + (book.completions?.length ?? 0),
+    body: { book: sharedBook(book), cardStyle: cardStyle(style) },
+  }, account);
 }
+
 export function postRoom() {
   return enqueue('publish', { kind: 'room', source: 'room:' + Date.now(), body: {} });
 }

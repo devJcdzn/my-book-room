@@ -1,6 +1,5 @@
 import { surfaceTheme } from '@/src/components/area-theme';
 import { AppThemeContext } from '@/src/app-theme';
-import { postStart } from '@/src/services/community';
 import { DiscoveryTip, selectTourBook, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,7 +9,11 @@ import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } fr
 import { type NavigationProp, useIsFocused } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
 import Animated, {
+  scrollTo,
+  useAnimatedRef,
+  useFrameCallback,
   Easing,
   FadeIn,
   FadeOut,
@@ -25,7 +28,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BackHandler,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -52,7 +54,7 @@ import { useAppearanceEditor, useLibraryAppearance, type ResolvedLibraryAppearan
 import {
   buildAllShelfRows,
   computeRowOccupiedWidth,
-  estimateShelfEntryWidth,
+  shelfEdgeDelta,
   SHELF_COVER_HEIGHT,
   SHELF_COVER_WIDTH,
   SHELF_ITEM_GAP,
@@ -62,7 +64,7 @@ import {
   type ShelfRowItem,
 } from '@/src/services/shelf-order';
 import {
-  arrangeShelves, collectionShelves, mainLibraryBooks, saveCollection,
+  arrangeShelves, collectionShelves, mainLibraryBooks, saveCollection, shelfBooksFit,
   type ShelfEdits,
   DEFAULT_LIBRARY_NAME,
   LIBRARY_NAME_MAX_LENGTH,
@@ -118,7 +120,9 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const shelfInnerWidth = Math.max(268, Math.min(windowWidth, 680) - 52);
+  const visibleWidth = Math.min(windowWidth, 680);
+  const shelfInnerWidth = Math.max(324, visibleWidth - 52);
+  const horizontalLimit = shelfInnerWidth + 52 - visibleWidth;
   const storedBooks = useLibraryStore(state => state.books);
   const activeBookId = useLibraryStore(state => state.activeBookId);
   const reading = useLibraryStore(state => state.readingShelves);
@@ -128,13 +132,16 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
   const storedPlacements = useLibraryStore(state => state.libraryPropPlacements);
   // Replay pending moves against current books so a background sync cannot be overwritten by a stale snapshot.
   const [edits, setEdits] = useState<ShelfEdits>();
+  const mainPosition = useLibraryStore(state => state.newBookPosition);
+  const position = edits?.position ?? (collection ? saved?.newBookPosition : mainPosition) ?? 'top';
+  const sortLabel = collection ? 'Reordenar coleção' : 'Reordenar biblioteca';
   const propPlacements = edits?.placements ?? saved?.placements ?? storedPlacements;
   const layout = useMemo(() => arrangeShelves(
     collection
-      ? collectionShelves(collection, storedBooks, saved?.rows)
+      ? collectionShelves(collection, storedBooks, saved?.rows, saved?.newBookPosition)
       : { books: mainLibraryBooks(storedBooks), readingShelves: reading, completedShelves: completed, wantToReadShelves: [] },
-    edits?.moves ?? [],
-  ), [collection, saved?.rows, storedBooks, reading, completed, edits?.moves]);
+    edits?.moves ?? [], edits?.sort,
+  ), [collection, saved?.rows, saved?.newBookPosition, storedBooks, reading, completed, edits?.moves, edits?.sort]);
   const { books, wantToReadShelves, readingShelves, completedShelves } = layout;
   const libraryName = useLibraryStore((state) => state.libraryName);
   const setLibraryName = useLibraryStore((state) => state.setLibraryName);
@@ -194,11 +201,16 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
   const displayLibraryName = collection === 'favorites' ? 'Favoritos' : collection ? 'Quero ler' : mainName;
   const addStatus = collection === 'want-to-read' ? collection : 'reading';
   const screenRef = useRef<View>(null);
-  const shelfScroll = useRef<ScrollView>(null);
+  const shelfScroll = useAnimatedRef<Animated.ScrollView>();
   const viewport = useRef({ y: 0, height: 0, content: 0, offset: 0 });
-  const pointer = useRef({ x: 0, y: 0 });
+  const horizontalScroll = useAnimatedRef<Animated.ScrollView>();
+  const horizontalOffset = useSharedValue(0);
+  const section = useRef({ y: 0 });
+  const origin = useSharedValue({ x: 0, y: 0 });
+  const dragViewport = useSharedValue({ y: 0, height: 0, content: 0, offset: 0 });
+  const targets = useSharedValue<{ bottom: number; slots: number[] | null }[]>([]);
+  const lastSlot = useSharedValue<DropPreview | null>(null);
   const screenOriginRef = useRef({ x: 0, y: 0 });
-  const rowViewRefs = useRef<Record<number, View | null>>({});
   const rowRectsRef = useRef<Record<number, RowRect>>({});
   const slotLayoutsRef = useRef<Record<number, Map<string, SlotRect>>>({});
   const dropGapRef = useRef<View | null>(null);
@@ -216,13 +228,14 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       clearTimeout(settlingTimeoutRef.current);
       settlingTimeoutRef.current = null;
     }
+    lastSlot.set(null);
     draggingRef.current = null;
     dropPreviewRef.current = null;
     dragScale.set(1);
     dragRotate.set(0);
     setDragging(null);
     setDropPreview(null);
-  }, [dragRotate, dragScale]);
+  }, [dragRotate, dragScale, lastSlot]);
 
   useFocusEffect(useCallback(() => () => {
     cancelDrag();
@@ -285,19 +298,6 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
     rowItemsRef.current = rowItemsByIndex;
   }, [rowItemsByIndex]);
 
-  const measureGeometry = useCallback(() => {
-    screenRef.current?.measureInWindow((x, y) => {
-      screenOriginRef.current = { x, y };
-    });
-    shelfRows.forEach((_, idx) => {
-      rowViewRefs.current[idx]?.measureInWindow((x, y, width, height) => {
-        if (width > 0 && height > 0) {
-          rowRectsRef.current[idx] = { x, y, width, height };
-        }
-      });
-    });
-  }, [shelfRows]);
-
   const beginDrag = useCallback((
     baseItem: { kind: 'book'; key: string; book: Book } | { kind: 'prop'; key: string; propId: ShelfPropId },
     sourceRowIndex: number,
@@ -308,8 +308,10 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       clearTimeout(settlingTimeoutRef.current);
       settlingTimeoutRef.current = null;
     }
-    measureGeometry();
-    pointer.current = { x: absoluteX, y: absoluteY };
+    screenRef.current?.measureInWindow((x, y) => {
+      screenOriginRef.current = { x, y };
+      origin.set({ x, y });
+    });
 
     const measured = slotLayoutsRef.current[sourceRowIndex]?.get(baseItem.key);
     const propFallback = baseItem.kind === 'prop' ? SHELF_PROP_DIMENSIONS[baseItem.propId] : undefined;
@@ -321,6 +323,25 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
     const currentIndex = Math.max(0, sourceItems.findIndex((entry) => entry.key === item.key));
     const initialPreview: DropPreview = { rowIndex: sourceRowIndex, slotIndex: currentIndex };
 
+    // Freeze hit areas before the animated gap starts moving the neighboring books.
+    dragViewport.set({ ...viewport.current });
+    targets.set(rowItemsRef.current.map((items, index) => {
+      const rect = rowRectsRef.current[index];
+      const bottom = section.current.y + (rect ? rect.y + rect.height + 3 : 0);
+      const others = items.filter(entry => entry.key !== item.key);
+      const occupied = computeRowOccupiedWidth(others, SHELF_ITEM_GAP, spineAspectCache);
+      if (index !== sourceRowIndex) {
+        const fitsScreen = occupied + (others.length ? SHELF_ITEM_GAP : 0) + width <= shelfInnerWidth;
+        const fitsShelf = item.kind === 'prop' || shelfBooksFit(booksByRow[index] ?? [], item.book);
+        if (!fitsScreen || !fitsShelf) return { bottom, slots: null };
+      }
+      const slots = others.map(entry => {
+        const slot = slotLayoutsRef.current[index]?.get(entry.key);
+        return (windowWidth - visibleWidth) / 2 + (rect?.x ?? 0) + (slot ? slot.x + slot.width / 2 : 0);
+      });
+      return { bottom, slots };
+    }));
+    lastSlot.set(initialPreview);
     draggingRef.current = item;
     dropPreviewRef.current = initialPreview;
 
@@ -332,89 +353,78 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
     setDragging(item);
     setDropPreview(initialPreview);
 
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-  }, [dragRotate, dragScale, dragX, dragY, measureGeometry]);
+    if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+  }, [booksByRow, dragRotate, dragScale, dragX, dragY, dragViewport, lastSlot, origin, shelfInnerWidth, targets, visibleWidth, windowWidth]);
 
   const updateDrag = useCallback((absoluteX: number, absoluteY: number) => {
-    const active = draggingRef.current;
-    if (!active) return;
+    'worklet';
+    const start = origin.get();
+    dragX.set(absoluteX - start.x);
+    dragY.set(absoluteY - start.y);
+  }, [dragX, dragY, origin]);
 
-    pointer.current = { x: absoluteX, y: absoluteY };
-    dragX.set(absoluteX - screenOriginRef.current.x);
-    dragY.set(absoluteY - screenOriginRef.current.y);
+  const previewSlot = useCallback((preview: DropPreview | null) => {
+    if (!draggingRef.current) return;
+    if (preview && preview.rowIndex !== dropPreviewRef.current?.rowIndex && process.env.EXPO_OS === 'ios') {
+      void Haptics.selectionAsync();
+    }
+    dropPreviewRef.current = preview;
+    setDropPreview(preview);
+  }, []);
 
-    const rects = rowRectsRef.current;
-    const rowCount = rowItemsRef.current.length;
-    if (rowCount === 0) return;
-
-    let targetRowIndex = active.sourceRowIndex;
-    let bestDist = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < rowCount; i += 1) {
-      const rect = rects[i];
-      if (!rect) continue;
-      if (absoluteY >= rect.y - 12 && absoluteY <= rect.y + rect.height + 12) {
-        targetRowIndex = i;
-        bestDist = 0;
-        break;
-      }
-      const center = rect.y + rect.height * 0.5;
-      const dist = Math.abs(absoluteY - center);
-      if (dist < bestDist) {
-        bestDist = dist;
-        targetRowIndex = i;
+  const dragFrame = useFrameCallback(useCallback(({ timeSincePreviousFrame }) => {
+    'worklet';
+    const view = dragViewport.get();
+    const rows = targets.get();
+    if (!rows.length || !view.height) return;
+    const y = dragY.get() - view.y;
+    const elapsed = timeSincePreviousFrame ?? 0;
+    const delta = shelfEdgeDelta(y, view.height, elapsed);
+    const x = dragX.get();
+    let left = 0;
+    if (horizontalLimit > 0) {
+      const current = horizontalOffset.get();
+      left = Math.max(0, Math.min(horizontalLimit, current + shelfEdgeDelta(x, visibleWidth, elapsed)));
+      if (left !== current) {
+        horizontalOffset.set(left);
+        scrollTo(horizontalScroll, left, 0, false);
       }
     }
-
-    if (targetRowIndex !== active.sourceRowIndex) {
-      const candidateItems = rowItemsRef.current[targetRowIndex] ?? [];
-      const candidateOther = candidateItems.filter((entry) => entry.key !== active.key);
-      const occupied = computeRowOccupiedWidth(candidateOther, SHELF_ITEM_GAP, spineAspectCache);
-      const activeWidth = active.kind === 'prop'
-        ? shelfPropSlotWidth(active.propId)
-        : estimateShelfEntryWidth({ kind: 'book', key: active.key, book: active.book });
-      const required = occupied + (candidateOther.length > 0 ? SHELF_ITEM_GAP : 0) + activeWidth;
-      if (required > shelfInnerWidth) {
-        targetRowIndex = active.sourceRowIndex;
-      }
+    const offset = Math.max(0, Math.min(view.content - view.height, view.offset + delta));
+    if (offset !== view.offset) {
+      dragViewport.set({ ...view, offset });
+      scrollTo(shelfScroll, 0, offset, false);
     }
 
-    const rowRect = rects[targetRowIndex];
-    const items = rowItemsRef.current[targetRowIndex] ?? [];
-    const contentX = rowRect ? absoluteX - rowRect.x - 14 : absoluteX;
-    const slotMap = slotLayoutsRef.current[targetRowIndex];
-
-    const otherItems = items.filter((entry) => entry.key !== active.key);
-    let targetSlotIndex = otherItems.length;
-    for (let i = 0; i < otherItems.length; i += 1) {
-      const layout = slotMap?.get(otherItems[i].key);
-      if (layout && contentX < layout.x + layout.width * 0.5) {
-        targetSlotIndex = i;
-        break;
-      }
+    // Binary search in content coordinates, independent of native scroll event delivery.
+    let low = 0;
+    let high = rows.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (rows[mid].bottom < y + offset) low = mid + 1;
+      else high = mid;
     }
-
-    const prev = dropPreviewRef.current;
-    if (prev && prev.rowIndex === targetRowIndex && prev.slotIndex === targetSlotIndex) return;
-
-    const nextPreview: DropPreview = { rowIndex: targetRowIndex, slotIndex: targetSlotIndex };
-    dropPreviewRef.current = nextPreview;
-    setDropPreview(nextPreview);
-    void Haptics.selectionAsync().catch(() => undefined);
-  }, [dragX, dragY, shelfInnerWidth]);
+    const slots = rows[low].slots;
+    const previous = lastSlot.get();
+    if (!slots) {
+      if (previous) {
+        lastSlot.set(null);
+        scheduleOnRN(previewSlot, null);
+      }
+      return;
+    }
+    let slotIndex = 0;
+    while (slotIndex < slots.length && x + left >= slots[slotIndex]) slotIndex++;
+    if (previous?.rowIndex === low && previous.slotIndex === slotIndex) return;
+    const next = { rowIndex: low, slotIndex };
+    lastSlot.set(next);
+    scheduleOnRN(previewSlot, next);
+  }, [dragViewport, dragX, dragY, horizontalLimit, horizontalOffset, horizontalScroll, lastSlot, previewSlot, shelfScroll, targets, visibleWidth]), false);
 
   useEffect(() => {
-    if (!editing || !dragging) return;
-    const timer = setInterval(() => {
-      if (!draggingRef.current) return;
-      const { offset, content, height, y } = viewport.current;
-      const localY = pointer.current.y - screenOriginRef.current.y - y;
-      const speed = localY < 44 ? -8 : localY > height - 44 ? 8 : 0;
-      if (!speed || content <= height) return;
-      const next = Math.min(content - height, Math.max(0, offset + speed));
-      if (next !== offset) shelfScroll.current?.scrollTo({ y: next, animated: false });
-    }, 16);
-    return () => clearInterval(timer);
-  }, [editing, dragging]);
+    dragFrame.setActive(!!dragging);
+    return () => dragFrame.setActive(false);
+  }, [dragFrame, dragging]);
 
   const commitDrop = useCallback((active: DraggingItem, target: DropPreview | null) => {
     if (target) {
@@ -438,7 +448,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
           remember(destination, targetRowIndex);
           const moves = edits?.moves ?? [];
           const index = otherItems.slice(0, targetSlotIndex).filter(item => item.kind === 'book').length;
-          const next = { placements, moves: active.kind === 'book'
+          const next = { ...edits, placements, moves: active.kind === 'book'
             ? [...moves, { bookId: active.book.id, row: targetRowIndex, index }] : moves };
           if (editing) setEdits(next);
           else if (collection) saveCollection(collection, appearance, next);
@@ -463,6 +473,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       }
     }
 
+    lastSlot.set(null);
     draggingRef.current = null;
     dropPreviewRef.current = null;
     setDragging(null);
@@ -470,19 +481,20 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
     if (process.env.EXPO_OS === 'ios') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
     }
-  }, [collection, appearance, editing, edits, propPlacements, moveLibraryShelfProp, reorderLibraryBook]);
+  }, [collection, appearance, editing, edits, propPlacements, moveLibraryShelfProp, reorderLibraryBook, lastSlot]);
 
   const endDrag = useCallback((success: boolean) => {
     const active = draggingRef.current;
     if (!active) return;
-    if (!success) return cancelDrag();
+    dragFrame.setActive(false);
+    if (!success || !dropPreviewRef.current) return cancelDrag();
     const target = dropPreviewRef.current;
     if (editing) {
       commitDrop(active, target);
       const row = target && rowRectsRef.current[target.rowIndex];
       if (row) {
-        const { y, height, offset } = viewport.current;
-        const top = row.y - screenOriginRef.current.y - y;
+        const { height, offset } = viewport.current;
+        const top = section.current.y + row.y - offset;
         const delta = top < 0 ? top : Math.max(0, top + row.height - height);
         if (delta) requestAnimationFrame(() => shelfScroll.current?.scrollTo({ y: Math.max(0, offset + delta) }));
       }
@@ -521,14 +533,14 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
         }
       });
     }
-  }, [editing, cancelDrag, commitDrop, dragRotate, dragScale, dragX, dragY]);
+  }, [editing, cancelDrag, commitDrop, dragRotate, dragScale, dragX, dragY, dragFrame, shelfScroll]);
 
   const floatingOverlayStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateX: dragX.value },
-      { translateY: dragY.value },
-      { scale: dragScale.value },
-      { rotate: `${dragRotate.value}deg` },
+      { translateX: dragX.get() },
+      { translateY: dragY.get() },
+      { scale: dragScale.get() },
+      { rotate: `${dragRotate.get()}deg` },
     ],
   }));
 
@@ -713,7 +725,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
           </Pressable>
           <View style={styles.editorTitleWrap}>
             <Text accessibilityRole="header" style={[styles.editorTitle, { color: palette.text }]}>
-              Aparência
+              {collection ? 'Editar coleção' : 'Editar biblioteca'}
             </Text>
             <View style={styles.editorOrnament} accessible={false}>
               <View style={[styles.editorOrnamentLine, { backgroundColor: palette.border }]} />
@@ -724,7 +736,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
           <Pressable
             accessibilityRole="button"
             disabled={!!dragging}
-            accessibilityLabel="Salvar aparência"
+            accessibilityLabel="Salvar alterações"
             onPress={() => {
               if (collection) saveCollection(collection, appearance, edits);
               else useLibraryStore.getState().saveLibraryAppearance(appearance, edits);
@@ -744,22 +756,19 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
           </Pressable>
         </View>
       )}
-      <ScrollView
+      <Animated.ScrollView
         ref={shelfScroll}
+        removeClippedSubviews={false}
         scrollEnabled={!dragging}
         onLayout={({ nativeEvent: { layout } }) => {
           viewport.current.y = layout.y;
           viewport.current.height = layout.height;
         }}
         onContentSizeChange={(_, height) => { viewport.current.content = height; }}
-        scrollEventThrottle={editing ? 16 : 100}
+        scrollEventThrottle={16}
         onScroll={({ nativeEvent }) => {
-          const delta = nativeEvent.contentOffset.y - viewport.current.offset;
           viewport.current.offset = nativeEvent.contentOffset.y;
-          if (editing && draggingRef.current && delta) {
-            for (const rect of Object.values(rowRectsRef.current)) rect.y -= delta;
-            updateDrag(pointer.current.x, pointer.current.y);
-          }
+          if (draggingRef.current) return;
           const bucket = Math.floor(nativeEvent.contentOffset.y / 48);
           if (verticalBucket.current !== bucket) { verticalBucket.current = bucket; setViewportSignal(String(bucket)); }
         }}
@@ -831,7 +840,7 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Personalizar aparência da biblioteca"
+              accessibilityLabel={collection ? 'Editar coleção' : 'Editar biblioteca'}
               onPress={startEditing}
               style={({ pressed }) => [
                 styles.headerActionButton,
@@ -863,47 +872,60 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
             />
           </View>
         ) : null}
-        {!editing && !guidedLibrary && <DiscoveryTip area="books" night={isDarkSurface}>Toque em uma capa para girar o livro em 3D. Em Aparência, arraste livros e enfeites. Favoritos e Quero ler têm estantes próprias no menu.</DiscoveryTip>}
-        <Shelf
-          appearance={appearance}
-          editing={editing}
-          emptyState={!shelfRows.length ? (
-            <BookSlot color={palette.accent} label="Adicionar livro" onPress={guidedLibrary ? openTourCatalog : () => router.navigate('/books/catalog')} />
-          ) : null}
-          bookCount={books.length}
-          viewportSignal={viewportSignal}
-          shelfInnerWidth={shelfInnerWidth}
-          shelfRows={shelfRows}
-          rowItemsByIndex={rowItemsByIndex}
-          isActive={(book) => book.id === activeBookId}
-          isNight={isDarkSurface}
-          lightsOn={lightsOn}
-          candleLit={candleLit}
-          fairyLightsActive={fairyLightsActive}
-          dragging={dragging}
-          dropPreview={dropPreview}
-          onRegisterRowView={(index, node) => { rowViewRefs.current[index] = node; }}
-          onRegisterDropGap={(node) => { dropGapRef.current = node; }}
-          onSlotLayout={(rowIndex, key, rect) => {
-            let map = slotLayoutsRef.current[rowIndex];
-            if (!map) {
-              map = new Map();
-              slotLayoutsRef.current[rowIndex] = map;
-            }
-            map.set(key, rect);
-          }}
-          onBeginDrag={beginDragByKey}
-          onUpdateDrag={updateDrag}
-          onEndDrag={endDrag}
-          propReactions={propReactions}
-          onTapItem={tapItemByKey}
-          palette={palette}
-          onAddBook={collection === 'favorites' ? undefined : (shelfId) => {
-            if (guidedLibrary) openTourCatalog();
-            else setActiveSheet({ type: 'add-book', shelfId: collection ? undefined : shelfId, status: addStatus });
-          }}
-        />
-      </ScrollView>
+        {!editing && !guidedLibrary && <DiscoveryTip area="books" night={isDarkSurface}>Toque em uma capa para girar o livro em 3D. Segure e arraste até a borda para mudar de prateleira. Favoritos e Quero ler têm estantes próprias no menu.</DiscoveryTip>}
+        <Animated.ScrollView
+          horizontal
+          ref={horizontalScroll}
+          scrollEnabled={!dragging && horizontalLimit > 0}
+          onLayout={event => { section.current = event.nativeEvent.layout; }}
+          onScroll={event => { if (!draggingRef.current) horizontalOffset.set(event.nativeEvent.contentOffset.x); }}
+          scrollEventThrottle={16}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ width: shelfInnerWidth + 52, flexDirection: 'column' }}
+        >
+          <Shelf
+            appearance={appearance}
+            editing={editing}
+            emptyState={!shelfRows.length ? (
+              <BookSlot color={palette.accent} label="Adicionar livro" onPress={guidedLibrary ? openTourCatalog : () => router.navigate('/books/catalog')} />
+            ) : null}
+            bookCount={books.length}
+            addAtEnd={position === 'bottom'}
+            viewportSignal={viewportSignal}
+            shelfInnerWidth={shelfInnerWidth}
+            shelfRows={shelfRows}
+            rowItemsByIndex={rowItemsByIndex}
+            isActive={(book) => book.id === activeBookId}
+            isNight={isDarkSurface}
+            lightsOn={lightsOn}
+            candleLit={candleLit}
+            fairyLightsActive={fairyLightsActive}
+            dragging={dragging}
+            dropPreview={dropPreview}
+            onRowLayout={(index, rect) => { rowRectsRef.current[index] = rect; }}
+            onRegisterDropGap={(node) => { dropGapRef.current = node; }}
+            onSlotLayout={(rowIndex, key, rect) => {
+              let map = slotLayoutsRef.current[rowIndex];
+              if (!map) {
+                map = new Map();
+                slotLayoutsRef.current[rowIndex] = map;
+              }
+              map.set(key, rect);
+            }}
+            onBeginDrag={beginDragByKey}
+            onUpdateDrag={updateDrag}
+            onEndDrag={endDrag}
+            propReactions={propReactions}
+            onTapItem={tapItemByKey}
+            palette={palette}
+            onAddBook={collection === 'favorites' ? undefined : (shelfId) => {
+              if (guidedLibrary) return openTourCatalog();
+              const explicitShelf = !collection && position === 'top' && shelfId !== reading[0];
+              setActiveSheet({ type: 'add-book', shelfId: explicitShelf ? shelfId : undefined, status: addStatus });
+            }}
+          />
+        </Animated.ScrollView>
+      </Animated.ScrollView>
 
       {/* Vintage pull-cord lamp switch (only on themes/setups with activatable lights) */}
       {!editing && !dragging && hasActivatableLights ? (
@@ -916,7 +938,26 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
       ) : null}
 
       {/* Appearance editor dock OR floating Add Book CTA at bottom-right */}
-      {editing && <AppearanceDock appearance={appearance} dragging={!!dragging} />}
+      {editing && (
+        <AppearanceDock
+          appearance={appearance}
+          dragging={!!dragging}
+          position={position}
+          onPosition={value => setEdits({ moves: [], placements: propPlacements, ...edits, position: value })}
+          sortLabel={sortLabel}
+          onSort={books.length < 2 ? undefined : () => showAlert(
+            sortLabel + '?',
+            `Os livros mais recentes ficarão ${position === 'top' ? 'no topo' : 'no final'}. Isso substitui a ordem manual. Você pode conferir antes de salvar.`,
+            [
+              { text: 'Cancelar', style: 'cancel' },
+              { text: 'Reordenar', onPress: () => {
+                setEdits({ position, sort: position, moves: [], placements: propPlacements });
+                shelfScroll.current?.scrollTo({ y: 0, animated: false });
+              } },
+            ],
+          )}
+        />
+      )}
       {!editing && !dragging && collection !== 'favorites' ? (
         <Animated.View
           entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
@@ -975,8 +1016,6 @@ function Bookshelf({ appearance }: { appearance: ResolvedLibraryAppearance }) {
               const target = previewBook;
               if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               startReadingFromPreview(target);
-              const started = useLibraryStore.getState().books.find(b => b.id === target.id);
-              if (target.status !== 'reading' && started?.status === 'reading') void postStart(started);
             },
             onScan: () => {
               const target = previewBook;
@@ -1220,6 +1259,7 @@ export function Shelf({
   shelfInnerWidth,
   emptyState,
   bookCount,
+  addAtEnd,
   shelfRows,
   rowItemsByIndex,
   isActive,
@@ -1229,7 +1269,7 @@ export function Shelf({
   fairyLightsActive,
   dragging,
   dropPreview,
-  onRegisterRowView,
+  onRowLayout,
   onRegisterDropGap,
   onSlotLayout,
   onBeginDrag,
@@ -1249,6 +1289,7 @@ export function Shelf({
   shelfInnerWidth: number;
   emptyState: ReactNode;
   bookCount: number;
+  addAtEnd?: boolean;
   shelfRows: ShelfRow[];
   rowItemsByIndex: ShelfRowItem[][];
   isActive: (book: Book) => boolean;
@@ -1258,7 +1299,7 @@ export function Shelf({
   fairyLightsActive: boolean;
   dragging: DraggingItem | null;
   dropPreview: DropPreview | null;
-  onRegisterRowView?: (index: number, node: View | null) => void;
+  onRowLayout?: (index: number, rect: RowRect) => void;
   onRegisterDropGap?: (node: View | null) => void;
   onSlotLayout?: (rowIndex: number, key: string, rect: SlotRect) => void;
   onBeginDrag?: (rowIndex: number, key: string, absoluteX: number, absoluteY: number) => void;
@@ -1272,6 +1313,7 @@ export function Shelf({
   const draggingKey = dragging?.key ?? null;
   const addSlotRow = onAddBook && !editing && !draggingKey
     ? shelfRows.findIndex((_, index) => {
+        if (addAtEnd && index < shelfRows.length - 2) return false;
         const items = rowItemsByIndex[index] ?? [];
         const occupied = computeRowOccupiedWidth(items, SHELF_ITEM_GAP, spineAspectCache);
         return occupied + (items.length ? SHELF_ITEM_GAP : 0) + SHELF_COVER_WIDTH <= shelfInnerWidth;
@@ -1388,7 +1430,7 @@ export function Shelf({
         return (
           <View
             key={editing ? index : row.id}
-            ref={(node) => onRegisterRowView?.(index, node)}
+            onLayout={e => onRowLayout?.(index, e.nativeEvent.layout)}
             collapsable={false}
             style={styles.singleShelf}
           >
@@ -1460,29 +1502,27 @@ function DraggableShelfSlot({
       .maxPointers(1)
       .activateAfterLongPress(dragDelayMs)
       .shouldCancelWhenOutside(false)
-      .runOnJS(true)
       .onBegin(() => {
         holdScale.set(withTiming(0.97, { duration: 160, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
       })
       .onStart((event) => {
         holdScale.set(1);
-        onBeginDrag?.(rowIndex, itemKey, event.absoluteX, event.absoluteY);
+        if (onBeginDrag) scheduleOnRN(onBeginDrag, rowIndex, itemKey, event.absoluteX, event.absoluteY);
       })
       .onUpdate((event) => {
         onUpdateDrag?.(event.absoluteX, event.absoluteY);
       })
       .onFinalize((_, success) => {
         holdScale.set(withTiming(1, { duration: 140, easing: SMOOTH_EASE, reduceMotion: ReduceMotion.System }));
-        onEndDrag?.(success);
+        if (onEndDrag) scheduleOnRN(onEndDrag, success);
       });
 
     const tap = Gesture.Tap()
       .maxDuration(350)
       .maxDistance(10)
-      .runOnJS(true)
       .onEnd(() => {
         holdScale.set(1);
-        onTap(rowIndex, itemKey);
+        scheduleOnRN(onTap, rowIndex, itemKey);
       });
 
     return Gesture.Race(pan, tap);

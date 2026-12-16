@@ -1,6 +1,6 @@
 # Nookly — landing
 
-Landing page estática, sem build step. Para testar localmente:
+Landing estática com uma função para as prévias dos links. Para testar localmente:
 
 ```bash
 python3 -m http.server 4173 --directory landing
@@ -68,3 +68,9 @@ Os links medem a origem por plataforma no App Store Connect. A rede social conti
 Paleta do app: creme, sálvia e terracota. Ícone e Niko vêm de `assets/` do projeto. Os arquivos `*-iphone.webp` foram exportados dos mockups com telas reais do arquivo Figma BJ-Screenshots (página 0:1, nós 4054:26, 4054:54, 4054:82 e 4054:110). Para atualizar as telas, exporte esses mockups novamente e substitua as imagens. A fonte Playfair Display é servida localmente.
 
 Termos, privacidade e suporte descrevem o login opcional, a sincronização, as compras avulsas de coleções e a lista encerrada do TestFlight.
+
+## Prévias de links
+
+A Vercel serve /app/@usuario e /app/@usuario/room por api/preview.mjs, com Node 22.12+ e sharp. Execute npm ci em landing e use vercel dev para testar as funções. O servidor estático só exibe o HTML original. Aplique 20261216000500_community_preview.sql antes do deploy. Configure SUPABASE_SERVICE_ROLE_KEY como segredo exclusivamente no servidor da Vercel para o projeto de config.js. Nunca inclua essa chave no cliente. Sem ela, o site entrega a prévia genérica.
+
+A função lê a edição do perfil e o livro ativo somente da biblioteca pública. Para cantinhos, usa a última captura enviada pelo dono ao compartilhar o link no app. O bucket room-previews é privado. O período público e a seleção da biblioteca precisam coincidir com a captura. Sem mídia, a prévia usa a ilustração correspondente. Links de biblioteca, perfis privados, indisponibilidade e erros usam a prévia genérica. Serviços externos podem manter cópias das imagens já compartilhadas.

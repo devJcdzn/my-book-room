@@ -118,6 +118,7 @@ export function ProfileCard({
   isNight,
   name,
   username,
+  followsYou,
   bio,
   bioAttribution,
   avatar,
@@ -128,6 +129,7 @@ export function ProfileCard({
   isNight: boolean;
   name: string;
   username?: string | null;
+  followsYou?: boolean;
   bio?: string;
   bioAttribution?: string;
   avatar: React.ReactNode;
@@ -141,6 +143,7 @@ export function ProfileCard({
   const goldPaper = edition === 'goldDark' ? '#D9B66E' : '#E9C880';
   const goldInk = '#30220E';
   const goldRule = '#815821';
+  const followInk = gold ? goldInk : palette?.ink ?? (isNight ? darkTheme.text : colors.ink);
   const bound = edition === 'bound';
   const notebook = edition === 'notebook';
   return (
@@ -161,6 +164,11 @@ export function ProfileCard({
             {username && (
               <Text selectable numberOfLines={1} style={[styles.heroSubtitle, isNight && styles.darkMutedText, palette && { color: gold ? goldInk : palette.muted }]}>
                 @{username}
+              </Text>
+            )}
+            {followsYou && (
+              <Text style={[styles.followLabel, { color: followInk, backgroundColor: followInk + '14' }]}>
+                Segue você
               </Text>
             )}
             {plus && <Text accessible={false} style={[styles.plusLabel, gold && { color: goldPaper, backgroundColor: goldInk }]}>Nookly+</Text>}
@@ -255,6 +263,7 @@ const styles = StyleSheet.create({
   statLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 34, gap: 6 },
   editionStats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1 },
   byline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  followLabel: { fontSize: 12, fontWeight: '500', borderRadius: 5, overflow: 'hidden', paddingVertical: 2, paddingHorizontal: 6 },
   plusLabel: { color: colors.ink, backgroundColor: colors.plusGoldLight, fontSize: 12, fontWeight: '700',
     borderRadius: 10, overflow: 'hidden', paddingVertical: 2, paddingHorizontal: 8 },
   plusRing: { position: 'absolute', top: -3, bottom: -3, left: -3, right: -3, borderWidth: 2, borderRadius: 50 },

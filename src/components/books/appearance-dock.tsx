@@ -1,3 +1,5 @@
+import { SegmentedTabs } from '@/src/components/segmented-tabs';
+import type { BookPosition } from '@/src/store/library-store';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
@@ -50,10 +52,11 @@ import { hexToRgba } from '@/src/utils/book-details-palette';
 import { CHRISTMAS_LIBRARY_PROPS, hasChristmasGift } from '@/src/utils/christmas-rewards';
 import { ShelfProp } from './shelf-props';
 
-type CategoryId = 'themes' | 'wall' | 'shelf' | 'props' | 'lights';
+type CategoryId = 'order' | 'themes' | 'wall' | 'shelf' | 'props' | 'lights';
 
 const CATEGORIES: readonly { id: CategoryId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'themes', label: 'Temas', icon: 'albums-outline' },
+  { id: 'order', label: 'Organização', icon: 'swap-vertical-outline' },
   { id: 'wall', label: 'Parede', icon: 'color-fill-outline' },
   { id: 'shelf', label: 'Estante', icon: 'layers-outline' },
   { id: 'props', label: 'Mimos', icon: 'leaf-outline' },
@@ -83,7 +86,15 @@ function safeHexRgba(color: string, alpha: number, fallback: string) {
 export function AppearanceDock({
   appearance,
   dragging,
+  position,
+  onPosition,
+  onSort,
+  sortLabel,
 }: {
+  position: BookPosition;
+  onPosition: (position: BookPosition) => void;
+  onSort?: () => void;
+  sortLabel: string;
   appearance: ResolvedLibraryAppearance;
   dragging: boolean;
 }) {
@@ -407,6 +418,37 @@ export function AppearanceDock({
           entering={FadeIn.duration(110).reduceMotion(ReduceMotion.System)}
           style={styles.panel}
         >
+          {category === 'order' && (
+            <View style={{ paddingHorizontal: 18, gap: 10 }}>
+              <Text accessibilityRole="header" style={{ fontFamily: typography.editorial, fontSize: 20, color: ui.text }}>
+                Novos livros
+              </Text>
+              <SegmentedTabs
+                items={[{ id: 'top', label: 'No topo' }, { id: 'bottom', label: 'No final' }]}
+                selected={position}
+                onSelect={onPosition}
+                isNight={isDarkSurface}
+                accentColor={ui.accent}
+                borderColor={ui.border}
+                mutedColor={ui.muted}
+              />
+              <Text style={{ color: ui.muted, fontSize: 14 }}>A ordem atual só muda se você reordenar.</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !onSort }}
+                disabled={!onSort}
+                onPress={onSort}
+                style={({ pressed }) => [styles.sortRow, { borderTopColor: ui.border, opacity: !onSort ? 0.5 : pressed ? 0.75 : 1 }]}
+              >
+                <Ionicons name="swap-vertical-outline" size={21} color={ui.accent} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={{ color: ui.text, fontSize: 16, fontWeight: '600' }}>{sortLabel}</Text>
+                  <Text style={{ color: ui.muted, fontSize: 14 }}>{position === 'top' ? 'Mais recentes primeiro' : 'Mais antigos primeiro'}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={ui.muted} />
+              </Pressable>
+            </View>
+          )}
           {/* THEMES */}
           {category === 'themes' ? (
             <ScrollView
@@ -993,6 +1035,10 @@ const styles = StyleSheet.create({
   },
   pillPressed: { opacity: 0.88, transform: [{ translateY: 1 }] },
 
+  sortRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56,
+    paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth,
+  },
   panel: {
     paddingTop: 16,
     paddingBottom: 6,

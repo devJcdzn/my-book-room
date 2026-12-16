@@ -46,6 +46,7 @@ export type ReadingTimer = {
 };
 
 type ReadingSessionDetails = {
+  cardStyle?: import('../utils/community').CardStyle;
   id: string;
   bookId: string;
   bookTitle: string;
@@ -138,6 +139,7 @@ export type BookSearchResult = {
 };
 
 export type BookCompletion = {
+  cardStyle?: import('../utils/community').CardStyle;
   id: string;
   date: string;
   createdAt?: string;
@@ -147,6 +149,7 @@ export type BookCompletion = {
 };
 
 export type Book = {
+  addedAt?: number;
   readingPlan?: import('../utils/reading-plan').ReadingPlan;
   authors?: BookAuthor[];
   pendingCatalog?: boolean;

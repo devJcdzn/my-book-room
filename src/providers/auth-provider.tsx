@@ -1,3 +1,4 @@
+import { reportSync } from '@/src/services/sync-diagnostics';
 import { hasChristmasGift, withChristmasClaim } from '@/src/utils/christmas-rewards';
 import { commitBookTextures, hasPendingBookTextures } from '@/src/utils/book-texture-state';
 import { BOOK_TEXTURES_BUCKET, preserveGuestBookTextures, uploadBookTextures } from '@/src/services/book-textures';
@@ -16,6 +17,7 @@ import { ACCOUNT_SYNC_ENABLED } from '@/src/config/features';
 import {
   createCloudLibrarySnapshot,
   fetchLibraryBackup,
+  matchesLibraryBackup,
   saveLibraryBackup,
   type RemoteLibraryBackup,
 } from '@/src/services/library-sync';
@@ -152,6 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (sessionRef.current?.user.id !== userId) return;
     metadataRef.current = metadata;
     setLastSyncedAt(backup.updatedAt);
+    reportSync(userId, 'backup', 'ok');
     setSyncStatus('synced');
   }, []);
 
@@ -170,6 +173,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let confirmed = false;
     let incompatibleHistory = false;
     if (initialSnapshot.activeReadingTimer?.phase !== 'running' && metadataRef.current?.hash === synchronizedHash && !stickerCreditSyncRequiredRef.current && !metadataRef.current.roomPhotoCleanup?.length && !hasPendingBookTextures(initialSnapshot.books) && !initialSnapshot.profile.banner?.pending && !initialSnapshot.profile.avatar?.pending && !initialSnapshot.roomLayout?.legacyPhoto?.pending && !initialSnapshot.roomLayout?.pieces.some(piece => piece.photo?.pending || (piece.photoUri && !piece.photo))) {
+      reportSync(userId, 'backup', 'ok');
       setSyncStatus('synced');
       return;
     }
@@ -286,12 +290,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (!isCurrent()) return;
             if (remote) {
               updateConflict({ local: getCurrentLibrarySnapshot(), remote });
+              reportSync(userId, 'backup', 'conflict');
               setSyncStatus('conflict');
               return;
             }
           } catch { /* Keep local edits until the next successful sync. */ }
         }
         setSyncStatus(message.includes('network') || message.includes('fetch') ? 'offline' : 'error');
+        reportSync(userId, 'backup', stage);
         if (code === 'PT426') {
           incompatibleHistory = true;
           setErrorMessage('Atualize o Nookly para sincronizar. Seus dados continuam salvos neste aparelho.');
@@ -324,6 +330,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     switchingRef.current = true;
     stickerCreditSyncRequiredRef.current = false;
     const accountScope = `user:${nextSession.user.id}` as const;
+    let stage = 'abrir os dados deste aparelho';
     const alreadyLocal = isLibraryStorageScope(accountScope);
     if (!alreadyLocal) setIsLoading(true);
     syncReadyRef.current = false;
@@ -366,6 +373,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
         setSyncStatus('syncing');
       }
+      stage = 'validar a conta';
       const { error: sessionError } = await supabase.auth.getUser();
       if (sessionRef.current !== nextSession) {
         switchingRef.current = false;
@@ -387,6 +395,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (sessionError) throw sessionError;
+      stage = 'ler o backup da conta';
       const remote = await fetchLibraryBackup(supabase, userId);
       stickerCreditSyncRequiredRef.current = Boolean(remote?.requiresStickerCreditSync);
       if (sessionRef.current !== nextSession) {
@@ -394,6 +403,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
         return;
       }
+      stage = 'comparar as versões da biblioteca';
       metadataRef.current = metadata;
       localSnapshot = getCurrentLibrarySnapshot();
 
@@ -405,8 +415,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const remoteChanged = metadata ? remote.revision !== metadata.revision : true;
 
         const wouldResetRoom = !isDefaultRoomSnapshot(localSnapshot) && isDefaultRoomSnapshot({ ...remote.snapshot, pictureFramePhotoUri: null });
-        if (remoteChanged && (localChanged || wouldResetRoom)) {
+        if (remoteChanged && localChanged && !wouldResetRoom && matchesLibraryBackup(localSnapshot, remote.snapshot)) {
+          await recordBackup(userId, remote, localSnapshot);
+          syncReadyRef.current = true;
+          updateConflict(null);
+        } else if (remoteChanged && (localChanged || wouldResetRoom)) {
           updateConflict({ local: localSnapshot, remote });
+          reportSync(userId, 'backup', 'conflict');
           setSyncStatus('conflict');
         } else if (localChanged) {
           metadataRef.current = { ...metadata, revision: remote.revision, updatedAt: remote.updatedAt, hash: metadata?.hash ?? '' };
@@ -425,7 +440,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('Não foi possível preparar a sincronização da conta.', error);
       const message = String((error as { message?: string })?.message ?? '').toLowerCase();
       setSyncStatus(message.includes('network') || message.includes('fetch') ? 'offline' : 'error');
-      setErrorMessage('Sua conta foi conectada, mas a sincronização não pôde ser concluída agora.');
+      reportSync(nextSession.user.id, 'backup', stage);
+      setErrorMessage(`Não foi possível ${stage}. Seus dados continuam neste aparelho.`);
     }
 
     const profile = useLibraryStore.getState().profile;
@@ -598,7 +614,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           ...pendingConflict.remote.snapshot,
           pictureFramePhotoUri: null,
         })
-        : pendingConflict.local;
+        : isLibraryStorageScope(scope) ? getCurrentLibrarySnapshot() : pendingConflict.local;
       await switchLibraryStorageScope(scope, selected);
       replaceLibrarySnapshot(choice === 'device' ? await prepareRoomPhotos(selected, currentSession.user.id) : selected);
 

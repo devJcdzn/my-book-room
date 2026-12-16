@@ -155,7 +155,15 @@ Shared radii are 10px for inputs, 16px for buttons and common cards, and 22px fo
 
 ## Components
 
+A linha Diário do livro abre o histórico em toda a largura. O resumo usa PaperSurface para capa, progresso e métricas. Os registros clicáveis mantêm o relevo.
+
+Os botões laterais do cabeçalho do Foco usam o mesmo relevo compacto e área de toque de 44 × 44 pontos.
+
+`SessionThemes` oferece Papel, Noite, Cor da capa e o tema personalizado ativo. Na comunidade, Padrão acompanha a interface de cada visitante e evita repetir o tema ativo.
+
 A barra compartilhada KeyboardDismissBar recolhe o teclado sem confirmar alterações. O alvo de toque tem ao menos 44 pontos de altura.
+
+No compartilhamento, a sheet usa até 98% da área segura e se ajusta ao conteúdo horizontal. O Horizontal reúne nome opcional, livro, impressão e marca d’água em um único relevo. A comunidade usa o mesmo anexo.
 
 No resumo da sessão, a duração fica sob o autor, junto ao relógio. Um lápis sem fundo sinaliza a edição do nome da sessão. Em foco, usa o campo padrão com fonte de interface. A impressão permanece aberta com filete de citação.
 
@@ -168,6 +176,10 @@ Em Atividade, o sino e o menu ficam no cabeçalho. A primeira opção do menu é
 O compartilhamento usa `ProfilePage` em modo de leitura, com a capa, o retrato, a frase, as métricas e a vitrine do tema ativo. A folha ocupa 98% da área disponível e a prévia inteira se ajusta ao espaço entre o cabeçalho e as ações, sem zoom manual. As folhas de foto e capa usam a própria imagem como botão de ampliação, a galeria como ação principal e a remoção como ação separada.
 
 O visualizador de livro 3D mantém a rotação por arraste e concentra os atalhos de faces no menu do cubo. A dock compartilhada de `BookModelPreview` é uma `PaperSurface` opaca na paleta da capa. Na biblioteca pessoal, título e autor formam uma linha clicável para detalhes. A sessão usa `PrimaryButton` e o scanner fica ao lado. Nas visitas, a mesma superfície mostra o progresso e as ações Adicionar e Quero ler ou o estado Na sua biblioteca.
+
+A biblioteca e as coleções usam a aba Organização no editor. “No topo” e “No final” definem onde entram os próximos livros. Reordenar exige confirmação e mostra a prévia antes de salvar. Durante o arraste, a lacuna indica o destino válido e a rolagem acelera junto às bordas. A última prateleira vazia recebe novos livros.
+
+No Refúgio, tocar no livro da mesa ou no resumo da dock revela “Detalhes” e “Guardar na estante” na própria dock. Outro toque recolhe a linha. “Guardar na estante” fica também na ficha, em uma lista plana com divisórias. O aviso oferece “Desfazer” por seis segundos. Com a mesa vazia, o botão circular “+” abre a grade de capas disponíveis. Tocar na capa coloca o livro na mesa sem iniciar o cronômetro.
 
 ### Buttons
 - **Shape:** 15px continuous corners, 48px minimum height, 16px horizontal padding, tactile bottom bevel (`borderBottomWidth: 2`) and subtle top light sheen on primary fills.
@@ -212,8 +224,33 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 - **Don't** replace the existing room assets with generic flat illustrations.
 - **Don't** change route content or flows as part of the shared-token phase.
 
+### Compartilhamento de leitura
+
+O menu do livro oferece **Compartilhar leitura** apenas para a comunidade, com prévia horizontal e temas. O Diário exporta apenas imagens em Story e Card com os mesmos temas sem textura. Ordem e registros ficam em uma PaperSurface com divisória, assim como as opções de conclusão. A ação de concluir usa PrimaryButton com raio padrão.
 
 ## Decisions log
+
+- 2026-12-16 · O botão de adicionar responde ao toque sem pulsar em repouso. A grade de escolha rola na vertical e o gesto de recolher começa no cabeçalho.
+
+- 2026-12-16 · A dock mantém Ler e Registrar visíveis. Ações secundárias ficam em uma linha acima do livro, sem modal.
+
+- 2026-12-16 · A mesa pode ficar vazia. A entrada automática do tutorial permanece. Guardar mantém posição e progresso e fica indisponível para o livro com sessão em andamento, pausada ou em revisão.
+
+- 2026-12-16 · A biblioteca, Favoritos e Quero ler guardam preferências independentes. A inserção começa no topo por padrão. A ordem manual só é substituída ao confirmar e salvar a reorganização. Livros sem data de adição mantêm a ordem relativa entre si.
+
+- 2026-12-16 · O compartilhamento do Diário do livro fica apenas no cabeçalho do próprio Diário.
+
+- 2026-12-16 · Círculos indicam os temas do app. Um filete separa a opção Da capa. O card horizontal mostra o percentual final ou a contagem de páginas da sessão.
+
+- 2026-12-16 · A área útil da sheet exclui os dois recuos do sistema. O nome da sessão passa para dentro do card compartilhado com o feed.
+
+- 2026-12-16 · No compartilhamento externo, “Incluir nome da sessão” começa ativo e controla a prévia e o PNG nos três formatos.
+
+- 2026-12-16 · Temas de sessão aparecem em uma fileira de círculos com anel de seleção e nomes acessíveis. Padrão substitui a opção equivalente na comunidade.
+
+- 2026-12-16 · O formato Horizontal reutiliza o anexo do feed na prévia e no PNG. Story e Card continuam disponíveis. A publicação usa botões de tema com amostras de cor e preserva as escolhas de privacidade.
+
+- 2026-12-16 · O controle esquerdo do Foco volta à sala 3D sem pausar. O X à direita segue o mesmo padrão tátil e pede confirmação antes de descartar. A sala oferece Retomar e Revisar quando há uma sessão por salvar.
 
 - 2026-12-16 · Ficha do livro, registro manual e resumo da sessão usam Recolher teclado no lugar do acessório Done dos campos numéricos.
 
@@ -324,3 +361,11 @@ Niko pergunta o nome opcional e usa o primeiro nome para oferecer três caminhos
 - 2026-12-15 · Criado o contraponto calmo **Folha Lisa** (`PaperSurface` e `paperSurfaceStyle` em `src/components/paper-surface.tsx`) para equilibrar o relevo visual sem alterar `TactileCard`, `TactileActionButton`, `PrimaryButton` ou controles interativos táteis. Aplicado no pacote piloto de 4 telas: **Configurações** (`app/settings.tsx`, grupos de navegação), **Conta** (`app/account.tsx`, mantendo o cartão de identidade/hero em relevo e os blocos de benefícios, status, conflito e ações em `paperSurfaceStyle`), **Detalhe do livro** (`app/book-progress.tsx`, preservando `Diário do livro` em `TactileCard` e movendo coleção, progresso, avaliação, detalhes/sinopse e avaliações da comunidade para `PaperSurface`) e **Registrar leitura** (`app/reading-log.tsx`, preservando o cartão do livro, steppers, pílulas e `PrimaryButton` em relevo e movendo as seções de formulário para `PaperSurface`).
 - 2026-12-15 · Expandida a hierarquia de **Folha Lisa (`PaperSurface` / `paperSurfaceStyle`)** mantendo relevo intacto apenas nos protagonistas e controles interativos: **Detalhe do livro** (`app/book-progress.tsx`: removidos relevos internos em emblemas estáticos e na prévia de nota do Diário do livro), **Planos de leitura** (`src/components/reading-plans.tsx`, `app/reading-plan.tsx`), **Comunidade, Atividade e Notificações** (`src/components/community.tsx`, `app/(tabs)/activity.tsx`, `app/community.tsx`, `src/components/community-readers.tsx`, `app/notifications.tsx`), **Autor** (`app/author.tsx`, mantendo resumo do topo em relevo), **Diário do livro, Sessão e Conclusão** (`app/book-journal.tsx`, `app/reading-session.tsx`, `app/book-completion-activity.tsx`, mantendo os respectivos cards heróis em relevo), **Insights e Metas** (`app/reading-insights.tsx`, `src/components/insights/genre-spines-card.tsx`, `src/components/insights/reading-rhythm-card.tsx`, `app/reading-goal.tsx`, `src/components/reading-goal-summary.tsx`, preservando meta anual, steppers e pílulas `Seg–Dom` em relevo), **Scanner** (`app/book-scanner.tsx`, preservando o palco de 4 faces em relevo) e **Diário / Coleção** (`app/(tabs)/diary/index.tsx`, `app/(tabs)/diary/collection.tsx`, preservando hero da coleção, busca, filtros e chips em relevo).
 - 2026-12-15 · Calibragem após revisão visual em dispositivo: refinada a borda de `PaperSurface` / `paperSurfaceStyle` (`src/components/paper-surface.tsx`) de `1pt` para `StyleSheet.hairlineWidth`, eliminando o aspecto pesado nas folhas planas; e restaurado o relevo compacto (`TactileCard compact` / `tactileReliefStyle(..., { compact: true })`) nos cards clicáveis soltos em canvas aberto (anexos de livro em `src/components/community.tsx` e `app/(tabs)/activity.tsx`, `ReaderDirectoryCard` em `src/components/community-readers.tsx`, notas e pastas em `app/(tabs)/diary/index.tsx` e `app/(tabs)/diary/collection.tsx`, e entradas da timeline em `app/book-journal.tsx` mantendo os emblemas internos planos), preservando `PaperSurface` nas listas estruturais, configurações, blocos passivos de leitura/gráficos e contêineres de formulário.
+- 2026-12-16 · Evolução do modo personalizado pela capa no compartilhamento e publicação de sessões (**Opção A · Atmosfera da Capa** em `src/components/session-themes.tsx`, `app/reading-session.tsx` e `src/components/community.tsx`): `SessionThemes` trocou as bolinhas anônimas por pílulas rotuladas (respeitando a Regra de 2 Camadas — pílula ativa em relevo tátil e inativas planas com `hairlineWidth`), destacando `"Da capa"` com a miniatura viva da própria capa do livro (original ou escaneada via `useBookCoverUri`, com fallback de mini-livro na `coverColor`); criado `CoverAtmosphereBackdrop` com gradiente tonal multi-stop, capa ampliada desfocada (`blurRadius`), véu calibrado para contraste AA e halo no pigmento do livro aplicado nos formatos `Story`, `Card` e moldura `Horizontal`; e suavizada a transição da capa em `ActivityBookCard` (bleed lateral mais amplo de `44%` com gradiente contínuo sem corte seco).
+- 2026-12-16 · Meu histórico preserva a paleta de sessões e conclusões. Conclusões usam Story, Card e Horizontal com amostras de tema e a opção Da capa. A publicação na comunidade exige escolha explícita e prévia.
+- 2026-12-16 · Compartilhar leitura exibe “Lendo” no feed. A exportação de imagens permanece nos fluxos próprios do Diário e da conclusão. As opções de publicação usam o mesmo switch alinhado ao texto.
+- 2026-12-16 · Compartilhar leitura acompanha a altura da prévia. Os cards de atividade usam capas de 68 × 102 em todos os temas. O Diário mantém ordem e seleção de registros apenas para imagens em Story e Card.
+- 2026-12-16 · A escolha de perfil público ou privado depende da conta autenticada e do perfil da Comunidade. Em caso de falha ou demora ao carregar o perfil, oferecer nova tentativa. A biblioteca e o cantinho aguardam a sincronização. Conflitos de backup são resolvidos em Conta.
+- 2026-12-16 · Na visita ao cantinho, Seguir e o coração ficam acima da Biblioteca ou junto à margem segura quando a estante está oculta. Seguir sai após a confirmação. O dono não vê as duas ações. As prévias públicas mostram nome e @ à esquerda. À direita, o perfil destaca a leitura ativa da biblioteca pública sobre a capa desfocada. O cantinho usa a captura completa e as cores do jardim no momento do compartilhamento. Sem imagem, entram os livros ilustrados ou o Niko.
+- 2026-12-16 · Compartilhar cantinho e biblioteca segue o perfil. A sheet ocupa 98% da área segura. A prévia preserva a proporção de Story ou Feed no espaço medido entre controles e rodapé fixo. Enviar link e Copiar resumo usam botões secundários.
+- 2026-12-16 · No perfil visitado, “Segue você” acompanha o @ em um selo discreto quando a pessoa segue o visitante, mesmo se o vínculo for mútuo.

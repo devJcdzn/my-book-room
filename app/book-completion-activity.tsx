@@ -8,20 +8,17 @@ import { ReadingEmptyState } from '@/src/components/reading-empty-state';
 import { ScreenHeader } from '@/src/components/screen-header';
 import { PaperSurface } from '@/src/components/paper-surface';
 import { TactileActionButton, TactileCard } from '@/src/components/tactile-card';
-import { useAuth } from '@/src/providers/auth-provider';
-import { useCommunity } from '@/src/services/community';
-import { supabase } from '@/src/services/supabase';
+import { postCompletion } from '@/src/services/community';
 import { useLibraryStore } from '@/src/store/library-store';
 import { typography } from '@/src/theme';
 import type { Book, BookCompletion } from '@/src/types/book';
-import { resolveCommunityReviewKey } from '@/src/utils/book-key';
 import { bookRatingCategories } from '@/src/utils/book-rating';
 import { formatActivityDate } from '@/src/utils/completion-activity';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -219,52 +216,18 @@ function CompletionEditor({ book, completion, isNight, onClose, onSave }: {
   onClose: () => void;
   onSave: (completion: ReviewValues) => void;
 }) {
-  const { user } = useAuth();
-  const profileVisible = useCommunity(state => Boolean(state.profile?.visible));
-  const isbn = book.catalogIsbn ?? book.isbn;
-  const bookKey = resolveCommunityReviewKey({ workKey: book.openLibraryWorkKey, isbn });
-  const canShare = Boolean(supabase && user && bookKey && (book.completions?.at(-1)?.id ?? '') === completion.id);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const saveLock = useRef(false);
-
-  const save = async (draft: ReviewValues) => {
-    if (saveLock.current || !draft.rating) return;
-    saveLock.current = true;
-    setSaving(true);
-    setSaveError('');
-    try {
-      if (canShare && profileVisible && supabase && user && bookKey) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user.id !== user.id) throw new Error('Sessão indisponível');
-        const reviews = supabase.from('community_book_reviews');
-        const { error } = await reviews.upsert(
-          {
-            user_id: user.id,
-            book_key: bookKey,
-            rating: draft.rating,
-            review: draft.notes?.trim().slice(0, 2000) || null,
-            published_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,book_key' },
-        );
-        if (error) throw error;
-      }
-      onSave(draft);
-    } catch {
-      setSaveError('Não foi possível salvar a avaliação. Tente novamente.');
-    } finally {
-      saveLock.current = false;
-      setSaving(false);
+  const save = (draft: ReviewValues) => {
+    onSave(draft);
+    if (draft.publication) {
+      const saved = useLibraryStore.getState().books.find(item => item.id === book.id);
+      if (saved) void postCompletion(saved, draft.rating, draft.notes, draft.publication, completion.id);
     }
   };
   return (
     <BookReviewPage book={book} isNight={isNight} title="Editar avaliação"
       date={completion.date} rating={completion.rating}
       review={completion.notes ?? ''} categoryRatings={completion.categoryRatings ?? {}}
-      onClose={() => { if (!saveLock.current) onClose(); }} onSave={save}
-      saving={saving}
-      error={saveError}
+      onClose={onClose} onSave={save}
       saveLabel="Salvar alterações"
     />
   );

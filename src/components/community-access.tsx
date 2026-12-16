@@ -1,9 +1,11 @@
+import { reportSync } from '@/src/services/sync-diagnostics';
 import { useAppTheme } from '@/src/app-theme';
-import { useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/src/providers/auth-provider';
-import { connectCommunity, syncCommunity, useCommunity, flush } from '@/src/services/community';
+import { connectCommunity, setProfileVisibility, syncCommunity, useCommunity, flush } from '@/src/services/community';
+import { PrimaryButton } from './primary-button';
 import { showAlert } from './app-dialog';
 
 export function CommunityLifecycle() {
@@ -26,7 +28,7 @@ export function CommunityLifecycle() {
       clearInterval(retry);
     };
   }, [id]);
-  const chosen = useCommunity((s) => s.profile?.chosen);
+  const period = useCommunity((s) => s.profile?.period);
   useEffect(() => {
     if (!id) return;
     if (hasConflict) {
@@ -35,25 +37,32 @@ export function CommunityLifecycle() {
     }
     if (syncStatus !== 'synced') return;
     useCommunity.setState({ ready: true });
-    if (chosen === undefined) return;
-    const timer = setTimeout(() => void syncCommunity().catch(() => useCommunity.setState({ failed: true })), 600);
+    if (!period) return;
+    const timer = setTimeout(() => void syncCommunity().then(
+      () => reportSync(id, 'community', 'ok'),
+      () => {
+        reportSync(id, 'community', 'publish');
+        useCommunity.setState({ failed: true });
+      },
+    ), 600);
     return () => clearTimeout(timer);
-  }, [chosen, id, lastSyncedAt, syncStatus, hasConflict]);
+  }, [period, id, lastSyncedAt, syncStatus, hasConflict]);
   return null;
 }
 
 export function chooseProfile(visible: boolean, after?: () => void) {
+  const account = useCommunity.getState().account;
   const save = () =>
-    void syncCommunity({ visible })
+    void setProfileVisibility(visible, account)
       .then(() => after?.())
       .catch(() =>
-        showAlert('Alteração não salva', 'Conecte-se à internet e aguarde a sincronização da biblioteca.'),
+        showAlert('Alteração não salva', 'Confira sua conexão e tente novamente.'),
       );
   if (!visible && !useCommunity.getState().profile?.visible) return save();
   showAlert(
     visible ? 'Tornar seu perfil público?' : 'Tornar seu perfil privado?',
     visible
-      ? 'Suas atividades de leitura (inícios, sessões, conclusões e resenhas), o total de páginas lidas e seu cantinho ficarão visíveis na comunidade.'
+      ? 'Seu perfil ficará público e você poderá compartilhar suas leituras. O cantinho e o total de páginas lidas aparecerão após a sincronização.'
       : 'Suas próximas leituras ficarão privadas, o link deixará de funcionar e suas publicações sairão do feed. Seus seguidores serão preservados. Foto, nome, @ e bio continuarão na busca.',
     [
       { text: 'Cancelar', style: 'cancel' },
@@ -62,10 +71,18 @@ export function chooseProfile(visible: boolean, after?: () => void) {
   );
 }
 
-export function CommunityAccess({ night }: { night: boolean }) {
+export function CommunityAccess({ night, children }: { night: boolean; children?: ReactNode }) {
   const { colors, darkTheme } = useAppTheme();
   const { user } = useAuth();
-  const { profile, failed, ready } = useCommunity();
+  const { profile, failed } = useCommunity();
+  const [retrying, setRetrying] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const id = user?.id;
+  useEffect(() => {
+    if (!id || profile?.id === id) return;
+    const timer = setTimeout(() => setSlow(true), 10000);
+    return () => clearTimeout(timer);
+  }, [id, profile?.id]);
   const color = night ? darkTheme.text : colors.ink;
   const accent = night ? darkTheme.selectionText : colors.sageDark;
   if (!user)
@@ -74,18 +91,28 @@ export function CommunityAccess({ night }: { night: boolean }) {
         Entrar para participar da comunidade
       </Text>
     );
-  if (!profile || !ready)
+  if (profile?.id !== user.id) {
     return (
-      <Text onPress={() => void connectCommunity(user.id)} style={{ color }}>
-        {failed ? 'Comunidade indisponível. Tentar novamente' : 'Aguardando sincronização da conta…'}
-      </Text>
+      <View style={{ gap: 12 }}>
+        <Text accessibilityLiveRegion="polite" style={{ color }}>
+          {failed ? 'Não foi possível carregar o perfil da comunidade.' : 'Carregando perfil da comunidade…'}
+        </Text>
+        {(failed || slow) && (
+          <PrimaryButton isNight={night} label="Tentar novamente" loading={retrying} disabled={retrying}
+            onPress={() => {
+              setRetrying(true);
+              void connectCommunity(user.id).finally(() => setRetrying(false));
+            }} />
+        )}
+      </View>
     );
-  if (profile.chosen) return null;
+  }
+  if (profile.chosen) return children ?? null;
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ color, fontWeight: '600' }}>Como você quer participar?</Text>
       <Text style={{ color }}>
-        No perfil público, suas atividades de leitura, o total de páginas lidas e seu cantinho ficam visíveis na comunidade. No privado ou enquanto você não escolher, a busca mostra apenas foto, nome, @ e bio.
+        No perfil público, você escolhe quais leituras compartilhar. Seu cantinho e o total de páginas lidas aparecem após a sincronização. No privado ou enquanto você não escolher, a busca mostra apenas foto, nome, @ e bio.
       </Text>
       <View style={{ flexDirection: 'row', gap: 20 }}>
         {[false, true].map((value) => (

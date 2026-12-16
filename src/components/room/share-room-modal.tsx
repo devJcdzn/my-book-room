@@ -1,6 +1,9 @@
 import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { useCommunity } from '@/src/services/community';
+import { supabase } from '@/src/services/supabase';
 import { File } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -16,7 +19,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
   type ViewProps,
 } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, withTiming } from 'react-native-reanimated';
@@ -37,7 +39,7 @@ import { HUB_3D_LINK_SHARE_ENABLED, ROOM_VIDEO_SHARE_ENABLED } from '@/src/confi
 import { useAuth } from '@/src/providers/auth-provider';
 import { ROOM_STORY_FRAME_COUNT, type SnapshotOptions } from '@/src/services/room-snapshot-service';
 import { captureShareImage, computeReadingStats, formatReadingStatsSummary, shareToInstagramOrSystem } from '@/src/services/share-room';
-import { useLibraryStore } from '@/src/store/library-store';
+import { isLibraryStorageScope, mainLibraryBooks, useLibraryStore } from '@/src/store/library-store';
 import { gardenInk, gardenPalettes } from './garden-palette';
 import { radii, typography } from '@/src/theme';
 import { resolveSceneAmbience, type SceneAmbience } from '@/src/types/ambience';
@@ -88,7 +90,7 @@ function deleteTemporaryFile(uri: string) {
 }
 
 export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureSnapshot }: Props) {
-  const { width, height } = useWindowDimensions();
+  const [space, setSpace] = useState({ width: 0, height: 0 });
   const { user, username } = useAuth();
   const books = useLibraryStore(state => state.books);
   const activeBookId = useLibraryStore(state => state.activeBookId);
@@ -110,7 +112,10 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   const [videoUri, setVideoUri] = useState<string>();
   const videoFile = useRef<string | undefined>(undefined);
   const [progress, setProgress] = useState<number>();
-  const [busy, setBusy] = useState(false);
+  const [sharingLink, setSharingLink] = useState(false);
+  const linkRequest = useRef<symbol | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const busy = exporting || sharingLink;
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(false);
   const generation = useRef<AbortController | null>(null);
@@ -133,14 +138,12 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   );
 
   const exportHeight = format === 'story' ? 1920 : 1350;
-  const sheetHeight = Math.round(height * 0.88);
-  const maxPreviewHeight = Math.max(220, sheetHeight - 400);
-  const cardWidth = Math.min(316, width - 48, maxPreviewHeight * 1080 / exportHeight);
+  const cardWidth = Math.min(space.width, space.height * 1080 / exportHeight);
   const cardHeight = cardWidth * exportHeight / 1080;
 
   const uri = snapshots[theme];
   const hasSnapshot = Boolean(uri);
-  const ready = sceneReady && Boolean(uri && loadedUris[uri] && !snapshotError);
+  const ready = cardWidth > 0 && sceneReady && Boolean(uri && loadedUris[uri] && !snapshotError);
 
   const palette = gardenPalettes[theme];
   const background = palette.surface;
@@ -207,6 +210,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       if (state !== 'active') generation.current?.abort();
     });
     return () => {
+      linkRequest.current = null;
       subscription.remove();
       generation.current?.abort();
       if (videoFile.current) deleteTemporaryFile(videoFile.current);
@@ -221,6 +225,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   };
 
   const close = () => {
+    linkRequest.current = null;
+    setSharingLink(false);
     generation.current?.abort();
     discardVideo();
     setSnapshots({});
@@ -262,7 +268,30 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     }
   };
 
-  const handleShareRoomLink = () => {
+  const saveLinkPreview = async (account: string) => {
+    const { profile, ready } = useCommunity.getState();
+    if (!ready || !supabase || !profile?.visible || profile.id !== account ||
+        !isLibraryStorageScope(`user:${account}`) || !sceneReady || !onCaptureSnapshot) return;
+    // The local scene can display books omitted from the public collection.
+    const library = profile.library_visible ? profile.library_selection : 'hidden';
+    if (mainLibraryBooks(books).some(book => library === 'hidden' || (library === 'favorites' && !book.isFavorite))) return;
+    const snapshot = await onCaptureSnapshot({ widget: true, ambience: theme });
+    if (!snapshot) return;
+    let jpeg: string | undefined;
+    try {
+      const image = await ImageManipulator.manipulate(snapshot).renderAsync();
+      jpeg = (await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.88 })).uri;
+      if (useCommunity.getState().profile?.period !== profile.period) return;
+      await supabase.storage.from('room-previews').upload(`${account}/${profile.period}.jpg`, await new File(jpeg).arrayBuffer(), {
+        contentType: 'image/jpeg', upsert: true, cacheControl: '0', metadata: { ambience: theme, library },
+      });
+    } finally {
+      deleteTemporaryFile(snapshot);
+      if (jpeg) deleteTemporaryFile(jpeg);
+    }
+  };
+
+  const handleShareRoomLink = async () => {
     if (busy || generating) return;
     if (Platform.OS === 'ios') void Haptics.selectionAsync();
     if (!user) {
@@ -292,6 +321,18 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
       ]);
       return;
     }
+    const request = Symbol();
+    linkRequest.current = request;
+    setSharingLink(true);
+    // A slow upload must not block sharing the existing link.
+    await Promise.race([
+      saveLinkPreview(user.id).catch(() => undefined),
+      new Promise(resolve => setTimeout(resolve, 5000)),
+    ]);
+    if (request !== linkRequest.current) return;
+    setSharingLink(false);
+    const account = useCommunity.getState().account;
+    if (account && account !== user.id) return;
     if (Platform.OS === 'ios') {
       pendingLinkShare.current = { message: sharePayload.message, title: sharePayload.title };
       close();
@@ -305,7 +346,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
 
   const share = async () => {
     if (busy || !ready || !cardRef.current || (isVideo && !videoUri)) return;
-    setBusy(true);
+    setExporting(true);
     setError(false);
     try {
       const imageUri = isVideo
@@ -326,7 +367,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
     } catch {
       setError(true);
     } finally {
-      setBusy(false);
+      setExporting(false);
     }
   };
 
@@ -391,7 +432,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
   return (
     <LibrarySheet
       visible={visible}
-      height={sheetHeight}
+      fullHeight
+      hasForm={isLinkMode}
       title="Compartilhar Refúgio"
       onClose={close}
       onDismiss={() => void sharePending()}
@@ -516,8 +558,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                       : 'Compartilhar card'
                 }
                 isNight={night}
-                loading={busy}
-                disabled={!ready}
+                loading={exporting}
+                disabled={!ready || sharingLink}
                 onPress={() => void action()}
               />
               {isVideo && error ? (
@@ -529,36 +571,31 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
                 />
               ) : (
                 <View style={styles.secondaryFooterRow}>
-                  <Pressable
-                    accessibilityRole="button"
+                  <PrimaryButton
+                    tone="secondary"
+                    icon="link-outline"
+                    label="Enviar link"
                     accessibilityLabel="Compartilhar link do cantinho"
+                    isNight={night}
+                    backgroundColor={surface.surfaceElevated}
+                    textColor={text}
+                    style={styles.secondaryFooterAction}
                     disabled={busy}
+                    loading={sharingLink}
                     onPress={handleShareRoomLink}
-                    style={({ pressed }) => [styles.copyAction, styles.secondaryFooterAction, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="link-outline" size={15} color={accent} accessible={false} />
-                    <Text numberOfLines={1} style={[styles.copyLabel, { color: text }]}>
-                      Enviar link
-                    </Text>
-                  </Pressable>
-                  <View style={[styles.secondaryFooterDivider, { backgroundColor: surface.border }]} accessible={false} />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Copiar resumo de leitura"
+                  />
+                  <PrimaryButton
+                    tone="secondary"
+                    icon={copied ? 'checkmark' : 'copy-outline'}
+                    label={copied ? 'Copiado' : 'Copiar resumo'}
+                    accessibilityLabel={copied ? 'Resumo copiado' : 'Copiar resumo de leitura'}
+                    isNight={night}
+                    backgroundColor={surface.surfaceElevated}
+                    textColor={copied ? accent : text}
+                    style={styles.secondaryFooterAction}
                     disabled={busy}
                     onPress={handleCopySummary}
-                    style={({ pressed }) => [styles.copyAction, styles.secondaryFooterAction, pressed && styles.pressed]}
-                  >
-                    <Ionicons
-                      name={copied ? 'checkmark' : 'copy-outline'}
-                      size={15}
-                      color={copied ? accent : muted}
-                      accessible={false}
-                    />
-                    <Text numberOfLines={1} style={[styles.copyLabel, { color: copied ? accent : muted }]}>
-                      {copied ? 'Copiado' : 'Copiar resumo'}
-                    </Text>
-                  </Pressable>
+                  />
                 </View>
               )}
             </>
@@ -572,8 +609,8 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
           <ShareRoomLinkBody controller={linkController} palette={linkPalette} />
         </View>
       ) : (
-      <View style={styles.content}>
-        <View style={[styles.preview, { width: cardWidth, height: cardHeight, borderRadius: Math.round(cardWidth * 0.088) }]}>
+      <View style={styles.content} onLayout={({ nativeEvent }) => setSpace(nativeEvent.layout)}>
+        {cardWidth > 0 && <View style={[styles.preview, { width: cardWidth, height: cardHeight, borderRadius: Math.round(cardWidth * 0.088) }]}>
           <View ref={cardRef} collapsable={false} style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
             {uri ? (
               <Image
@@ -673,7 +710,7 @@ export function ShareRoomModal({ visible, sceneReady = true, onClose, onCaptureS
           {isVideo && videoUri && StoryPreview ? (
             <StoryPreview uri={videoUri} style={StyleSheet.absoluteFill} accessibilityLabel="Prévia animada da sala" />
           ) : null}
-        </View>
+        </View>}
       </View>
       )}
     </LibrarySheet>
@@ -704,6 +741,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   content: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -747,8 +785,8 @@ const styles = StyleSheet.create({
   track: { width: 48, height: 28, padding: 3, borderRadius: radii.full },
   thumb: { width: 22, height: 22, borderRadius: radii.full },
   footer: {
-    paddingTop: 10,
-    gap: 6,
+    paddingTop: 6,
+    gap: 8,
   },
   errorText: {
     textAlign: 'center',
@@ -758,30 +796,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
   },
-  copyAction: {
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  secondaryFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryFooterAction: {
-    flex: 1,
-    paddingHorizontal: 8,
-  },
-  secondaryFooterDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 16,
-  },
-  copyLabel: {
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
+  secondaryFooterRow: { flexDirection: 'row', gap: 10 },
+  secondaryFooterAction: { flex: 1, paddingHorizontal: 4 },
   pressed: {
     opacity: 0.75,
   },

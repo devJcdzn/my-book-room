@@ -1,7 +1,7 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { ActivityBookCard, CommunityFeed, CommunityTools, sessionSummary, type FeedCache } from '@/src/components/community';
-import { useCommunity, withdrawSession } from '@/src/services/community';
-import { feedTimestamp, type PublicBook } from '@/src/utils/community';
+import { social, type Post, useCommunity, withdrawSession } from '@/src/services/community';
+import { cardStyle, type CardStyle, feedTimestamp, type PublicBook } from '@/src/utils/community';
 import { useBetaUnlockAll } from '@/src/config/features';
 import { useCollectionPurchases } from '@/src/services/collection-access';
 import { SegmentedTabs } from '@/src/components/segmented-tabs';
@@ -116,6 +116,35 @@ function ActivityContent() {
   const removeReadingSession = useLibraryStore(state => state.removeReadingSession);
   const books = useLibraryStore(state => state.books);
 
+  const account = useCommunity(state => state.account);
+  useEffect(() => {
+    if (!account || !chosen) return;
+    let active = true;
+    // Older sessions kept their palette only in the published post.
+    const restoreStyles = async () => {
+      const missing = new Map(useLibraryStore.getState().readingSessions
+        .filter(session => !session.cardStyle).map(session => [session.id, session.bookId]));
+      let last: Post | undefined;
+      while (active && missing.size) {
+        const rows: Post[] = await social<Post[]>('feed', {
+          target: account, before: last?.created, cursor: last?.id,
+        }, account);
+        if (!active || !rows?.length) return;
+        for (const { body } of rows) {
+          if (!body.sessionId || !body.book || missing.get(body.sessionId) !== body.book.id) continue;
+          missing.delete(body.sessionId);
+          const style = cardStyle(body);
+          const store = useLibraryStore.getState();
+          const session = store.readingSessions.find(item => item.id === body.sessionId);
+          if (style && session && !session.cardStyle) store.setCardStyle('session', session.bookId, session.id, style);
+        }
+        if (rows.length < 20 || last?.id === rows.at(-1)?.id) return;
+        last = rows.at(-1);
+      }
+    };
+    void restoreStyles().catch(() => {});
+    return () => { active = false; };
+  }, [account, chosen]);
   const currentYear = new Date().getFullYear();
   const booksById = useMemo(() => new Map(books.map(book => [book.id, book])), [books]);
   const activities = useMemo(() => [
@@ -355,9 +384,10 @@ type HistoryProps = {
 };
 
 function HistoryPost({ plus, profile, username, dateLabel, isNight, isLast, book, activity, completion,
-  sessionName, description, onOpen, onShare, onEdit, onDelete }: HistoryProps & {
+  style, sessionName, description, onOpen, onShare, onEdit, onDelete }: HistoryProps & {
   book: PublicBook & Pick<Book, 'isFavorite'>;
   activity: ReactNode;
+  style?: CardStyle;
   sessionName?: string;
   completion?: BookCompletion;
   description?: string;
@@ -391,7 +421,7 @@ function HistoryPost({ plus, profile, username, dateLabel, isNight, isLast, book
       <Pressable accessibilityRole="button" onPress={onOpen}
         accessibilityHint={completion ? 'Abre os detalhes da conclusão' : 'Abre o resumo da sessão'}
         style={({ pressed }) => pressed && styles.pressed}>
-        <ActivityBookCard local sessionName={sessionName === 'Leitura' ? undefined : sessionName} activity={activity} book={book} rating={completion?.rating}
+        <ActivityBookCard local {...(style ?? completion?.cardStyle)} communitySession={!completion} sessionName={sessionName === 'Leitura' ? undefined : sessionName} activity={activity} book={book} rating={completion?.rating}
           review={completion?.notes ?? description} favorite={!!completion && book.isFavorite} />
       </Pressable>
     </View>
@@ -419,8 +449,8 @@ function SessionPost({ session, book, ...props }: HistoryProps & {
     id: session.bookId, title: session.bookTitle, author: session.bookAuthor, totalPages: session.totalPages,
     coverColor: session.coverColor, coverUrl: session.coverUrl,
   };
-  return <HistoryPost {...props} book={snapshot} sessionName={session.name.trim()} description={session.description?.trim()}
-    activity={sessionSummary(session.pagesRead, session.durationSeconds)} />;
+  return <HistoryPost {...props} book={snapshot} style={session.cardStyle} sessionName={session.name.trim()} description={session.description?.trim()}
+    activity={sessionSummary(session.pagesRead, session.durationSeconds, session.endingPercent)} />;
 }
 
 function ActivityMenu({

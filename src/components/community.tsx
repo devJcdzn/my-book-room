@@ -1,7 +1,7 @@
-import { extractCoverPalette } from '@/src/services/cover-color';
+import { NooklyWatermark } from '@/src/components/nookly-watermark';
+import { SessionThemes, sessionTheme, useSessionColors } from './session-themes';
 import { hexToRgba, sessionCardPalette } from '@/src/utils/book-details-palette';
 import { useBookCoverUri } from './use-book-cover-uri';
-import { SegmentedTabs } from './segmented-tabs';
 import type { Book } from '@/src/types/book';
 import { useAppTheme } from '@/src/app-theme';
 import { profileIsDark, profilePalette, visibleTheme, type ProfileTheme } from '@/src/profile-theme';
@@ -26,7 +26,7 @@ import { catalogCover } from '@/src/services/shared-room-hub';
 import { supabase } from '@/src/services/supabase';
 import { radii, typography } from '@/src/theme';
 import { formatReadingDuration } from '@/src/utils/reading-session';
-import { feedTimestamp, visitorArtwork, sharedSessionFields, type SessionSharing, hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
+import { feedTimestamp, visitorArtwork, sharedSessionFields, sessionProgress, type SessionProgress, type SessionSharing, type SessionTone, hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
 import { ReadingEmptyState } from './reading-empty-state';
 import { CommunityAccess } from './community-access';
 import { showAlert, showMenu } from './app-dialog';
@@ -149,6 +149,7 @@ export function Identity({
         isNight={night}
         name={person.name}
         username={person.handle}
+        followsYou={person.followsYou}
         bio={person.bio}
         bioAttribution={attribution}
         avatar={avatar}
@@ -209,7 +210,7 @@ function SaveBookAction({ book }: { book: PublicBook }) {
 
 type CardPalette = ReturnType<typeof useCommunityPalette>;
 
-export function BookRow({ book, activity, local = false, palette, illustrated }: { illustrated?: boolean; palette?: CardPalette; book: PublicBook; activity?: ReactNode; local?: boolean }) {
+export function BookRow({ book, activity, local = false, palette, illustrated, exporting }: { exporting?: boolean; illustrated?: boolean; palette?: CardPalette; book: PublicBook; activity?: ReactNode; local?: boolean }) {
   const { colors } = useAppTheme();
   const base = useCommunityPalette();
   const p = palette ?? base;
@@ -223,7 +224,7 @@ export function BookRow({ book, activity, local = false, palette, illustrated }:
         quality={compact ? "shelf" : "thumbnail"}
         coverUrl={local ? book.coverUrl : catalogCover(book)}
         color={book.coverColor || colors.sage}
-        style={{ width: illustrated ? 60 : compact ? 52 : 64, height: illustrated ? 90 : compact ? 78 : 94, borderRadius: 5, justifyContent: 'center' }}
+        style={{ width: exporting ? 80 : compact ? 68 : 64, height: exporting ? 120 : compact ? 102 : 94, borderRadius: 5, justifyContent: 'center' }}
       >
         <Text
           numberOfLines={4}
@@ -241,11 +242,11 @@ export function BookRow({ book, activity, local = false, palette, illustrated }:
         </Text>
       </BookCover>
       <View style={{ flex: 1, gap: 4 }}>
-        {activity && <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>}
-        <Text numberOfLines={compact ? 2 : undefined} accessibilityLabel={book.title}
-          style={[{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 14 : 16 },
+        {activity && <Text allowFontScaling={!exporting} style={[styles.activity, { color: p.accent }]}>{activity}</Text>}
+        <Text allowFontScaling={!exporting} numberOfLines={compact ? 2 : undefined} accessibilityLabel={book.title}
+          style={[{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 17 : 16 },
             illustrated && styles.editionTitle]}>{book.title}</Text>
-        {!!book.author && <Text numberOfLines={compact ? 1 : undefined} style={{ color: p.muted, fontSize: compact ? 13 : 14 }}>{book.author}</Text>}
+        {!!book.author && <Text allowFontScaling={!exporting} numberOfLines={compact ? 1 : undefined} style={{ color: p.muted, fontSize: compact ? 13 : 14 }}>{book.author}</Text>}
         {!local && book.status && (
           <Text style={{ color: p.muted }}>
             {book.status === 'reading'
@@ -260,7 +261,9 @@ export function BookRow({ book, activity, local = false, palette, illustrated }:
     </View>
   );
 }
-function ReadingOpinion({ rating, review, favorite, local, palette }: {
+function ReadingOpinion({ rating, review, favorite, local, palette, exporting, fullReview }: {
+  fullReview?: boolean;
+  exporting?: boolean;
   palette?: CardPalette;
   rating?: number; review?: string; favorite?: boolean; local?: boolean;
 }) {
@@ -284,8 +287,8 @@ function ReadingOpinion({ rating, review, favorite, local, palette }: {
         </View>
       )}
       {!!text && (
-        <Text style={[styles.quote, { color: p.text }]}
-          numberOfLines={local || (long && !expanded) ? 3 : undefined}
+        <Text allowFontScaling={!exporting} style={[styles.quote, { color: p.text }]}
+          numberOfLines={!fullReview && (local || (long && !expanded)) ? 3 : undefined}
           onTextLayout={local || long ? undefined : event => {
             if (event.nativeEvent.lines.length > 3) setLong(true);
           }}>
@@ -303,37 +306,49 @@ function ReadingOpinion({ rating, review, favorite, local, palette }: {
   );
 }
 
-export function ActivityBookCard({ book, activity, local, rating, review, favorite, sessionName, sessionColor, sessionAccent }: {
-  book: PublicBook; sessionName?: string; sessionColor?: string; sessionAccent?: string; activity: ReactNode; local?: boolean; rating?: number; review?: string; favorite?: boolean;
+export function ActivityBookCard({ book, activity, local, rating, review, favorite, sessionName, sessionColor, sessionAccent, sessionTone, exporting, communitySession, fullReview }: {
+  fullReview?: boolean;
+  communitySession?: boolean;
+  exporting?: boolean;
+  book: PublicBook; sessionName?: string; sessionColor?: string; sessionAccent?: string; sessionTone?: SessionTone; activity: ReactNode; local?: boolean; rating?: number; review?: string; favorite?: boolean;
 }) {
   const p = useCommunityPalette();
+  const theme = sessionTheme(sessionTone);
   const tint = sessionCardPalette(sessionColor, sessionAccent);
   const cover = useBookCoverUri(tint ? { artwork: book.artwork, coverUrl: catalogCover(book) } : undefined);
   const palette = tint ? { ...p, text: tint.text, muted: tint.muted, accent: tint.accent,
-    selection: tint.surfaceStrong, border: tint.border } : p;
+    selection: tint.surfaceStrong, border: tint.border } : theme ? { ...theme.reading, night: theme.isNight } : p;
   return (
-    <View style={{ gap: 10 }}>
-      {!!sessionName && <Text style={[styles.sessionName, { color: p.text }]}>{sessionName}</Text>}
-      <TactileCard compact radius={16} isNight={tint?.isDark}
-        style={[styles.bookCard, tint && {
-          experimental_backgroundImage: `linear-gradient(115deg, ${tint.background}, ${tint.surface} 48%, ${tint.end})`,
-        }]}
-        backgroundColor={tint?.surface} borderColor={tint?.border}>
-        <View style={cover ? styles.illustratedRow : undefined}>
-          {tint && cover && (
-            <View pointerEvents="none" style={styles.coverDetail}>
-              <Image source={cover} recyclingKey={cover} accessible={false} contentFit="cover"
-                contentPosition="center" style={styles.coverCrop} />
-              <View style={[StyleSheet.absoluteFill, {
-                experimental_backgroundImage: `linear-gradient(90deg, ${tint.surface}, ${hexToRgba(tint.end, 0.16)} 85%)`,
-              }]} />
-            </View>
-          )}
-          <BookRow illustrated={!!tint} palette={palette} activity={activity} book={book} local={local} />
+    <TactileCard compact radius={16} isNight={tint?.isDark ?? palette.night}
+      style={[styles.bookCard, exporting && styles.exportCard, tint && {
+        experimental_backgroundImage: `linear-gradient(115deg, ${tint.background}, ${tint.surface} 52%, ${tint.end})`,
+      }]}
+      backgroundColor={tint?.surface ?? palette.surface} borderColor={palette.border}>
+      {tint && cover && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Image source={cover} recyclingKey={cover} accessible={false} contentFit="cover"
+            contentPosition="center" blurRadius={3} style={styles.coverCrop} />
+          <View style={[StyleSheet.absoluteFill, {
+            experimental_backgroundImage: `linear-gradient(90deg, ${tint.background} 0%, ${tint.surface} 46%, ${hexToRgba(tint.surface, 0.94)} 62%, ${hexToRgba(tint.surface, 0.72)} 78%, ${hexToRgba(tint.end, 0.12)} 100%)`,
+          }]} />
+          <View style={[StyleSheet.absoluteFill, {
+            experimental_backgroundImage: `linear-gradient(180deg, ${hexToRgba(tint.surface, 0)} 50%, ${hexToRgba(tint.surface, 0.92)} 100%)`,
+          }]} />
         </View>
-        <ReadingOpinion palette={palette} key={review} rating={rating} review={review} favorite={favorite} local={local} />
-      </TactileCard>
-    </View>
+      )}
+      <View style={cover ? styles.illustratedRow : undefined}>
+        {!!sessionName && (
+          <Text allowFontScaling={!exporting} numberOfLines={exporting ? 1 : undefined}
+            style={[styles.sessionName, { color: palette.text }]}>{sessionName}</Text>
+        )}
+        <BookRow exporting={exporting} illustrated={!!tint || exporting || communitySession} palette={palette} activity={activity} book={book} local={local} />
+      </View>
+      <ReadingOpinion fullReview={fullReview} exporting={exporting} palette={palette} key={review} rating={rating} review={review} favorite={favorite} local={local} />
+      {(exporting || communitySession) && (
+        <NooklyWatermark color={palette.text} mutedColor={palette.muted} size={exporting ? 12 : 10}
+          showDomain={exporting} style={exporting ? undefined : styles.feedWatermark} />
+      )}
+    </TactileCard>
   );
 }
 
@@ -597,8 +612,11 @@ export function CommunityTools({ onRefresh }: { onRefresh: () => void }) {
   );
 }
 
-export function sessionSummary(pages?: number, seconds?: number) {
-  const progress = pages != null && (pages > 0 || !seconds)
+export function sessionSummary(pages?: SessionProgress, seconds?: number, endingPercent?: number) {
+  const value = typeof pages === 'number' ? sessionProgress(pages, endingPercent) : pages;
+  const progress = typeof value === 'string' && /^(100|[0-9]{1,2})%$/.test(value)
+    ? `${value} do livro`
+    : typeof pages === 'number' && (pages > 0 || !seconds)
     ? `${pages} ${pages === 1 ? 'página' : 'páginas'}`
     : undefined;
   return (
@@ -618,27 +636,17 @@ export function useSessionSharing(book: Book | undefined, id?: string) {
   const period = profile?.chosen && profile.visible ? profile.period : undefined;
   const [draft, setDraft] = useState<SessionSharing & { id?: string }>({});
   const choice = draft.id === id && draft.period === period ? draft : {};
-  const uri = useBookCoverUri(choice.publish ? book : undefined);
-  const [sample, setSample] = useState<{ uri: string; base?: string; accent?: string }>();
-  useEffect(() => {
-    if (!uri) return;
-    let active = true;
-    void extractCoverPalette(uri).then(colors => {
-      if (active) setSample({ uri, ...colors });
-    });
-    return () => { active = false; };
-  }, [uri]);
-  const current = sample?.uri === uri ? sample : undefined;
-  const color = current?.base ?? book?.dominantCoverColor ?? book?.coverColor;
-  return [{ ...choice, color, accent: current?.accent }, (next: SessionSharing) => setDraft({ ...next, period, id })] as const;
+  const colors = useSessionColors(choice.publish ? book : undefined);
+  return [{ ...choice, ...colors }, (next: SessionSharing) => setDraft({ ...next, period, id })] as const;
 }
 
-export function SessionPreview({ book, name, description, pages, seconds, choice, onChange }: {
-  book: Book; name: string; description: string; pages: number; seconds?: number;
+export function SessionPreview({ book, name, description, pages, seconds, endingPercent, choice, onChange }: {
+  book: Book; name: string; description: string; pages: number; seconds?: number; endingPercent?: number;
   choice: SessionSharing; onChange: (value: SessionSharing) => void;
 }) {
   const profile = useCommunity(state => state.profile);
   const p = useCommunityPalette();
+  const coverUri = useBookCoverUri(book);
   if (!profile?.visible || !profile.chosen) return null;
   const fields = sharedSessionFields({ name, description }, choice, profile.period);
   return (
@@ -650,8 +658,8 @@ export function SessionPreview({ book, name, description, pages, seconds, choice
       </View>
       {fields && (
         <>
-          <SegmentedTabs isNight={p.night} items={[{ id: 'default', label: 'Padrão' }, { id: 'cover', label: 'Cor da capa' }]}
-            selected={choice.cover ? 'cover' : 'default'} onSelect={id => onChange({ ...choice, cover: id === 'cover' })} />
+          <SessionThemes community selected={choice.tone ?? 'default'} color={choice.color} coverUri={coverUri}
+            onSelect={tone => onChange({ ...choice, tone })} />
           {!!name.trim() && (
             <Pressable accessibilityRole="switch" accessibilityState={{ checked: !!choice.name }}
               accessibilityLabel="Incluir nome da sessão" onPress={() => onChange({ ...choice, name: !choice.name })}
@@ -662,8 +670,8 @@ export function SessionPreview({ book, name, description, pages, seconds, choice
               </View>
             </Pressable>
           )}
-          <ActivityBookCard book={{ ...sharedBook(book), artwork: book.artwork }} activity={sessionSummary(pages, seconds)}
-            sessionName={fields.sessionName} review={fields.sessionNote} sessionColor={fields.sessionColor} sessionAccent={fields.sessionAccent} />
+          <ActivityBookCard communitySession book={{ ...sharedBook(book), artwork: book.artwork }} activity={sessionSummary(pages, seconds, endingPercent)}
+            sessionName={fields.sessionName} review={fields.sessionNote} sessionTone={fields.sessionTone} sessionColor={fields.sessionColor} sessionAccent={fields.sessionAccent} />
           {!!fields.sessionNote && <Text style={{ color: p.muted, fontSize: 13 }}>Sua impressão será publicada com a sessão.</Text>}
         </>
       )}
@@ -813,7 +821,8 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
         const { person, body } = post;
         const own = person.id === account;
         const activity = post.kind === 'session' ? sessionSummary(body.pages, body.seconds)
-          : post.kind === 'start' ? 'Começou a ler'
+          : post.kind === 'book' ? 'Quer ler'
+          : post.kind === 'start' ? 'Lendo'
           : post.kind === 'completion' ? 'Terminou de ler' : undefined;
         return (
           <View
@@ -828,11 +837,13 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
               <PostOptions own={own} post={post} refresh={refresh} />
             </View>
             {activity && body.book ? (
-              <ActivityBookCard activity={activity} rating={body.rating} favorite={body.favorite}
+              <ActivityBookCard communitySession={post.kind === 'session' || !!body.sessionId} activity={activity} rating={body.rating} favorite={body.favorite}
                 book={{ ...body.book, artwork: own
                   ? books.find(book => book.id === body.book?.id)?.artwork
                   : visitorArtwork(person.id, { cover: post.coverVersion }) }}
-                sessionColor={body.sessionColor} sessionAccent={body.sessionAccent}
+                sessionTone={body.cardStyle ? body.cardStyle.sessionTone : body.sessionTone}
+                sessionColor={body.cardStyle ? body.cardStyle.sessionColor : body.sessionColor}
+                sessionAccent={body.cardStyle ? body.cardStyle.sessionAccent : body.sessionAccent}
                 sessionName={post.kind === 'completion' && body.sessionNote
                   ? [body.sessionName, body.sessionNote].filter(Boolean).join('\n') : body.sessionName}
                 review={post.kind === 'session' ? body.sessionNote : body.review} />
@@ -896,14 +907,15 @@ const styles = StyleSheet.create({
   includeName: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   nameLabel: { flex: 1, fontFamily: typography.ui, fontSize: 15, lineHeight: 21, includeFontPadding: false },
   nameSwitch: { height: 44, justifyContent: 'center' },
-  sessionName: { fontFamily: typography.ui, fontSize: 15, lineHeight: 21, marginBottom: 2 },
+  sessionName: { fontFamily: typography.ui, fontWeight: '600', fontSize: 14, lineHeight: 20, marginBottom: 8 },
   favorite: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
   sessionTime: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  illustratedRow: { paddingRight: '21%' },
-  coverCrop: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.85 }] },
-  coverDetail: { position: 'absolute', right: -12, top: -9, bottom: -8, width: '24%', overflow: 'hidden' },
-  editionTitle: { fontFamily: typography.editorial, fontWeight: '400', fontSize: 17, lineHeight: 21 },
-  bookCard: { paddingHorizontal: 12, paddingVertical: 9 },
+  illustratedRow: { paddingRight: '12%' },
+  coverCrop: { position: 'absolute', right: '-8%', top: '-12%', bottom: '-12%', width: '66%' },
+  editionTitle: { fontFamily: typography.editorial, fontWeight: '400', fontSize: 18, lineHeight: 23 },
+  bookCard: { paddingHorizontal: 12, paddingVertical: 11 },
+  feedWatermark: { alignSelf: 'flex-end', marginTop: 4 },
+  exportCard: { flex: 1, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'space-between' },
   feedIdentity: { minHeight: 44, paddingVertical: 2, gap: 10 },
   activity: { fontFamily: typography.ui, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   section: { gap: 8 },

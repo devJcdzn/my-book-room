@@ -121,3 +121,12 @@ export function widgetContainerState(destination: string, root: { routes: readon
   const state = widgetNavigationState(destination);
   return app ? { index: 0, routes: [{ ...app, state }] } : state;
 }
+
+export function readingDestination(state: {
+  activeReadingTimer?: { id: string; phase: string };
+  focusSessionId?: string;
+}, requestedId?: string | null) {
+  const timer = state.activeReadingTimer;
+  if (!timer || (requestedId && timer.id !== requestedId)) return '/';
+  return timer.phase === 'review' || state.focusSessionId === timer.id ? '/reading-timer' : '/';
+}

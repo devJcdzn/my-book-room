@@ -9,6 +9,7 @@ type State = {
   invitation: "unseen" | "pending" | "resolved";
   remindAfter?: number;
   asked: boolean;
+  communityPrompted: boolean;
   lastResponse?: string;
   permission: string;
   hydrated: boolean;
@@ -20,6 +21,7 @@ export const useNotifications = create<State>()(
       scheduled: [],
       invitation: "unseen",
       asked: false,
+      communityPrompted: false,
       permission: "undetermined",
       hydrated: false,
     }),

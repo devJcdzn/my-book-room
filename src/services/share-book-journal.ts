@@ -614,3 +614,12 @@ export function formatBookJournalShareMessage(
   }
   return `${parts.join(' · ')} · Nookly`;
 }
+
+export function entryPreviewLabel(item: JournalShareTimelineItem): string {
+  if (item.kind === 'note') return item.text;
+  if (item.kind === 'completion') {
+    return item.notes ? `Leitura concluída · ${item.notes}` : 'Leitura concluída';
+  }
+  if (item.endingPercent !== undefined) return `${item.title} (${item.endingPercent}%)`;
+  return `${item.title} (${item.pagesRead} ${item.pagesRead === 1 ? 'pág.' : 'págs.'})`;
+}

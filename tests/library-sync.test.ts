@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fullLibraryFixture } from './fixtures/full-library';
 
-import { createCloudLibrarySnapshot, fetchLibraryBackup, normalizeCloudLibrarySnapshot, saveLibraryBackup } from '../src/services/library-sync';
+import { createCloudLibrarySnapshot, matchesLibraryBackup, fetchLibraryBackup, normalizeCloudLibrarySnapshot, saveLibraryBackup } from '../src/services/library-sync';
 import { createPersistedState, isDefaultLibrarySnapshot, normalizePersistedState } from '../src/store/library-store';
 import {
   DEFAULT_BOOKCASE_PALETTE_ID,
@@ -207,4 +207,13 @@ test('rejeição por revisão ou versão é propagada sem mutar o snapshot local
     await assert.rejects(saveLibraryBackup(client, 'user', local, 2), (received) => received === error);
     assert.equal(JSON.stringify(local), before);
   }
+});
+
+test('uma revisão sem confirmação local só é equivalente quando o conteúdo coincide', () => {
+  const remote = createCloudLibrarySnapshot(snapshot);
+  assert.equal(matchesLibraryBackup(snapshot, remote), true);
+  const reordered = Object.fromEntries(Object.entries(remote).reverse()) as typeof remote;
+  assert.equal(matchesLibraryBackup(snapshot, reordered), true);
+  assert.equal(matchesLibraryBackup({ ...snapshot, libraryName: 'Outra biblioteca' }, remote), false);
+  assert.equal(matchesLibraryBackup({ ...snapshot, profile: { ...snapshot.profile, bio: 'Alterada' } }, remote), false);
 });

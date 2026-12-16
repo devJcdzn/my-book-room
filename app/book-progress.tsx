@@ -6,12 +6,12 @@ import { planFeedback } from '@/src/utils/reading-plan';
 import { ReadingPlans } from '@/src/components/reading-plans';
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
 import { selectTourBook } from '@/src/components/onboarding-tour';
-import { postCompletion, postStart } from '@/src/services/community';
+import { CompletionShareSheet } from '@/src/components/completion-share-sheet';
+import { postCompletion, useCommunity } from '@/src/services/community';
 import { localDateKey } from '@/src/utils/reading-days';
 import { BookReviewPage, FavoriteHeart, type ReviewValues } from '@/src/components/book-review-page';
 import { BookModelPreview } from '@/src/components/book-model-preview';
 import { BookRatingBreakdown, RatingStars } from '@/src/components/book-rating';
-import { ShareBookJournalModal } from '@/src/components/books/share-book-journal-modal';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenBackButton } from '@/src/components/screen-header';
@@ -70,6 +70,7 @@ const pageLimit = 99_999;
 const amazonAssociateTag = process.env.EXPO_PUBLIC_AMAZON_ASSOCIATE_TAG?.trim();
 
 const BOOK_MENU_ICONS = {
+  'square.and.arrow.up': 'share-outline',
   pencil: 'create-outline',
   'book.pages': 'document-text-outline',
   trash: 'trash-outline',
@@ -158,7 +159,7 @@ export default function BookProgressPage() {
   const completingBookId = useLibraryStore((state) => state.completingBookId);
   const activeReadingTimer = useLibraryStore((state) => state.activeReadingTimer);
   const selectBook = useLibraryStore((state) => state.selectActiveBook);
-  const removeFromDesk = useLibraryStore((state) => state.removeFromDesk);
+  const removeFromDesk = useLibraryStore(state => state.removeFromDesk);
   const reopenBook = useLibraryStore((state) => state.reopenBook);
   const startReadingTimer = useLibraryStore((state) => state.startReadingTimer);
   const addOpenLibraryBook = useLibraryStore((state) => state.addOpenLibraryBook);
@@ -298,8 +299,8 @@ export default function BookProgressPage() {
   const [pendingPreviewAction, setPendingPreviewAction] = useState<'reading' | 'want-to-read'>('reading');
   const [previewPagesOverride, setPreviewPagesOverride] = useState<number>();
   const [statusSheetVisible, setStatusSheetVisible] = useState(false);
-  const [journalShareVisible, setJournalShareVisible] = useState(false);
-  const pendingStatusAction = useRef<'complete' | undefined>(undefined);
+  const [shareBook, setShareBook] = useState(false);
+  const pendingStatusAction = useRef<'complete' | 'shelve' | undefined>(undefined);
   const metadataKey = bookDetailsLookup ? `${bookDetailsLookup.bookId}:${bookDetailsLookup.isbn ?? ""}:${bookDetailsLookup.workKey ?? ""}:${bookDetailsLookup.editionKey ?? ""}:${reloadMetadata}` : '';
   const metadataLoading = Boolean(metadataKey) && (
     metadataState?.key !== metadataKey || metadataState.status !== 'loaded' && metadataState.status !== 'failed'
@@ -425,11 +426,10 @@ export default function BookProgressPage() {
   const isOnDesk = deskBookIds.includes(book.id);
   const progress = book.status === 'completed' ? 1 : book.currentPercent !== undefined
     ? book.currentPercent / 100 : book.totalPages ? Math.min(1, book.currentPage / book.totalPages) : 0;
-  const completionLocked = Boolean(completingBookId);
+  const sessionLinked = activeReadingTimer?.bookId === book.id;
+  const completionLocked = Boolean(completingBookId) || sessionLinked;
   const selectActiveBook = (id: string) => {
-    const selected = selectBook(id);
-    if (selected && book.status === 'want-to-read') void postStart(book);
-    return selected;
+    return selectBook(id);
   };
   const isReading = book.status === 'reading';
   const canComplete = book.status !== 'completed' && book.status !== 'completing';
@@ -449,7 +449,6 @@ export default function BookProgressPage() {
     });
     const saved = useLibraryStore.getState().books.find((item) => item.id === previewResult.workKey);
     if (saved) {
-      if (status === 'reading') void postStart(saved);
       if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (param(params.from) === 'onboarding') {
         if (!selectTourBook(saved.id)) router.dismissTo('/(tabs)/books');
@@ -524,7 +523,7 @@ export default function BookProgressPage() {
     if (!canComplete || completionLocked) return;
     const syncVisibility = () => {
       const saved = useLibraryStore.getState().books.find(item => item.id === (previewResult?.workKey ?? book.id));
-      if (saved) void postCompletion(saved, rating, notes);
+      if (saved && review.publication) void postCompletion(saved, rating, notes, review.publication);
     };
     Keyboard.dismiss();
     if (isPreview) {
@@ -697,6 +696,7 @@ export default function BookProgressPage() {
                 isNight={isNight}
                 palette={palette}
                 onEdit={() => router.push({ pathname: '/book-scanner', params: { bookId: book.id } })}
+                onShare={() => setShareBook(true)}
                 onEditTotal={editTotal}
                 onRemove={confirmRemove}
               />
@@ -831,12 +831,12 @@ export default function BookProgressPage() {
                       ? 'Continuar leitura'
                       : 'Começar leitura'
               }
-              disabled={completionLocked}
+              disabled={Boolean(completingBookId)}
               isNight={isNight}
               backgroundColor={palette.fill}
               textColor={palette.actionText}
               onPress={() => {
-                if (completionLocked) return;
+                if (completingBookId) return;
                 if (isPreview) {
                   requestPreviewAdd(previewTargetStatus);
                   return;
@@ -1009,47 +1009,38 @@ export default function BookProgressPage() {
           )}
           {isReading && !isPreview && savedBook && <ReadingPlans book={savedBook} />}
           {!isPreview && savedBook && journalSummary && (
-            <View style={[styles.groupRow, styles.divided, { borderColor: cardPalette.border }]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Abrir diário do livro"
-                onPress={() => {
-                  if (Platform.OS === 'ios') void Haptics.selectionAsync();
-                  router.push({ pathname: '/book-journal', params: { bookId: book.id } });
-                }}
-                style={({ pressed }) => [styles.journalHeader, pressed && styles.pressed]}
-              >
-                <Ionicons name="book-outline" size={20} color={cardPalette.accent} />
-                <View style={styles.journalHeaderCopy}>
-                  <Text style={[styles.groupTitle, { color: cardPalette.text }]}>Diário do livro</Text>
-                  <Text numberOfLines={1} style={[styles.journalSubtitle, { color: cardPalette.muted }]}>
-                    {journalSummary.totalEntries > 0
-                      ? [
-                          journalSummary.totalMemories > 0
-                            ? `${journalSummary.totalMemories} ${journalSummary.totalMemories === 1 ? 'memória' : 'memórias'}`
-                            : null,
-                          journalSummary.totalSessions > 0
-                            ? `${journalSummary.totalSessions} ${journalSummary.totalSessions === 1 ? 'sessão' : 'sessões'}`
-                            : null,
-                          journalSummary.totalDurationSeconds > 0
-                            ? formatReadingDuration(journalSummary.totalDurationSeconds)
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : 'Guarde trechos, citações e impressões desta leitura'}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={17} color={cardPalette.muted} accessible={false} />
-              </Pressable>
-
-              {journalSummary.totalEntries > 0 && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Compartilhar diário"
-                  style={controls.iconButton} onPress={() => setJournalShareVisible(true)}>
-                  <Ionicons name="share-outline" size={19} color={cardPalette.accent} />
-                </Pressable>
-              )}
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Abrir diário do livro"
+              onPress={() => {
+                if (Platform.OS === 'ios') void Haptics.selectionAsync();
+                router.push({ pathname: '/book-journal', params: { bookId: book.id } });
+              }}
+              style={({ pressed }) => [styles.groupRow, styles.divided, { borderColor: cardPalette.border }, pressed && styles.pressed]}
+            >
+              <Ionicons name="book-outline" size={20} color={cardPalette.accent} />
+              <View style={styles.journalHeaderCopy}>
+                <Text style={[styles.groupTitle, { color: cardPalette.text }]}>Diário do livro</Text>
+                <Text numberOfLines={1} style={[styles.journalSubtitle, { color: cardPalette.muted }]}>
+                  {journalSummary.totalEntries > 0
+                    ? [
+                        journalSummary.totalMemories > 0
+                          ? `${journalSummary.totalMemories} ${journalSummary.totalMemories === 1 ? 'memória' : 'memórias'}`
+                          : null,
+                        journalSummary.totalSessions > 0
+                          ? `${journalSummary.totalSessions} ${journalSummary.totalSessions === 1 ? 'sessão' : 'sessões'}`
+                          : null,
+                        journalSummary.totalDurationSeconds > 0
+                          ? formatReadingDuration(journalSummary.totalDurationSeconds)
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : 'Guarde trechos, citações e impressões desta leitura'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={cardPalette.muted} accessible={false} />
+            </Pressable>
           )}
         </PaperSurface>
 
@@ -1279,132 +1270,93 @@ export default function BookProgressPage() {
           const action = pendingStatusAction.current;
           pendingStatusAction.current = undefined;
           if (action === 'complete') openCompletionConfirmation();
+          if (action === 'shelve') {
+            const undo = removeFromDesk(book.id);
+            if (undo) {
+              if (Platform.OS === 'ios') void Haptics.selectionAsync();
+              showSaveFeedback('Livro guardado na estante', undo);
+            }
+          }
         }}
         backgroundColor={isNight ? darkTheme.bg : colors.cream}
         textColor={palette.text}
         mutedColor={palette.muted}
       >
-        <View style={styles.statusSheetList}>
+        <PaperSurface isNight={isNight} style={styles.statusSheetList}>
           <Pressable
             accessibilityRole="button"
+            disabled={isOnDesk}
+            accessibilityState={{ selected: isOnDesk, disabled: isOnDesk }}
             onPress={() => {
               setStatusSheetVisible(false);
               if (book.status === 'completed') reopenBook(book.id);
               if (!selectActiveBook(book.id)) {
-                showAlert('Mesa cheia', 'A mesa comporta até três livros. Remova um livro da mesa antes de colocar outro.');
+                showAlert('Mesa cheia', 'Guarde um livro na estante para abrir espaço.');
                 return;
               }
               if (Platform.OS === 'ios') void Haptics.selectionAsync();
             }}
-            style={({ pressed }) => [
-              styles.statusSheetOption,
-              tactileReliefStyle(isNight, {
-                borderColor: isOnDesk ? palette.accent : palette.border,
-                compact: true,
-              }),
-              {
-                backgroundColor: isOnDesk ? (isNight ? darkTheme.selection : colors.sageSoft) : palette.surface,
-              },
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.statusSheetOption, pressed && styles.pressed]}
           >
-            <View
-              style={[
-                styles.statusSheetIcon,
-                { backgroundColor: palette.surfaceStrong },
-              ]}
-            >
-              <Ionicons name="book" size={18} color={isOnDesk ? palette.accent : palette.text} />
-            </View>
+            <Ionicons name="book-outline" size={20} color={palette.accent} />
             <View style={styles.statusSheetCopy}>
-              <Text style={[styles.statusSheetTitle, { color: palette.text }]}>Na mesa</Text>
-              <Text style={[styles.statusSheetSubtitle, { color: palette.muted }]}>Em destaque para leitura ativa</Text>
+              <Text style={[styles.statusSheetTitle, { color: palette.text }]}>{isOnDesk ? 'Na mesa' : 'Colocar na mesa'}</Text>
+              <Text style={[styles.statusSheetSubtitle, { color: palette.muted }]}>Acesso rápido pelo Refúgio</Text>
             </View>
-            {isOnDesk ? <Ionicons name="checkmark" size={18} color={palette.accent} /> : null}
+            <Ionicons name={isOnDesk ? 'checkmark' : 'chevron-forward'} size={18} color={palette.accent} />
           </Pressable>
-
           <Pressable
             accessibilityRole="button"
+            disabled={sessionLinked || (isReading && !isOnDesk)}
+            accessibilityState={{ selected: isReading && !isOnDesk, disabled: sessionLinked || (isReading && !isOnDesk) }}
             onPress={() => {
               setStatusSheetVisible(false);
-              if (book.status === 'completed') {
-                reopenBook(book.id);
-              } else if (book.status === 'want-to-read') {
-                if (selectActiveBook(book.id)) removeFromDesk(book.id);
-              } else if (isOnDesk) {
+              if (isOnDesk) pendingStatusAction.current = 'shelve';
+              if (book.status === 'completed') reopenBook(book.id);
+              if (book.status === 'want-to-read' && selectActiveBook(book.id)) {
                 removeFromDesk(book.id);
               }
-              if (Platform.OS === 'ios') void Haptics.selectionAsync();
             }}
-            style={({ pressed }) => [
-              styles.statusSheetOption,
-              tactileReliefStyle(isNight, {
-                borderColor: book.status === 'reading' && !isOnDesk ? palette.accent : palette.border,
-                compact: true,
-              }),
-              {
-                backgroundColor: book.status === 'reading' && !isOnDesk
-                  ? (isNight ? darkTheme.selection : colors.sageSoft)
-                  : palette.surface,
-              },
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.statusSheetOption, styles.statusDivider, { borderTopColor: palette.border }, pressed && styles.pressed]}
           >
-            <View
-              style={[
-                styles.statusSheetIcon,
-                { backgroundColor: palette.surfaceStrong },
-              ]}
-            >
-              <Ionicons name="book-outline" size={18} color={book.status === 'reading' && !isOnDesk ? palette.accent : palette.text} />
-            </View>
+            <Ionicons name="library-outline" size={20} color={palette.accent} />
             <View style={styles.statusSheetCopy}>
-              <Text style={[styles.statusSheetTitle, { color: palette.text }]}>Lendo na biblioteca</Text>
-              <Text style={[styles.statusSheetSubtitle, { color: palette.muted }]}>Mantém o progresso salvo na estante</Text>
+              <Text style={[styles.statusSheetTitle, { color: palette.text }]}>
+                {isOnDesk ? 'Guardar na estante' : isReading ? 'Na estante' : 'Lendo na biblioteca'}
+              </Text>
+              <Text style={[styles.statusSheetSubtitle, { color: palette.muted }]}>
+                {sessionLinked ? 'Encerre a sessão para guardar o livro.' : 'Seu progresso fica salvo'}
+              </Text>
             </View>
-            {book.status === 'reading' && !isOnDesk ? <Ionicons name="checkmark" size={18} color={palette.accent} /> : null}
+            {!sessionLinked && <Ionicons name={isReading && !isOnDesk ? 'checkmark' : 'chevron-forward'} size={18} color={palette.accent} />}
           </Pressable>
-
-          {canComplete ? (
+          {canComplete && (
             <Pressable
               accessibilityRole="button"
               disabled={completionLocked}
+              accessibilityState={{ disabled: completionLocked }}
               onPress={() => {
                 pendingStatusAction.current = 'complete';
                 setStatusSheetVisible(false);
               }}
-              style={({ pressed }) => [
-                styles.statusSheetOption,
-                tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
-                { backgroundColor: palette.surface },
-                pressed && styles.pressed,
-              ]}
+              style={({ pressed }) => [styles.statusSheetOption, styles.statusDivider, { borderTopColor: palette.border }, (pressed || completionLocked) && styles.pressed]}
             >
-              <View
-                style={[
-                  styles.statusSheetIcon,
-                  { backgroundColor: isNight ? darkTheme.selection : colors.sageSoft },
-                ]}
-              >
-                <Ionicons name="checkmark-circle-outline" size={18} color={palette.accent} />
-              </View>
+              <Ionicons name="checkmark-circle-outline" size={20} color={palette.accent} />
               <View style={styles.statusSheetCopy}>
-                <Text style={[styles.statusSheetTitle, { color: palette.text }]}>Concluir leitura</Text>
+                <Text style={[styles.statusSheetTitle, { color: palette.text }]}>Marcar como concluído</Text>
                 <Text style={[styles.statusSheetSubtitle, { color: palette.muted }]}>Registrar data e avaliação</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={palette.muted} />
             </Pressable>
-          ) : null}
-        </View>
+          )}
+        </PaperSurface>
       </LibrarySheet>
-      {!isPreview && savedBook ? (
-        <ShareBookJournalModal
-          visible={journalShareVisible}
-          book={savedBook}
-          sessions={readingSessions}
-          onClose={() => setJournalShareVisible(false)}
-        />
-      ) : null}
+      {shareBook && savedBook && (
+        <CompletionShareSheet communityOnly book={savedBook} isNight={isNight} onClose={() => setShareBook(false)}
+          completion={savedBook.status === 'completed' ? savedBook.completions?.at(-1) ?? {
+            date: savedBook.completedOn, rating: savedBook.rating, notes: savedBook.notes,
+          } : undefined} />
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -1414,16 +1366,19 @@ function BookOptionsMenu({
   palette,
   onEdit,
   onEditTotal,
+  onShare,
   onRemove,
 }: {
   isNight: boolean;
   palette: { text: string; surface: string; border: string };
   onEdit: () => void;
   onEditTotal: () => void;
+  onShare: () => void;
   onRemove: () => void;
 }) {
   const { colors, darkTheme } = useAppTheme();
   const styles = useStyles();
+  const canPublish = useCommunity(state => !!state.profile?.chosen && state.profile.visible);
   const [androidIcons, setAndroidIcons] = useState<Partial<Record<BookMenuSymbol, MenuAction['image']>>>({});
 
   useEffect(() => {
@@ -1440,6 +1395,7 @@ function BookOptionsMenu({
   const dangerColor = isNight ? darkTheme.danger : colors.danger;
 
   const actions: MenuAction[] = [
+    ...(canPublish ? [{ id: 'share', title: 'Compartilhar leitura', image: iconFor('square.and.arrow.up') }] : []),
     {
       id: 'edit',
       title: 'Editar ou escanear livro',
@@ -1466,7 +1422,8 @@ function BookOptionsMenu({
       actions={actions}
       onPressAction={({ nativeEvent }) => {
         if (Platform.OS === 'ios') void Haptics.selectionAsync();
-        if (nativeEvent.event === 'edit') onEdit();
+        if (nativeEvent.event === 'share') onShare();
+        else if (nativeEvent.event === 'edit') onEdit();
         else if (nativeEvent.event === 'total') onEditTotal();
         else if (nativeEvent.event === 'remove') onRemove();
       }}
@@ -1614,7 +1571,6 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   groupRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 11 },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
   groupTitle: { fontFamily: typography.ui, fontSize: 16, fontWeight: '600' },
-  journalHeader: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 11 },
   journalHeaderCopy: {
     flex: 1,
     minWidth: 0,
@@ -1701,21 +1657,13 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   unavailableTitle: { fontFamily: typography.editorial, fontSize: 24 },
   secondaryAction: { ...controls.button, backgroundColor: colors.paper },
   secondaryActionLabel: { ...controls.buttonText, color: colors.ink },
-  statusSheetList: { gap: 10 },
+  statusSheetList: { paddingHorizontal: 16 },
+  statusDivider: { borderTopWidth: StyleSheet.hairlineWidth },
   statusSheetOption: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 13,
-    borderRadius: 18,
-  },
-  statusSheetIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingVertical: 14,
   },
   statusSheetCopy: { flex: 1, gap: 2 },
   statusSheetTitle: { fontSize: 15, fontWeight: '600', lineHeight: 20 },

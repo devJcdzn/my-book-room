@@ -1,6 +1,6 @@
 import { useAppTheme } from '@/src/app-theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Canvas, Circle, RadialGradient, vec } from '@shopify/react-native-skia';
+import { PaperSurface } from '@/src/components/paper-surface';
 import { MenuView, type MenuAction } from '@expo/ui/community/menu';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -25,12 +25,6 @@ import {
   useMilestonePrompt,
 } from '@/src/components/celebrations/milestone-reward-modal';
 import { StickerPackUnlock } from '@/src/components/celebrations/sticker-pack-unlock';
-import {
-  getCelebrationWorld,
-  resolveDecorWorld,
-  resolveStickerPackWorld,
-  resolveWorldTone,
-} from '@/src/components/celebrations/theme-worlds';
 import { ChristmasGiftSheet } from '@/src/components/christmas-gift-sheet';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
@@ -57,10 +51,8 @@ import {
   getMilestoneProgress,
   isMilestoneOptionOwned,
   READING_MILESTONES,
-  type MilestoneId,
   type MilestoneOption,
 } from '@/src/utils/reading-milestones';
-import { hexToRgba } from '@/src/utils/book-details-palette';
 import {
   GENRES,
   getPackCost,
@@ -124,30 +116,6 @@ const MILESTONE_SHORT_GOALS: Record<string, string> = {
   memories_3: '3 memórias no Diário',
   annual_goal: 'Meta anual',
 };
-
-function resolveMilestoneWorldTone(milestoneId: MilestoneId, night: boolean, option?: MilestoneOption) {
-  if (option?.kind === 'decoration') {
-    const model = decorModel(option.targetId);
-    if (model) return resolveWorldTone(resolveDecorWorld(model.collection, model.genres), night);
-  }
-  if (option?.kind === 'sticker_pack') {
-    const pack = STICKER_PACKS.find((item) => item.id === option.targetId);
-    if (pack) return resolveWorldTone(resolveStickerPackWorld(pack.id, pack.genres), night);
-  }
-  const fallbackId =
-    milestoneId === 'first_session'
-      ? 'mare-mitologica'
-      : milestoneId === 'reading_days_3'
-        ? 'mare-mitologica'
-        : milestoneId === 'memories_3'
-          ? 'estudo-encantado'
-          : 'observatory';
-  return resolveWorldTone(getCelebrationWorld(fallbackId), night);
-}
-
-function safeRgba(color: string, alpha: number, fallback: string) {
-  return /^#[\da-f]{6}$/i.test(color) ? hexToRgba(color, alpha) : fallback;
-}
 
 function MilestoneOptionThumb({
   option,
@@ -295,11 +263,12 @@ export default function StickerRewardsScreen() {
   const completedMilestonesCount =
     milestoneSummary.claimed.length + (onboardingFrameUnlocked ? 1 : 0);
 
-  // Single focal milestone ID (first ready-to-claim, else first upcoming) — never duplicated
-  const focalMilestoneId = useMemo(() => {
-    if (milestoneSummary.nextPending) return milestoneSummary.nextPending.id;
-    return READING_MILESTONES.find((item) => !claimedMilestones[item.id])?.id;
-  }, [claimedMilestones, milestoneSummary.nextPending]);
+  const upcoming = READING_MILESTONES.filter((item) => !milestoneSummary.achieved.includes(item));
+  const featured = milestoneSummary.pending.length
+    ? milestoneSummary.pending
+    : upcoming.slice(0, 1);
+  const remaining = milestoneSummary.pending.length ? upcoming : upcoming.slice(1);
+  const completed = milestoneSummary.claimed;
 
   // Stickers memos
   const { totalStickers, unlockedStickers } = useMemo(() => {
@@ -397,10 +366,7 @@ export default function StickerRewardsScreen() {
     [packs, unlockedPackIds, packFilter, genreFilter, packPlans],
   );
 
-  const readerGenres = useMemo(
-    () => rewards.flatMap((reward) => reward.genres),
-    [rewards],
-  );
+  const readerGenres = useMemo(() => rewards.flatMap((reward) => reward.genres), [rewards]);
 
   // 3D Decor collectibles memos (unlockable + seasonal; free default supports stay in room editor)
   const collectibleDecors = useMemo(
@@ -521,6 +487,241 @@ export default function StickerRewardsScreen() {
     router.push('/sticker-credits');
   };
 
+  function catalogLabel(name: string, status: string, owned: boolean, available: boolean) {
+    const color = owned || available ? accent : muted;
+    return (
+      <View style={styles.decorCopy}>
+        <Text numberOfLines={2} style={[styles.decorName, { color: ink }]}>
+          {name}
+        </Text>
+        <View style={styles.statusRow}>
+          <Ionicons
+            name={owned ? 'checkmark' : available ? 'ticket-outline' : 'lock-closed-outline'}
+            size={14}
+            color={color}
+            accessible={false}
+          />
+          <Text style={[styles.decorSub, { color }]}>{status}</Text>
+        </View>
+      </View>
+    );
+  }
+  const frameRow = (
+    <View
+      style={[
+        styles.compactRow,
+        (onboardingFrameUnlocked ? completed : remaining).length === 0 && styles.compactRowLast,
+        { borderBottomColor: subtleBorder },
+      ]}
+    >
+      <Image
+        source={FRAME_PREVIEW}
+        contentFit="contain"
+        style={[styles.compactArt, !onboardingFrameUnlocked && styles.mutedArt]}
+        accessible={false}
+      />
+      <View style={styles.compactCopy}>
+        <Text
+          numberOfLines={1}
+          style={[styles.compactTitle, { color: onboardingFrameUnlocked ? ink : muted }]}
+        >
+          Quadro na parede
+        </Text>
+        <Text numberOfLines={1} style={[styles.compactSub, { color: muted }]}>
+          {onboardingFrameUnlocked ? 'Boas-vindas' : 'Ao concluir a apresentação'}
+        </Text>
+      </View>
+      {onboardingFrameUnlocked ? (
+        <Ionicons name="checkmark" size={17} color={accent} accessible={false} />
+      ) : null}
+    </View>
+  );
+  function renderMilestone(
+    milestone: (typeof READING_MILESTONES)[number],
+    idx: number,
+    group: readonly (typeof READING_MILESTONES)[number][],
+  ) {
+    const isLast = idx === group.length - 1;
+    const claimed = claimedMilestones[milestone.id];
+    const isReady = milestoneSummary.pending.includes(milestone);
+    const isFocal = featured.includes(milestone);
+    const detail = getMilestoneProgress(milestone.id, {
+      books,
+      readingSessions,
+      readingDays,
+      annualGoal,
+    });
+    const bothOwned = milestone.options.every((opt) =>
+      isMilestoneOptionOwned(opt, rewards, redemptions),
+    );
+    const chosenOption = claimed
+      ? milestone.options.find((opt) => opt.id === claimed.choiceId)
+      : undefined;
+    const goalName = MILESTONE_SHORT_GOALS[milestone.id] ?? milestone.title;
+
+    const progressBar = (
+      <View style={[styles.thinTrack, { backgroundColor: wash }]}>
+        <View
+          style={[
+            styles.thinFill,
+            { backgroundColor: accent, width: `${Math.round(detail.ratio * 100)}%` },
+          ]}
+        />
+      </View>
+    );
+    if (isFocal) {
+      return (
+        <PaperSurface key={milestone.id} isNight={night} style={styles.activeCard}>
+          <View style={styles.activeHead}>
+            <Text style={[styles.activeTitle, { color: ink }]}>{goalName}</Text>
+            {isReady ? (
+              <Text style={[styles.activeStatus, { color: accent }]}>Pronto</Text>
+            ) : detail.needsGoal ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                  router.push('/reading-goals');
+                }}
+                style={({ pressed }) => [styles.goalTap, pressed && styles.pressed]}
+              >
+                <Text style={[styles.activeStatus, { color: accent }]}>Definir meta</Text>
+                <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
+              </Pressable>
+            ) : (
+              <Text style={[styles.activeFraction, { color: accent }]}>{detail.label}</Text>
+            )}
+          </View>
+
+          {bothOwned ? (
+            <Text style={[styles.activeNote, { color: muted }]}>
+              Você já tem estas duas peças — este marco libera +1 escolha livre.
+            </Text>
+          ) : (
+            <View style={styles.activeDuo}>
+              {milestone.options.map((option) => (
+                <View key={option.id} style={styles.activeOption}>
+                  <MilestoneOptionThumb option={option} size={68} />
+                  <Text numberOfLines={2} style={[styles.activeOptionName, { color: ink }]}>
+                    {option.title}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {isReady ? (
+            <PrimaryButton
+              isNight={night}
+              label={bothOwned ? 'Receber +1 escolha livre' : 'Escolher presente'}
+              onPress={() => {
+                if (process.env.EXPO_OS === 'ios')
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                openMilestone(milestone.id);
+              }}
+            />
+          ) : !detail.needsGoal ? (
+            <>
+              {progressBar}
+              {!bothOwned && (
+                <Text style={[styles.activeNote, { color: muted }]}>
+                  Escolha um presente ao concluir este marco.
+                </Text>
+              )}
+            </>
+          ) : null}
+        </PaperSurface>
+      );
+    }
+    if (claimed) {
+      const dateStr = formatShortDate(claimed.date);
+      return (
+        <View
+          key={milestone.id}
+          style={[
+            styles.compactRow,
+            !isLast && { borderBottomColor: subtleBorder },
+            isLast && styles.compactRowLast,
+          ]}
+        >
+          <View style={styles.compactArtSlot}>
+            {chosenOption ? (
+              <MilestoneOptionThumb option={chosenOption} size={42} />
+            ) : (
+              <Ionicons name="gift-outline" size={20} color={accent} accessible={false} />
+            )}
+          </View>
+          <View style={styles.compactCopy}>
+            <Text numberOfLines={2} style={[styles.compactTitle, { color: ink }]}>
+              {claimed.kind === 'bonus_choice'
+                ? '+1 escolha livre'
+                : (chosenOption?.title ?? goalName)}
+            </Text>
+            <Text numberOfLines={1} style={[styles.compactSub, { color: muted }]}>
+              {dateStr ? `${goalName} · ${dateStr}` : goalName}
+            </Text>
+          </View>
+          <Ionicons name="checkmark" size={17} color={accent} accessible={false} />
+        </View>
+      );
+    }
+
+    // Upcoming milestone: quiet single line with bare miniature previews
+    const upcomingInner = (
+      <>
+        <View style={styles.upcomingPair}>
+          <MilestoneOptionThumb option={milestone.options[0]} size={34} />
+          <MilestoneOptionThumb option={milestone.options[1]} size={34} />
+        </View>
+        <View style={styles.compactCopy}>
+          <Text numberOfLines={2} style={[styles.compactTitle, { color: ink }]}>
+            {goalName}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[styles.compactSub, { color: detail.needsGoal ? accent : muted }]}
+          >
+            {detail.needsGoal ? 'Definir meta anual' : detail.label}
+          </Text>
+          {!detail.needsGoal && progressBar}
+        </View>
+      </>
+    );
+
+    if (detail.needsGoal) {
+      return (
+        <Pressable
+          key={milestone.id}
+          accessibilityRole="button"
+          onPress={() => {
+            if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+            router.push('/reading-goals');
+          }}
+          style={({ pressed }) => [
+            styles.compactRow,
+            !isLast && { borderBottomColor: subtleBorder },
+            isLast && styles.compactRowLast,
+            pressed && styles.pressed,
+          ]}
+        >
+          {upcomingInner}
+        </Pressable>
+      );
+    }
+
+    return (
+      <View
+        key={milestone.id}
+        style={[
+          styles.compactRow,
+          !isLast && { borderBottomColor: subtleBorder },
+          isLast && styles.compactRowLast,
+        ]}
+      >
+        {upcomingInner}
+      </View>
+    );
+  }
   return (
     <View style={[styles.screen, { backgroundColor: bg }]}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -531,7 +732,7 @@ export default function StickerRewardsScreen() {
         isNight={night}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'))}
         rightWidth={64}
-        right={(
+        right={
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${choiceCountLabel(creditBalance.total)}. Ver histórico de escolhas.`}
@@ -547,7 +748,7 @@ export default function StickerRewardsScreen() {
               {creditBalance.total > 99 ? '99+' : creditBalance.total}
             </Text>
           </Pressable>
-        )}
+        }
       />
 
       <SegmentedTabs
@@ -571,302 +772,29 @@ export default function StickerRewardsScreen() {
           entering={FadeIn.duration(110).reduceMotion(ReduceMotion.System)}
           style={styles.stage}
         >
-          {/* TAB 1: MARCOS (minimalista, sem caixas aninhadas e sem duplicação) */}
           {tab === 'milestones' ? (
             <>
-              <View style={styles.milestonesTopBar}>
-                <Text style={[styles.milestonesCount, { color: ink }]}>
-                  {completedMilestonesCount} de {totalMilestonesCount} marcos
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={openCredits}
-                  style={({ pressed }) => [styles.milestonesCreditsLink, pressed && styles.pressed]}
-                >
-                  <Text style={[styles.milestonesCreditsText, { color: accent }]}>
-                    {creditBalance.total > 0
-                      ? choiceCountLabel(creditBalance.total)
-                      : 'Ver escolhas'}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
-                </Pressable>
-              </View>
-
-              <View style={styles.milestonesList}>
-                {/* Marco 1 · Boas-vindas (Quadro na parede) */}
-                <View style={[styles.compactRow, { borderBottomColor: subtleBorder }]}>
-                  <Image
-                    source={FRAME_PREVIEW}
-                    contentFit="contain"
-                    style={[
-                      styles.compactArt,
-                      !onboardingFrameUnlocked && styles.mutedArt,
-                    ]}
-                    accessible={false}
-                  />
-                  <View style={styles.compactCopy}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.compactTitle,
-                        { color: onboardingFrameUnlocked ? ink : muted },
-                      ]}
-                    >
-                      Quadro na parede
-                    </Text>
-                    <Text numberOfLines={1} style={[styles.compactSub, { color: muted }]}>
-                      {onboardingFrameUnlocked ? 'Boas-vindas' : 'Ao concluir a apresentação'}
-                    </Text>
-                  </View>
-                  {onboardingFrameUnlocked ? (
-                    <Ionicons name="checkmark" size={17} color={accent} accessible={false} />
-                  ) : null}
-                </View>
-
-                {/* Marcos 2 a 5 — cada um aparece uma única vez */}
-                {READING_MILESTONES.map((milestone, idx) => {
-                  const isLast = idx === READING_MILESTONES.length - 1;
-                  const claimed = claimedMilestones[milestone.id];
-                  const isReady =
-                    !claimed && milestoneSummary.pending.some((item) => item.id === milestone.id);
-                  const isFocal = !claimed && (isReady || focalMilestoneId === milestone.id);
-                  const detail = getMilestoneProgress(milestone.id, {
-                    books,
-                    readingSessions,
-                    readingDays,
-                    annualGoal,
-                  });
-                  const bothOwned = milestone.options.every((opt) =>
-                    isMilestoneOptionOwned(opt, rewards, redemptions),
-                  );
-                  const chosenOption = claimed
-                    ? milestone.options.find((opt) => opt.id === claimed.choiceId)
-                    : undefined;
-                  const goalName = MILESTONE_SHORT_GOALS[milestone.id] ?? milestone.title;
-
-                  // Active or Ready milestone: bespoke thematic warm paper card
-                  if (isFocal) {
-                    const cardTone = resolveMilestoneWorldTone(milestone.id, night, milestone.options[0]);
-                    const cardWidth = Math.min(width - 40, 580);
-                    const glowColor = safeRgba(
-                      cardTone.secondaryAccent || cardTone.accent,
-                      night ? 0.22 : 0.18,
-                      cardTone.glow,
-                    );
-                    const tintBg = safeRgba(
-                      cardTone.stageBg,
-                      night ? 0.45 : 0.62,
-                      surface,
-                    );
-
-                    return (
-                      <View
-                        key={milestone.id}
-                        style={[
-                          styles.activeCard,
-                          {
-                            backgroundColor: surface,
-                            borderColor: isReady
-                              ? cardTone.accent
-                              : safeRgba(cardTone.accent, night ? 0.34 : 0.24, subtleBorder),
-                            borderWidth: isReady ? 1.5 : StyleSheet.hairlineWidth,
-                          },
-                        ]}
-                      >
-                        {/* Soft thematic atmospheric wash behind the bare illustrations */}
-                        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tintBg, opacity: night ? 0.36 : 0.48 }]} />
-                        <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-                          <Circle c={vec(cardWidth * 0.5, 118)} r={126}>
-                            <RadialGradient
-                              c={vec(cardWidth * 0.5, 118)}
-                              r={126}
-                              colors={[glowColor, 'rgba(0,0,0,0)']}
-                              positions={[0, 1]}
-                            />
-                          </Circle>
-                        </Canvas>
-
-                        <View style={styles.activeHead}>
-                          <Text style={[styles.activeTitle, { color: ink }]}>{goalName}</Text>
-                          {isReady ? (
-                            <Text style={[styles.activeStatus, { color: cardTone.accent }]}>Pronto</Text>
-                          ) : detail.needsGoal ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              onPress={() => {
-                                if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                                router.push('/reading-goals');
-                              }}
-                              style={({ pressed }) => [styles.goalTap, pressed && styles.pressed]}
-                            >
-                              <Text style={[styles.activeStatus, { color: cardTone.accent }]}>
-                                Definir meta
-                              </Text>
-                              <Ionicons name="chevron-forward" size={14} color={cardTone.accent} accessible={false} />
-                            </Pressable>
-                          ) : (
-                            <Text style={[styles.activeFraction, { color: cardTone.accent }]}>
-                              {detail.label}
-                            </Text>
-                          )}
-                        </View>
-
-                        {bothOwned ? (
-                          <Text style={[styles.activeNote, { color: muted }]}>
-                            Você já tem estas duas peças — este marco libera +1 escolha livre.
-                          </Text>
-                        ) : (
-                          <View style={styles.activeDuo}>
-                            {milestone.options.map((option) => (
-                              <View key={option.id} style={styles.activeOption}>
-                                <MilestoneOptionThumb option={option} size={68} />
-                                <Text numberOfLines={2} style={[styles.activeOptionName, { color: ink }]}>
-                                  {option.title}
-                                </Text>
-                              </View>
-                            ))}
-                          </View>
-                        )}
-
-                        {isReady ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Escolher presente do marco ${milestone.title}`}
-                            onPress={() => {
-                              if (process.env.EXPO_OS === 'ios') {
-                                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                              }
-                              openMilestone(milestone.id);
-                            }}
-                            style={({ pressed }) => [
-                              styles.thematicClaimBtn,
-                              { backgroundColor: cardTone.actionBg },
-                              pressed && styles.pressed,
-                            ]}
-                          >
-                            <Text style={[styles.thematicClaimLabel, { color: cardTone.actionText }]}>
-                              {bothOwned ? 'Receber +1 escolha livre' : 'Escolher presente'}
-                            </Text>
-                          </Pressable>
-                        ) : !detail.needsGoal ? (
-                          <View
-                            style={[
-                              styles.thinTrack,
-                              { backgroundColor: safeRgba(cardTone.accent, night ? 0.2 : 0.16, wash) },
-                            ]}
-                          >
-                            <View
-                              style={[
-                                styles.thinFill,
-                                {
-                                  backgroundColor: cardTone.accent,
-                                  width: `${Math.round(Math.max(0.06, Math.min(1, detail.ratio)) * 100)}%`,
-                                },
-                              ]}
-                            />
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  }
-
-                  // Completed milestone: quiet single line with bare chosen art & world accent check
-                  if (claimed) {
-                    const dateStr = formatShortDate(claimed.date);
-                    const doneTone = resolveMilestoneWorldTone(milestone.id, night, chosenOption);
-                    return (
-                      <View
-                        key={milestone.id}
-                        style={[
-                          styles.compactRow,
-                          !isLast && { borderBottomColor: subtleBorder },
-                          isLast && styles.compactRowLast,
-                        ]}
-                      >
-                        <View style={styles.compactArtSlot}>
-                          {chosenOption ? (
-                            <MilestoneOptionThumb option={chosenOption} size={42} />
-                          ) : (
-                            <Ionicons name="gift-outline" size={20} color={doneTone.accent} accessible={false} />
-                          )}
-                        </View>
-                        <View style={styles.compactCopy}>
-                          <Text numberOfLines={1} style={[styles.compactTitleEditorial, { color: ink }]}>
-                            {claimed.kind === 'bonus_choice'
-                              ? '+1 escolha livre'
-                              : chosenOption?.title ?? goalName}
-                          </Text>
-                          <Text numberOfLines={1} style={[styles.compactSub, { color: muted }]}>
-                            {dateStr ? `${goalName} · ${dateStr}` : goalName}
-                          </Text>
-                        </View>
-                        <Ionicons name="checkmark" size={17} color={doneTone.accent} accessible={false} />
-                      </View>
-                    );
-                  }
-
-                  // Upcoming milestone: quiet single line with bare miniature previews
-                  const upcomingInner = (
-                    <>
-                      <View style={styles.compactCopy}>
-                        <Text numberOfLines={1} style={[styles.compactTitle, { color: muted }]}>
-                          {goalName}
-                        </Text>
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.compactSub,
-                            { color: detail.needsGoal ? accent : muted },
-                          ]}
-                        >
-                          {detail.needsGoal ? 'Definir meta anual' : detail.label}
-                        </Text>
-                      </View>
-                      <View style={styles.upcomingPair}>
-                        <MilestoneOptionThumb option={milestone.options[0]} size={30} muted />
-                        <MilestoneOptionThumb option={milestone.options[1]} size={30} muted />
-                      </View>
-                    </>
-                  );
-
-                  if (detail.needsGoal) {
-                    return (
-                      <Pressable
-                        key={milestone.id}
-                        accessibilityRole="button"
-                        onPress={() => {
-                          if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                          router.push('/reading-goals');
-                        }}
-                        style={({ pressed }) => [
-                          styles.compactRow,
-                          !isLast && { borderBottomColor: subtleBorder },
-                          isLast && styles.compactRowLast,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        {upcomingInner}
-                      </Pressable>
-                    );
-                  }
-
-                  return (
-                    <View
-                      key={milestone.id}
-                      style={[
-                        styles.compactRow,
-                        !isLast && { borderBottomColor: subtleBorder },
-                        isLast && styles.compactRowLast,
-                      ]}
-                    >
-                      {upcomingInner}
-                    </View>
-                  );
-                })}
-              </View>
+              {featured.map(renderMilestone)}
+              {(remaining.length > 0 || !onboardingFrameUnlocked) && (
+                <>
+                  <Text style={[styles.milestonesCount, { color: ink }]}>Outros marcos</Text>
+                  <PaperSurface isNight={night} style={styles.milestonesList}>
+                    {!onboardingFrameUnlocked && frameRow}
+                    {remaining.map(renderMilestone)}
+                  </PaperSurface>
+                </>
+              )}
+              <Text style={[styles.milestonesCount, { color: ink }]}>
+                Conquistados · {completedMilestonesCount} de {totalMilestonesCount}
+              </Text>
+              {completedMilestonesCount > 0 && (
+                <PaperSurface isNight={night} style={styles.milestonesList}>
+                  {onboardingFrameUnlocked && frameRow}
+                  {completed.map(renderMilestone)}
+                </PaperSurface>
+              )}
             </>
           ) : null}
-
           {/* TAB 2: STICKERS */}
           {tab === 'stickers' ? (
             <>
@@ -887,7 +815,14 @@ export default function StickerRewardsScreen() {
                     accessible
                     accessibilityRole="button"
                     accessibilityLabel={`Filtrar stickers: ${activePackFilterLabel}`}
-                    style={styles.filterTrigger}
+                    style={[
+                      styles.filterTrigger,
+                      {
+                        backgroundColor: surface,
+                        borderColor: subtleBorder,
+                        maxWidth: Math.min(width * 0.45, 260),
+                      },
+                    ]}
                   >
                     <Text
                       style={[
@@ -938,20 +873,24 @@ export default function StickerRewardsScreen() {
                   }
                 />
               ) : (
-                <View style={styles.packList}>
+                <View style={styles.decorGrid}>
                   {filteredPacks.map((pack) => {
-                    const isStarter = pack.id === STARTER_STICKER_PACK_ID;
                     const isUnlocked = unlockedPackIds.has(pack.id);
                     const cost = getPackCost(pack);
                     const plan = packPlans.get(pack.id);
                     const canRedeem = Boolean(plan?.complete);
-                    const genreTag = pack.campaign ? 'Natal' : formatGenreNames(pack.genres);
-
+                    const status = isUnlocked
+                      ? 'Na coleção'
+                      : pack.campaign
+                        ? 'Presente'
+                        : cost === 1
+                          ? '1 escolha'
+                          : `${cost} escolhas`;
                     return (
                       <Pressable
                         key={pack.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`${pack.name}, ${pack.stickers.length} stickers`}
+                        accessibilityLabel={`${pack.name}, ${pack.stickers.length} stickers, ${status}`}
                         onPress={() => {
                           if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                           if (pack.campaign) {
@@ -961,56 +900,29 @@ export default function StickerRewardsScreen() {
                           setPackError('');
                           setSelectedPackId(pack.id);
                         }}
-                        style={({ pressed }) => [styles.packSection, pressed && styles.pressed]}
+                        style={({ pressed }) => [
+                          styles.decorCard,
+                          { backgroundColor: surface, borderColor: subtleBorder },
+                          pressed && styles.pressed,
+                        ]}
                       >
-                        <View style={styles.packHeading}>
-                          <View style={styles.packTitleCol}>
-                            <Text numberOfLines={1} style={[styles.packName, { color: ink }]}>
-                              {pack.name}
-                            </Text>
-                            <Text numberOfLines={1} style={[styles.packMeta, { color: muted }]}>
-                              {genreTag} · {pack.stickers.length} stickers
-                            </Text>
-                          </View>
-
-                          {isUnlocked ? (
-                            <Ionicons name="checkmark" size={17} color={accent} accessible={false} />
-                          ) : pack.campaign ? (
-                            <View style={styles.cueRow}>
-                              <Text style={[styles.cueText, { color: accent }]}>Presente</Text>
-                              <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
-                            </View>
-                          ) : canRedeem ? (
-                            <View style={styles.cueRow}>
-                              <Text style={[styles.cueText, { color: accent }]}>Liberar</Text>
-                              <Ionicons name="chevron-forward" size={14} color={accent} accessible={false} />
-                            </View>
-                          ) : (
-                            <View style={styles.cueRow}>
-                              <Ionicons name="lock-closed-outline" size={13} color={muted} accessible={false} />
-                              {!isStarter ? (
-                                <Text style={[styles.lockCost, { color: muted }]}>
-                                  {cost} escolha
-                                </Text>
-                              ) : null}
-                            </View>
-                          )}
-                        </View>
-
-                        <View
-                          style={[
-                            styles.stickerSheet,
-                            { backgroundColor: surface, borderColor: subtleBorder },
-                            !pack.campaign && !isUnlocked && !canRedeem && styles.dimmedCard,
-                          ]}
-                        >
+                        <View style={styles.decorThumbWrap}>
                           <StickerRow
-                            ids={pack.stickers.map((sticker) => sticker.id)}
-                            size={50}
-                            gap={12}
+                            ids={pack.stickers
+                              .filter((item) => STICKER_ASSETS[item.id])
+                              .slice(0, 2)
+                              .map((item) => item.id)}
+                            size={Math.max(24, Math.min(64, Math.floor((width - 140) / 4)))}
+                            gap={6}
                             scrapbook
                           />
                         </View>
+                        {catalogLabel(
+                          pack.name,
+                          status,
+                          isUnlocked,
+                          canRedeem || Boolean(pack.campaign),
+                        )}
                       </Pressable>
                     );
                   })}
@@ -1039,7 +951,14 @@ export default function StickerRewardsScreen() {
                     accessible
                     accessibilityRole="button"
                     accessibilityLabel={`Filtrar peças da sala: ${activeDecorFilterLabel}`}
-                    style={styles.filterTrigger}
+                    style={[
+                      styles.filterTrigger,
+                      {
+                        backgroundColor: surface,
+                        borderColor: subtleBorder,
+                        maxWidth: Math.min(width * 0.45, 260),
+                      },
+                    ]}
                   >
                     <Text
                       style={[
@@ -1095,14 +1014,16 @@ export default function StickerRewardsScreen() {
                     const owned = ownsDecor(model.id, redemptions);
                     const isCampaign = Boolean(model.campaign);
                     const canRedeem = !owned && !isCampaign && creditBalance.total >= 1;
-                    const matches = !owned && !isCampaign && matchesReaderGenres(model.genres, readerGenres);
+                    const matches =
+                      !owned && !isCampaign && matchesReaderGenres(model.genres, readerGenres);
                     const preview = DECOR_PREVIEWS[model.id];
+                    const status = owned ? 'Na coleção' : isCampaign ? 'Presente' : '1 escolha';
 
                     return (
                       <Pressable
                         key={model.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`${model.name}, ${model.collection}`}
+                        accessibilityLabel={`${model.name}, ${model.collection}, ${status}`}
                         onPress={() => {
                           if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
                           if (isCampaign && !owned) {
@@ -1115,25 +1036,9 @@ export default function StickerRewardsScreen() {
                         style={({ pressed }) => [
                           styles.decorCard,
                           { backgroundColor: surface, borderColor: subtleBorder },
-                          !owned && !canRedeem && !isCampaign && styles.dimmedCard,
                           pressed && styles.pressed,
                         ]}
                       >
-                        <View style={styles.decorCardTop}>
-                          <Text numberOfLines={1} style={[styles.decorCollection, { color: muted }]}>
-                            {DECOR_UTILITIES[decorUtility(model)]}
-                          </Text>
-                          {owned ? (
-                            <Ionicons name="checkmark" size={16} color={accent} accessible={false} />
-                          ) : isCampaign ? (
-                            <Ionicons name="gift-outline" size={15} color={accent} accessible={false} />
-                          ) : canRedeem ? (
-                            <Text style={[styles.decorReadyText, { color: accent }]}>Liberar</Text>
-                          ) : (
-                            <Ionicons name="lock-closed-outline" size={13} color={muted} accessible={false} />
-                          )}
-                        </View>
-
                         <View style={styles.decorThumbWrap}>
                           {preview ? (
                             <Image
@@ -1145,14 +1050,10 @@ export default function StickerRewardsScreen() {
                           ) : null}
                         </View>
 
-                        <View style={styles.decorCopy}>
-                          <Text numberOfLines={2} style={[styles.decorName, { color: ink }]}>
-                            {model.name}
-                          </Text>
-                          <Text numberOfLines={1} style={[styles.decorSub, { color: matches ? accent : muted }]}>
-                            {matches ? 'Combina com você' : model.collection}
-                          </Text>
-                        </View>
+                        {catalogLabel(model.name, status, owned, canRedeem || isCampaign)}
+                        {matches && (
+                          <Text style={[styles.decorSub, { color: accent }]}>Combina com você</Text>
+                        )}
                       </Pressable>
                     );
                   })}
@@ -1228,11 +1129,13 @@ export default function StickerRewardsScreen() {
               </Text>
             ) : selectedPackPlan?.complete ? (
               <Text style={[styles.sheetCopy, { color: muted }]}>
-                Usará 1 das suas {choiceCountLabel(creditBalance.total)}. Você libera todos os {selectedPack.stickers.length} stickers deste conjunto para sempre.
+                Usará 1 das suas {choiceCountLabel(creditBalance.total)}. Você libera todos os{' '}
+                {selectedPack.stickers.length} stickers deste conjunto para sempre.
               </Text>
             ) : (
               <Text style={[styles.sheetCopy, { color: muted }]}>
-                Você ainda não tem escolhas livres disponíveis. Conclua um livro para ganhar 1 escolha livre ou avance nos Marcos.
+                Você ainda não tem escolhas livres disponíveis. Conclua um livro para ganhar 1
+                escolha livre ou avance nos Marcos.
               </Text>
             )}
 
@@ -1341,11 +1244,7 @@ export default function StickerRewardsScreen() {
         }}
       />
 
-      <ChristmasGiftSheet
-        visible={showGift}
-        night={night}
-        onClose={() => setShowGift(false)}
-      />
+      <ChristmasGiftSheet visible={showGift} night={night} onClose={() => setShowGift(false)} />
     </View>
   );
 }
@@ -1355,7 +1254,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   creditButton: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 11,
     borderRadius: radii.full,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1379,31 +1278,12 @@ const styles = StyleSheet.create({
   stage: {
     gap: 14,
   },
-  milestonesTopBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 2,
-  },
   milestonesCount: {
     fontFamily: typography.editorial,
     fontSize: 20,
     lineHeight: 26,
   },
-  milestonesCreditsLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingVertical: 4,
-  },
-  milestonesCreditsText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  milestonesList: {
-    gap: 2,
-  },
+  milestonesList: { paddingHorizontal: 16 },
   compactRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1436,11 +1316,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 20,
   },
-  compactTitleEditorial: {
-    fontFamily: typography.editorial,
-    fontSize: 17.5,
-    lineHeight: 22,
-  },
   compactSub: {
     fontSize: 13,
     lineHeight: 18,
@@ -1450,26 +1325,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  activeCard: {
-    marginVertical: 10,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 18,
-    gap: 16,
-    overflow: 'hidden',
-  },
-  thematicClaimBtn: {
-    minHeight: 48,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-  },
-  thematicClaimLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  activeCard: { padding: 18, gap: 14 },
   activeHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -1532,10 +1388,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    minHeight: 32,
+    minHeight: 44,
   },
   toolbarCount: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '500',
     flex: 1,
   },
@@ -1543,90 +1399,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingVertical: 6,
-    paddingLeft: 10,
-  },
-  filterTriggerText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  packList: {
-    gap: 18,
-  },
-  packSection: {
-    gap: 8,
-  },
-  packHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 2,
-  },
-  packTitleCol: {
-    flex: 1,
-    gap: 2,
-  },
-  packName: {
-    fontFamily: typography.editorial,
-    fontSize: 19,
-    lineHeight: 24,
-  },
-  packMeta: {
-    fontSize: 12.5,
-  },
-  cueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  cueText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  lockCost: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  stickerSheet: {
-    borderRadius: 20,
-    borderCurve: 'continuous',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    alignItems: 'center',
   },
-  dimmedCard: {
-    opacity: 0.62,
-  },
+  filterTriggerText: { flexShrink: 1, fontSize: 13.5, fontWeight: '600' },
+  statusRow: { flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
   decorGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    justifyContent: 'space-between',
+    rowGap: 12,
   },
   decorCard: {
     width: '48%',
-    maxWidth: '48.6%',
+    justifyContent: 'center',
     borderRadius: 20,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     padding: 13,
     gap: 8,
-  },
-  decorCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  decorCollection: {
-    fontSize: 11,
-    fontWeight: '500',
-    flex: 1,
-  },
-  decorReadyText: {
-    fontSize: 11.5,
-    fontWeight: '600',
   },
   decorThumbWrap: {
     height: 92,
@@ -1640,14 +1433,8 @@ const styles = StyleSheet.create({
   decorCopy: {
     gap: 2,
   },
-  decorName: {
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  decorSub: {
-    fontSize: 11.5,
-  },
+  decorName: { textAlign: 'center', fontSize: 14, fontWeight: '600', lineHeight: 18 },
+  decorSub: { textAlign: 'center', flexShrink: 1, fontSize: 13 },
   sheetBody: {
     gap: 14,
     paddingTop: 8,

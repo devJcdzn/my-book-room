@@ -12,9 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
 import {
@@ -80,8 +78,7 @@ export function ShareLibraryModal({
   visible: boolean;
   onClose: () => void;
 }) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const [space, setSpace] = useState({ width: 0, height: 0 });
   const { user, username } = useAuth();
   const pendingLinkShare = useRef<{ message: string; title: string } | null>(null);
   const storedBooks = useLibraryStore((state) => state.books);
@@ -163,7 +160,7 @@ export function ShareLibraryModal({
       ? layout
       : effectiveLibrary === 'main'
         ? { books: mainBooks, readingShelves, completedShelves, wantToReadShelves: [] }
-        : collectionShelves(effectiveLibrary, storedBooks, collections?.[effectiveLibrary]?.rows);
+        : collectionShelves(effectiveLibrary, storedBooks, collections?.[effectiveLibrary]?.rows, collections?.[effectiveLibrary]?.newBookPosition);
     const resolvedPlacements = isInitialLibrary
       ? placements
       : effectiveLibrary === 'main'
@@ -264,15 +261,12 @@ export function ShareLibraryModal({
     danger: isDark ? darkTheme.danger : colors.danger,
   }), [isDark, pillActiveBg, pillIdleBg, sheetAccent, sheetBorder, sheetContrast.onAccent, sheetMuted, sheetText]);
 
-  const sheetHeight = Math.min(Math.round(height * 0.88), 720);
   const cardHeight = SHARE_CARD_HEIGHT[format];
-  const chromeHeight = (libraryOptions.length > 1 ? 384 : 334) + Math.max(0, insets.bottom - 20);
-  const availablePreviewHeight = Math.max(180, sheetHeight - chromeHeight);
-  const scale = Math.min(1, (width - 64) / SHARE_CARD_WIDTH, availablePreviewHeight / cardHeight);
+  const scale = Math.min(1, space.width / SHARE_CARD_WIDTH, space.height / cardHeight);
   const scaledWidth = Math.round(SHARE_CARD_WIDTH * scale);
   const scaledHeight = Math.round(cardHeight * scale);
 
-  const readyToCapture = cardReady || forceReady;
+  const readyToCapture = scale > 0 && (cardReady || forceReady);
 
   const libraryMenuActions: MenuAction[] = useMemo(
     () =>
@@ -367,7 +361,8 @@ export function ShareLibraryModal({
         void sharing.onDismiss();
       }}
       visible={visible && !sharing.hidden}
-      height={sheetHeight}
+      fullHeight
+      hasForm={isLinkMode}
       title="Compartilhar"
       onClose={handleClose}
       backgroundColor={sheetBg}
@@ -446,28 +441,27 @@ export function ShareLibraryModal({
             textColor={sheetContrast.onAccent}
             onPress={() => { void handleShare(); }}
           />
-          <Pressable
-            accessibilityRole="button"
+          <PrimaryButton
+            tone="secondary"
+            icon="link-outline"
+            label="Enviar link da biblioteca"
             accessibilityLabel="Compartilhar link da biblioteca"
+            isNight={isDark}
+            backgroundColor={pillIdleBg}
+            textColor={sheetText}
             disabled={busy}
             onPress={handleShareLibraryLink}
-            style={({ pressed }) => [styles.linkShareBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="link-outline" size={15} color={sheetAccent} accessible={false} />
-            <Text style={[styles.linkShareLabel, { color: sheetText }]}>
-              Enviar link da biblioteca
-            </Text>
-          </Pressable>
+          />
         </View>
       )}
     >
-      <View style={styles.body}>
+      <View style={!isLinkMode && styles.body}>
         {isLinkMode ? (
           <ShareRoomLinkBody controller={linkController} palette={linkPalette} />
         ) : (
           <>
-            <View style={styles.previewArea}>
-              <View
+            <View style={styles.previewArea} onLayout={({ nativeEvent }) => setSpace(nativeEvent.layout)}>
+              {scale > 0 && <View
                 style={[
                   styles.previewFrame,
                   {
@@ -517,7 +511,7 @@ export function ShareLibraryModal({
                     <ActivityIndicator size="small" color="#FFF9E6" />
                   </View>
                 ) : null}
-              </View>
+              </View>}
             </View>
 
             <View style={styles.togglesRow}>
@@ -613,10 +607,12 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   body: {
+    flex: 1,
     gap: 14,
     paddingBottom: 6,
   },
   previewArea: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -652,22 +648,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  footerWrap: {
-    gap: 6,
-    paddingTop: 10,
-  },
-  linkShareBtn: {
-    minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-  },
-  linkShareLabel: {
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
+  footerWrap: { gap: 8, paddingTop: 6 },
   errorText: {
     fontSize: 12,
     textAlign: 'center',

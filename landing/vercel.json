@@ -6,6 +6,11 @@
       "permanent": true
     }
   ],
+  "functions": {
+    "api/preview.mjs": {
+      "includeFiles": "**/*"
+    }
+  },
   "rewrites": [
     {
       "source": "/android",
@@ -17,7 +22,7 @@
     },
     {
       "source": "/app/:path*",
-      "destination": "/open-app.html"
+      "destination": "/api/preview?path=:path*"
     }
   ],
   "headers": [

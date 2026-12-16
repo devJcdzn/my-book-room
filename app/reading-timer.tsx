@@ -16,19 +16,20 @@ import { goalSessionFeedback, routineProgress } from '@/src/utils/reading-goal';
 import { FormScrollView } from '@/src/components/form-scroll-view';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ReadingMemorySheet } from '@/src/components/reading-memory-sheet';
-import { ScreenBackButton, ScreenHeader } from '@/src/components/screen-header';
+import { ScreenHeader } from '@/src/components/screen-header';
 import { showSaveFailure, showSaveFeedback } from '@/src/components/save-feedback';
 import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
 import { AppTextInput, useFormFieldStyles } from '@/src/components/app-text-input';
-import { showAlert } from '@/src/components/app-dialog';
+import { confirmReadingSessionDiscard } from '@/src/components/room/room-reading-session';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, RadialGradient, Rect, vec } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BackHandler,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -94,9 +95,6 @@ export default function ReadingTimerScreen() {
   const [percentMode, setPercentMode] = useState<boolean>();
   const [endingPageDraft, setEndingPageDraft] = useState<{ timerId: string; value: string }>();
   const [savedSessionId, setSavedSessionId] = useState<string>();
-  const [allowExit, setAllowExit] = useState(false);
-  const pendingExit = useRef<(() => void) | undefined>(undefined);
-  const navigation = useNavigation();
   const timerId = timer?.id;
   const timerPhase = timer?.phase;
   const pulseOpacity = useSharedValue(1);
@@ -126,59 +124,30 @@ export default function ReadingTimerScreen() {
     catch { /* Keep the handoff pending if local storage is temporarily unavailable. */ }
   }, [timer]);
 
-  const returnToTimer = () => {
-    pauseTimer();
-  };
+  const returnToRoom = useCallback(() => {
+    useLibraryStore.setState({ focusSessionId: undefined });
+    router.dismissTo('/');
+    return true;
+  }, []);
 
-  const confirmExitSession = (onExit: () => void) => {
-    showAlert(
-      'Leitura em andamento',
-      'Você pode pausar e retomar pela mesa sem perder a sessão.',
-      [
-        { text: 'Continuar lendo', style: 'cancel', onPress: resumeTimer },
-        {
-          text: 'Pausar e voltar',
-          onPress: () => {
-            pendingExit.current = onExit;
-            pauseTimer();
-            setAllowExit(true);
-          },
-        },
-        {
-          text: 'Excluir sessão',
-          style: 'destructive',
-          onPress: () => {
-            pendingExit.current = onExit;
-            discardTimer();
-            setAllowExit(true);
-          },
-        },
-      ],
-      { cancelable: true },
-    );
-  };
-
-  usePreventRemove(Boolean(timer) && !allowExit && !fromRoom, ({ data }) => {
-    if (timer?.phase === 'review') {
-      returnToTimer();
-      return;
+  useFocusEffect(useCallback(() => {
+    if (!timerId || timerPhase === 'review' || (sessionId && sessionId !== timerId)) return;
+    if (useLibraryStore.getState().focusSessionId !== timerId) {
+      useLibraryStore.setState({ focusSessionId: timerId });
     }
-    confirmExitSession(() => navigation.dispatch(data.action));
-  });
+    const back = BackHandler.addEventListener('hardwareBackPress', returnToRoom);
+    return () => back.remove();
+  }, [timerId, timerPhase, sessionId, returnToRoom]));
+
+  usePreventRemove(timerPhase === 'review' && !fromRoom, () => pauseTimer());
 
   useEffect(() => {
     if (savedSessionId) {
       router.replace({ pathname: '/reading-session', params: { sessionId: savedSessionId } });
       return;
     }
-    if (allowExit) {
-      const exit = pendingExit.current;
-      pendingExit.current = undefined;
-      exit?.();
-      return;
-    }
     if (!timer) router.replace('/');
-  }, [allowExit, savedSessionId, timer]);
+  }, [savedSessionId, timer]);
 
   if (!timer) return <View style={styles.loading} />;
 
@@ -223,29 +192,20 @@ export default function ReadingTimerScreen() {
   };
 
   const closeTimer = () => {
-    if (fromRoom) {
-      if (timer.phase === 'review') returnToTimer();
-      router.back();
-      return;
-    }
     if (timer.phase === 'review') {
-      returnToTimer();
-      return;
+      pauseTimer();
+      if (!fromRoom) return;
     }
-    confirmExitSession(() => {
-      if (navigation.canGoBack()) router.back();
-      else router.replace('/');
-    });
+    returnToRoom();
   };
 
   const edgeBack = Gesture.Pan()
-    .enabled(Platform.OS === 'ios' && !allowExit && !savedSessionId && !isNoteVisible)
+    .enabled(Platform.OS === 'ios' && !savedSessionId && !isNoteVisible)
     .hitSlop({ left: 0, width: 24 })
     .activeOffsetX(12)
     .failOffsetY([-16, 16])
     .maxPointers(1)
     .runOnJS(true)
-    // eslint-disable-next-line react-hooks/refs -- Gesture Handler calls this callback after the swipe ends.
     .onEnd((event, success) => {
       if (success && (event.translationX >= 52 || (event.translationX >= 20 && event.velocityX >= 550))) {
         closeTimer();
@@ -265,6 +225,13 @@ export default function ReadingTimerScreen() {
     action={task.target === 'memory' ? 'Escrever memória' : undefined}
     onAction={task.target === 'memory' ? () => setNoteVisible(true) : undefined}
     onSkipStep={skipTourStep} /> : null;
+
+  const headerButtonStyle = ({ pressed }: { pressed: boolean }) => [
+    controls.iconButton,
+    { backgroundColor: palette.surface },
+    tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
+    pressed && styles.pressed,
+  ];
 
   const content = (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
@@ -391,6 +358,7 @@ export default function ReadingTimerScreen() {
               </TactileCard>
               {book && isPageValid && (
                 <SessionPreview book={book} name={sessionName} description={description}
+                  endingPercent={percent ? (isPageValid ? parsedEndingPage : initialPercent) : undefined}
                   pages={finalPage - timer.startingPage} seconds={elapsedSeconds}
                   choice={sharing} onChange={setSharing} />
               )}
@@ -414,7 +382,10 @@ export default function ReadingTimerScreen() {
       ) : (
         <>
           <View style={[styles.timerHeader, { paddingTop: insets.top + 8 }]}>
-            <ScreenBackButton isNight={isNight} onPress={closeTimer} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Voltar à sala 3D" onPress={closeTimer}
+              style={headerButtonStyle}>
+              <Ionicons name="contract-outline" size={20} color={palette.text} />
+            </Pressable>
             <View
               style={[
                 styles.statusPill,
@@ -433,7 +404,11 @@ export default function ReadingTimerScreen() {
                 {timer.phase === 'running' ? 'Lendo agora' : 'Leitura pausada'}
               </Text>
             </View>
-            <View style={styles.headerSpacer} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancelar sessão"
+              onPress={() => confirmReadingSessionDiscard(discardTimer)}
+              style={headerButtonStyle}>
+              <Ionicons name="close" size={22} color={palette.text} />
+            </Pressable>
           </View>
 
           <ScrollView
@@ -615,7 +590,6 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
   statusLabel: { fontSize: 13, fontWeight: '600' },
-  headerSpacer: { width: 44 },
   timerContent: {
     flexGrow: 1,
     justifyContent: 'space-evenly',

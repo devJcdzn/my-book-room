@@ -1,3 +1,4 @@
+import { showSaveFeedback } from '@/src/components/save-feedback';
 import type { NavigationProp } from 'expo-router/react-navigation';
 import { DiscoveryTip, TourHint, TourSpotlight, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import { TOUR } from '@/src/utils/onboarding';
@@ -10,11 +11,12 @@ import * as Haptics from 'expo-haptics';
 import * as StoreReview from 'expo-store-review';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { FlatList, Platform, Pressable, Text, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInDown, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { BookCover } from '@/src/components/book-cover';
+import { tactileReliefStyle } from '@/src/components/tactile-card';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { IsometricScene } from '@/src/components/room/isometric-skia-scene';
 import { RoomLoading, type RoomLoadingPhase } from '@/src/components/room/room-loading';
@@ -26,6 +28,9 @@ import { colors, radii, typography } from '@/src/theme';
 import type { Book } from '@/src/types/book';
 import { gardenInk, gardenPalettes } from '@/src/components/room/garden-palette';
 import { useRoomPhase } from '@/src/hooks/use-room-phase';
+
+const dockEntry = FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] })
+  .duration(200).easing(Easing.out(Easing.cubic)).reduceMotion(ReduceMotion.System);
 
 const tapFeedback = () => {
   if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -54,7 +59,8 @@ export default function RoomScreen() {
   const [isLoadingSlow, setIsLoadingSlow] = useState(false);
   const [sceneVersion, setSceneVersion] = useState(0);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [readingAction, setReadingAction] = useState<'read' | 'register'>();
+  const [expandedBookId, setExpandedBookId] = useState<string>();
+  const [readingAction, setReadingAction] = useState<'read' | 'register' | 'choose'>();
   const pendingReading = useRef<{ action: 'read' | 'register'; bookId: string } | null>(null);
   const handledShareToken = useRef<string | undefined>(undefined);
   useFocusEffect(useCallback(() => {
@@ -71,6 +77,7 @@ export default function RoomScreen() {
     return () => {
       if (raf1 !== undefined) cancelAnimationFrame(raf1);
       if (raf2 !== undefined) cancelAnimationFrame(raf2);
+      setExpandedBookId(undefined);
       pendingReading.current = null;
       setReadingAction(undefined);
     };
@@ -83,6 +90,7 @@ export default function RoomScreen() {
   const ambienceMode = useLibraryStore((state) => state.ambienceMode);
   useEffect(() => useLibraryStore.subscribe((next, previous) => {
     const timerId = previous.activeReadingTimer?.id;
+    if (!timerId && next.activeReadingTimer) setExpandedBookId(undefined);
     if (timerId && !next.activeReadingTimer && next.readingSessions.some(session => session.id === timerId)) {
       setReadingCelebration(value => value + 1);
     }
@@ -185,15 +193,24 @@ export default function RoomScreen() {
       : 'lighting';
 
   const tourStep = useTourStep();
-  const activeBook = books.find((book) => book.id === activeBookId && book.status === 'reading');
   const deskBooks = deskBookIds
     .map((bookId) => books.find((book) => book.id === bookId && book.status === 'reading'))
     .filter((book): book is Book => Boolean(book));
-  const referenceBook = books.find((book) => book.id === activeTimer?.bookId) ?? activeBook ?? deskBooks[0]
-    ?? books.find(book => book.status === 'reading')
-    ?? books.find(book => book.status === 'want-to-read');
+  const activeBook = deskBooks.find(book => book.id === activeBookId);
+  const expandedBook = deskBooks.find(book => book.id === expandedBookId);
+  const referenceBook = expandedBook ?? activeBook ?? deskBooks[0];
+  const choices = deskBooks.length ? [] : books.filter(book => book.status === 'reading' || book.status === 'want-to-read');
   const dockAvailableWidth = width - insets.left - insets.right - 32;
   const dockWidth = Math.min(dockAvailableWidth, 420);
+
+  const columns = Math.max(2, Math.floor((width - 28) / 112));
+  const addScale = useSharedValue(1);
+  const addStyle = useAnimatedStyle(() => ({ transform: [{ scale: addScale.get() }] }));
+  const pressAdd = (pressed: boolean) => {
+    addScale.set(withTiming(pressed ? 0.92 : 1, {
+      duration: pressed ? 100 : 160, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System,
+    }));
+  };
 
   const dockTextColor = gardenInk.text;
   const dockNight = phase === 'night';
@@ -201,9 +218,9 @@ export default function RoomScreen() {
   const dockAccent = garden.accent;
   const dockMuted = gardenInk.muted;
   const dockSelection = garden.raised;
-  const selectableBooks = deskBooks.length ? deskBooks : referenceBook ? [referenceBook] : [];
+  const toolSurface = { backgroundColor: dockSelection, ...tactileReliefStyle(true, { compact: true, flatShadow: true, borderColor: dockLine }) };
   const selectReadingBook = (bookId: string) => {
-    if (!readingAction || pendingReading.current) return;
+    if (!readingAction || readingAction === 'choose' || pendingReading.current) return;
     tapFeedback();
     pendingReading.current = { action: readingAction, bookId };
     setReadingAction(undefined);
@@ -217,7 +234,7 @@ export default function RoomScreen() {
   };
 
   const requestReading = (action: 'read' | 'register') => {
-    if (selectableBooks.length === 1) runReadingAction(action, selectableBooks[0].id);
+    if (expandedBook || deskBooks.length === 1) runReadingAction(action, (expandedBook ?? deskBooks[0]).id);
     else setReadingAction(action);
   };
 
@@ -242,6 +259,22 @@ export default function RoomScreen() {
     router.navigate({ pathname: '/book-progress', params: { bookId } });
   };
 
+  const openBook = (bookId: string) => {
+    const book = deskBooks.find(item => item.id === bookId);
+    if (!book) return openProgress(bookId);
+    if (activeTimer) return;
+    tapFeedback();
+    setExpandedBookId(current => current === bookId ? undefined : bookId);
+  };
+
+  const shelveBook = (bookId: string) => {
+    const undo = useLibraryStore.getState().removeFromDesk(bookId);
+    if (!undo) return;
+    setExpandedBookId(undefined);
+    tapFeedback();
+    showSaveFeedback('Livro guardado na estante', undo);
+  };
+
   const openLibrary = () => {
     tapFeedback();
     if (tourStep === TOUR.room) useLibraryStore.getState().setOnboardingStep(TOUR.library);
@@ -260,9 +293,12 @@ export default function RoomScreen() {
         isCustomizing={isCustomizing}
         fitBounds={roomFitBounds}
         onCanvasReady={() => setIsCanvasReady(true)}
-        onCustomizingChange={setIsCustomizing}
+        onCustomizingChange={editing => {
+          if (editing) setExpandedBookId(undefined);
+          setIsCustomizing(editing);
+        }}
         onFurnitureReady={() => setIsFurnitureReady(true)}
-        onOpenBook={openProgress}
+        onOpenBook={openBook}
         onSceneError={handleSceneError}
         onSurfaceRecovery={handleSurfaceRecovery}
         onSceneReady={() => {
@@ -295,7 +331,8 @@ export default function RoomScreen() {
 
       {!isCustomizing && !activeTimer ? (
         <View
-          onLayout={updateDockBounds}
+          pointerEvents="box-none"
+          onLayout={expandedBook ? undefined : updateDockBounds}
           style={[styles.recentReadingDockWrap, { left: insets.left + 16, right: insets.right + 16, bottom: Math.max(insets.bottom, 12) + 84 }]}
         >
           {!showLoading && tourStep !== undefined && tourStep < TOUR.goal && (
@@ -319,70 +356,99 @@ export default function RoomScreen() {
             </View>
           )}
         {!showLoading && <DiscoveryTip area="room" night={dockNight}>Decore a sala com as coleções. Em Insights, acompanhe seu ritmo e veja quanto falta para terminar cada livro.</DiscoveryTip>}
-          <View style={[styles.recentReadingDock, { width: dockWidth, backgroundColor: garden.surface, borderColor: dockLine }]}>
-            <View style={styles.resumeBar}>
-              {referenceBook ? (
-                <>
-                  <Pressable accessibilityRole="button" accessibilityHint="Abre os detalhes do livro"
-                    onPress={() => openProgress(referenceBook.id)}
-                    style={({ pressed }) => [styles.resumeBook, pressed && styles.pressed]}>
-                    <Animated.View key={referenceBook.id} style={styles.coverLift}
-                      entering={tourStep === TOUR.start ? FadeInDown.duration(260).reduceMotion(ReduceMotion.System) : undefined}>
-                      <BookCover bookId={referenceBook.id} color={referenceBook.coverColor} coverUrl={referenceBook.coverUrl} artwork={referenceBook.artwork} style={styles.dockCover}>
-                        <View style={styles.spine} />
-                        <Text numberOfLines={3} style={styles.coverLabel}>{referenceBook.title}</Text>
-                      </BookCover>
-                    </Animated.View>
-                    <View style={styles.bookCopy}>
-                      <Text numberOfLines={2} style={[styles.resumeTitle, { color: dockTextColor }]}>{referenceBook.title}</Text>
-                      <Text numberOfLines={1} style={[styles.resumeAuthor, { color: dockMuted }]}>{referenceBook.author}</Text>
+          {referenceBook ? (
+            <Animated.View entering={dockEntry} style={[styles.recentReadingDock, { width: dockWidth, backgroundColor: garden.surface, borderColor: dockLine }]}>
+              {expandedBook && (
+                <Animated.View entering={dockEntry} style={styles.bookTools}>
+                  <Pressable accessibilityRole="button" onPress={() => openProgress(expandedBook.id)}
+                    style={({ pressed }) => [styles.bookTool, toolSurface, pressed && styles.pressed]}>
+                    <Ionicons name="information-circle-outline" size={18} color={dockAccent} accessible={false} />
+                    <Text style={[styles.toolLabel, { color: dockTextColor }]}>Detalhes</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => shelveBook(expandedBook.id)}
+                    style={({ pressed }) => [styles.bookTool, toolSurface, pressed && styles.pressed]}>
+                    <Ionicons name="library-outline" size={18} color={dockAccent} accessible={false} />
+                    <Text style={[styles.toolLabel, { color: dockTextColor }]}>Guardar na estante</Text>
+                  </Pressable>
+                </Animated.View>
+              )}
+              <View style={styles.resumeBar}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: !!expandedBook }}
+                  accessibilityLabel={`${referenceBook.title}, opções do livro`}
+                  onPress={() => openBook(referenceBook.id)}
+                  style={({ pressed }) => [styles.resumeBook, pressed && styles.pressed]}>
+                  <Animated.View key={referenceBook.id} style={styles.coverLift}
+                    entering={tourStep === TOUR.start ? FadeInDown.duration(260).reduceMotion(ReduceMotion.System) : undefined}>
+                    <BookCover bookId={referenceBook.id} color={referenceBook.coverColor} coverUrl={referenceBook.coverUrl} artwork={referenceBook.artwork} style={styles.dockCover}>
+                      <View style={styles.spine} />
+                      <Text numberOfLines={3} style={styles.coverLabel}>{referenceBook.title}</Text>
+                    </BookCover>
+                  </Animated.View>
+                  <View style={styles.bookCopy}>
+                    <Text numberOfLines={2} style={[styles.resumeTitle, { color: dockTextColor }]}>{referenceBook.title}</Text>
+                    <Text numberOfLines={1} style={[styles.resumeAuthor, { color: dockMuted }]}>{referenceBook.author}</Text>
+                    <View style={styles.pageRow}>
                       <Text numberOfLines={1} style={[styles.page, { color: dockAccent }]}>
                         {referenceBook.currentPercent !== undefined ? `${referenceBook.currentPercent}%` : referenceBook.currentPage > 0
                           ? `Pág. ${referenceBook.currentPage}${referenceBook.totalPages ? ` de ${referenceBook.totalPages}` : ''}`
                           : referenceBook.totalPages ? `${referenceBook.totalPages} páginas` : 'Primeira leitura'}
                       </Text>
-                    </View>
-                  </Pressable>
-                  <View style={styles.resumeActionsCluster}>
-                    <TourSpotlight active={tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal} night={dockNight}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Iniciar leitura'}
-                        onPress={() => requestReading('read')}
-                        style={({ pressed }) => [styles.resumeActionPill, { backgroundColor: gardenInk.play }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
-                      >
-                        <Ionicons name="play" color={garden.surface} size={13} style={styles.playIcon} accessible={false} />
-                        <Text style={[styles.resumeActionLabel, { color: garden.surface }]}>Ler</Text>
-                      </Pressable>
-                    </TourSpotlight>
-                    <View style={styles.resumeUtilities}>
-                      {!showLoading ? <ReadingGoalRing night size={36} /> : <View style={styles.utilitySpacer} />}
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Registrar leitura"
-                        hitSlop={4}
-                        onPress={() => requestReading('register')}
-                        style={({ pressed }) => [
-                          styles.utilityAction,
-                          { backgroundColor: garden.raised },
-                          pressed && { backgroundColor: dockSelection },
-                        ]}
-                      >
-                        <Ionicons name="reader-outline" color={dockTextColor} size={16} accessible={false} />
-                      </Pressable>
+                      <Ionicons name={expandedBook ? 'chevron-down' : 'chevron-up'} size={14} color={dockAccent} accessible={false} />
                     </View>
                   </View>
-                </>
-              ) : (
-                <>
-                  <Pressable accessibilityRole="button" onPress={books.length ? openLibrary : () => router.push('/books/catalog')} style={styles.emptyDeskAction}>
-                    <Text style={[styles.resumeTitle, { color: dockAccent }]}>{books.length ? 'Escolher próxima leitura' : 'Adicionar meu primeiro livro'}</Text>
-                  </Pressable>
-                  {!showLoading ? <ReadingGoalRing night size={36} /> : null}
-                </>
-              )}
-            </View>
-          </View>
+                </Pressable>
+                <View style={styles.resumeActionsCluster}>
+                  <TourSpotlight active={tourStep !== undefined && tourStep >= TOUR.start && tourStep < TOUR.goal} night={dockNight}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={activeTimer ? 'Retomar sessão' : 'Iniciar leitura'}
+                      onPress={() => requestReading('read')}
+                      style={({ pressed }) => [styles.resumeActionPill, { backgroundColor: gardenInk.play }, tourStep !== undefined && tourStep >= TOUR.start && tourTargetStyle(dockNight), pressed && styles.pressed]}
+                    >
+                      <Ionicons name="play" color={garden.surface} size={13} style={styles.playIcon} accessible={false} />
+                      <Text style={[styles.resumeActionLabel, { color: garden.surface }]}>Ler</Text>
+                    </Pressable>
+                  </TourSpotlight>
+                  <View style={styles.resumeUtilities}>
+                    {!showLoading ? <ReadingGoalRing night size={36} /> : <View style={styles.utilitySpacer} />}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Registrar leitura"
+                      hitSlop={4}
+                      onPress={() => requestReading('register')}
+                      style={({ pressed }) => [
+                        styles.utilityAction,
+                        { backgroundColor: garden.raised },
+                        pressed && { backgroundColor: dockSelection },
+                      ]}
+                    >
+                      <Ionicons name="reader-outline" color={dockTextColor} size={16} accessible={false} />
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </Animated.View>
+          ) : (
+            <Animated.View entering={dockEntry} style={addStyle}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={choices.length ? 'Escolher livro para a mesa' : books.length ? 'Abrir biblioteca' : 'Adicionar meu primeiro livro'}
+                onPressIn={() => pressAdd(true)}
+                onPressOut={() => pressAdd(false)}
+                onPress={() => {
+                  if (choices.length) {
+                    tapFeedback();
+                    setReadingAction('choose');
+                  } else if (books.length) openLibrary();
+                  else router.push('/books/catalog');
+                }}
+                style={({ pressed }) => [styles.emptyDeskAction, { backgroundColor: dockAccent },
+                  tactileReliefStyle(false, { borderColor: dockLine }), pressed && styles.pressed]}
+              >
+                <Ionicons name="add" size={30} color={garden.surface} accessible={false} />
+              </Pressable>
+            </Animated.View>
+          )}
         </View>
       ) : null}
 
@@ -390,35 +456,63 @@ export default function RoomScreen() {
         top={insets.top + 12} bottom={Math.max(insets.bottom, 12) + 8} />}
 
       <LibrarySheet visible={readingAction !== undefined} onDismiss={openSelectedReading}
-        title={readingAction === 'register' ? 'Registrar leitura' : activeTimer ? 'Retomar sessão' : 'Iniciar leitura'}
+        swipeToClose={readingAction === 'choose'}
+        borderColor={dockLine}
+        title={readingAction === 'choose' ? 'Escolher livro' : readingAction === 'register' ? 'Registrar leitura' : activeTimer ? 'Retomar sessão' : 'Iniciar leitura'}
         onClose={() => setReadingAction(undefined)}
         backgroundColor={garden.surface}
         textColor={dockTextColor} mutedColor={dockMuted}>
-        <View style={styles.bookChoices}>
-          {selectableBooks.map(book => {
-            const isCurrent = book.id === referenceBook?.id;
-            return (
-              <Pressable key={book.id} accessibilityRole="button"
-                accessibilityLabel={isCurrent ? `${book.title}, livro atual` : book.title}
-                onPress={() => selectReadingBook(book.id)}
-                style={({ pressed }) => [styles.bookOption, pressed && styles.pressed]}>
-                <View style={[styles.choiceFrame, isCurrent && { borderColor: dockAccent, backgroundColor: dockSelection }]}>
-                  <BookCover bookId={book.id} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.choiceCover} />
+        {readingAction === 'choose' ? (
+          <FlatList
+            key={columns}
+            numColumns={columns}
+            columnWrapperStyle={styles.pickRow}
+            data={choices}
+            keyExtractor={book => book.id}
+            initialNumToRender={8}
+            style={{ flexShrink: 1 }}
+            renderItem={({ item: book }) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Colocar ${book.title} na mesa`}
+                onPress={() => {
+                  if (useLibraryStore.getState().selectActiveBook(book.id)) {
+                    tapFeedback();
+                    setReadingAction(undefined);
+                  }
+                }}
+                style={({ pressed }) => [styles.pickBook, { width: `${100 / columns}%` }, pressed && styles.pressed]}
+              >
+                <View style={styles.pickCover}>
+                  <BookCover bookId={book.id} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.pickArtwork} />
+                  <View style={[styles.pickPlus, { backgroundColor: dockAccent, borderColor: garden.surface }]}>
+                    <Ionicons name="add" size={17} color={garden.surface} accessible={false} />
+                  </View>
                 </View>
-                <Text numberOfLines={2} style={[styles.choiceTitle, { color: isCurrent ? dockAccent : dockTextColor }]}>
-                  {book.title}
-                </Text>
+                <Text numberOfLines={2} style={[styles.pickTitle, { color: dockTextColor }]}>{book.title}</Text>
+                <Text numberOfLines={1} style={[styles.resumeAuthor, { color: dockMuted }]}>{book.author}</Text>
               </Pressable>
-            );
-          })}
-        </View>
-        {selectableBooks.length === 0 && (
-          <Pressable accessibilityRole="button" style={styles.emptyDeskAction} onPress={() => {
-            setReadingAction(undefined);
-            openLibrary();
-          }}>
-            <Text style={{ color: dockAccent }}>Abrir biblioteca</Text>
-          </Pressable>
+            )}
+          />
+        ) : (
+          <View style={styles.bookChoices}>
+            {deskBooks.map(book => {
+              const isCurrent = book.id === referenceBook?.id;
+              return (
+                <Pressable key={book.id} accessibilityRole="button"
+                  accessibilityLabel={isCurrent ? `${book.title}, livro atual` : book.title}
+                  onPress={() => selectReadingBook(book.id)}
+                  style={({ pressed }) => [styles.bookOption, pressed && styles.pressed]}>
+                  <View style={[styles.choiceFrame, isCurrent && { borderColor: dockAccent, backgroundColor: dockSelection }]}>
+                    <BookCover bookId={book.id} color={book.coverColor} coverUrl={book.coverUrl} artwork={book.artwork} style={styles.choiceCover} />
+                  </View>
+                  <Text numberOfLines={2} style={[styles.choiceTitle, { color: isCurrent ? dockAccent : dockTextColor }]}>
+                    {book.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         )}
       </LibrarySheet>
 
@@ -433,7 +527,13 @@ export default function RoomScreen() {
 }
 
 const styles = StyleSheet.create({
-  emptyDeskAction: { flex: 1, minHeight: 44, justifyContent: 'center' },
+  pickRow: { marginHorizontal: -6, marginVertical: 10 },
+  pickBook: { paddingHorizontal: 6, gap: 3 },
+  pickCover: { width: '100%', maxWidth: 124, marginBottom: 5 },
+  pickArtwork: { width: '100%', aspectRatio: 2 / 3, borderRadius: 7 },
+  pickPlus: { position: 'absolute', right: -4, bottom: -4, width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  pickTitle: { fontFamily: typography.editorial, fontSize: 15, lineHeight: 20 },
+  emptyDeskAction: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   resumeBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   resumeBook: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 11 },
   bookCopy: { flex: 1, minWidth: 0, gap: 2 },
@@ -443,7 +543,11 @@ const styles = StyleSheet.create({
   choiceCover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, overflow: 'hidden' },
   choiceTitle: { fontSize: 13, fontWeight: '500', textAlign: 'center' },
   resumeTitle: { fontFamily: typography.editorial, fontSize: 17.5, lineHeight: 22 },
-  page: { fontSize: 12, fontWeight: '600', marginTop: 1 },
+  bookTools: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  bookTool: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 8, borderRadius: radii.full, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, flexShrink: 1 },
+  toolLabel: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  pageRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  page: { flexShrink: 1, fontSize: 12, fontWeight: '600', marginTop: 1 },
   coverLift: { transform: [{ rotate: '-3deg' }], shadowColor: colors.ink, shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 1, height: 3 } },
   resumeAuthor: { fontSize: 12 },
   resumeActionsCluster: { width: 80, alignItems: 'stretch', gap: 7 },

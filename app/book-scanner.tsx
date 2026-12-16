@@ -1,5 +1,4 @@
 import { useAppTheme, makeThemeStyles } from '@/src/app-theme';
-import { postStart } from '@/src/services/community';
 import { TOUR } from '@/src/utils/onboarding';
 import { selectTourBook, TourHint, tourTargetStyle, useTourStep } from '@/src/components/onboarding-tour';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -288,7 +287,6 @@ export default function BookScanner() {
     if (edition) void rememberCatalogEdition(edition).catch(() => undefined);
     const addedBook = useLibraryStore.getState().books.find(item => !bookIdsBefore.has(item.id));
     if (addedBook && selectTourBook(addedBook.id)) return;
-    if (addedBook?.status === 'reading') void postStart(addedBook);
     if (from === 'onboarding') {
       if (!selectTourBook(existing?.id)) router.dismissTo('/(tabs)/books');
     } else {

@@ -1,3 +1,5 @@
+import { SessionThemes, FORMAT_TABS, useBookCardTheme, type ShareImageMode } from '../session-themes';
+import { SegmentedTabs } from '../segmented-tabs';
 import { useAppTheme } from '@/src/app-theme';
 import { useShareExport } from '@/src/hooks/use-share-export';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -22,42 +24,30 @@ import {
 import { DialogInlineError } from '@/src/components/celebrations/event-dialog-chrome';
 import { LibrarySheet } from '@/src/components/library-sheet';
 import { PrimaryButton } from '@/src/components/primary-button';
-import { TactileCard, tactileReliefStyle } from '@/src/components/tactile-card';
+import { PaperSurface } from '@/src/components/paper-surface';
 import {
   buildAllJournalTimelineItems,
   computeBookJournalSummary,
-  deriveCoverAccentHex,
   formatBookJournalShareMessage,
   getJournalTimelineCapacity,
-  JOURNAL_SHARE_ACCENTS,
-  JOURNAL_SHARE_TEXTURES,
-  type BookJournalAccentId,
-  type BookJournalPaperTexture,
-  type BookJournalShareTone,
   type BookJournalSortOrder,
-  type JournalShareTimelineItem,
+  entryPreviewLabel,
 } from '@/src/services/share-book-journal';
 import { useLibraryStore } from '@/src/store/library-store';
 import { radii } from '@/src/theme';
 import type { Book, ReadingSession } from '@/src/types/book';
 
-type AccordionSection = 'paper' | 'timeline' | 'entries';
+type AccordionSection = 'timeline' | 'entries';
 
-const STORY_HEIGHT = JOURNAL_SHARE_HEIGHT.story;
+
 const shortDateFmt = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
+
+const JOURNAL_FORMATS = FORMAT_TABS.filter(item => item.id !== 'horizontal');
 
 const SORT_OPTIONS: readonly { id: BookJournalSortOrder; label: string }[] = [
   { id: 'chronological', label: 'Do início ao fim' },
   { id: 'recent', label: 'Mais recentes' },
 ];
-
-function entryPreviewLabel(item: JournalShareTimelineItem): string {
-  if (item.kind === 'note') return item.text;
-  if (item.kind === 'completion') {
-    return item.notes ? `Leitura concluída · ${item.notes}` : 'Leitura concluída';
-  }
-  return `${item.title} (${item.pagesRead} ${item.pagesRead === 1 ? 'pág.' : 'págs.'})`;
-}
 
 function entryDateLabel(dayKey: string): string {
   const date = new Date(`${dayKey}T12:00:00`);
@@ -65,38 +55,35 @@ function entryDateLabel(dayKey: string): string {
   return shortDateFmt.format(date).replace(/\.$/, '');
 }
 
-export function ShareBookJournalModal({
-  visible,
-  book,
-  sessions,
-  onClose,
-}: {
+type JournalProps = {
   visible: boolean;
   book: Book;
   sessions: readonly ReadingSession[];
   onClose: () => void;
-}) {
+};
+
+export function ShareBookJournalModal(props: JournalProps) {
+  return props.visible ? <JournalShareContent key={props.book.id} {...props} /> : null;
+}
+
+function JournalShareContent({ visible, book, sessions, onClose }: JournalProps) {
   const { colors, darkTheme, isNight } = useAppTheme();
   const { width, height } = useWindowDimensions();
   const readerName = useLibraryStore((state) => state.profile.name);
 
-  const [toneOverride, setToneOverride] = useState<BookJournalShareTone | null>(null);
-  const [accentId, setAccentId] = useState<BookJournalAccentId>('cover');
-  const [paperTexture, setPaperTexture] = useState<BookJournalPaperTexture>('linen');
+  const theme = useBookCardTheme(visible ? book : undefined);
+  const [mode, setMode] = useState<Exclude<ShareImageMode, 'horizontal'>>('story');
+  const format = mode === 'story' ? 'story' : 'feed';
   const [sortOrder, setSortOrder] = useState<BookJournalSortOrder>('chronological');
-  const [includeSessions, setIncludeSessions] = useState(true);
-  const [showStickers, setShowStickers] = useState(true);
-  const [showStats, setShowStats] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [openSection, setOpenSection] = useState<AccordionSection | null>(null);
   const [cardReady, setCardReady] = useState(false);
   const [timedOutKey, setTimedOutKey] = useState('');
   const sharing = useShareExport('Não foi possível compartilhar o diário. Tente novamente.', onClose);
-  const { busy, error, setError } = sharing;
-
+  const { error, setError } = sharing;
+  const busy = sharing.busy;
   const cardRef = useRef<View>(null);
-  const activeTone: BookJournalShareTone = toneOverride ?? (isNight ? 'dark' : 'light');
-  const readinessKey = `${book.id}:${activeTone}:${accentId}:${paperTexture}`;
+  const readinessKey = book.id;
   const forceReady = timedOutKey === readinessKey;
 
   useEffect(() => {
@@ -110,15 +97,14 @@ export function ShareBookJournalModal({
     [book, sessions],
   );
   const allEntries = useMemo(
-    () => buildAllJournalTimelineItems(book, sessions, { includeSessions, sortOrder }),
-    [book, sessions, includeSessions, sortOrder],
+    () => buildAllJournalTimelineItems(book, sessions, { includeSessions: true, sortOrder }),
+    [book, sessions, sortOrder],
   );
-  const capacity = getJournalTimelineCapacity('story', showStats);
+  const capacity = getJournalTimelineCapacity(format, true);
   const validSelectedIds = useMemo(() => {
     const validSet = new Set(allEntries.map((item) => item.id));
-    return selectedIds.filter((id) => validSet.has(id));
-  }, [allEntries, selectedIds]);
-
+    return selectedIds.filter((id) => validSet.has(id)).slice(0, capacity);
+  }, [allEntries, selectedIds, capacity]);
   const handleClose = () => {
     setOpenSection(null);
     setError('');
@@ -149,36 +135,31 @@ export function ShareBookJournalModal({
   const pillActiveBg = isNight ? darkTheme.selection : colors.sageSoft;
   const borderColor = isNight ? darkTheme.border : colors.line;
 
-  const sheetHeight = Math.min(Math.round(height * 0.88), 760);
+  const sheetHeight = height * 0.98;
+  const cardWidth = JOURNAL_SHARE_WIDTH;
+  const cardHeight = JOURNAL_SHARE_HEIGHT[format];
   const targetPreviewHeight = Math.min(Math.round(sheetHeight * 0.56), 410);
-  const scale = Math.min(1, (width - 64) / JOURNAL_SHARE_WIDTH, targetPreviewHeight / STORY_HEIGHT);
-  const scaledWidth = Math.round(JOURNAL_SHARE_WIDTH * scale);
-  const scaledHeight = Math.round(STORY_HEIGHT * scale);
+  const scale = Math.min(1, (width - 48) / cardWidth, targetPreviewHeight / cardHeight);
+  const scaledWidth = Math.round(cardWidth * scale);
+  const scaledHeight = Math.round(cardHeight * scale);
   const readyToCapture = cardReady || forceReady;
 
-  const coverSwatchHex = useMemo(
-    () => deriveCoverAccentHex(book.dominantCoverColor ?? book.coverColor, false),
-    [book.dominantCoverColor, book.coverColor],
-  );
-
-  const textureLabel =
-    JOURNAL_SHARE_TEXTURES.find((t) => t.id === paperTexture)?.label ?? 'Linho';
   const timelineSummary = sortOrder === 'chronological' ? 'Início → Fim' : 'Recentes';
   const entriesSummary =
     validSelectedIds.length > 0 ? `${validSelectedIds.length} de ${capacity}` : 'Automático';
 
   const handleShare = async () => {
     if (!cardRef.current || !readyToCapture || busy) return;
-    await sharing.share(() => captureRef(cardRef, { format: 'png', result: 'tmpfile', width: 1080, height: 1920 }), { message: formatBookJournalShareMessage(book, summary, readerName), dialogTitle: 'Compartilhar diário de leitura' });
+    await sharing.share(() => captureRef(cardRef, { format: 'png', result: 'tmpfile', width: 1080, height: Math.round(1080 * cardHeight / cardWidth) }), { message: formatBookJournalShareMessage(book, summary, readerName), dialogTitle: 'Compartilhar diário de leitura' });
   };
 
   return (
     <LibrarySheet
       onDismiss={() => void sharing.onDismiss()}
       visible={visible && !sharing.hidden}
-      height={sheetHeight}
+      fullHeight hasForm
       title="Compartilhar"
-      onClose={handleClose}
+      onClose={() => { if (!busy) handleClose(); }}
       backgroundColor={sheetBg}
       textColor={sheetText}
       mutedColor={sheetMuted}
@@ -190,15 +171,16 @@ export function ShareBookJournalModal({
             loading={busy}
             disabled={busy || !readyToCapture}
             isNight={isNight}
-            onPress={() => {
-              void handleShare();
-            }}
+            onPress={() => void handleShare()}
           />
         </View>
       }
     >
       <View style={styles.body}>
-        {/* Hero Story 9:16 Live Preview */}
+        <SegmentedTabs items={JOURNAL_FORMATS} selected={mode} isNight={isNight}
+          accentColor={sheetAccent} mutedColor={sheetMuted} borderColor={borderColor}
+          onSelect={next => { if (!busy && next !== 'horizontal') setMode(next); }} />
+        <SessionThemes {...theme.controls} disabled={busy} />
         <View style={styles.previewArea}>
           <View
             style={[
@@ -212,8 +194,8 @@ export function ShareBookJournalModal({
           >
             <View
               style={{
-                width: JOURNAL_SHARE_WIDTH,
-                height: STORY_HEIGHT,
+                width: cardWidth,
+                height: cardHeight,
                 transform: [{ scale }],
                 transformOrigin: 'top left',
               }}
@@ -223,14 +205,12 @@ export function ShareBookJournalModal({
                 book={book}
                 sessions={sessions}
                 readerName={readerName}
-                format="story"
-                tone={activeTone}
-                accentId={accentId}
-                paperTexture={paperTexture}
+                format={format}
+                theme={theme}
                 sortOrder={sortOrder}
-                includeSessions={includeSessions}
-                showStickers={showStickers}
-                showStats={showStats}
+                includeSessions
+                showStickers
+                showStats
                 selectedIds={validSelectedIds.length > 0 ? validSelectedIds : undefined}
                 onReadyChange={setCardReady}
               />
@@ -242,149 +222,12 @@ export function ShareBookJournalModal({
             ) : null}
           </View>
         </View>
-
-        {/* Quick Color & Tone Strip right below preview */}
-        <View style={styles.quickColorRow}>
-          <View style={styles.swatches}>
-            {JOURNAL_SHARE_ACCENTS.map((item) => {
-              const selected = accentId === item.id;
-              const dotColor = item.id === 'cover' ? coverSwatchHex : item.swatch;
-              const isLightDot = item.id === 'paper';
-              return (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="radio"
-                  accessibilityLabel={item.label}
-                  accessibilityState={{ selected }}
-                  disabled={busy}
-                  onPress={() => {
-                    if (selected) return;
-                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                    setAccentId(item.id);
-                  }}
-                  style={({ pressed }) => [styles.swatchHit, pressed && styles.pressed]}
-                >
-                  <View
-                    style={[
-                      styles.swatchDot,
-                      {
-                        backgroundColor: dotColor,
-                        borderWidth: selected ? 2 : isLightDot ? StyleSheet.hairlineWidth : 0,
-                        borderColor: selected
-                          ? (isNight ? darkTheme.text : colors.ink)
-                          : borderColor,
-                      },
-                    ]}
-                  >
-                    {selected ? (
-                      <Ionicons
-                        name="checkmark"
-                        size={14}
-                        color={isLightDot ? colors.ink : colors.paper}
-                        accessible={false}
-                      />
-                    ) : item.id === 'cover' ? (
-                      <Ionicons name="book-outline" size={12} color={colors.paper} accessible={false} />
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: activeTone === 'dark' }}
-            accessibilityLabel={activeTone === 'dark' ? 'Usar papel claro' : 'Usar papel escuro'}
-            disabled={busy}
-            onPress={() => {
-              if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-              setToneOverride(activeTone === 'dark' ? 'light' : 'dark');
-            }}
-            style={({ pressed }) => [
-              styles.toneButton,
-              { backgroundColor: groupBg },
-              tactileReliefStyle(isNight, { borderColor, compact: true }),
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name={activeTone === 'dark' ? 'moon-outline' : 'sunny-outline'}
-              size={18}
-              color={sheetText}
-              accessible={false}
-            />
-          </Pressable>
-        </View>
-
-        {/* Tactile Grouped Accordions */}
-        <TactileCard
-          compact
+        {allEntries.length > 0 && <PaperSurface
           isNight={isNight}
           radius={radii.large}
           backgroundColor={groupBg}
           borderColor={borderColor}
         >
-          {/* 1. Paper Texture */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: openSection === 'paper' }}
-            onPress={() => toggleSection('paper')}
-            style={({ pressed }) => [styles.accordionHeader, pressed && styles.pressed]}
-          >
-            <Ionicons name="layers-outline" size={17} color={sheetAccent} accessible={false} />
-            <Text style={[styles.accordionTitle, { color: sheetText }]}>Textura do papel</Text>
-            <Text style={[styles.accordionValue, { color: sheetMuted }]}>{textureLabel}</Text>
-            <Ionicons
-              name={openSection === 'paper' ? 'chevron-up' : 'chevron-down'}
-              size={16}
-              color={sheetMuted}
-              accessible={false}
-            />
-          </Pressable>
-
-          {openSection === 'paper' ? (
-            <View style={styles.accordionBody}>
-              <View style={styles.optionRow}>
-                {JOURNAL_SHARE_TEXTURES.map((tex) => {
-                  const selected = paperTexture === tex.id;
-                  return (
-                    <Pressable
-                      key={tex.id}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      disabled={busy}
-                      onPress={() => {
-                        if (selected) return;
-                        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                        setPaperTexture(tex.id);
-                      }}
-                      style={({ pressed }) => [
-                        styles.optionPill,
-                        { backgroundColor: selected ? pillActiveBg : sheetBg },
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.optionPillText,
-                          { color: selected ? sheetAccent : sheetMuted },
-                          selected && styles.activeLabel,
-                        ]}
-                      >
-                        {tex.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-
-          <View style={[styles.divider, { backgroundColor: borderColor }]} />
-
-          {/* 2. Timeline Order & Visible Elements */}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: openSection === 'timeline' }}
@@ -438,186 +281,101 @@ export function ShareBookJournalModal({
                   );
                 })}
               </View>
-
-              <View style={styles.toggleRow}>
-                <Pressable
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: showStats }}
-                  disabled={busy}
-                  onPress={() => {
-                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                    setShowStats((prev) => !prev);
-                  }}
-                  style={({ pressed }) => [
-                    styles.toggleChip,
-                    { backgroundColor: showStats ? pillActiveBg : sheetBg },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    name={showStats ? 'stats-chart' : 'stats-chart-outline'}
-                    size={14}
-                    color={showStats ? sheetAccent : sheetMuted}
-                    accessible={false}
-                  />
-                  <Text style={[styles.optionPillText, { color: showStats ? sheetAccent : sheetMuted }]}>
-                    Métricas
-                  </Text>
-                </Pressable>
-
-                {summary.hasSessions ? (
-                  <Pressable
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: includeSessions }}
-                    disabled={busy}
-                    onPress={() => {
-                      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                      setIncludeSessions((prev) => !prev);
-                    }}
-                    style={({ pressed }) => [
-                      styles.toggleChip,
-                      { backgroundColor: includeSessions ? pillActiveBg : sheetBg },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Ionicons
-                      name={includeSessions ? 'time' : 'time-outline'}
-                      size={14}
-                      color={includeSessions ? sheetAccent : sheetMuted}
-                      accessible={false}
-                    />
-                    <Text style={[styles.optionPillText, { color: includeSessions ? sheetAccent : sheetMuted }]}>
-                      Sessões
-                    </Text>
-                  </Pressable>
-                ) : null}
-
-                {summary.hasStickers ? (
-                  <Pressable
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: showStickers }}
-                    disabled={busy}
-                    onPress={() => {
-                      if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                      setShowStickers((prev) => !prev);
-                    }}
-                    style={({ pressed }) => [
-                      styles.toggleChip,
-                      { backgroundColor: showStickers ? pillActiveBg : sheetBg },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Ionicons
-                      name={showStickers ? 'shapes' : 'shapes-outline'}
-                      size={14}
-                      color={showStickers ? sheetAccent : sheetMuted}
-                      accessible={false}
-                    />
-                    <Text style={[styles.optionPillText, { color: showStickers ? sheetAccent : sheetMuted }]}>
-                      Stickers
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
             </View>
           ) : null}
 
-          {/* 3. Curate Specific Entries */}
-          {allEntries.length > 1 ? (
-            <>
-              <View style={[styles.divider, { backgroundColor: borderColor }]} />
+          <View style={[styles.divider, { backgroundColor: borderColor }]} />
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: openSection === 'entries' }}
-                onPress={() => toggleSection('entries')}
-                style={({ pressed }) => [styles.accordionHeader, pressed && styles.pressed]}
-              >
-                <Ionicons name="bookmark-outline" size={17} color={sheetAccent} accessible={false} />
-                <Text style={[styles.accordionTitle, { color: sheetText }]}>Escolher registros</Text>
-                <Text
-                  style={[
-                    styles.accordionValue,
-                    { color: validSelectedIds.length > 0 ? sheetAccent : sheetMuted },
-                  ]}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: openSection === 'entries' }}
+            onPress={() => toggleSection('entries')}
+            style={({ pressed }) => [styles.accordionHeader, pressed && styles.pressed]}
+          >
+            <Ionicons name="bookmark-outline" size={17} color={sheetAccent} accessible={false} />
+            <Text style={[styles.accordionTitle, { color: sheetText }]}>Escolher registros</Text>
+            <Text
+              style={[
+                styles.accordionValue,
+                { color: validSelectedIds.length > 0 ? sheetAccent : sheetMuted },
+              ]}
+            >
+              {entriesSummary}
+            </Text>
+            <Ionicons
+              name={openSection === 'entries' ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={sheetMuted}
+              accessible={false}
+            />
+          </Pressable>
+
+          {openSection === 'entries' ? (
+            <View style={styles.accordionBody}>
+              {validSelectedIds.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+                    setSelectedIds([]);
+                  }}
+                  style={({ pressed }) => [styles.resetRow, pressed && styles.pressed]}
                 >
-                  {entriesSummary}
-                </Text>
-                <Ionicons
-                  name={openSection === 'entries' ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={sheetMuted}
-                  accessible={false}
-                />
-              </Pressable>
-
-              {openSection === 'entries' ? (
-                <View style={styles.accordionBody}>
-                  {validSelectedIds.length > 0 ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-                        setSelectedIds([]);
-                      }}
-                      style={({ pressed }) => [styles.resetRow, pressed && styles.pressed]}
-                    >
-                      <Text style={[styles.resetText, { color: sheetAccent }]}>
-                        Voltar à seleção automática
-                      </Text>
-                    </Pressable>
-                  ) : null}
-
-                  <View style={[styles.entriesList, { backgroundColor: sheetBg, borderColor }]}>
-                    {allEntries.map((item, idx) => {
-                      const checked = validSelectedIds.includes(item.id);
-                      const iconName =
-                        item.kind === 'completion'
-                          ? 'checkmark-circle-outline'
-                          : item.kind === 'note'
-                            ? 'bookmark-outline'
-                            : 'time-outline';
-                      return (
-                        <Pressable
-                          key={item.id}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked }}
-                          onPress={() => toggleEntrySelection(item.id)}
-                          style={({ pressed }) => [
-                            styles.entryRow,
-                            idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: borderColor },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <Ionicons
-                            name={iconName}
-                            size={15}
-                            color={checked ? sheetAccent : sheetMuted}
-                            accessible={false}
-                          />
-                          <View style={styles.entryCopy}>
-                            <Text numberOfLines={1} style={[styles.entryText, { color: sheetText }]}>
-                              {entryPreviewLabel(item)}
-                            </Text>
-                            <Text style={[styles.entryDate, { color: sheetMuted }]}>
-                              {entryDateLabel(item.day)}
-                            </Text>
-                          </View>
-                          <Ionicons
-                            name={checked ? 'checkmark-circle' : 'ellipse-outline'}
-                            size={19}
-                            color={checked ? sheetAccent : borderColor}
-                            accessible={false}
-                          />
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
+                  <Text style={[styles.resetText, { color: sheetAccent }]}>
+                    Voltar à seleção automática
+                  </Text>
+                </Pressable>
               ) : null}
-            </>
+
+              <View style={[styles.entriesList, { backgroundColor: sheetBg, borderColor }]}>
+                {allEntries.map((item, idx) => {
+                  const checked = validSelectedIds.includes(item.id);
+                  const iconName =
+                    item.kind === 'completion'
+                      ? 'checkmark-circle-outline'
+                      : item.kind === 'note'
+                        ? 'bookmark-outline'
+                        : 'time-outline';
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                      disabled={busy}
+                      onPress={() => toggleEntrySelection(item.id)}
+                      style={({ pressed }) => [
+                        styles.entryRow,
+                        idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: borderColor },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name={iconName}
+                        size={15}
+                        color={checked ? sheetAccent : sheetMuted}
+                        accessible={false}
+                      />
+                      <View style={styles.entryCopy}>
+                        <Text numberOfLines={1} style={[styles.entryText, { color: sheetText }]}>
+                          {entryPreviewLabel(item)}
+                        </Text>
+                        <Text style={[styles.entryDate, { color: sheetMuted }]}>
+                          {entryDateLabel(item.day)}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={19}
+                        color={checked ? sheetAccent : borderColor}
+                        accessible={false}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
           ) : null}
-        </TactileCard>
+        </PaperSurface>}
       </View>
     </LibrarySheet>
   );
@@ -625,8 +383,8 @@ export function ShareBookJournalModal({
 
 const styles = StyleSheet.create({
   body: {
-    gap: 16,
-    paddingTop: 22,
+    gap: 10,
+    paddingTop: 4,
     paddingBottom: 20,
   },
   previewArea: {
@@ -645,38 +403,6 @@ const styles = StyleSheet.create({
     padding: 6,
     borderRadius: 16,
     backgroundColor: 'rgba(20, 16, 12, 0.55)',
-  },
-  quickColorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  swatches: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  swatchHit: {
-    width: 38,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchDot: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toneButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   accordionHeader: {
     minHeight: 48,
@@ -709,9 +435,9 @@ const styles = StyleSheet.create({
   },
   optionPill: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 8,
-    borderRadius: radii.full,
+    borderRadius: radii.medium,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -721,22 +447,6 @@ const styles = StyleSheet.create({
   },
   activeLabel: {
     fontWeight: '700',
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  toggleChip: {
-    flex: 1,
-    minWidth: 94,
-    minHeight: 36,
-    paddingHorizontal: 10,
-    borderRadius: radii.full,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
   },
   resetRow: {
     alignSelf: 'flex-end',

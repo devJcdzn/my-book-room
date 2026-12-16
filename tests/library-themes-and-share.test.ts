@@ -23,6 +23,7 @@ import {
   buildAllShelfRows,
   buildShelfRowItems,
   estimateShelfBookWidth,
+  shelfEdgeDelta,
   maxPropsForShelfBooks,
   SHELF_COVER_HEIGHT,
   SHELF_COVER_WIDTH,
@@ -551,4 +552,82 @@ test('a vela não ativa iluminação global da biblioteca; apenas abajur, pisca-
     resolveLibraryAppearanceSettings({ ...base, wallpaperId: 'vignette', shelfProps: [] }, 'night').hasActivatableLights,
     true,
   );
+});
+
+test('rolagem nas bordas é progressiva, simétrica e independente da taxa de quadros', () => {
+  assert.equal(shelfEdgeDelta(300, 600, 16), 0);
+  assert.ok(shelfEdgeDelta(0, 600, 16) < shelfEdgeDelta(40, 600, 16));
+  assert.equal(shelfEdgeDelta(0, 600, 16), -shelfEdgeDelta(600, 600, 16));
+  assert.equal(shelfEdgeDelta(12, 320, 1000 / 60), 2 * shelfEdgeDelta(12, 320, 1000 / 120));
+  assert.equal(shelfEdgeDelta(620, 600, 200), shelfEdgeDelta(600, 600, 32));
+});
+
+test('inserção no topo e no final respeita lacunas, prateleiras cheias e a preferência sincronizada', () => {
+  const original = useLibraryStore.getState();
+  const theme = getLibraryThemePreset('autumn-cabin')!;
+  const get = useLibraryStore.getState;
+  const add = (id: string) => get().addOpenLibraryBook({ workKey: id, title: id, author: 'A', totalPages: 100 });
+  try {
+    const books = ['a', 'b', 'c', 'd'].map(id => sampleBook({ id, title: id, shelfId: id === 'd' ? 'last' : 'first' }));
+    useLibraryStore.setState({ books, readingShelves: ['first', 'empty', 'last'], newBookPosition: 'top' });
+    add('top');
+    const ids = () => get().books.map(book => book.id);
+    assert.deepEqual(ids(), ['top', 'a', 'b', 'c', 'd']);
+    assert.notEqual(get().books[0].shelfId, get().books[1].shelfId);
+    assert.deepEqual(get().books.slice(1).map(book => book.shelfId), ['first', 'first', 'first', 'last']);
+    const before = get().books;
+    get().saveLibraryAppearance({ ...theme, themePresetId: theme.id }, { moves: [], placements: {}, position: 'bottom' });
+    assert.equal(get().books, before);
+    add('bottom');
+    assert.deepEqual(ids(), ['top', 'a', 'b', 'c', 'd', 'bottom']);
+    assert.equal(get().books[4].shelfId, get().books[5].shelfId);
+    const restored = normalizePersistedState(createCloudLibrarySnapshot(getCurrentLibrarySnapshot()));
+    assert.equal(restored.newBookPosition, 'bottom');
+    assert.ok(restored.books[0].addedAt);
+    assert.deepEqual(restored.books.map(b => b.shelfId), get().books.map(b => b.shelfId));
+  } finally {
+    useLibraryStore.setState(original);
+  }
+});
+
+test('reordenação usa a data de adição, preserva a sequência legada e admite arraste na prévia', () => {
+  const books = [
+    sampleBook({ id: 'b', title: 'B', shelfId: 'second' }),
+    sampleBook({ id: 'old', title: 'Antigo', addedAt: 10 }),
+    sampleBook({ id: 'a', title: 'A' }),
+    sampleBook({ id: 'new', title: 'Novo', addedAt: 20, shelfId: 'second' }),
+  ];
+  const layout = { books, readingShelves: ['reading-default', 'second'], completedShelves: [], wantToReadShelves: [] };
+  assert.deepEqual(arrangeShelves(layout, [], 'top').books.map(b => b.id), ['new', 'old', 'a', 'b']);
+  assert.deepEqual(arrangeShelves(layout, [], 'bottom').books.map(b => b.id), ['a', 'b', 'old', 'new']);
+  const preview = arrangeShelves(layout, [{ bookId: 'old', row: 0, index: 0 }], 'top');
+  assert.deepEqual(preview.books.map(b => b.id), ['old', 'new', 'a', 'b']);
+  assert.deepEqual(books.map(b => b.id), ['b', 'old', 'a', 'new']);
+});
+
+test('Favoritos e Quero ler recebem novos títulos em extremidades independentes', () => {
+  const original = useLibraryStore.getState();
+  try {
+    const books = [
+      sampleBook({ id: 'a', title: 'A', status: 'completed', isFavorite: true }),
+      sampleBook({ id: 'b', title: 'B', status: 'want-to-read' }),
+    ];
+    useLibraryStore.setState({ books, collections: {}, newBookPosition: 'top' });
+    saveCollection('favorites', undefined, { moves: [], placements: {}, position: 'bottom' });
+    saveCollection('want-to-read');
+    const expanded = [...books,
+      sampleBook({ id: 'c', title: 'C', status: 'completed', isFavorite: true, addedAt: 20 }),
+      sampleBook({ id: 'd', title: 'D', status: 'want-to-read', addedAt: 30 }),
+    ];
+    useLibraryStore.setState({ books: expanded });
+    const restored = normalizePersistedState(createCloudLibrarySnapshot(getCurrentLibrarySnapshot()));
+    assert.equal(restored.collections?.favorites?.newBookPosition, 'bottom');
+    assert.deepEqual(restored.collections?.favorites?.rows, [['a', 'c']]);
+    assert.deepEqual(restored.collections?.['want-to-read']?.rows, [['d', 'b']]);
+    saveCollection('favorites', undefined, { moves: [], placements: {}, position: 'top', sort: 'top' });
+    assert.deepEqual(useLibraryStore.getState().collections?.favorites?.rows, [['c', 'a']]);
+    assert.equal(useLibraryStore.getState().books, expanded);
+  } finally {
+    useLibraryStore.setState(original);
+  }
 });

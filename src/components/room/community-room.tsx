@@ -1,7 +1,7 @@
 import { resolveSceneAmbience } from '@/src/types/ambience';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IsometricScene, resolveAmbience } from './isometric-skia-scene';
@@ -11,7 +11,9 @@ import { type PublicSharedRoomSnapshot, sanitizePublicCoverUrl } from '@/src/ser
 import { normalizeRoomLayout } from '@/src/types/room-layout';
 import type { Book } from '@/src/types/book';
 import { BookCover } from '../book-cover';
-import { openCommunity, useCommunityPalette } from '../community';
+import { social, useCommunity } from '@/src/services/community';
+import { tactileReliefStyle } from '../tactile-card';
+import { failure, Like, openCommunity, useCommunityPalette } from '../community';
 
 import { LibraryWallpaper } from '../library-wallpaper';
 import { resolveActiveLibraryPalette } from '@/src/library-palette';
@@ -23,8 +25,65 @@ export type CommunitySnapshot = PublicSharedRoomSnapshot & {
   scans?: Record<string, SharedScan>;
 };
 
+type Reactions = { visible: boolean; following: boolean; liked: boolean; likes: number };
+
+function VisitActions({ account, target, bottom }: { account: string; target: string; bottom: number }) {
+  const p = useCommunityPalette();
+  const [reader, setReader] = useState<Reactions>();
+  const [saving, setSaving] = useState(false);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void social<Reactions>('profile', { target }, account)
+      .then(person => { if (active) setReader(person); })
+      .catch(() => { if (active) setReader(undefined); });
+    return () => { active = false; };
+  }, [target, account]));
+
+  if (!reader?.visible) return null;
+  const follow = async () => {
+    setSaving(true);
+    try {
+      await social('follow', { target, enabled: true }, account);
+      setReader(old => old && { ...old, following: true });
+    } catch {
+      failure();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const relief = tactileReliefStyle(p.night, { compact: true, borderColor: p.border });
+  return (
+    <View pointerEvents="box-none" style={[styles.actions, { bottom }]}>
+      {!reader.following && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Seguir leitor"
+          accessibilityState={{ busy: saving, disabled: saving }}
+          disabled={saving}
+          onPress={follow}
+          style={({ pressed }) => [styles.action, relief, { minWidth: 108, backgroundColor: p.accent, opacity: pressed ? 0.8 : 1 }]}
+        >
+          {saving ? <ActivityIndicator size="small" color={p.background} /> : (
+            <>
+              <Ionicons name="person-add-outline" size={18} color={p.background} />
+              <Text style={{ color: p.background, fontWeight: '600', fontSize: 16 }}>Seguir</Text>
+            </>
+          )}
+        </Pressable>
+      )}
+      <View style={[styles.action, relief, { backgroundColor: p.surface }]}>
+        <Like liked={reader.liked} count={reader.likes} save={async enabled => {
+          await social('room_like', { target, enabled }, account);
+          setReader(old => old && { ...old, liked: enabled, likes: old.likes + Number(enabled) - Number(old.liked) });
+        }} />
+      </View>
+    </View>
+  );
+}
+
 export function CommunityRoom({ room, target }: { room: CommunitySnapshot; target: string }) {
   const p = useCommunityPalette();
+  const account = useCommunity(state => state.account);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -53,6 +112,8 @@ export function CommunityRoom({ room, target }: { room: CommunitySnapshot; targe
     return { room: { ...room, layout }, books, onBack: () => (router.canGoBack() ? router.back() : router.replace('/(tabs)')) };
   }, [room, target]);
   const visible = room.libraryVisible !== false;
+  const visitor = account && account !== target;
+  const actionsBottom = insets.bottom + (visible ? 112 : 20);
   const appearance = room.libraryAppearance;
   const theme =
     appearance &&
@@ -72,7 +133,7 @@ export function CommunityRoom({ room, target }: { room: CommunitySnapshot; targe
         key={version}
         visit={visit}
         isPro={false}
-        fitBounds={{ top: insets.top + 68, bottom: height - insets.bottom - (visible ? 112 : 30) }}
+        fitBounds={{ top: insets.top + 68, bottom: height - actionsBottom - (visitor ? 54 : 0) }}
         onOpenLibrary={open}
         onOpenBook={(id) => {
           const book = visit.books.find((b) => b.id === id);
@@ -97,6 +158,9 @@ export function CommunityRoom({ room, target }: { room: CommunitySnapshot; targe
             <ScreenBackButton isNight={ambience === 'night'} onPress={visit.onBack} />
           </View>
         </>
+      )}
+      {phase === 'ready' && visitor && (
+        <VisitActions key={account + target} account={account} target={target} bottom={actionsBottom} />
       )}
       {visible && phase === 'ready' && (
         <Pressable
@@ -152,6 +216,11 @@ export function CommunityRoom({ room, target }: { room: CommunitySnapshot; targe
   );
 }
 const styles = StyleSheet.create({
+  actions: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
+  action: {
+    minHeight: 46, paddingHorizontal: 14, borderRadius: 16, flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
   dock: {
     position: 'absolute',
     alignSelf: 'center',
