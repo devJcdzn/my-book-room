@@ -73,7 +73,6 @@ export function SessionPageReview({ startingPage, totalPages, endingPage, onChan
             onChangeText={(value) => onChange(value.replace(/\D/g, ''))}
             placeholder="—"
             placeholderTextColor={palette.muted}
-            returnKeyType="done"
             selectionColor={palette.accent}
             selectTextOnFocus
             style={[styles.number, { fontSize, color: valid ? palette.text : palette.danger }]}

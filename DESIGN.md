@@ -155,11 +155,13 @@ Shared radii are 10px for inputs, 16px for buttons and common cards, and 22px fo
 
 ## Components
 
-No resumo da sessão, o nome é um título editorial com ação Editar. Em foco, usa o campo padrão com fonte de interface. A impressão permanece aberta com filete de citação.
+A barra compartilhada KeyboardDismissBar recolhe o teclado sem confirmar alterações. O alvo de toque tem ao menos 44 pontos de altura.
+
+No resumo da sessão, a duração fica sob o autor, junto ao relógio. Um lápis sem fundo sinaliza a edição do nome da sessão. Em foco, usa o campo padrão com fonte de interface. A impressão permanece aberta com filete de citação.
 
 - A ficha do livro reúne progresso, edição do total de páginas, coleção, planejamento e Diário em uma superfície com divisórias. Em Editar livro, o acesso aos dados vem antes das fotos.
 
-`ActivityBookCard` reúne capa, atividade, título e autor em Geral, Seguindo e Meu histórico. Quando há avaliação, um filete separa a leitura das estrelas centralizadas na cor do tema e da opinião entre aspas em Playfair. A prévia usa o mesmo card, com o tema Padrão ou Cor da capa com gradiente e lombada. O título ocupa até duas linhas e o autor uma. Favoritos recebem um selo plano com coração e texto junto às estrelas. O histórico usa a mesma moldura e o mesmo selo da Comunidade.
+`ActivityBookCard` reúne capa, atividade, título e autor em Geral, Seguindo e Meu histórico. Quando há avaliação, um filete separa a leitura das estrelas centralizadas na cor do tema e da opinião entre aspas em Playfair. A prévia usa o mesmo card, com o tema Padrão ou Cor da capa com título em Playfair e detalhe ampliado da ilustração. O título ocupa até duas linhas e o autor uma. Favoritos recebem um selo plano com coração e texto junto às estrelas. O histórico usa a mesma moldura e o mesmo selo da Comunidade.
 
 Em Atividade, o sino e o menu ficam no cabeçalho. A primeira opção do menu é Buscar leitores. Em Geral e Seguindo, a atividade aparece em destaque dentro do anexo, acima do título. Curtir e Quero ler dividem a linha de ações. A capa mede 52 × 78 e os controles mantêm pelo menos 44 pontos de altura.
 
@@ -213,7 +215,11 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 
 ## Decisions log
 
-- 2026-12-16 · Cor da capa combina um gradiente de três tons e um filete de lombada. A prévia usa a arte local. Visitantes veem apenas a frente publicada na biblioteca atual. O marcador com interruptor inclui o nome da sessão.
+- 2026-12-16 · Ficha do livro, registro manual e resumo da sessão usam Recolher teclado no lugar do acessório Done dos campos numéricos.
+
+- 2026-12-16 · O título do livro ocupa até duas linhas ao lado da capa. O lápis do nome da sessão mantém uma área de toque de 44 × 44 pontos.
+
+- 2026-12-16 · Cor da capa combina um gradiente de três tons e um recorte central da arte à direita, separado do texto. A prévia usa a arte local. Visitantes veem apenas a frente publicada na biblioteca atual. O controle de nome da sessão alinha o texto à esquerda e o interruptor à direita, sem ícone.
 
 - 2026-12-16 · O título e a ação Editar abrem a mesma edição em linha. Próximo leva a Impressão da sessão. Durante a edição, o ícone de confirmação libera espaço para o nome e recolhe o teclado sem salvar a sessão.
 

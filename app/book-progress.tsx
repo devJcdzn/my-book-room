@@ -1,3 +1,4 @@
+import { KeyboardDismissBar, useKeyboardVisible } from '@/src/components/keyboard-dismiss-bar';
 import { showSaveFeedback } from '@/src/components/save-feedback';
 import { hasPlusAccess } from '@/src/config/features';
 import { useCollectionPurchases } from '@/src/services/collection-access';
@@ -148,6 +149,7 @@ export default function BookProgressPage() {
     };
   }, [previewRequested, previewWorkKey, previewTitle, previewAuthor, previewPages, params.authors, params.coverId, params.firstPublishYear, params.editionKey, params.googleVolumeId, params.locale, params.coverUrl, params.isbn]);
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const { width, fontScale } = useWindowDimensions();
   const stackedHero = width < 360 || fontScale > 1.2;
   const books = useLibraryStore((state) => state.books);
@@ -907,7 +909,6 @@ export default function BookProgressPage() {
                     maxLength={5}
                     onChangeText={setPageDraft}
                     onSubmitEditing={() => commitPage()}
-                    returnKeyType="done"
                     selectTextOnFocus
                     style={[styles.pageInput, { color: cardPalette.text, borderColor: reading.inputBorder }]}
                     value={pageDraft ?? String(book.currentPage)}
@@ -963,7 +964,6 @@ export default function BookProgressPage() {
                   invalid={Boolean(totalError)}
                   onChangeText={value => { setTotalDraft(value); setTotalError(''); }}
                   onSubmitEditing={saveTotalPages}
-                  returnKeyType="done"
                   selectTextOnFocus
                   style={[styles.totalInput, { borderColor: reading.inputBorder, color: cardPalette.text }]}
                   value={totalDraft}
@@ -1205,7 +1205,7 @@ export default function BookProgressPage() {
         )}
 
       </FormScrollView>
-        {isPreview && previewTargetStatus !== 'want-to-read' ? (
+      {keyboardVisible && !pageCountPromptVisible && (editingProgress || editingTotal) ? <KeyboardDismissBar /> : isPreview && previewTargetStatus !== 'want-to-read' ? (
         <View style={[styles.previewFooter, { backgroundColor, paddingBottom: Math.max(insets.bottom, 14) }]}>
           <TactileActionButton
             icon="bookmark-outline"
@@ -1227,7 +1227,7 @@ export default function BookProgressPage() {
             style={[
               styles.pageCountSheet,
               tactileReliefStyle(isNight, { borderColor: palette.border, flatShadow: true }),
-              { backgroundColor: palette.surface, paddingBottom: Math.max(insets.bottom, 20) + 12 },
+              { backgroundColor: palette.surface, paddingBottom: keyboardVisible ? 0 : Math.max(insets.bottom, 20) + 12 },
             ]}
           >
             <View style={styles.sheetGrabber} />
@@ -1244,7 +1244,6 @@ export default function BookProgressPage() {
                 onSubmitEditing={confirmPageCount}
                 placeholder="Ex.: 320"
                 placeholderTextColor={palette.muted}
-                returnKeyType="done"
                 style={[styles.pageCountPromptInput, { color: palette.text, backgroundColor: palette.surfaceStrong, borderColor: reading.inputBorder }]}
                 value={pageCountDraft}
               />
@@ -1267,6 +1266,7 @@ export default function BookProgressPage() {
                 style={styles.sheetConfirmButton}
               />
             </View>
+            {keyboardVisible && <KeyboardDismissBar />}
           </View>
         </View>
       </TransitionModal>

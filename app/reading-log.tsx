@@ -1,3 +1,4 @@
+import { KeyboardDismissBar, useKeyboardVisible } from '@/src/components/keyboard-dismiss-bar';
 import { SessionPreview, useSessionSharing } from '@/src/components/community';
 import { ProgressUnitTabs } from '@/src/components/session-page-review';
 import { bookPercent, pagePercent, percentPage } from '@/src/utils/reading-progress';
@@ -113,15 +114,7 @@ export default function EditReadingSessionScreen() {
   const [detailsOpen, setDetailsOpen] = useState(
     Boolean(session?.description || (session?.name && session.name !== 'Leitura')),
   );
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const keyboardVisible = useKeyboardVisible();
   const saving = useRef(false);
   const [id] = useState(() => `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const timerBlocked = mode !== 'completion' && !session && state.activeReadingTimer?.bookId === bookId;
@@ -241,7 +234,6 @@ export default function EditReadingSessionScreen() {
             setError('');
           }}
           selectionColor={palette.accent}
-          returnKeyType="done"
           style={[styles.pageNumber, { color: palette.text }]}
         />
         <FieldError isNight={isNight} message={errorField === (initial ? 'start' : 'end') ? error : undefined} />
@@ -303,7 +295,7 @@ export default function EditReadingSessionScreen() {
     <KeyboardAvoidingView
       key={fontScale}
       style={[styles.screen, { backgroundColor: palette.background }]}
-      behavior={process.env.EXPO_OS === 'ios' ? 'padding' : 'height'}
+      behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={insets.top + 66}
     >
       <Stack.Screen options={{
@@ -314,21 +306,6 @@ export default function EditReadingSessionScreen() {
               title={options.title ?? 'Registrar leitura'}
               isNight={isNight}
               onBack={() => router.back()}
-              right={keyboardVisible ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Ocultar teclado"
-                  onPress={Keyboard.dismiss}
-                  style={({ pressed }) => [
-                    styles.keyboardButton,
-                    { backgroundColor: palette.surface },
-                    tactileReliefStyle(isNight, { borderColor: palette.border, compact: true }),
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons name="checkmark" size={20} color={palette.accent} />
-                </Pressable>
-              ) : undefined}
             />
           </View>
         ),
@@ -692,7 +669,7 @@ export default function EditReadingSessionScreen() {
             choice={sharing} onChange={setSharing} />
         )}
       </FormScrollView>
-      {!timerBlocked && (session || book) ? (
+      {keyboardVisible ? <KeyboardDismissBar /> : !timerBlocked && (session || book) ? (
         <View
           style={[
             styles.footer,
@@ -865,14 +842,6 @@ const styles = StyleSheet.create({
   input: { ...controls.input, borderRadius: 12 },
   descriptionInput: { minHeight: 110, lineHeight: 22 },
   footer: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingTop: 8, paddingHorizontal: 18, gap: 10 },
-  keyboardButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
 });

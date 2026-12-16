@@ -1,5 +1,5 @@
 import { extractCoverPalette } from '@/src/services/cover-color';
-import { sessionCardPalette } from '@/src/utils/book-details-palette';
+import { hexToRgba, sessionCardPalette } from '@/src/utils/book-details-palette';
 import { useBookCoverUri } from './use-book-cover-uri';
 import { SegmentedTabs } from './segmented-tabs';
 import type { Book } from '@/src/types/book';
@@ -209,7 +209,7 @@ function SaveBookAction({ book }: { book: PublicBook }) {
 
 type CardPalette = ReturnType<typeof useCommunityPalette>;
 
-export function BookRow({ book, activity, local = false, palette }: { palette?: CardPalette; book: PublicBook; activity?: ReactNode; local?: boolean }) {
+export function BookRow({ book, activity, local = false, palette, illustrated }: { illustrated?: boolean; palette?: CardPalette; book: PublicBook; activity?: ReactNode; local?: boolean }) {
   const { colors } = useAppTheme();
   const base = useCommunityPalette();
   const p = palette ?? base;
@@ -223,7 +223,7 @@ export function BookRow({ book, activity, local = false, palette }: { palette?: 
         quality={compact ? "shelf" : "thumbnail"}
         coverUrl={local ? book.coverUrl : catalogCover(book)}
         color={book.coverColor || colors.sage}
-        style={{ width: compact ? 52 : 64, height: compact ? 78 : 94, borderRadius: 5, justifyContent: 'center' }}
+        style={{ width: illustrated ? 60 : compact ? 52 : 64, height: illustrated ? 90 : compact ? 78 : 94, borderRadius: 5, justifyContent: 'center' }}
       >
         <Text
           numberOfLines={4}
@@ -243,7 +243,8 @@ export function BookRow({ book, activity, local = false, palette }: { palette?: 
       <View style={{ flex: 1, gap: 4 }}>
         {activity && <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>}
         <Text numberOfLines={compact ? 2 : undefined} accessibilityLabel={book.title}
-          style={{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 14 : 16 }}>{book.title}</Text>
+          style={[{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 14 : 16 },
+            illustrated && styles.editionTitle]}>{book.title}</Text>
         {!!book.author && <Text numberOfLines={compact ? 1 : undefined} style={{ color: p.muted, fontSize: compact ? 13 : 14 }}>{book.author}</Text>}
         {!local && book.status && (
           <Text style={{ color: p.muted }}>
@@ -307,6 +308,7 @@ export function ActivityBookCard({ book, activity, local, rating, review, favori
 }) {
   const p = useCommunityPalette();
   const tint = sessionCardPalette(sessionColor, sessionAccent);
+  const cover = useBookCoverUri(tint ? { artwork: book.artwork, coverUrl: catalogCover(book) } : undefined);
   const palette = tint ? { ...p, text: tint.text, muted: tint.muted, accent: tint.accent,
     selection: tint.surfaceStrong, border: tint.border } : p;
   return (
@@ -317,8 +319,18 @@ export function ActivityBookCard({ book, activity, local, rating, review, favori
           experimental_backgroundImage: `linear-gradient(115deg, ${tint.background}, ${tint.surface} 48%, ${tint.end})`,
         }]}
         backgroundColor={tint?.surface} borderColor={tint?.border}>
-        {tint && <View pointerEvents="none" style={[styles.spine, { backgroundColor: tint.pigment }]} />}
-        <BookRow palette={palette} activity={activity} book={book} local={local} />
+        <View style={cover ? styles.illustratedRow : undefined}>
+          {tint && cover && (
+            <View pointerEvents="none" style={styles.coverDetail}>
+              <Image source={cover} recyclingKey={cover} accessible={false} contentFit="cover"
+                contentPosition="center" style={styles.coverCrop} />
+              <View style={[StyleSheet.absoluteFill, {
+                experimental_backgroundImage: `linear-gradient(90deg, ${tint.surface}, ${hexToRgba(tint.end, 0.16)} 85%)`,
+              }]} />
+            </View>
+          )}
+          <BookRow illustrated={!!tint} palette={palette} activity={activity} book={book} local={local} />
+        </View>
         <ReadingOpinion palette={palette} key={review} rating={rating} review={review} favorite={favorite} local={local} />
       </TactileCard>
     </View>
@@ -644,9 +656,10 @@ export function SessionPreview({ book, name, description, pages, seconds, choice
             <Pressable accessibilityRole="switch" accessibilityState={{ checked: !!choice.name }}
               accessibilityLabel="Incluir nome da sessão" onPress={() => onChange({ ...choice, name: !choice.name })}
               style={({ pressed }) => [styles.includeName, { opacity: pressed ? 0.65 : 1 }]}>
-              <Ionicons name={choice.name ? 'bookmark' : 'bookmark-outline'} size={20} color={p.accent} />
-              <Text style={{ flex: 1, color: p.text, fontSize: 15 }}>Incluir nome da sessão</Text>
-              <Switch pointerEvents="none" accessible={false} value={!!choice.name} trackColor={{ true: p.accent }} />
+              <Text style={[styles.nameLabel, { color: p.text }]}>Incluir nome da sessão</Text>
+              <View pointerEvents="none" style={styles.nameSwitch}>
+                <Switch accessible={false} value={!!choice.name} trackColor={{ true: p.accent }} />
+              </View>
             </Pressable>
           )}
           <ActivityBookCard book={{ ...sharedBook(book), artwork: book.artwork }} activity={sessionSummary(pages, seconds)}
@@ -880,11 +893,16 @@ const styles = StyleSheet.create({
   },
   opinion: { marginTop: 9, paddingTop: 10, paddingBottom: 3, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
   quote: { fontFamily: typography.editorial, fontSize: 14, lineHeight: 21, paddingHorizontal: 6, textAlign: 'center' },
-  includeName: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44, marginVertical: -6 },
+  includeName: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  nameLabel: { flex: 1, fontFamily: typography.ui, fontSize: 15, lineHeight: 21, includeFontPadding: false },
+  nameSwitch: { height: 44, justifyContent: 'center' },
   sessionName: { fontFamily: typography.ui, fontSize: 15, lineHeight: 21, marginBottom: 2 },
   favorite: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
   sessionTime: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  spine: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+  illustratedRow: { paddingRight: '21%' },
+  coverCrop: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.85 }] },
+  coverDetail: { position: 'absolute', right: -12, top: -9, bottom: -8, width: '24%', overflow: 'hidden' },
+  editionTitle: { fontFamily: typography.editorial, fontWeight: '400', fontSize: 17, lineHeight: 21 },
   bookCard: { paddingHorizontal: 12, paddingVertical: 9 },
   feedIdentity: { minHeight: 44, paddingVertical: 2, gap: 10 },
   activity: { fontFamily: typography.ui, fontSize: 13, lineHeight: 18, fontWeight: '600' },

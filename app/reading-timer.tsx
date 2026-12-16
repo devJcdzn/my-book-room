@@ -1,3 +1,4 @@
+import { KeyboardDismissBar, useKeyboardVisible } from '@/src/components/keyboard-dismiss-bar';
 import { SessionPreview, useSessionSharing } from '@/src/components/community';
 import { pagePercent, percentPage } from '@/src/utils/reading-progress';
 import { PaperSurface } from '@/src/components/paper-surface';
@@ -81,7 +82,7 @@ export default function ReadingTimerScreen() {
   const now = useReadingClock(timer?.phase === 'running');
   const [isNoteVisible, setNoteVisible] = useState(false);
   const closeNote = useCallback(() => setNoteVisible(false), []);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const keyboardVisible = useKeyboardVisible();
   const [nameDraft, setNameDraft] = useState<string>();
   const fields = useFormFieldStyles();
   const nameInput = useRef<TextInput>(null);
@@ -118,16 +119,6 @@ export default function ReadingTimerScreen() {
     if (sessionId && timerId && timerId !== sessionId) router.replace('/(tabs)');
   }, [sessionId, timerId]);
 
-  useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
-    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   useEffect(() => {
     if (!timer || timer.phase !== 'review') return;
@@ -314,11 +305,15 @@ export default function ReadingTimerScreen() {
                   </BookCover>
                   <View style={styles.reviewBookCopy}>
                     <Text numberOfLines={2} style={[styles.reviewBookTitle, { color: palette.text }]}>{timer.bookTitle}</Text>
-                    <Text numberOfLines={1} style={[styles.reviewBookAuthor, { color: palette.muted }]}>{timer.bookAuthor}</Text>
-                  </View>
-                  <View style={[styles.reviewDurationPill, { backgroundColor: palette.selection }]}>
-                    <Text style={[styles.reviewDurationValue, { color: palette.accent }]}>{formatReadingDuration(elapsedSeconds)}</Text>
-                    <Text style={[styles.reviewDurationLabel, { color: palette.muted }]}>de leitura</Text>
+                    {!!timer.bookAuthor && (
+                      <Text numberOfLines={1} style={[styles.reviewBookAuthor, { color: palette.muted }]}>{timer.bookAuthor}</Text>
+                    )}
+                    <View style={styles.reviewDuration}>
+                      <Ionicons name="time-outline" size={16} color={palette.accent} accessible={false} />
+                      <Text style={[styles.reviewDurationValue, { color: palette.accent }]}>
+                        {formatReadingDuration(elapsedSeconds)} de leitura
+                      </Text>
+                    </View>
                   </View>
                 </View>
               </TactileCard>
@@ -369,10 +364,9 @@ export default function ReadingTimerScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={editingName ? 'Concluir edição do nome' : 'Editar nome da sessão'}
                     onPress={() => editingName ? nameInput.current?.blur() : nameInput.current?.focus()}
-                    style={({ pressed }) => [styles.editName, { backgroundColor: palette.selection }, pressed && styles.pressed]}
+                    style={({ pressed }) => [styles.editName, pressed && styles.pressed]}
                   >
-                    <Ionicons name={editingName ? 'checkmark' : 'pencil-outline'} size={editingName ? 21 : 15} color={palette.accent} />
-                    {!editingName && <Text style={[styles.editLabel, { color: palette.accent }]}>Editar</Text>}
+                    <Ionicons name={editingName ? 'checkmark' : 'pencil-outline'} size={editingName ? 21 : 17} color={palette.accent} accessible={false} />
                   </Pressable>
                 </View>
                 <View style={styles.impressionLabel}>
@@ -403,13 +397,7 @@ export default function ReadingTimerScreen() {
             </FormScrollView>
 
             {keyboardVisible ? (
-              <View style={[styles.keyboardBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <Pressable accessibilityRole="button" onPress={Keyboard.dismiss}
-                  style={({ pressed }) => [styles.dismissKeyboard, pressed && styles.pressed]}>
-                  <Ionicons name="chevron-down" size={18} color={palette.accent} accessible={false} />
-                  <Text style={[styles.fieldLabel, { color: palette.accent }]}>Recolher teclado</Text>
-                </Pressable>
-              </View>
+              <KeyboardDismissBar />
             ) : (
               <View style={[styles.reviewFooter, { backgroundColor: palette.background, paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
                 <PrimaryButton
@@ -717,27 +705,23 @@ const useStyles = makeThemeStyles(({ colors }) => StyleSheet.create({
   reviewContent: { width: '100%', maxWidth: 600, alignSelf: 'center', gap: 14, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 24 },
   reviewBookCard: { padding: 14 },
   reviewBookRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  reviewCover: { width: 44, height: 66, borderRadius: 7, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  reviewCover: { width: 52, height: 78, borderRadius: 7, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   reviewBookCopy: { flex: 1, minWidth: 0, gap: 2 },
-  reviewBookTitle: { fontFamily: typography.editorial, fontSize: 18, lineHeight: 22 },
-  reviewBookAuthor: { fontSize: 13 },
-  reviewDurationPill: { alignItems: 'flex-end', flexShrink: 0, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 13, borderCurve: 'continuous', gap: 1 },
-  reviewDurationValue: { fontFamily: typography.editorial, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
-  reviewDurationLabel: { fontSize: 11, fontWeight: '600' },
+  reviewBookTitle: { fontFamily: typography.editorial, fontSize: 20, lineHeight: 25 },
+  reviewBookAuthor: { fontSize: 14 },
+  reviewDuration: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  reviewDurationValue: { flexShrink: 1, fontFamily: typography.ui, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   reviewStageCard: { padding: 20 },
   reviewDetailsCard: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 6, gap: 10 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   nameInput: { flex: 1, minWidth: 0, height: 50 },
   nameEditing: { fontSize: 17, paddingHorizontal: 10 },
   nameTitle: { fontFamily: typography.editorial, fontSize: 21, padding: 0 },
-  editName: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 44, minWidth: 44, paddingHorizontal: 11, borderRadius: 22 },
-  editLabel: { fontSize: 14, fontWeight: '600' },
+  editName: { alignItems: 'center', justifyContent: 'center', width: 44, height: 44 },
   fieldLabel: { fontSize: 15, fontWeight: '600' },
   impressionLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 4 },
   reviewDescriptionInput: { height: 84, borderLeftWidth: 2, paddingLeft: 12, paddingVertical: 2, fontSize: 16, lineHeight: 23 },
   characterCount: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  keyboardBar: { alignItems: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth },
-  dismissKeyboard: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 18, gap: 6 },
   reviewFooter: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8 },
   disabled: controls.buttonDisabled,
   pressed: controls.buttonPressed,
