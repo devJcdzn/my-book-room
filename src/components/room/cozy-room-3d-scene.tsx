@@ -15,7 +15,7 @@ import { File, Paths } from 'expo-file-system';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { Renderer } from '@/src/components/three-gl';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as THREE from 'three';
 import { parseRoomModel } from '@/src/components/room/parse-room-model';
 
@@ -959,6 +959,7 @@ function disposeRuntime(current: Runtime) {
 export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function CozyRoom3DScene(props, ref) {
   const latest = useRef(props);
   const runtime = useRef<Runtime | null>(null);
+  const interrupted = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const loadingCollection = useRef(new Set<ModelKey>());
   const photoKey = useMemo(() => props.layout.pieces
@@ -1032,7 +1033,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
     },
     snapshot(framing, ambience) {
       const scene = runtime.current;
-      if (!scene) throw new Error('A cena 3D ainda não está pronta.');
+      if (!scene || interrupted.current) throw new Error('A cena 3D ainda não está pronta.');
       const size = Math.min(1080, scene.gl.drawingBufferWidth, scene.gl.drawingBufferHeight);
       if (size < 1) throw new Error('A superfície da sala está indisponível.');
       const target = new THREE.WebGLRenderTarget(size, size);
@@ -1122,6 +1123,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
       const pieces = new THREE.Group();
       scene.add(shell, pieces);
       let firstFramePresented = false;
+      let failed = false;
       const nextRuntime: Runtime = {
         gl,
         renderer,
@@ -1149,6 +1151,7 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
           });
         },
         render: mode => {
+          if (failed || interrupted.current || runtime.current !== nextRuntime) return;
           const cameraOnly = mode === 'orbit' && firstFramePresented && nextRuntime.pendingFrame === undefined;
           if (nextRuntime.pendingFrame !== undefined) {
             cancelAnimationFrame(nextRuntime.pendingFrame);
@@ -1160,10 +1163,15 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
           scene.matrixWorldAutoUpdate = !cameraOnly;
           try {
             renderer.render(scene, camera);
+            gl.endFrameEXP();
+          } catch (error) {
+            failed = true;
+            console.warn('Falha ao apresentar o quadro da sala:', error);
+            latest.current.onError();
+            return;
           } finally {
             scene.matrixWorldAutoUpdate = true;
           }
-          gl.endFrameEXP();
           if (!firstFramePresented) {
             firstFramePresented = true;
             latest.current.onReady();
@@ -1201,17 +1209,19 @@ export const CozyRoom3DScene = forwardRef<CozyRoom3DHandle, Props>(function Cozy
   }, [loaded, props.isActive, props.layout, props.books, props.deskBookIds, props.referenceBookId, props.timerBookId, props.width, props.height, props.originY, props.tile, props.isNight, props.isSunset, props.isLampOn, props.wallPaletteId, props.floorPaletteId, props.rugPaletteId, props.bookcasePaletteId, props.windowStyleId, photoUris]);
 
   useEffect(() => {
+    // Queued frames can resume before React replaces this interrupted GL surface.
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active' && runtime.current) updateScene(runtime.current, latest.current);
+      if (Platform.OS === 'web' || (state !== 'inactive' && state !== 'background')) return;
+      interrupted.current = true;
+      const frame = runtime.current?.pendingFrame;
+      if (frame !== undefined) cancelAnimationFrame(frame);
     });
-    return () => subscription.remove();
-  }, []);
-
-  useEffect(() => () => {
-    const current = runtime.current;
-    if (!current) return;
-    disposeRuntime(current);
-    runtime.current = null;
+    return () => {
+      subscription.remove();
+      const current = runtime.current;
+      runtime.current = null;
+      if (current) disposeRuntime(current);
+    };
   }, []);
 
   return (

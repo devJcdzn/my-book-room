@@ -21,7 +21,7 @@ import { catalogCover } from '@/src/services/shared-room-hub';
 import { supabase } from '@/src/services/supabase';
 import { radii, typography } from '@/src/theme';
 import { formatReadingDuration } from '@/src/utils/reading-session';
-import { hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
+import { feedTimestamp, hasCommonBook, reconcileFeed, type PublicBook } from '@/src/utils/community';
 import { ReadingEmptyState } from './reading-empty-state';
 import { CommunityAccess } from './community-access';
 import { showAlert, showMenu } from './app-dialog';
@@ -100,12 +100,14 @@ export function Identity({
   person,
   detail,
   heading = false,
+  compact = false,
   edition = 'default',
   attribution,
 }: {
   person: Person;
   detail?: string;
   heading?: boolean;
+  compact?: boolean;
   edition?: ProfileTheme;
   attribution?: string;
 }) {
@@ -117,6 +119,7 @@ export function Identity({
     <View
       style={[
         styles.avatar,
+        compact && { width: 36, height: 36, borderRadius: 18 },
         heading && { width: 72, height: 72, borderRadius: 36 },
         { backgroundColor: palette?.surface ?? p.selection, overflow: 'hidden' },
       ]}
@@ -150,7 +153,7 @@ export function Identity({
     );
   return (
     <Pressable
-      style={styles.identity}
+      style={[styles.identity, compact && styles.feedIdentity]}
       onPress={() => openCommunity('profile', person.id)}
     >
       {avatar}
@@ -189,13 +192,22 @@ export function savePublicBook(book: PublicBook, status: 'reading' | 'want-to-re
     showAlert('Livro não adicionado', 'Confira se essa edição já está na biblioteca.');
 }
 
-export function BookRow({ book }: { book: PublicBook }) {
+function SaveBookAction({ book }: { book: PublicBook }) {
+  const p = useCommunityPalette();
+  const found = useLibraryStore(state => hasCommonBook(state.books, book));
+  return found ? (
+    <Text style={{ color: p.muted, fontSize: 13 }}>Na sua biblioteca</Text>
+  ) : (
+    <Action label="Quero ler" icon="bookmark-outline" onPress={() => savePublicBook(book, 'want-to-read')} />
+  );
+}
+
+export function BookRow({ book, activity }: { book: PublicBook; activity?: string }) {
   const { colors } = useAppTheme();
   const p = useCommunityPalette();
-  const books = useLibraryStore((s) => s.books);
-  const found = hasCommonBook(books, book);
+  const compact = Boolean(activity);
   return (
-    <View style={styles.identity}>
+    <View style={[styles.identity, compact && styles.feedIdentity]}>
       <BookCover
         instant
         artwork={book.artwork}
@@ -203,7 +215,7 @@ export function BookRow({ book }: { book: PublicBook }) {
         quality="thumbnail"
         coverUrl={catalogCover(book)}
         color={book.coverColor || colors.sage}
-        style={{ width: 64, height: 94, borderRadius: 5, justifyContent: 'center' }}
+        style={{ width: compact ? 52 : 64, height: compact ? 78 : 94, borderRadius: 5, justifyContent: 'center' }}
       >
         <Text
           numberOfLines={4}
@@ -221,8 +233,9 @@ export function BookRow({ book }: { book: PublicBook }) {
         </Text>
       </BookCover>
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={{ color: p.text, fontWeight: '700', fontSize: 16 }}>{book.title}</Text>
-        <Text style={{ color: p.muted }}>{book.author}</Text>
+        {activity && <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>}
+        <Text style={{ color: p.text, fontFamily: typography.ui, fontWeight: '700', fontSize: compact ? 15 : 16 }}>{book.title}</Text>
+        {!!book.author && <Text style={{ color: p.muted, fontSize: compact ? 13 : 14 }}>{book.author}</Text>}
         {book.status && (
           <Text style={{ color: p.muted }}>
             {book.status === 'reading'
@@ -232,11 +245,7 @@ export function BookRow({ book }: { book: PublicBook }) {
                 : 'Concluído'}
           </Text>
         )}
-        {found ? (
-          <Text style={{ color: p.accent }}>Na sua biblioteca</Text>
-        ) : (
-          <Action label="Quero ler" icon="add" onPress={() => savePublicBook(book, 'want-to-read')} />
-        )}
+        {!compact && <SaveBookAction book={book} />}
       </View>
     </View>
   );
@@ -289,6 +298,7 @@ function ProfileAttachment({ post }: { post: Post }) {
 }
 
 const menuIcons = {
+  magnifyingglass: 'search-outline',
   globe: 'globe-outline',
   lock: 'lock-closed-outline',
   'person.crop.circle': 'person-circle-outline',
@@ -476,6 +486,7 @@ export function CommunityTools({ onRefresh }: { onRefresh: () => void }) {
   const p = useCommunityPalette();
   if (!profile?.chosen) return null;
   const options: Option[] = [
+    { text: 'Buscar leitores', icon: 'magnifyingglass', onPress: () => openCommunity('search') },
     {
       text: profile.visible ? 'Perfil público · Privacidade' : 'Perfil privado · Privacidade',
       icon: profile.visible ? 'globe' : 'lock',
@@ -486,25 +497,24 @@ export function CommunityTools({ onRefresh }: { onRefresh: () => void }) {
     options.push({ text: 'Compartilhar cantinho', icon: 'house', onPress: () => shareRoom(onRefresh) });
   return (
     <View style={{ flexDirection: 'row' }}>
-      {(
-        [
-          ['search-outline', 'Buscar leitores', () => openCommunity('search')],
-          ['notifications-outline', 'Notificações', () => openCommunity('notifications')],
-        ] as const
-      ).map(([icon, label, onPress]) => (
-        <Pressable
-          key={icon}
-          accessibilityLabel={label}
-          accessibilityRole="button"
-          onPress={onPress}
-          style={styles.icon}
-        >
-          <Ionicons name={icon} size={21} color={p.accent} />
-        </Pressable>
-      ))}
+      <Pressable
+        accessibilityLabel="Notificações"
+        accessibilityRole="button"
+        onPress={() => openCommunity('notifications')}
+        style={({ pressed }) => [styles.icon, pressed && { opacity: 0.6 }]}
+      >
+        <Ionicons name="notifications-outline" size={21} color={p.accent} />
+      </Pressable>
       <Options label="Opções da comunidade" items={options} />
     </View>
   );
+}
+
+function sessionSummary(pages?: number, seconds?: number) {
+  const progress = pages != null && (pages > 0 || !seconds)
+    ? `${pages} ${pages === 1 ? 'página' : 'páginas'}`
+    : undefined;
+  return ['Sessão de leitura', progress, seconds ? formatReadingDuration(seconds) : undefined].filter(Boolean).join(' · ');
 }
 
 export type FeedCache = { scope: string; posts: Post[]; more: boolean; news: boolean };
@@ -619,7 +629,7 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
       </View>
     );
   return (
-    <View style={styles.section}>
+    <View style={[styles.section, { paddingTop: 14 }]}>
       {pending && (
         <Text style={{ color: p.muted }}>Publicação pendente. Vamos tentar novamente ao reconectar.</Text>
       )}
@@ -647,30 +657,22 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
       {posts.map((post, index) => {
         const { person, body } = post;
         const own = person.id === account;
+        const activity = post.kind === 'session' ? sessionSummary(body.pages, body.seconds)
+          : post.kind === 'start' ? 'Começou a ler'
+          : post.kind === 'completion' ? 'Terminou de ler' : undefined;
         return (
           <View
             key={post.id}
             style={[
               styles.post,
-              index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.border, paddingTop: 14 },
+              index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.border, paddingTop: 16 },
             ]}
           >
             <View style={[styles.row, { flexWrap: 'nowrap' }]}>
-              <Identity person={person} detail={post.kind === 'welcome' && body.legacy ? undefined : new Date(post.created).toLocaleDateString('pt-BR')} />
+              <Identity compact person={person} detail={post.kind === 'welcome' && body.legacy ? undefined : feedTimestamp(post.created)} />
               <PostOptions own={own} post={post} refresh={refresh} />
             </View>
-            {post.kind === 'room' || post.kind === 'welcome' ? (
-              <ProfileAttachment post={post} />
-            ) : (
-              <Text style={{ fontFamily: typography.editorial, fontSize: 21, color: p.text }}>
-                {
-                  { start: 'Começou a ler', completion: 'Terminou de ler', session: 'Sessão de leitura' }[
-                    post.kind
-                  ]
-                }
-              </Text>
-            )}
-            {body.book && (
+            {activity && body.book ? (
               <TactileCard
                 compact
                 isNight={p.night}
@@ -679,16 +681,15 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
                 radius={16}
                 style={styles.bookCard}
               >
-                <BookRow book={body.book} />
+                <BookRow activity={activity} book={body.book} />
               </TactileCard>
+            ) : activity ? (
+              <Text style={[styles.activity, { color: p.accent }]}>{activity}</Text>
+            ) : (
+              <ProfileAttachment post={post} />
             )}
             {!!body.rating && <RatingStars rating={body.rating} size={18} color={p.accent} />}
             {!!body.review && <Text style={{ color: p.text, lineHeight: 22 }}>{body.review}</Text>}
-            {body.pages != null && (
-              <Text style={{ color: p.muted }}>
-                {body.pages} páginas{body.seconds ? ' · ' + formatReadingDuration(body.seconds) : ''}
-              </Text>
-            )}
             <View style={styles.row}>
               <Like
                 liked={post.liked}
@@ -705,13 +706,7 @@ export function CommunityFeed({ following, ref, scope, cache, onChange }: {
                   });
                 }}
               />
-              {post.kind !== 'room' && post.kind !== 'welcome' && (
-                <Action
-                  label="Ver cantinho"
-                  icon="home-outline"
-                  onPress={() => openCommunity('profile', person.id)}
-                />
-              )}
+              {activity && body.book && <SaveBookAction book={body.book} />}
             </View>
           </View>
         );
@@ -742,10 +737,9 @@ const styles = StyleSheet.create({
     maxWidth: 96,
     height: 82,
   },
-  bookCard: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
+  bookCard: { paddingHorizontal: 12, paddingVertical: 9 },
+  feedIdentity: { minHeight: 44, paddingVertical: 2, gap: 10 },
+  activity: { fontFamily: typography.ui, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   section: { gap: 8 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1, paddingVertical: 6 },
@@ -760,5 +754,5 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  post: { paddingTop: 4, gap: 9 },
+  post: { gap: 8 },
 });

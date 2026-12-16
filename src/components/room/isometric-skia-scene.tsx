@@ -717,7 +717,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
     if (props.readingCelebration) roomSceneRef.current?.celebrateReading();
   }, [props.readingCelebration]);
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
+    if (Platform.OS === 'web') return;
     let interrupted = AppState.currentState === 'inactive' || AppState.currentState === 'background';
     const subscription = AppState.addEventListener('change', next => {
       if (next === 'inactive' || next === 'background') {
@@ -1141,7 +1141,7 @@ function LoadedIsometricSkiaScene(props: SceneProps) {
       style={[styles.container, { backgroundColor: garden.edge }]}
     >
       {focused && <StatusBar style="light" />}
-      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Canvas key={surfaceVersion} style={StyleSheet.absoluteFill} pointerEvents="none">
         <RoomGarden width={width} height={height} phase={scene} rotation={committedAngle} transform={gardenTransform} reduced={reduceMotion} />
       </Canvas>
       <GestureDetector gesture={sceneGesture}>

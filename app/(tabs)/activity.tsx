@@ -690,7 +690,7 @@ const useStyles = makeThemeStyles(({ colors, darkTheme }) => StyleSheet.create({
   },
   screen: { flex: 1, backgroundColor: colors.cream },
   darkScreen: { backgroundColor: darkTheme.bg },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 10, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24 },
   darkTitle: { color: darkTheme.text },
   pressed: { opacity: 0.78 },
   historyRoot: { width: '100%' },

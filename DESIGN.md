@@ -155,6 +155,8 @@ Shared radii are 10px for inputs, 16px for buttons and common cards, and 22px fo
 
 ## Components
 
+Em Atividade, o sino e o menu ficam no cabeçalho. A primeira opção do menu é Buscar leitores. Em Geral e Seguindo, a atividade aparece em destaque dentro do anexo, acima do título. Curtir e Quero ler dividem a linha de ações. A capa mede 52 × 78 e os controles mantêm pelo menos 44 pontos de altura.
+
 O compartilhamento usa `ProfilePage` em modo de leitura, com a capa, o retrato, a frase, as métricas e a vitrine do tema ativo. A folha ocupa 98% da área disponível e a prévia inteira se ajusta ao espaço entre o cabeçalho e as ações, sem zoom manual. As folhas de foto e capa usam a própria imagem como botão de ampliação, a galeria como ação principal e a remoção como ação separada.
 
 O visualizador de livro 3D mantém a rotação por arraste e concentra os atalhos de faces no menu do cubo. A dock compartilhada de `BookModelPreview` é uma `PaperSurface` opaca na paleta da capa. Na biblioteca pessoal, título e autor formam uma linha clicável para detalhes. A sessão usa `PrimaryButton` e o scanner fica ao lado. Nas visitas, a mesma superfície mostra o progresso e as ações Adicionar e Quero ler ou o estado Na sua biblioteca.
@@ -204,6 +206,10 @@ Keep the existing isometric 3D scene and Nookly room assets as the product's sig
 
 
 ## Decisions log
+
+- 2026-12-16 · As publicações começam 24 pontos abaixo das abas. O horário local acompanha Hoje, Ontem ou a data. Foto e nome abrem o perfil. O convite para visitar o cantinho fica reservado aos compartilhamentos de cantinho.
+
+- 2026-12-16 · Na Comunidade, o livro ganha destaque sobre o título repetido da atividade. Sessões cronometradas sem avanço mostram só a duração ao lado do tipo de atividade. A busca fica no menu de Atividade e continua disponível no estado vazio de Seguindo.
 
 - 2026-12-15 · A captura do perfil usa uma largura de referência de 390 pontos e altura pelo conteúdo. O arquivo mantém a composição da página e exclui edição, espaços vazios da vitrine e navegação. A escala da prévia fica fora da área capturada. A folha reserva espaço ao abrir e mede a altura natural do perfil antes de ajustar a escala. A ação de imagem tem destaque sobre os botões de link e feed.
 

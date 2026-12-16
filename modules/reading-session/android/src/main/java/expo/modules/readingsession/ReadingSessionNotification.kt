@@ -12,7 +12,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import androidx.core.app.ActivityCompat
+import expo.modules.interfaces.permissions.Permissions
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,11 +21,23 @@ import org.json.JSONObject
 internal object ReadingSessionNotification {
   private const val CHANNEL = "reading-session"
   private const val ID = 7241
-  fun requestPermission(activity: Activity) {
+  fun requestPermission(activity: Activity, permissions: Permissions?) {
     val preferences = activity.getSharedPreferences("nookly-reading-session", Context.MODE_PRIVATE)
     if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || preferences.getBoolean("asked", false)) return
+    if (permissions == null) return
+    val context = activity.applicationContext
     activity.runOnUiThread {
-      if (preferences.edit().putBoolean("asked", true).commit()) ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7241)
+      if (activity.isFinishing || activity.isDestroyed || preferences.getBoolean("asked", false)) return@runOnUiThread
+      runCatching {
+        permissions.askForPermissions({
+          preferences.edit().putBoolean("asked", true).apply()
+          // The first notification was skipped while the permission dialog was open.
+          runCatching {
+            val scope = ReadingSessionState.active(context)
+            if (scope.isNotEmpty()) refresh(context, scope)
+          }
+        }, Manifest.permission.POST_NOTIFICATIONS)
+      }
     }
   }
   private fun uri(scope: String, timer: JSONObject, revision: Long, action: String): Uri = Uri.Builder()

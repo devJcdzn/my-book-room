@@ -30,11 +30,18 @@ class ReadingSessionModule : Module() {
       state.toString()
     }
     Function("acknowledgeReview") { scope: String, id: String -> ReadingSessionState.acknowledge(context, scope, id) }
-    Function("requestControls") { appContext.currentActivity?.let { ReadingSessionNotification.requestPermission(it) } }
+    Function("requestControls") { appContext.currentActivity?.let { ReadingSessionNotification.requestPermission(it, appContext.permissions) } }
     AsyncFunction("setCover") { scope: String, id: String, uri: String ->
       val parsed = Uri.parse(uri)
       if (parsed.scheme != "file") return@AsyncFunction
-      val bitmap = BitmapFactory.decodeFile(parsed.path) ?: return@AsyncFunction
+      val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+      BitmapFactory.decodeFile(parsed.path, options)
+      if (options.outWidth <= 0 || options.outHeight <= 0) return@AsyncFunction
+      options.inJustDecodeBounds = false
+      while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 224) {
+        options.inSampleSize *= 2
+      }
+      val bitmap = BitmapFactory.decodeFile(parsed.path, options) ?: return@AsyncFunction
       try {
         val ratio = min(80f / bitmap.width, 112f / bitmap.height)
         val thumb = Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true)

@@ -92,3 +92,17 @@ export function reconcileFeed<T extends { id: string }>(posts: T[], latest: stri
     news: !!latest && !posts.some(post => post.id === latest),
   };
 }
+
+export function feedTimestamp(created: string, now = new Date()) {
+  const date = new Date(created);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (date.toDateString() === now.toDateString()) return `Hoje às ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `Ontem às ${time}`;
+  const day = date.toLocaleDateString('pt-BR', {
+    day: '2-digit', month: '2-digit', year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+  return `${day} às ${time}`;
+}

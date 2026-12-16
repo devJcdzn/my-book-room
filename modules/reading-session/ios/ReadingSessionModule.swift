@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import UIKit
+import ImageIO
 
 public class ReadingSessionModule: Module {
   private var observer: NSObjectProtocol?
@@ -31,13 +32,15 @@ public class ReadingSessionModule: Module {
     AsyncFunction("setCover") { (scope: String, id: String, uri: String) throws in
       guard let url = URL(string: uri) else { return }
       // Only cached local images are passed here; the extension never downloads assets.
-      guard url.isFileURL, let image = UIImage(contentsOfFile: url.path) else { return }
-      let data = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 112)).image { _ in
-        let scale = min(80 / image.size.width, 112 / image.size.height)
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        image.draw(in: CGRect(x: (80 - size.width) / 2, y: (112 - size.height) / 2, width: size.width, height: size.height))
-      }.pngData()
-      guard let data else { return }
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 336
+      ]
+      guard url.isFileURL,
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+            let data = UIImage(cgImage: thumbnail).pngData() else { return }
       let safeId = id.replacingOccurrences(of: "[^a-zA-Z0-9_-]", with: "_", options: .regularExpression)
       let path = try ReadingSessionState.directory().appendingPathComponent("cover-\(safeId).png")
       try data.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

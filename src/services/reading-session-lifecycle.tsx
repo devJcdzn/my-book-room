@@ -4,7 +4,7 @@ import { router, usePathname, useRootNavigationState } from 'expo-router';
 import { TOUR } from '@/src/utils/onboarding';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useLibraryStore } from '@/src/store/library-store';
-import { readNativeTimer, readingSessionNative } from '@/src/services/reading-session-native';
+import { readNativeTimer, readingSessionNative, type NativeTimerState } from '@/src/services/reading-session-native';
 
 export function ReadingSessionLifecycle() {
   const hydrated = useLibraryStore(state => state._hasHydrated);
@@ -16,6 +16,7 @@ export function ReadingSessionLifecycle() {
     if (!native || !hydrated) return;
     let alive = true;
     let reconciling = false;
+    let activeScope: string | undefined;
     let coverKey = '';
     let requestedSession = '';
     const reconcile = () => {
@@ -24,7 +25,11 @@ export function ReadingSessionLifecycle() {
       try {
         const store = useLibraryStore.getState();
         const scope = useLibraryStore.persist.getOptions().name!;
-        const snapshot = readNativeTimer(scope, store.activeReadingTimer)!;
+        // Commands already update native controls. Re-activate only on entry, account switch or resume.
+        const snapshot: NativeTimerState = activeScope === scope
+          ? JSON.parse(native.read(scope))
+          : readNativeTimer(scope, store.activeReadingTimer)!;
+        activeScope = scope;
         const timer = snapshot.timer ?? undefined;
         if (JSON.stringify(timer, timer && Object.keys(timer).sort()) !== JSON.stringify(store.activeReadingTimer, store.activeReadingTimer && Object.keys(store.activeReadingTimer).sort())) {
           const step = store.onboardingStep;
@@ -34,7 +39,7 @@ export function ReadingSessionLifecycle() {
             ...(guided && step === TOUR.resume && timer?.phase === 'running' ? { onboardingStep: TOUR.memory } : {}),
           });
         }
-        if (timer && timer.phase !== 'review' && requestedSession !== `${scope}:${timer.id}`) {
+        if (timer && timer.phase !== 'review' && AppState.currentState === 'active' && requestedSession !== `${scope}:${timer.id}`) {
           requestedSession = `${scope}:${timer.id}`;
           native.requestControls();
         }
@@ -57,7 +62,11 @@ export function ReadingSessionLifecycle() {
       if (state.activeReadingTimer !== previous.activeReadingTimer || state.books !== previous.books) reconcile();
     });
     const event = native.addListener('onChange', reconcile);
-    const app = AppState.addEventListener('change', state => { if (state === 'active') reconcile(); });
+    const app = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      activeScope = undefined;
+      reconcile();
+    });
     return () => { alive = false; unsubscribe(); event.remove(); app.remove(); };
   }, [hydrated, root?.key, pathname, isLoading]);
   return null;

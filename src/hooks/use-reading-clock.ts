@@ -6,16 +6,15 @@ export function useReadingClock(running: boolean) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | undefined;
-    const update = () => {
+    const update = (state: string) => {
       clearInterval(interval);
       interval = undefined;
-      if (running && AppState.currentState === 'active') interval = setInterval(() => setNow(Date.now()), 1000);
+      if (state !== 'active') return;
+      setNow(Date.now());
+      if (running) interval = setInterval(() => setNow(Date.now()), 1000);
     };
-    update();
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') setNow(Date.now());
-      update();
-    });
+    const subscription = AppState.addEventListener('change', update);
+    update(AppState.currentState);
     return () => { clearInterval(interval); subscription.remove(); };
   }, [running]);
   return now;

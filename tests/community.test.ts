@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   commonBooks,
+  feedTimestamp,
   reconcileFeed,
   hasCommonBook,
   visitorPhoto,
@@ -66,4 +67,13 @@ test('novidades preservam as páginas carregadas e as curtidas até atualizar', 
   assert.equal(moderated.posts[0].liked, true);
   assert.equal(moderated.posts.at(-1)?.id, '39');
   assert.deepEqual(reconcileFeed(posts, null, posts.map(p => p.id)), { posts: [], news: false });
+});
+
+test('feed shows local time and handles yesterday across year boundaries', () => {
+  const now = new Date(2026, 0, 1, 11);
+  assert.equal(feedTimestamp('2026-01-01T08:04:00', now), 'Hoje às 08:04');
+  assert.equal(feedTimestamp('2025-12-31T23:59:00', now), 'Ontem às 23:59');
+  assert.equal(feedTimestamp('2025-12-30T12:14:00', now), '30/12/2025 às 12:14');
+  assert.equal(feedTimestamp('2026-01-01T09:30:00', new Date(2026, 1, 5)), '01/01 às 09:30');
+  assert.equal(feedTimestamp('invalid', now), undefined);
 });

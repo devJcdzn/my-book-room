@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { Book } from '../src/types/book';
-import { createPersistedState, normalizePersistedState, useLibraryStore } from '../src/store/library-store';
+import { createPersistedState, getReadingTimerElapsedMs, normalizePersistedState, useLibraryStore } from '../src/store/library-store';
 import { ONBOARDING_VERSION, TOUR } from '../src/utils/onboarding';
 import { localDateKey } from '../src/utils/reading-days';
 
@@ -40,6 +40,20 @@ test('snapshots antigos ganham coleções de sessão vazias e preservam os timer
   } finally {
     useLibraryStore.setState(original);
   }
+});
+
+test('cronômetro restaurado inclui o tempo bloqueado sem depender de ticks em segundo plano', () => {
+  const startedAt = '2026-12-16T23:58:00.000Z';
+  const timer = {
+    id: 'locked', bookId: book.id, bookTitle: book.title, bookAuthor: book.author,
+    totalPages: book.totalPages, startingPage: book.currentPage, coverColor: book.coverColor,
+    phase: 'running', elapsedMs: 15000, startedAt, segmentStartedAt: startedAt,
+  };
+  const restored = normalizePersistedState({ books: [book], activeReadingTimer: timer }).activeReadingTimer;
+  assert.ok(restored);
+  const unlockedAt = Date.parse('2026-12-17T00:08:00.000Z');
+  assert.equal(getReadingTimerElapsedMs(restored, unlockedAt), 615000);
+  assert.equal(getReadingTimerElapsedMs({ ...restored, phase: 'paused' }, unlockedAt), 15000);
 });
 
 test('pausa, retomada e salvamento congelam o tempo e atualizam páginas e calendário', () => {

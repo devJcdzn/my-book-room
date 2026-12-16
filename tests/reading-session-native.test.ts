@@ -24,6 +24,11 @@ func timer(_ state: [String: Any]) -> [String: Any] { state["timer"] as! [String
 let payload: [String: Any] = ["id": "session-a", "bookId": "book-a", "bookTitle": "Livro", "phase": "running", "elapsedMs": 0.0,
   "startedAt": "2026-11-20T12:00:00.000Z", "segmentStartedAt": "2026-11-20T12:00:00.000Z"]
 let start = ReadingSessionState.milliseconds(payload["startedAt"] as! String)
+let empty = try ReadingSessionState.read("guest")
+let active = try ReadingSessionState.isActive("guest")
+let file = try ReadingSessionState.directory().appendingPathComponent("reading-session.json")
+require(!active && revision(empty) == 0, "read must not activate a session")
+require(!FileManager.default.fileExists(atPath: file.path), "read must not create a ledger")
 var state = try ReadingSessionState.activate("guest", legacy: payload)
 require(revision(state) == 1, "legacy timer must migrate once")
 state = try ReadingSessionState.command("guest", revision: 1, id: "session-a", action: "pause", external: true, now: start + 10000)

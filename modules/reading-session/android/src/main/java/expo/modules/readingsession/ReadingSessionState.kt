@@ -16,11 +16,11 @@ internal object ReadingSessionState {
     val entries = ledger.optJSONObject("entries") ?: JSONObject()
     entries.put(scope, state); ledger.put("entries", entries)
   }
-  @Synchronized private fun <T> transaction(context: Context, action: (JSONObject) -> T): T {
+  @Synchronized private fun <T> transaction(context: Context, readOnly: Boolean = false, action: (JSONObject) -> T): T {
     val preferences = preferences(context)
     val ledger = JSONObject(preferences.getString("ledger", "{}")!!)
     val result = action(ledger)
-    check(preferences.edit().putString("ledger", ledger.toString()).commit()) { "Could not persist reading session" }
+    if (!readOnly) check(preferences.edit().putString("ledger", ledger.toString()).commit()) { "Could not persist reading session" }
     return result
   }
   fun activate(context: Context, scope: String, legacy: String): JSONObject = transaction(context) { ledger ->
@@ -40,8 +40,8 @@ internal object ReadingSessionState {
     }
     ledger.put("activeScope", scope); put(ledger, scope, state); state
   }
-  fun read(context: Context, scope: String): JSONObject = transaction(context) { entry(it, scope) }
-  fun active(context: Context): String = transaction(context) { it.optString("activeScope") }
+  fun read(context: Context, scope: String): JSONObject = transaction(context, readOnly = true) { entry(it, scope) }
+  fun active(context: Context): String = transaction(context, readOnly = true) { it.optString("activeScope") }
   private fun formatter(fraction: Boolean = true) = SimpleDateFormat(if (fraction) "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'" else "yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
   fun milliseconds(value: String): Long = try { formatter().parse(value)!!.time } catch (_: Exception) { formatter(false).parse(value)!!.time }
   fun elapsed(timer: JSONObject, now: Long = System.currentTimeMillis()): Long = timer.optLong("elapsedMs") +

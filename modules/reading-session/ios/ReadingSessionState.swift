@@ -9,12 +9,12 @@ enum ReadingSessionState {
     }
     return directory
   }
-  static func transaction<T>(_ operation: (inout [String: Any]) throws -> T) throws -> T {
+  static func transaction<T>(readOnly: Bool = false, _ operation: (inout [String: Any]) throws -> T) throws -> T {
     let directory = try directory()
     let fd = open(directory.appendingPathComponent("reading-session.lock").path, O_CREAT | O_RDWR, 0o600)
     guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
     defer { flock(fd, LOCK_UN); close(fd) }
-    guard flock(fd, LOCK_EX) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    guard flock(fd, readOnly ? LOCK_SH : LOCK_EX) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
     let url = directory.appendingPathComponent("reading-session.json")
     var ledger: [String: Any] = [:]
     if FileManager.default.fileExists(atPath: url.path) {
@@ -24,7 +24,9 @@ enum ReadingSessionState {
       ledger = decoded
     }
     let result = try operation(&ledger)
-    try JSONSerialization.data(withJSONObject: ledger).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    if !readOnly {
+      try JSONSerialization.data(withJSONObject: ledger).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
     return result
   }
   static func json(_ value: [String: Any]) throws -> String {
@@ -66,8 +68,8 @@ enum ReadingSessionState {
       return state
     }
   }
-  static func isActive(_ scope: String) throws -> Bool { try transaction { $0["activeScope"] as? String == scope } }
-  static func read(_ scope: String) throws -> [String: Any] { try transaction { entry(scope, in: $0) } }
+  static func isActive(_ scope: String) throws -> Bool { try transaction(readOnly: true) { $0["activeScope"] as? String == scope } }
+  static func read(_ scope: String) throws -> [String: Any] { try transaction(readOnly: true) { entry(scope, in: $0) } }
   static func elapsed(_ timer: [String: Any], now: Double) -> Double {
     let elapsed = timer["elapsedMs"] as? Double ?? 0
     guard timer["phase"] as? String == "running", let date = timer["segmentStartedAt"] as? String else { return elapsed }
